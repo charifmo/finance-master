@@ -167,6 +167,10 @@ function cfo_vp_entetes(array $r): array {
         $b = cfo_vp_brave_config();
         return ['Accept: application/json', 'User-Agent: FinanceMasterVeille/1.0'] + ($b ? [2 => 'X-Subscription-Token: ' . $b['cle']] : []);
     }
+    //  v37.160 — YouTube : une vraie page de navigateur, en français, consentement aux cookies déjà donné (sinon : page de consentement)
+    if (($r['format'] ?? '') === 'youtube_html')
+        return ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
+                'Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language: fr,ar;q=0.9,en;q=0.5', 'Cookie: CONSENT=YES+cb; SOCS=CAI'];
     return ($r['type'] ?? '') === 'page'
         ? ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 FinanceMaster-Veille/1.0',
            'Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language: ar,fr;q=0.9,en;q=0.5']
