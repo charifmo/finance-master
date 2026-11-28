@@ -214,7 +214,7 @@
              🪄 Merlin reste au pied de la barre latérale (ordinateur) ; 💾 n'est plus utile (envoi automatique). -->
 
         <!-- v26.71 FAB Journal (mobile uniquement depuis v34.08) -->
-        <button v-if="isMobile && !showSaisieQuickModal && !importBanque.ouvert" @click="ouvrirReleve()"
+        <button v-if="isMobile && !showSaisieQuickModal && !importBanque.ouvert && !intelMobileAsset" @click="ouvrirReleve()"
             title="Ouvrir le Journal / Relevé"
             data-flottant="releve"
             class="fixed z-[9996] rounded-full flex items-center justify-center border-2 transition-all hover:scale-110 shadow-xl
@@ -224,7 +224,7 @@
         </button>
 
         <!-- v26.80 FAB CFO Widget (mobile uniquement depuis v34.08) -->
-        <button v-if="isMobile && !showSaisieQuickModal && !importBanque.ouvert" @click="showCfoModal = true"
+        <button v-if="isMobile && !showSaisieQuickModal && !importBanque.ouvert && !intelMobileAsset" @click="showCfoModal = true"
             title="Ouvrir le CFO & Audit" data-flottant="cfo"
             :class="['fixed z-[9995] rounded-full flex items-center justify-center border-2 transition-all hover:scale-110 shadow-xl',
                      'bottom-[5.25rem] right-[8.5rem] w-12 h-12 text-xl',
@@ -2373,258 +2373,8 @@
                                         <!-- v33.97 : Intelligence marché en accordéon sous la ligne -->
                                         <tr v-if="(marketIntel[asset.id] || {}).open" class="bg-slate-50">
                                             <td colspan="8" class="px-4 pb-4 pt-0">
-                                                <template v-for="mi in [marketIntel[asset.id] || {}]" :key="'mi'+asset.id">
-                                                <div class="rounded-2xl border-2 border-slate-700 overflow-hidden">
-                                                    <div class="px-4 py-2.5 bg-gradient-to-r from-slate-900 to-sky-900 text-white flex items-center justify-between flex-wrap gap-2">
-                                                        <p class="font-black uppercase tracking-widest text-[11px]">🧠 Intelligence marché — {{ asset.name }}</p>
-                                                        <div class="flex items-center gap-2">
-                                                            <span v-if="mi.at" class="text-[9px] opacity-60">recherche du {{ mi.at }}</span>
-                                                            <button @click="ouvrirSourcesVeille()" data-mi-sources title="Choisir les journaux interrogés"
-                                                                    class="text-[9px] font-black uppercase tracking-widest bg-white/10 hover:bg-white/25 px-2 py-1 rounded-lg transition-colors">📰 Sources</button>
-                                                            <button @click="rafraichirMarketIntel(asset)" :disabled="mi.loading"
-                                                                    class="text-[9px] font-black uppercase tracking-widest bg-white/15 hover:bg-white/25 disabled:opacity-40 px-2 py-1 rounded-lg transition-colors">↻ Actualiser</button>
-                                                        </div>
-                                                    </div>
-                                                    <!-- v37.38 : ce que la recherche sait du bien — la fiche mémorisée injectée -->
-                                                    <div v-if="mi.contexte" data-mi-contexte class="px-4 py-2 bg-slate-800 text-[10px] text-slate-200 flex flex-wrap items-center gap-1.5">
-                                                        <template v-if="mi.contexte.fiches.length">
-                                                            <span data-mi-fiche class="font-black uppercase tracking-widest text-emerald-300 mr-1">📎 Fiche mémorisée injectée{{ mi.contexte.fiches.length > 1 ? ' (' + mi.contexte.fiches.length + ')' : '' }}</span>
-                                                            <span v-for="v in mi.contexte.variables" :key="v" data-mi-variable class="px-1.5 py-0.5 rounded bg-white/10 font-bold whitespace-nowrap">{{ v }}</span>
-                                                            <span data-mi-extrait class="w-full italic text-slate-400 truncate" :title="mi.contexte.fiches[0].extrait">« {{ mi.contexte.fiches[0].extrait }} »</span>
-                                                        </template>
-                                                        <span v-else-if="mi.contexte.memoireOk" data-mi-sans-fiche class="font-bold text-amber-300">⚠️ Aucune fiche mémorisée pour cet actif — l'agent consulte sa mémoire (finance_rag) avant de chercher.</span>
-                                                        <span v-else data-mi-memoire-ko class="font-bold text-amber-300">⚠️ Mémoire illisible depuis l'application — l'agent consulte finance_rag avant de chercher.</span>
-                                                        <!-- v37.39 : la presse lue avant l'agent -->
-                                                        <span v-if="mi.contexte.presse && mi.contexte.presse.ia" data-mi-tri-ia :class="['w-full font-bold', mi.contexte.presse.ia.ok ? 'text-emerald-300' : 'text-amber-300']">🎯 {{ mi.contexte.presse.ia.ok ? 'Sélectionnés pour leur pertinence : ' + mi.contexte.presse.ia.lus + ' actualités candidates → ' + mi.contexte.presse.ia.gardes + ' retenues pour CE bien, ' + mi.contexte.presse.ia.ecartes + ' écartées' : 'Sélection par pertinence indisponible (' + mi.contexte.presse.ia.raison + ') — tri habituel' }}<span v-if="mi.contexte.presse.memoire && mi.contexte.presse.memoire.articles" data-mi-memoire-veille class="text-slate-400 font-normal"> · 🧠 mémoire de la veille : {{ mi.contexte.presse.memoire.articles }} articles déjà trouvés pour ce bien</span><span v-if="mi.contexte.presse.collecte && !mi.contexte.presse.collecte.erreur" data-mi-collecte class="text-slate-400 font-normal"> · 🗂️ collecte continue : {{ mi.contexte.presse.collecte.articles }} article{{ mi.contexte.presse.collecte.articles > 1 ? 's' : '' }} accumulé{{ mi.contexte.presse.collecte.articles > 1 ? 's' : '' }} par {{ mi.contexte.presse.collecte.requetes }} requêtes rejouées chaque jour{{ mi.contexte.presse.collecte.derniere ? ' (dernière collecte ' + new Date(mi.contexte.presse.collecte.derniere * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')' : ' — en attente du premier passage du cron' }}</span></span>
-                                                        <!-- v37.138 : les compteurs PAR ÉTAPE, et ce qui est nouveau depuis l'analyse précédente -->
-                                                        <span v-if="mi.contexte.presse && mi.contexte.presse.ok" data-mi-etapes class="w-full font-bold text-slate-300">🔢 {{ mi.contexte.presse.lus }} résultats lus par les moteurs → {{ (mi.contexte.presse.candidats || []).length }} actualités candidates → {{ mi.contexte.presse.articles.length }} retenues · annonces : {{ (mi.contexte.presse.annonces || []).length }} lues ({{ (mi.contexte.presse.annonces || []).filter(x => x.classe === 'comparable').length }} comparable{{ (mi.contexte.presse.annonces || []).filter(x => x.classe === 'comparable').length > 1 ? 's' : '' }}, {{ (mi.contexte.presse.annonces || []).filter(x => x.classe !== 'comparable').length }} indication{{ (mi.contexte.presse.annonces || []).filter(x => x.classe !== 'comparable').length > 1 ? 's' : '' }}) · signaux sociaux : {{ (mi.contexte.presse.signaux || []).length }} gardé{{ (mi.contexte.presse.signaux || []).length > 1 ? 's' : '' }}</span>
-                                                        <span v-if="mi.contexte.presse && mi.contexte.presse.ok && mi.contexte.presse.nouveautes" data-mi-nouveautes class="w-full font-bold text-violet-200">{{ texteNouveautes(mi.contexte.presse) }}</span>
-                                                        <span v-if="mi.contexte.presse" data-mi-presse :class="['w-full font-bold', mi.contexte.presse.ok && mi.contexte.presse.articles.length ? 'text-sky-300' : 'text-amber-300']">
-                                                            📰 {{ mi.contexte.presse.ok ? (mi.contexte.presse.articles.length ? mi.contexte.presse.articles.length + ' actualité' + (mi.contexte.presse.articles.length > 1 ? 's' : '') + ' retenue' + (mi.contexte.presse.articles.length > 1 ? 's' : '') + ' avant la réponse — ' + mi.contexte.presse.medias.join(', ') : 'Aucun article de presse sur ' + mi.contexte.presse.lieux.join(' · ') + ' — ' + mi.contexte.presse.requetes + ' requêtes') : 'Revue de presse indisponible — ' + mi.contexte.presse.erreur }}<span v-if="mi.contexte.presse.ko" data-mi-presse-ko class="text-slate-400 font-normal"> · {{ mi.contexte.presse.ko }} source{{ mi.contexte.presse.ko > 1 ? 's' : '' }} injoignable{{ mi.contexte.presse.ko > 1 ? 's' : '' }}</span><span v-if="mi.contexte.presse.lent" data-mi-presse-lent class="text-slate-400 font-normal" :title="mi.contexte.presse.commande"> · mode lent : curl absent du serveur{{ mi.contexte.presse.sautees ? ', ' + mi.contexte.presse.sautees + ' non interrogée' + (mi.contexte.presse.sautees > 1 ? 's' : '') + ' faute de temps' : '' }}</span>
-                                                        </span>
-                                                        <!-- v37.41 : le bilan de chaque média local — un RSS fermé n'est jamais un échec muet -->
-                                                        <details v-if="mi.contexte.presse && mi.contexte.presse.couverture && mi.contexte.presse.couverture.length" data-mi-couverture
-                                                                 :open="uiOuvert('intel.couverture', false)" @toggle="uiFixer('intel.couverture', $event.target.open)" class="w-full">
-                                                            <summary class="cursor-pointer select-none text-slate-400 font-bold">Détail par source ({{ mi.contexte.presse.couverture.filter(c => c.retenus).length }}/{{ mi.contexte.presse.couverture.length }} avec des articles retenus)</summary>
-                                                            <ul class="mt-1 space-y-0.5">
-                                                                <li v-for="c in mi.contexte.presse.couverture" :key="c.domaine" data-mi-media :class="c.retenus ? 'text-slate-200' : 'text-amber-300'">
-                                                                    <b>{{ c.nom }}</b> — {{ c.retenus }} retenu{{ c.retenus > 1 ? 's' : '' }} · {{ c.texte }}
-                                                                </li>
-                                                            </ul>
-                                                        </details>
-                                                    </div>
-                                                    <div class="p-5 bg-slate-100">
-                                                        <!-- Chargement -->
-                                                        <div v-if="mi.loading" class="flex items-center gap-3 text-slate-600 py-4">
-                                                            <span class="inline-block w-5 h-5 border-2 border-slate-300 border-t-sky-600 rounded-full animate-spin"></span>
-                                                            <div>
-                                                                <p class="text-sm font-black">{{ mi.etape === 'memoire' ? 'Lecture de la fiche mémorisée de l’actif…' : (mi.etape === 'presse' ? 'Revue de presse locale…' : (mi.etape === 'tri' ? 'Sélection des actualités pertinentes…' : 'Analyse ciblée par l’IA…')) }}</p>
-                                                                <p class="text-[10px] text-slate-400 font-bold">{{ mi.etape === 'memoire' ? 'Superficie, zonage et contraintes, avant toute requête web' : (mi.etape === 'presse' ? 'Al Marrakchia, Kech24, Le Desk, Hespress… puis Facebook, forums et annonces, en français et en arabe' : (mi.etape === 'tri' ? ((mi.contexte && mi.contexte.presse && mi.contexte.presse.candidats ? mi.contexte.presse.candidats.length : 0) + ' articles trouvés : l’IA garde ceux qui comptent pour CE bien') : 'Les articles lus, puis des requêtes expertes : comparables du même zonage, SDAU, infrastructures')) }}</p>
-                                                            </div>
-                                                        </div>
-                                                        <!-- Erreur -->
-                                                        <div v-else-if="mi.error" class="flex items-start gap-3 py-2">
-                                                            <span class="text-lg leading-none">⚠️</span>
-                                                            <div>
-                                                                <p class="text-sm font-black text-red-700">{{ mi.error }}</p>
-                                                                <button @click="rafraichirMarketIntel(asset)" class="mt-2 text-[10px] font-black uppercase tracking-widest bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg transition-colors">Réessayer</button>
-                                                            </div>
-                                                        </div>
-                                                        <!-- v37.140 — LA CALIBRATION FONCIÈRE (calculée par l'application) ; v37.141 : APRÈS l'analyse (« elle doit venir après l'intelligence marché ») -->
-                                                        <template v-else>
-                                                        <div class="cfo-html text-sm text-slate-800 leading-relaxed" v-html="mi.html"></div>
-                                                        <template v-for="cv in [calibrationVue(asset, mi.contexte && mi.contexte.presse)]" :key="'cv' + asset.id">
-                                                        <section data-calib class="mt-4 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-3">
-                                                            <div data-calib-bandeau class="grid grid-cols-2 md:grid-cols-6 gap-2 text-[11px]">
-                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Valeur retenue</p><p data-calib-valeur class="font-black text-slate-900 text-sm">{{ cv.valeur ? cv.valeur.toLocaleString('fr-FR') + ' DH/m²' : 'non renseignée' }}</p></div>
-                                                                <div class="rounded-xl p-2 col-span-2" :class="cv.valide ? 'bg-emerald-50' : 'bg-amber-50'"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Statut</p><p data-calib-statut :class="['font-bold', cv.valide ? 'text-emerald-800' : 'text-amber-800']">{{ cv.statut }}</p></div>
-                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Confiance</p><p data-calib-confiance :class="['font-black', cv.confiance === 'élevé' ? 'text-emerald-700' : (cv.confiance === 'moyen' ? 'text-sky-700' : 'text-rose-700')]">{{ cv.confiance }}</p></div>
-                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Comparables valides</p><p data-calib-nb class="font-black text-slate-900">{{ cv.nb }}<span class="text-slate-400 font-bold"> dont {{ cv.nbFiables }} fiable{{ cv.nbFiables > 1 ? 's' : '' }}</span></p></div>
-                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Calibration</p><p data-calib-date class="font-bold text-slate-700">{{ cv.date ? new Date(cv.date).toLocaleDateString('fr-FR') : 'jamais' }}</p></div>
-                                                                <div class="rounded-xl bg-slate-50 p-2 col-span-2 md:col-span-6"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Dernière évolution importante</p><p data-calib-evolution dir="auto" class="font-semibold text-slate-700 truncate">{{ cv.evolution || 'aucune dans cette revue' }}</p></div>
-                                                            </div>
-                                                            <p v-if="cv.nonCalibree" data-calib-non-calibree class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-xs font-black text-amber-900">{{ cv.nonCalibree }}</p>
-                                                            <p v-if="cv.fourchette" data-calib-fourchette class="rounded-xl ring-1 px-3 py-2 text-xs font-bold" :class="cv.fourchette.indicative ? 'bg-amber-50 ring-amber-200 text-amber-900' : 'bg-emerald-50 ring-emerald-200 text-emerald-900'">
-                                                                {{ cv.fourchette.indicative ? 'Fourchette INDICATIVE — annonces seulement, prix demandés (jamais une valeur de marché)' : 'Fourchette des comparables' }} : {{ cv.fourchette.min.toLocaleString('fr-FR') }} – {{ cv.fourchette.max.toLocaleString('fr-FR') }} DH/m² (médiane {{ cv.fourchette.mediane.toLocaleString('fr-FR') }})
-                                                                <button type="button" data-calib-valider @click="validerCalibration(asset, cv)" class="ml-2 px-2 py-0.5 rounded-lg bg-slate-800 text-white text-[10px] font-black">Valider cette calibration</button>
-                                                                <span class="block text-[10px] font-semibold opacity-80">Valider date et fige ce que vous avez vu ; la valeur retenue ne change pas toute seule.</span>
-                                                            </p>
-                                                            <!-- les prix observés : comparables, zonage différent, indications — chacun avec sa catégorie de source -->
-                                                            <div class="overflow-x-auto">
-                                                                <table data-calib-table class="w-full text-[11px]">
-                                                                    <thead><tr class="text-left text-[9px] uppercase tracking-widest text-slate-400"><th class="p-1">Source</th><th class="p-1">Localisation</th><th class="p-1 text-right">Surface</th><th class="p-1 text-right">Prix</th><th class="p-1 text-right">DH/m²</th><th class="p-1">Zonage</th><th class="p-1">Comparabilité</th><th class="p-1">Date</th><th></th></tr></thead>
-                                                                    <tbody>
-                                                                        <tr v-for="o in [...cv.comparables, ...cv.zonageDifferent, ...cv.indications]" :key="o.id" data-calib-obs :data-classe="o.classe" :data-categorie="o.categorie" :data-origine="o.origine" class="border-t border-slate-100 align-top">
-                                                                            <td class="p-1"><span :class="['px-1 rounded text-[9px] font-black uppercase', o.categorie === 'annonce' ? 'bg-amber-100 text-amber-800' : (o.categorie === 'signal' ? 'bg-slate-100 text-slate-500' : 'bg-emerald-100 text-emerald-800')]">{{ CALIB_CATEGORIES[o.categorie] }}</span>
-                                                                                <a v-if="o.url" :href="o.url" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="block text-sky-700 hover:underline truncate max-w-[14rem]">{{ o.titre || o.source || o.url }}</a><span v-else class="block">{{ o.source || '—' }}</span></td>
-                                                                            <td class="p-1" dir="auto">{{ o.localisation || 'inconnue' }}</td>
-                                                                            <td class="p-1 text-right tabular-nums">{{ o.surface_m2 ? Math.round(o.surface_m2).toLocaleString('fr-FR') + ' m²' : 'inconnue' }}</td>
-                                                                            <td class="p-1 text-right tabular-nums">{{ o.prix_total ? Math.round(o.prix_total).toLocaleString('fr-FR') + ' DH' : 'inconnu' }}<span v-if="o.categorie === 'annonce'" class="block text-[9px] text-amber-700 font-bold">prix demandé</span></td>
-                                                                            <td class="p-1 text-right tabular-nums font-bold">{{ o.prixM2 ? o.prixM2.toLocaleString('fr-FR') : 'inconnu' }}<span v-if="o.prixM2 && o.calcule" class="block text-[9px] text-slate-400">calculé</span></td>
-                                                                            <td class="p-1">{{ o.zonage || 'inconnu' }}</td>
-                                                                            <td class="p-1"><span :class="['font-black', o.classe === 'comparable' ? 'text-emerald-700' : (o.classe === 'zonage_different' ? 'text-violet-700' : 'text-slate-500')]">{{ o.classe === 'comparable' ? 'comparable' : (o.classe === 'zonage_different' ? 'zonage différent' : 'indication') }}</span><span v-if="o.raisons && o.raisons.length" class="block text-[9px] text-slate-400">{{ o.raisons.join(' · ') }}</span></td>
-                                                                            <td class="p-1 whitespace-nowrap">{{ o.date || 'inconnue' }}</td>
-                                                                            <td class="p-1 whitespace-nowrap">
-                                                                                <button v-if="o.origine === 'veille'" type="button" data-calib-garder @click="garderAnnonceCalib(asset, o)" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-black" title="Garder cette annonce dans les prix observés de ce bien">📌 Garder</button>
-                                                                                <button v-else type="button" data-calib-retirer @click="retirerObservationCalib(asset, o.id)" class="px-1.5 py-0.5 rounded text-[10px] font-black text-rose-600 hover:bg-rose-50" title="Retirer">✕</button>
-                                                                            </td>
-                                                                        </tr>
-                                                                        <tr v-if="!cv.toutes.length"><td colspan="9" class="p-2 text-center text-slate-400 font-bold">Aucun prix observé pour l’instant.</td></tr>
-                                                                    </tbody>
-                                                                </table>
-                                                            </div>
-                                                            <div v-if="cv.toutes.some(o => o.surface_m2 && o.prixM2) || cv.valeur" data-calib-graphe class="h-56 relative"><base-chart :config="calibChart(asset, cv)"></base-chart></div>
-                                                            <details data-calib-saisie class="rounded-xl ring-1 ring-slate-200 p-2" :open="uiOuvert('intel.calibSaisie', false)" @toggle="uiFixer('intel.calibSaisie', $event.target.open); calibSaisie.assetId = asset.id">
-                                                                <summary class="cursor-pointer text-[10px] font-black uppercase tracking-widest text-slate-500">➕ Ajouter un prix observé (transaction, agence, référence…)</summary>
-                                                                <div class="mt-2 grid grid-cols-2 md:grid-cols-5 gap-2 text-[11px]">
-                                                                    <label class="flex flex-col">Catégorie<select v-model="calibSaisie.categorie" data-calib-f-categorie class="border rounded px-1 py-0.5"><option v-for="(lib, k) in CALIB_CATEGORIES" :key="k" :value="k">{{ lib }}</option></select></label>
-                                                                    <label class="flex flex-col">Source<input v-model="calibSaisie.source" data-calib-f-source class="border rounded px-1 py-0.5" placeholder="notaire, agence…"></label>
-                                                                    <label class="flex flex-col">Localisation<input v-model="calibSaisie.localisation" data-calib-f-localisation class="border rounded px-1 py-0.5"></label>
-                                                                    <label class="flex items-center gap-1 mt-4"><input type="checkbox" v-model="calibSaisie.memeZone" data-calib-f-zone> même zone que le bien</label>
-                                                                    <label class="flex flex-col">Zonage<input v-model="calibSaisie.zonage" data-calib-f-zonage class="border rounded px-1 py-0.5" placeholder="SHL2, agricole…"></label>
-                                                                    <label class="flex flex-col">Surface (m²)<input type="number" min="0" v-model.number="calibSaisie.surface_m2" data-calib-f-surface class="border rounded px-1 py-0.5"></label>
-                                                                    <label class="flex flex-col">Prix total (DH)<input type="number" min="0" v-model.number="calibSaisie.prix_total" data-calib-f-total class="border rounded px-1 py-0.5"></label>
-                                                                    <label class="flex flex-col">ou prix au m² (DH)<input type="number" min="0" v-model.number="calibSaisie.prix_m2" data-calib-f-m2 class="border rounded px-1 py-0.5"></label>
-                                                                    <label class="flex flex-col">Date<input type="date" v-model="calibSaisie.date" data-calib-f-date class="border rounded px-1 py-0.5"></label>
-                                                                    <label class="flex flex-col">Lien (facultatif)<input v-model="calibSaisie.url" data-calib-f-url class="border rounded px-1 py-0.5" placeholder="https://…"></label>
-                                                                </div>
-                                                                <p v-if="calibSaisie.erreur && calibSaisie.assetId === asset.id" data-calib-f-erreur class="mt-1 text-[11px] font-bold text-rose-700">{{ calibSaisie.erreur }}</p>
-                                                                <button type="button" data-calib-f-ajouter @click="ajouterObservationCalib(asset)" class="mt-2 px-3 py-1 rounded-lg bg-slate-800 text-white text-[10px] font-black uppercase">Ajouter</button>
-                                                            </details>
-                                                        </section>
-                                                        </template>
-                                                        </template>
-                                                        <!-- v37.39 : les articles que l'IA a reçus, numérotés comme ses renvois [n] -->
-                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && mi.contexte.presse.articles.length" data-mi-articles :open="uiOuvert('intel.articles', true)" @toggle="uiFixer('intel.articles', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
-                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">📰 Actualités retenues avant la réponse ({{ mi.contexte.presse.articles.length }})</summary>
-                                                            <ol class="mt-2 space-y-1 text-[11px] text-slate-700 list-decimal pl-5">
-                                                                <li v-for="(ar, k) in mi.contexte.presse.articles" :key="k" data-mi-article>
-                                                                    <span v-if="ar.statut && ar.statut !== 'premiere_analyse'" data-mi-statut :data-statut="ar.statut" :class="['mr-1 px-1 rounded text-[9px] font-black uppercase', ar.statut === 'nouvel_evenement' ? 'bg-violet-600 text-white' : (ar.statut === 'mise_a_jour' ? 'bg-sky-100 text-sky-800' : (ar.statut === 'ancien_decouvert' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-500'))]">{{ ar.statut === 'nouvel_evenement' ? 'nouveau' : (ar.statut === 'mise_a_jour' ? 'mise à jour' : (ar.statut === 'ancien_decouvert' ? 'ancien, découvert récemment' : 'déjà connu')) }}</span>
-                                                                    <span class="font-bold text-slate-500">{{ ar.date || 'sans date' }} · {{ ar.source }}</span> —
-                                                                    <a v-if="ar.lien" :href="ar.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ ar.titre }}</a>
-                                                                    <span v-else dir="auto">{{ ar.titre }}</span>
-                                                                    <span v-if="ar.pertinence != null" data-mi-pertinence class="ml-1 text-[10px] font-bold text-emerald-700" :title="ar.raisonIA">{{ '★'.repeat(ar.pertinence) }}<span v-if="ar.raisonIA" class="text-slate-500 font-semibold"> — {{ ar.raisonIA }}</span></span>
-                                                                </li>
-                                                            </ol>
-                                                        </details>
-                                                        <!-- v37.138 : les annonces — des prix DEMANDÉS ; comparables ou simples indications, avec leurs raisons ; « inconnu » quand l'annonce ne dit pas -->
-                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && (mi.contexte.presse.annonces || []).length" data-mi-annonces :open="uiOuvert('intel.annonces', false)" @toggle="uiFixer('intel.annonces', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
-                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">🏷️ Annonces — prix demandés, pas des ventes ({{ mi.contexte.presse.annonces.filter(x => x.classe === 'comparable').length }} comparables · {{ mi.contexte.presse.annonces.filter(x => x.classe !== 'comparable').length }} indications)</summary>
-                                                            <ul class="mt-2 space-y-1.5 text-[11px] text-slate-700">
-                                                                <li v-for="(x, k) in mi.contexte.presse.annonces" :key="'an' + k" data-mi-annonce :data-classe="x.classe" class="rounded-lg ring-1 px-2 py-1" :class="x.classe === 'comparable' ? 'ring-emerald-300 bg-emerald-50' : 'ring-slate-200 bg-white'">
-                                                                    <span :class="['mr-1 px-1 rounded text-[9px] font-black uppercase', x.classe === 'comparable' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600']">{{ x.classe === 'comparable' ? 'comparable' : 'indication' }}</span>
-                                                                    <a :href="x.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline font-bold">{{ x.titre }}</a>
-                                                                    <span class="block text-[10px] text-slate-500 font-semibold">{{ x.source || x.domaine }} · {{ x.date || 'date inconnue' }} · prix demandé : {{ x.prix_demande ? Math.round(x.prix_demande).toLocaleString('fr-FR') + ' DH' : 'inconnu' }} · au m² : {{ x.prix_m2 ? Math.round(x.prix_m2).toLocaleString('fr-FR') + ' DH' + (x.prix_m2_calcule ? ' (calculé)' : '') : 'inconnu' }} · surface : {{ x.surface_m2 ? Math.round(x.surface_m2).toLocaleString('fr-FR') + ' m²' : 'inconnue' }} · lieu : {{ x.lieu || (x.marrakech ? 'Marrakech (vague)' : 'inconnu') }} · zonage : {{ x.zonage || 'inconnu' }} · titre : {{ x.titre_foncier || 'inconnu' }}</span>
-                                                                    <span v-if="x.raisons && x.raisons.length" data-mi-annonce-raisons class="block text-[10px] text-amber-700 font-bold">non comparable : {{ x.raisons.join(' · ') }}</span>
-                                                                </li>
-                                                            </ul>
-                                                        </details>
-                                                        <!-- v37.138 : les signaux sociaux — traçables, non vérifiés -->
-                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && (mi.contexte.presse.signaux || []).length" data-mi-signaux :open="uiOuvert('intel.signaux', false)" @toggle="uiFixer('intel.signaux', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
-                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">💬 Ce qui se dit localement — signaux non vérifiés ({{ mi.contexte.presse.signaux.length }})</summary>
-                                                            <ul class="mt-2 space-y-1 text-[11px] text-slate-700">
-                                                                <li v-for="(x, k) in mi.contexte.presse.signaux" :key="'sg' + k" data-mi-signal>
-                                                                    <span class="font-bold text-slate-500">{{ x.date || 'sans date' }} · {{ /youtube\.com|youtu\.be/.test(x.plateforme || '') ? '▶ YouTube' : x.plateforme }}</span> —
-                                                                    <a :href="x.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ x.titre }}</a>
-                                                                    <span class="block text-[10px] text-slate-400 font-semibold">lu : {{ x.niveau }}</span>
-                                                                </li>
-                                                            </ul>
-                                                        </details>
-                                                        <!-- v37.142 : LES SOURCES PROPOSÉES — trouvées par la collecte, normalisées, notées ; rien ne s'active sans votre décision -->
-                                                        <details v-if="mi.html && !mi.loading" data-sp :open="uiOuvert('intel.sourcesProposees', false)" @toggle="uiFixer('intel.sourcesProposees', $event.target.open); if ($event.target.open) chargerSourcesProposees(mi.contexte && mi.contexte.presse ? mi.contexte.presse.lieux : [])" class="mt-3 pt-2 border-t border-slate-200">
-                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">🧭 Sources proposées<span v-if="srcProp.charge"> ({{ srcProp.propositions.length }} à décider · {{ srcProp.suivies.length }} suivie{{ srcProp.suivies.length > 1 ? 's' : '' }})</span></summary>
-                                                            <p class="mt-1 text-[10px] text-slate-500">Des sites et des pages trouvés plusieurs fois par la collecte pour ce bien. Le score est calculé sans IA ; ses raisons sont affichées. <b>Rien n'est interrogé sans votre accord</b> : une source acceptée entre dans la collecte au cycle suivant.</p>
-                                                            <p v-if="srcProp.chargement" class="text-[11px] text-slate-500 font-bold mt-2">⏳ Lecture des propositions…</p>
-                                                            <p v-if="srcProp.erreur" data-sp-erreur class="mt-2 rounded-lg bg-rose-50 ring-1 ring-rose-200 px-2 py-1 text-[11px] font-bold text-rose-800">⛔ {{ srcProp.erreur }}</p>
-                                                            <p v-if="srcProp.message" data-sp-message class="mt-2 rounded-lg bg-emerald-50 ring-1 ring-emerald-200 px-2 py-1 text-[11px] font-bold text-emerald-800">{{ srcProp.message }}</p>
-                                                            <div v-if="srcProp.charge" class="mt-2 flex flex-wrap gap-1" data-sp-filtres>
-                                                                <button v-for="f in SP_FILTRES" :key="f[0]" type="button" :data-sp-filtre="f[0]" @click="srcProp.filtre = f[0]"
-                                                                        :class="['px-2 py-0.5 rounded-full text-[10px] font-black', srcProp.filtre === f[0] ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">{{ f[1] }}</button>
-                                                            </div>
-                                                            <p v-if="srcProp.charge && !sourcesProposeesFiltrees.length" data-sp-vide class="mt-2 text-[11px] text-slate-500">Aucune proposition {{ srcProp.filtre === 'toutes' ? '' : 'dans ce filtre ' }}pour l'instant : la collecte en ajoute quand un site revient plusieurs fois.</p>
-                                                            <ul class="mt-2 space-y-2">
-                                                                <li v-for="p in sourcesProposeesFiltrees" :key="p.cle" data-sp-ligne :data-cle="p.cle" :data-type="p.type" class="rounded-xl ring-1 ring-slate-200 p-2 text-[11px]">
-                                                                    <div class="flex flex-wrap items-center gap-1">
-                                                                        <span data-sp-score :class="['px-1.5 rounded font-black', p.score >= 60 ? 'bg-emerald-100 text-emerald-800' : (p.score >= 30 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600')]" :title="'Score ' + p.score + '/100'">{{ p.score }}</span>
-                                                                        <b data-sp-domaine dir="auto" class="text-slate-800">{{ p.page ? p.registrable + '/' + p.page : p.domaine }}</b>
-                                                                        <span class="px-1 rounded bg-slate-100 text-slate-600 font-bold">{{ SP_TYPES[p.type] || p.type }}</span>
-                                                                        <span class="px-1 rounded bg-slate-100 text-slate-600 font-bold uppercase">{{ p.langue }}</span>
-                                                                        <span class="px-1 rounded font-bold" :class="p.confiance === 'forte' ? 'bg-emerald-50 text-emerald-700' : (p.confiance === 'moyenne' ? 'bg-sky-50 text-sky-700' : 'bg-amber-50 text-amber-700')">confiance {{ p.confiance }}</span>
-                                                                        <span class="text-slate-400 font-bold">{{ p.bien === srcProp.bien ? 'ce bien' : 'un autre bien' }}</span>
-                                                                    </div>
-                                                                    <p v-if="p.mention" data-sp-mention class="mt-1 text-[10px] font-black text-amber-700">⚠️ {{ p.mention }} — la page n'est pas lue, seuls les moteurs de recherche la voient.</p>
-                                                                    <p class="mt-1 text-slate-600" data-sp-compteurs>{{ p.occurrences }} apparition{{ p.occurrences > 1 ? 's' : '' }} · {{ p.requetes }} requête{{ p.requetes > 1 ? 's' : '' }} distincte{{ p.requetes > 1 ? 's' : '' }} · {{ p.jours }} jour{{ p.jours > 1 ? 's' : '' }} · vue le {{ new Date(p.dernier).toLocaleDateString('fr-FR') }}</p>
-                                                                    <p v-if="p.exemples && p.exemples[0]" class="mt-0.5" data-sp-exemple>Exemple : <a :href="p.exemples[0].url" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ p.exemples[0].titre }}</a> <span class="text-slate-400">{{ p.exemples[0].date || 'sans date' }}</span></p>
-                                                                    <p class="mt-0.5 text-[10px] text-slate-500" data-sp-raisons>Pourquoi : <span v-for="(r, k) in p.raisons" :key="k" :class="r[0] < 0 ? 'text-rose-600' : 'text-emerald-700'">{{ (r[0] > 0 ? '+' : '') + r[0] }} {{ r[1] }}{{ k < p.raisons.length - 1 ? ' · ' : '' }}</span></p>
-                                                                    <p class="mt-0.5 text-[10px] text-slate-400" data-sp-normalisation>{{ p.normalisation }}</p>
-                                                                    <div class="mt-1 flex flex-wrap gap-1">
-                                                                        <button type="button" data-sp-accepter @click="deciderSourceProposee(p, 'accepter')" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">Accepter</button>
-                                                                        <button type="button" data-sp-ignorer @click="deciderSourceProposee(p, 'ignorer')" class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-black">Ignorer</button>
-                                                                        <button type="button" data-sp-une-fois @click="deciderSourceProposee(p, 'une_fois')" class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-black">Surveiller une fois</button>
-                                                                        <button type="button" data-sp-voir @click="voirExemplesSource(p)" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-black">Voir les exemples</button>
-                                                                        <button type="button" data-sp-modifier @click="modifierSourceProposee(p)" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-black">Modifier avant acceptation</button>
-                                                                    </div>
-                                                                    <ul v-if="srcProp.exemples[p.cle]" data-sp-exemples class="mt-1 pl-3 border-l-2 border-slate-200 space-y-0.5">
-                                                                        <li v-if="srcProp.exemples[p.cle].chargement" class="text-slate-400">⏳</li>
-                                                                        <li v-for="(x, k) in (srcProp.exemples[p.cle].liste || [])" :key="k"><span class="text-slate-400">{{ x.date || 'sans date' }}</span> <a :href="x.url" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ x.titre }}</a><span v-if="x.pertinent" class="text-emerald-700 font-bold"> · nomme le lieu</span></li>
-                                                                    </ul>
-                                                                    <div v-if="srcProp.edition && srcProp.edition.cle === p.cle" data-sp-edition class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-1 text-[10px] bg-slate-50 rounded-lg p-2">
-                                                                        <label class="flex flex-col col-span-2">Nom<input v-model="srcProp.edition.nom" data-sp-e-nom class="border rounded px-1 py-0.5"></label>
-                                                                        <label class="flex flex-col">Type<select v-model="srcProp.edition.type" data-sp-e-type class="border rounded px-1 py-0.5"><option v-for="(lib, k) in SP_TYPES" :key="k" :value="k" :disabled="p.plateforme ? !['reseau', 'video'].includes(k) : ['reseau', 'video'].includes(k)">{{ lib }}</option></select></label>
-                                                                        <label class="flex flex-col">Langue<select v-model="srcProp.edition.langue" data-sp-e-langue class="border rounded px-1 py-0.5"><option value="fr">français</option><option value="ar">arabe</option></select></label>
-                                                                        <label class="flex flex-col">Fréquence<select v-model="srcProp.edition.frequence" data-sp-e-frequence class="border rounded px-1 py-0.5"><option value="quotidienne">quotidienne</option><option value="3h">toutes les 3 h</option><option value="demande">à la demande</option></select></label>
-                                                                        <label class="flex flex-col">Mode<select v-model="srcProp.edition.mode" data-sp-e-mode class="border rounded px-1 py-0.5"><option v-for="(lib, k) in SP_MODES" :key="k" :value="k" :disabled="!!p.plateforme && k !== 'signal'">{{ lib }}</option></select></label>
-                                                                        <label class="flex flex-col">Confiance<select v-model="srcProp.edition.confiance" data-sp-e-confiance class="border rounded px-1 py-0.5"><option value="faible">faible</option><option value="moyenne">moyenne</option><option value="forte" :disabled="!!p.plateforme">forte</option></select></label>
-                                                                        <label class="flex items-center gap-1 mt-3"><input type="checkbox" v-model="srcProp.edition.cebien" data-sp-e-bien> pour ce bien seulement</label>
-                                                                        <label v-if="srcProp.edition.mode === 'recherche'" class="flex flex-col col-span-2">Page de recherche ({q} = mots cherchés)<input v-model="srcProp.edition.flux" data-sp-e-flux class="border rounded px-1 py-0.5" :placeholder="'https://' + p.domaine + '/?s={q}'"></label>
-                                                                        <label class="flex flex-col col-span-2">Requêtes liées (une par ligne)<textarea v-model="srcProp.edition.requetes" data-sp-e-requetes rows="2" class="border rounded px-1 py-0.5"></textarea></label>
-                                                                        <label class="flex flex-col col-span-2">Note<input v-model="srcProp.edition.note" data-sp-e-note class="border rounded px-1 py-0.5"></label>
-                                                                        <p v-if="['rss', 'sitemap'].includes(srcProp.edition.mode)" class="col-span-2 md:col-span-4 text-amber-700 font-bold">Mode enregistré ; la collecte ne lit pas encore les RSS ni les sitemaps : la source sera cherchée par les moteurs en attendant.</p>
-                                                                        <div class="col-span-2 md:col-span-4 flex gap-1">
-                                                                            <button type="button" data-sp-e-accepter @click="validerModifSource(true)" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">Enregistrer et accepter</button>
-                                                                            <button type="button" data-sp-e-enregistrer @click="validerModifSource(false)" class="px-2 py-0.5 rounded bg-slate-700 text-white text-[10px] font-black">Enregistrer</button>
-                                                                            <button type="button" @click="srcProp.edition = null" class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-black">Annuler</button>
-                                                                        </div>
-                                                                    </div>
-                                                                </li>
-                                                            </ul>
-                                                            <div v-if="srcProp.charge && srcProp.suivies.length" data-sp-suivies class="mt-3">
-                                                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Sources acceptées</p>
-                                                                <ul class="mt-1 space-y-1 text-[11px]">
-                                                                    <li v-for="p in srcProp.suivies" :key="p.cle" data-sp-suivie :data-cle="p.cle" :data-statut="p.statut" class="flex flex-wrap items-center gap-1">
-                                                                        <b dir="auto">{{ (p.config && p.config.nom) || p.domaine }}</b>
-                                                                        <span class="text-slate-400">{{ p.page ? p.registrable + '/' + p.page : p.domaine }} · {{ SP_TYPES[p.type] || p.type }}</span>
-                                                                        <span :class="['px-1 rounded font-bold', p.statut === 'accepted' ? 'bg-emerald-50 text-emerald-700' : (p.statut === 'one_time' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-500')]">{{ SP_STATUTS[p.statut] || p.statut }}</span>
-                                                                        <span v-if="p.mention" class="text-amber-700 font-bold">{{ p.mention }}</span>
-                                                                        <button v-if="p.statut === 'accepted' || p.statut === 'one_time'" type="button" data-sp-pause @click="deciderSourceProposee(p, 'pause')" class="px-1.5 rounded bg-slate-100 text-[10px] font-black">⏸️ Pause</button>
-                                                                        <button v-if="p.statut === 'paused'" type="button" data-sp-reprendre @click="deciderSourceProposee(p, 'reprendre')" class="px-1.5 rounded bg-slate-100 text-[10px] font-black">▶️ Reprendre</button>
-                                                                        <button type="button" data-sp-retirer @click="deciderSourceProposee(p, 'ignorer')" class="px-1.5 rounded text-rose-600 text-[10px] font-black">Retirer</button>
-                                                                    </li>
-                                                                </ul>
-                                                            </div>
-                                                            <details v-if="srcProp.charge" data-sp-ajout :open="uiOuvert('intel.sourceAjout', false)" @toggle="uiFixer('intel.sourceAjout', $event.target.open)" class="mt-3 rounded-xl ring-1 ring-slate-200 p-2">
-                                                                <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">➕ Ajouter une source à la main</summary>
-                                                                <div class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-1 text-[10px]">
-                                                                    <label class="flex flex-col col-span-2">Adresse (site ou page)<input v-model="srcProp.ajout.url" data-sp-a-url class="border rounded px-1 py-0.5" placeholder="https://www.facebook.com/nom-de-la-page"></label>
-                                                                    <label class="flex flex-col col-span-2">Nom<input v-model="srcProp.ajout.nom" data-sp-a-nom class="border rounded px-1 py-0.5"></label>
-                                                                    <label class="flex flex-col">Type<select v-model="srcProp.ajout.type" data-sp-a-type class="border rounded px-1 py-0.5"><option v-for="(lib, k) in SP_TYPES" :key="k" :value="k">{{ lib }}</option></select></label>
-                                                                    <label class="flex flex-col">Langue<select v-model="srcProp.ajout.langue" data-sp-a-langue class="border rounded px-1 py-0.5"><option value="fr">français</option><option value="ar">arabe</option></select></label>
-                                                                    <label class="flex flex-col">Fréquence<select v-model="srcProp.ajout.frequence" data-sp-a-frequence class="border rounded px-1 py-0.5"><option value="quotidienne">quotidienne</option><option value="3h">toutes les 3 h</option><option value="demande">à la demande</option></select></label>
-                                                                    <label class="flex flex-col">Confiance<select v-model="srcProp.ajout.confiance" data-sp-a-confiance class="border rounded px-1 py-0.5"><option value="faible">faible</option><option value="moyenne">moyenne</option><option value="forte">forte</option></select></label>
-                                                                    <label class="flex items-center gap-1"><input type="checkbox" v-model="srcProp.ajout.cebien" data-sp-a-bien> pour ce bien seulement</label>
-                                                                    <label class="flex flex-col col-span-2 md:col-span-3">Note<input v-model="srcProp.ajout.note" data-sp-a-note class="border rounded px-1 py-0.5"></label>
-                                                                </div>
-                                                                <p v-if="srcProp.ajout.aConfirmer" data-sp-a-confirmer class="mt-1 text-[10px] font-bold text-amber-800">{{ srcProp.ajout.aConfirmer }}</p>
-                                                                <button type="button" data-sp-a-ajouter @click="ajouterSourceManuelle(mi.contexte && mi.contexte.presse ? mi.contexte.presse.lieux : [])" class="mt-2 px-3 py-1 rounded-lg bg-slate-800 text-white text-[10px] font-black uppercase">{{ srcProp.ajout.aConfirmer ? 'Confirmer l\'ajout' : 'Ajouter' }}</button>
-                                                                <p class="mt-1 text-[10px] text-slate-400">L'adresse est normalisée (www., m., fr.… regroupés) ; un doublon est signalé, jamais écrasé. La liste des médias (📰 Sources) reste disponible comme avant.</p>
-                                                            </details>
-                                                        </details>
-                                                        <p v-if="mi.html && !mi.loading" class="text-[9px] text-slate-400 font-bold mt-3 pt-2 border-t border-slate-200">
-                                                            Synthèse de l'IA à partir de la presse locale et de recherches web — à recouper avant toute décision d'achat ou de vente.
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                </template>
+                                                <!-- v37.161 : le bloc Intelligence marché est un composant (le même au téléphone, en plein écran) -->
+                                                <bloc-intel :asset="asset"></bloc-intel>
                                             </td>
                                         </tr>
                                         <!-- v33.90 : Exit Simulator en accordéon sous la ligne -->
@@ -4540,6 +4290,26 @@
                 <div v-if="activeMobileTab === 'wealth'">
                     <h2 class="text-lg font-black text-gray-800 mb-3 uppercase tracking-tighter px-1">💎 Patrimoine & Objectifs</h2>
 
+                    <!-- v37.161 : l'Intelligence marché au téléphone — actualités, recherche, valeur, pour chaque actif -->
+                    <div data-intel-mobile-liste class="rounded-2xl border-2 border-slate-700 shadow-sm mb-4 overflow-hidden bg-white">
+                        <div class="px-4 py-3 bg-gradient-to-r from-slate-900 to-sky-900 text-white">
+                            <p class="text-xs font-black uppercase tracking-widest">🧠 Intelligence marché</p>
+                            <p class="text-[10px] text-sky-100/80 font-semibold mt-0.5">Actualités de la zone, signaux locaux, annonces et valeur — par actif</p>
+                        </div>
+                        <div class="divide-y divide-gray-100">
+                            <button v-for="a in actifsIntel" :key="'im' + a.id" type="button" data-intel-mobile-actif :data-id="a.id" @click="ouvrirIntelMobile(a)"
+                                    class="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-sky-50">
+                                <span class="text-lg shrink-0">{{ a.isProductive ? '🏢' : '🏗️' }}</span>
+                                <span class="flex-1 min-w-0">
+                                    <span class="block text-sm font-black text-gray-800 truncate">{{ a.name }}</span>
+                                    <span class="block text-[10px] font-bold text-gray-500 truncate">{{ (marketIntel[a.id] || {}).html ? '✓ recherche faite — ouvrir' : 'lancer la recherche' }}</span>
+                                </span>
+                                <span class="text-sky-700 font-black text-lg shrink-0">›</span>
+                            </button>
+                            <p v-if="!actifsIntel.length" class="px-4 py-3 text-[11px] font-semibold text-gray-500">Aucun actif : ajoutez-en un ci-dessous.</p>
+                        </div>
+                    </div>
+
                     <!-- Smart Goals CRUD mobile (v17.16) -->
                     <div class="bg-white rounded-2xl border border-gray-200 shadow-sm mb-4 overflow-hidden">
                         <div class="px-4 py-3 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
@@ -4670,6 +4440,7 @@
                                             'bg-amber-100 text-amber-700 border-amber-200']">
                                             {{ (asset.revenue / asset.value * 100).toFixed(2) }}%
                                         </span>
+                                        <button @click="ouvrirIntelMobile(asset)" data-intel-mobile-bouton class="p-1 rounded-lg hover:bg-sky-100 text-gray-400 hover:text-sky-700 transition-colors text-xs" title="Intelligence marché">🧠</button>
                                         <button @click="editMasterAsset(asset.id)" class="p-1 rounded-lg hover:bg-violet-100 text-gray-400 hover:text-violet-600 transition-colors text-xs" title="Éditer">✏️</button>
                                         <button @click="deleteMasterAsset(asset.id)" class="p-1 rounded-lg hover:bg-red-100 text-gray-400 hover:text-red-500 transition-colors text-xs" title="Supprimer">🗑️</button>
                                     </div>
@@ -4739,6 +4510,7 @@
                                             <td class="px-2 py-2 text-right text-emerald-700 font-black bg-emerald-50/50 whitespace-nowrap">{{ formatMAD(asset.val_optimiste) }}</td>
                                             <td class="px-2 py-2 text-center whitespace-nowrap">
                                                 <div class="flex flex-col items-center gap-0.5">
+                                                    <button @click="ouvrirIntelMobile(asset)" data-intel-mobile-bouton class="text-[12px]" title="Intelligence marché">🧠</button>
                                                     <button @click="editMasterAsset(asset.id)" class="text-[12px]" title="Éditer">✏️</button>
                                                     <button @click="deleteMasterAsset(asset.id)" class="text-[12px]" title="Supprimer">🗑️</button>
                                                 </div>
@@ -6992,6 +6764,16 @@
 
         <!-- v37.107 — PENDANT LA SAISIE, LA FRISE EN UN APPUI : 📈 rejoint la rangée des boutons flottants (téléphone), une
              pastille « 📈 Frise du cycle » en bas à droite (ordinateur). Seulement sur l'écran Saisie. -->
+        <!-- v37.161 : l'Intelligence marché d'un actif, en plein écran au téléphone -->
+        <div v-if="intelMobileAsset" data-intel-mobile class="fixed inset-0 z-[1000] bg-slate-100 overflow-y-auto overflow-x-hidden">
+            <div class="sticky top-0 z-10 bg-slate-900 text-white px-3 py-2.5 flex items-center gap-2 shadow">
+                <button type="button" data-intel-mobile-fermer @click="fermerIntelMobile()" aria-label="Retour" class="w-9 h-9 rounded-lg bg-white/10 font-black text-lg shrink-0">‹</button>
+                <p class="flex-1 min-w-0 text-sm font-black truncate">🧠 {{ intelMobileAsset.name }}</p>
+            </div>
+            <div class="p-2 max-w-full">
+                <bloc-intel :asset="intelMobileAsset"></bloc-intel>
+            </div>
+        </div>
         <!-- v37.158 : copier une année vers les années à venir -->
         <div v-if="copieAnnee" data-copie-annee class="fixed inset-0 z-[1100] bg-black/50 flex items-center justify-center p-4" @click.self="copieAnnee = null">
             <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[88vh] overflow-y-auto p-5 space-y-3">
@@ -8617,8 +8399,265 @@
 
     </div>
 
+    <!-- v37.161 : le gabarit du bloc « Intelligence marché » (composant bloc-intel : tableau du bureau, plein écran au téléphone) -->
+    <script type="text/x-template" id="tpl-bloc-intel">
+                                                <template v-for="mi in [marketIntel[asset.id] || {}]" :key="'mi'+asset.id">
+                                                <div class="rounded-2xl border-2 border-slate-700 overflow-hidden">
+                                                    <div class="px-4 py-2.5 bg-gradient-to-r from-slate-900 to-sky-900 text-white flex items-center justify-between flex-wrap gap-2">
+                                                        <p class="font-black uppercase tracking-widest text-[11px]">🧠 Intelligence marché — {{ asset.name }}</p>
+                                                        <div class="flex items-center gap-2">
+                                                            <span v-if="mi.at" class="text-[9px] opacity-60">recherche du {{ mi.at }}</span>
+                                                            <button @click="ouvrirSourcesVeille()" data-mi-sources title="Choisir les journaux interrogés"
+                                                                    class="text-[9px] font-black uppercase tracking-widest bg-white/10 hover:bg-white/25 px-2 py-1 rounded-lg transition-colors">📰 Sources</button>
+                                                            <button @click="rafraichirMarketIntel(asset)" :disabled="mi.loading"
+                                                                    class="text-[9px] font-black uppercase tracking-widest bg-white/15 hover:bg-white/25 disabled:opacity-40 px-2 py-1 rounded-lg transition-colors">↻ Actualiser</button>
+                                                        </div>
+                                                    </div>
+                                                    <!-- v37.38 : ce que la recherche sait du bien — la fiche mémorisée injectée -->
+                                                    <div v-if="mi.contexte" data-mi-contexte class="px-4 py-2 bg-slate-800 text-[10px] text-slate-200 flex flex-wrap items-center gap-1.5">
+                                                        <template v-if="mi.contexte.fiches.length">
+                                                            <span data-mi-fiche class="font-black uppercase tracking-widest text-emerald-300 mr-1">📎 Fiche mémorisée injectée{{ mi.contexte.fiches.length > 1 ? ' (' + mi.contexte.fiches.length + ')' : '' }}</span>
+                                                            <span v-for="v in mi.contexte.variables" :key="v" data-mi-variable class="px-1.5 py-0.5 rounded bg-white/10 font-bold whitespace-nowrap">{{ v }}</span>
+                                                            <span data-mi-extrait class="w-full italic text-slate-400 truncate" :title="mi.contexte.fiches[0].extrait">« {{ mi.contexte.fiches[0].extrait }} »</span>
+                                                        </template>
+                                                        <span v-else-if="mi.contexte.memoireOk" data-mi-sans-fiche class="font-bold text-amber-300">⚠️ Aucune fiche mémorisée pour cet actif — l'agent consulte sa mémoire (finance_rag) avant de chercher.</span>
+                                                        <span v-else data-mi-memoire-ko class="font-bold text-amber-300">⚠️ Mémoire illisible depuis l'application — l'agent consulte finance_rag avant de chercher.</span>
+                                                        <!-- v37.39 : la presse lue avant l'agent -->
+                                                        <span v-if="mi.contexte.presse && mi.contexte.presse.ia" data-mi-tri-ia :class="['w-full font-bold', mi.contexte.presse.ia.ok ? 'text-emerald-300' : 'text-amber-300']">🎯 {{ mi.contexte.presse.ia.ok ? 'Sélectionnés pour leur pertinence : ' + mi.contexte.presse.ia.lus + ' actualités candidates → ' + mi.contexte.presse.ia.gardes + ' retenues pour CE bien, ' + mi.contexte.presse.ia.ecartes + ' écartées' : 'Sélection par pertinence indisponible (' + mi.contexte.presse.ia.raison + ') — tri habituel' }}<span v-if="mi.contexte.presse.memoire && mi.contexte.presse.memoire.articles" data-mi-memoire-veille class="text-slate-400 font-normal"> · 🧠 mémoire de la veille : {{ mi.contexte.presse.memoire.articles }} articles déjà trouvés pour ce bien</span><span v-if="mi.contexte.presse.collecte && !mi.contexte.presse.collecte.erreur" data-mi-collecte class="text-slate-400 font-normal"> · 🗂️ collecte continue : {{ mi.contexte.presse.collecte.articles }} article{{ mi.contexte.presse.collecte.articles > 1 ? 's' : '' }} accumulé{{ mi.contexte.presse.collecte.articles > 1 ? 's' : '' }} par {{ mi.contexte.presse.collecte.requetes }} requêtes rejouées chaque jour{{ mi.contexte.presse.collecte.derniere ? ' (dernière collecte ' + new Date(mi.contexte.presse.collecte.derniere * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')' : ' — en attente du premier passage du cron' }}</span></span>
+                                                        <!-- v37.138 : les compteurs PAR ÉTAPE, et ce qui est nouveau depuis l'analyse précédente -->
+                                                        <span v-if="mi.contexte.presse && mi.contexte.presse.ok" data-mi-etapes class="w-full font-bold text-slate-300">🔢 {{ mi.contexte.presse.lus }} résultats lus par les moteurs → {{ (mi.contexte.presse.candidats || []).length }} actualités candidates → {{ mi.contexte.presse.articles.length }} retenues · annonces : {{ (mi.contexte.presse.annonces || []).length }} lues ({{ (mi.contexte.presse.annonces || []).filter(x => x.classe === 'comparable').length }} comparable{{ (mi.contexte.presse.annonces || []).filter(x => x.classe === 'comparable').length > 1 ? 's' : '' }}, {{ (mi.contexte.presse.annonces || []).filter(x => x.classe !== 'comparable').length }} indication{{ (mi.contexte.presse.annonces || []).filter(x => x.classe !== 'comparable').length > 1 ? 's' : '' }}) · signaux sociaux : {{ (mi.contexte.presse.signaux || []).length }} gardé{{ (mi.contexte.presse.signaux || []).length > 1 ? 's' : '' }}</span>
+                                                        <span v-if="mi.contexte.presse && mi.contexte.presse.ok && mi.contexte.presse.nouveautes" data-mi-nouveautes class="w-full font-bold text-violet-200">{{ texteNouveautes(mi.contexte.presse) }}</span>
+                                                        <span v-if="mi.contexte.presse" data-mi-presse :class="['w-full font-bold', mi.contexte.presse.ok && mi.contexte.presse.articles.length ? 'text-sky-300' : 'text-amber-300']">
+                                                            📰 {{ mi.contexte.presse.ok ? (mi.contexte.presse.articles.length ? mi.contexte.presse.articles.length + ' actualité' + (mi.contexte.presse.articles.length > 1 ? 's' : '') + ' retenue' + (mi.contexte.presse.articles.length > 1 ? 's' : '') + ' avant la réponse — ' + mi.contexte.presse.medias.join(', ') : 'Aucun article de presse sur ' + mi.contexte.presse.lieux.join(' · ') + ' — ' + mi.contexte.presse.requetes + ' requêtes') : 'Revue de presse indisponible — ' + mi.contexte.presse.erreur }}<span v-if="mi.contexte.presse.ko" data-mi-presse-ko class="text-slate-400 font-normal"> · {{ mi.contexte.presse.ko }} source{{ mi.contexte.presse.ko > 1 ? 's' : '' }} injoignable{{ mi.contexte.presse.ko > 1 ? 's' : '' }}</span><span v-if="mi.contexte.presse.lent" data-mi-presse-lent class="text-slate-400 font-normal" :title="mi.contexte.presse.commande"> · mode lent : curl absent du serveur{{ mi.contexte.presse.sautees ? ', ' + mi.contexte.presse.sautees + ' non interrogée' + (mi.contexte.presse.sautees > 1 ? 's' : '') + ' faute de temps' : '' }}</span>
+                                                        </span>
+                                                        <!-- v37.41 : le bilan de chaque média local — un RSS fermé n'est jamais un échec muet -->
+                                                        <details v-if="mi.contexte.presse && mi.contexte.presse.couverture && mi.contexte.presse.couverture.length" data-mi-couverture
+                                                                 :open="uiOuvert('intel.couverture', false)" @toggle="uiFixer('intel.couverture', $event.target.open)" class="w-full">
+                                                            <summary class="cursor-pointer select-none text-slate-400 font-bold">Détail par source ({{ mi.contexte.presse.couverture.filter(c => c.retenus).length }}/{{ mi.contexte.presse.couverture.length }} avec des articles retenus)</summary>
+                                                            <ul class="mt-1 space-y-0.5">
+                                                                <li v-for="c in mi.contexte.presse.couverture" :key="c.domaine" data-mi-media :class="c.retenus ? 'text-slate-200' : 'text-amber-300'">
+                                                                    <b>{{ c.nom }}</b> — {{ c.retenus }} retenu{{ c.retenus > 1 ? 's' : '' }} · {{ c.texte }}
+                                                                </li>
+                                                            </ul>
+                                                        </details>
+                                                    </div>
+                                                    <div class="p-5 bg-slate-100">
+                                                        <!-- Chargement -->
+                                                        <div v-if="mi.loading" class="flex items-center gap-3 text-slate-600 py-4">
+                                                            <span class="inline-block w-5 h-5 border-2 border-slate-300 border-t-sky-600 rounded-full animate-spin"></span>
+                                                            <div>
+                                                                <p class="text-sm font-black">{{ mi.etape === 'memoire' ? 'Lecture de la fiche mémorisée de l’actif…' : (mi.etape === 'presse' ? 'Revue de presse locale…' : (mi.etape === 'tri' ? 'Sélection des actualités pertinentes…' : 'Analyse ciblée par l’IA…')) }}</p>
+                                                                <p class="text-[10px] text-slate-400 font-bold">{{ mi.etape === 'memoire' ? 'Superficie, zonage et contraintes, avant toute requête web' : (mi.etape === 'presse' ? 'Al Marrakchia, Kech24, Le Desk, Hespress… puis Facebook, forums et annonces, en français et en arabe' : (mi.etape === 'tri' ? ((mi.contexte && mi.contexte.presse && mi.contexte.presse.candidats ? mi.contexte.presse.candidats.length : 0) + ' articles trouvés : l’IA garde ceux qui comptent pour CE bien') : 'Les articles lus, puis des requêtes expertes : comparables du même zonage, SDAU, infrastructures')) }}</p>
+                                                            </div>
+                                                        </div>
+                                                        <!-- Erreur -->
+                                                        <div v-else-if="mi.error" class="flex items-start gap-3 py-2">
+                                                            <span class="text-lg leading-none">⚠️</span>
+                                                            <div>
+                                                                <p class="text-sm font-black text-red-700">{{ mi.error }}</p>
+                                                                <button @click="rafraichirMarketIntel(asset)" class="mt-2 text-[10px] font-black uppercase tracking-widest bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg transition-colors">Réessayer</button>
+                                                            </div>
+                                                        </div>
+                                                        <!-- v37.140 — LA CALIBRATION FONCIÈRE (calculée par l'application) ; v37.141 : APRÈS l'analyse (« elle doit venir après l'intelligence marché ») -->
+                                                        <template v-else>
+                                                        <div class="cfo-html text-sm text-slate-800 leading-relaxed" v-html="mi.html"></div>
+                                                        <template v-for="cv in [calibrationVue(asset, mi.contexte && mi.contexte.presse)]" :key="'cv' + asset.id">
+                                                        <section data-calib class="mt-4 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-3">
+                                                            <div data-calib-bandeau class="grid grid-cols-2 md:grid-cols-6 gap-2 text-[11px]">
+                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Valeur retenue</p><p data-calib-valeur class="font-black text-slate-900 text-sm">{{ cv.valeur ? cv.valeur.toLocaleString('fr-FR') + ' DH/m²' : 'non renseignée' }}</p></div>
+                                                                <div class="rounded-xl p-2 col-span-2" :class="cv.valide ? 'bg-emerald-50' : 'bg-amber-50'"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Statut</p><p data-calib-statut :class="['font-bold', cv.valide ? 'text-emerald-800' : 'text-amber-800']">{{ cv.statut }}</p></div>
+                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Confiance</p><p data-calib-confiance :class="['font-black', cv.confiance === 'élevé' ? 'text-emerald-700' : (cv.confiance === 'moyen' ? 'text-sky-700' : 'text-rose-700')]">{{ cv.confiance }}</p></div>
+                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Comparables valides</p><p data-calib-nb class="font-black text-slate-900">{{ cv.nb }}<span class="text-slate-400 font-bold"> dont {{ cv.nbFiables }} fiable{{ cv.nbFiables > 1 ? 's' : '' }}</span></p></div>
+                                                                <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Calibration</p><p data-calib-date class="font-bold text-slate-700">{{ cv.date ? new Date(cv.date).toLocaleDateString('fr-FR') : 'jamais' }}</p></div>
+                                                                <div class="rounded-xl bg-slate-50 p-2 col-span-2 md:col-span-6"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Dernière évolution importante</p><p data-calib-evolution dir="auto" class="font-semibold text-slate-700 truncate">{{ cv.evolution || 'aucune dans cette revue' }}</p></div>
+                                                            </div>
+                                                            <p v-if="cv.nonCalibree" data-calib-non-calibree class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-xs font-black text-amber-900">{{ cv.nonCalibree }}</p>
+                                                            <p v-if="cv.fourchette" data-calib-fourchette class="rounded-xl ring-1 px-3 py-2 text-xs font-bold" :class="cv.fourchette.indicative ? 'bg-amber-50 ring-amber-200 text-amber-900' : 'bg-emerald-50 ring-emerald-200 text-emerald-900'">
+                                                                {{ cv.fourchette.indicative ? 'Fourchette INDICATIVE — annonces seulement, prix demandés (jamais une valeur de marché)' : 'Fourchette des comparables' }} : {{ cv.fourchette.min.toLocaleString('fr-FR') }} – {{ cv.fourchette.max.toLocaleString('fr-FR') }} DH/m² (médiane {{ cv.fourchette.mediane.toLocaleString('fr-FR') }})
+                                                                <button type="button" data-calib-valider @click="validerCalibration(asset, cv)" class="ml-2 px-2 py-0.5 rounded-lg bg-slate-800 text-white text-[10px] font-black">Valider cette calibration</button>
+                                                                <span class="block text-[10px] font-semibold opacity-80">Valider date et fige ce que vous avez vu ; la valeur retenue ne change pas toute seule.</span>
+                                                            </p>
+                                                            <!-- les prix observés : comparables, zonage différent, indications — chacun avec sa catégorie de source -->
+                                                            <div class="overflow-x-auto">
+                                                                <table data-calib-table class="w-full text-[11px]">
+                                                                    <thead><tr class="text-left text-[9px] uppercase tracking-widest text-slate-400"><th class="p-1">Source</th><th class="p-1">Localisation</th><th class="p-1 text-right">Surface</th><th class="p-1 text-right">Prix</th><th class="p-1 text-right">DH/m²</th><th class="p-1">Zonage</th><th class="p-1">Comparabilité</th><th class="p-1">Date</th><th></th></tr></thead>
+                                                                    <tbody>
+                                                                        <tr v-for="o in [...cv.comparables, ...cv.zonageDifferent, ...cv.indications]" :key="o.id" data-calib-obs :data-classe="o.classe" :data-categorie="o.categorie" :data-origine="o.origine" class="border-t border-slate-100 align-top">
+                                                                            <td class="p-1"><span :class="['px-1 rounded text-[9px] font-black uppercase', o.categorie === 'annonce' ? 'bg-amber-100 text-amber-800' : (o.categorie === 'signal' ? 'bg-slate-100 text-slate-500' : 'bg-emerald-100 text-emerald-800')]">{{ CALIB_CATEGORIES[o.categorie] }}</span>
+                                                                                <a v-if="o.url" :href="o.url" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="block text-sky-700 hover:underline truncate max-w-[14rem]">{{ o.titre || o.source || o.url }}</a><span v-else class="block">{{ o.source || '—' }}</span></td>
+                                                                            <td class="p-1" dir="auto">{{ o.localisation || 'inconnue' }}</td>
+                                                                            <td class="p-1 text-right tabular-nums">{{ o.surface_m2 ? Math.round(o.surface_m2).toLocaleString('fr-FR') + ' m²' : 'inconnue' }}</td>
+                                                                            <td class="p-1 text-right tabular-nums">{{ o.prix_total ? Math.round(o.prix_total).toLocaleString('fr-FR') + ' DH' : 'inconnu' }}<span v-if="o.categorie === 'annonce'" class="block text-[9px] text-amber-700 font-bold">prix demandé</span></td>
+                                                                            <td class="p-1 text-right tabular-nums font-bold">{{ o.prixM2 ? o.prixM2.toLocaleString('fr-FR') : 'inconnu' }}<span v-if="o.prixM2 && o.calcule" class="block text-[9px] text-slate-400">calculé</span></td>
+                                                                            <td class="p-1">{{ o.zonage || 'inconnu' }}</td>
+                                                                            <td class="p-1"><span :class="['font-black', o.classe === 'comparable' ? 'text-emerald-700' : (o.classe === 'zonage_different' ? 'text-violet-700' : 'text-slate-500')]">{{ o.classe === 'comparable' ? 'comparable' : (o.classe === 'zonage_different' ? 'zonage différent' : 'indication') }}</span><span v-if="o.raisons && o.raisons.length" class="block text-[9px] text-slate-400">{{ o.raisons.join(' · ') }}</span></td>
+                                                                            <td class="p-1 whitespace-nowrap">{{ o.date || 'inconnue' }}</td>
+                                                                            <td class="p-1 whitespace-nowrap">
+                                                                                <button v-if="o.origine === 'veille'" type="button" data-calib-garder @click="garderAnnonceCalib(asset, o)" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-black" title="Garder cette annonce dans les prix observés de ce bien">📌 Garder</button>
+                                                                                <button v-else type="button" data-calib-retirer @click="retirerObservationCalib(asset, o.id)" class="px-1.5 py-0.5 rounded text-[10px] font-black text-rose-600 hover:bg-rose-50" title="Retirer">✕</button>
+                                                                            </td>
+                                                                        </tr>
+                                                                        <tr v-if="!cv.toutes.length"><td colspan="9" class="p-2 text-center text-slate-400 font-bold">Aucun prix observé pour l’instant.</td></tr>
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                            <div v-if="cv.toutes.some(o => o.surface_m2 && o.prixM2) || cv.valeur" data-calib-graphe class="h-56 relative"><base-chart :config="calibChart(asset, cv)"></base-chart></div>
+                                                            <details data-calib-saisie class="rounded-xl ring-1 ring-slate-200 p-2" :open="uiOuvert('intel.calibSaisie', false)" @toggle="uiFixer('intel.calibSaisie', $event.target.open); calibSaisie.assetId = asset.id">
+                                                                <summary class="cursor-pointer text-[10px] font-black uppercase tracking-widest text-slate-500">➕ Ajouter un prix observé (transaction, agence, référence…)</summary>
+                                                                <div class="mt-2 grid grid-cols-2 md:grid-cols-5 gap-2 text-[11px]">
+                                                                    <label class="flex flex-col">Catégorie<select v-model="calibSaisie.categorie" data-calib-f-categorie class="border rounded px-1 py-0.5"><option v-for="(lib, k) in CALIB_CATEGORIES" :key="k" :value="k">{{ lib }}</option></select></label>
+                                                                    <label class="flex flex-col">Source<input v-model="calibSaisie.source" data-calib-f-source class="border rounded px-1 py-0.5" placeholder="notaire, agence…"></label>
+                                                                    <label class="flex flex-col">Localisation<input v-model="calibSaisie.localisation" data-calib-f-localisation class="border rounded px-1 py-0.5"></label>
+                                                                    <label class="flex items-center gap-1 mt-4"><input type="checkbox" v-model="calibSaisie.memeZone" data-calib-f-zone> même zone que le bien</label>
+                                                                    <label class="flex flex-col">Zonage<input v-model="calibSaisie.zonage" data-calib-f-zonage class="border rounded px-1 py-0.5" placeholder="SHL2, agricole…"></label>
+                                                                    <label class="flex flex-col">Surface (m²)<input type="number" min="0" v-model.number="calibSaisie.surface_m2" data-calib-f-surface class="border rounded px-1 py-0.5"></label>
+                                                                    <label class="flex flex-col">Prix total (DH)<input type="number" min="0" v-model.number="calibSaisie.prix_total" data-calib-f-total class="border rounded px-1 py-0.5"></label>
+                                                                    <label class="flex flex-col">ou prix au m² (DH)<input type="number" min="0" v-model.number="calibSaisie.prix_m2" data-calib-f-m2 class="border rounded px-1 py-0.5"></label>
+                                                                    <label class="flex flex-col">Date<input type="date" v-model="calibSaisie.date" data-calib-f-date class="border rounded px-1 py-0.5"></label>
+                                                                    <label class="flex flex-col">Lien (facultatif)<input v-model="calibSaisie.url" data-calib-f-url class="border rounded px-1 py-0.5" placeholder="https://…"></label>
+                                                                </div>
+                                                                <p v-if="calibSaisie.erreur && calibSaisie.assetId === asset.id" data-calib-f-erreur class="mt-1 text-[11px] font-bold text-rose-700">{{ calibSaisie.erreur }}</p>
+                                                                <button type="button" data-calib-f-ajouter @click="ajouterObservationCalib(asset)" class="mt-2 px-3 py-1 rounded-lg bg-slate-800 text-white text-[10px] font-black uppercase">Ajouter</button>
+                                                            </details>
+                                                        </section>
+                                                        </template>
+                                                        </template>
+                                                        <!-- v37.39 : les articles que l'IA a reçus, numérotés comme ses renvois [n] -->
+                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && mi.contexte.presse.articles.length" data-mi-articles :open="uiOuvert('intel.articles', true)" @toggle="uiFixer('intel.articles', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
+                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">📰 Actualités retenues avant la réponse ({{ mi.contexte.presse.articles.length }})</summary>
+                                                            <ol class="mt-2 space-y-1 text-[11px] text-slate-700 list-decimal pl-5">
+                                                                <li v-for="(ar, k) in mi.contexte.presse.articles" :key="k" data-mi-article>
+                                                                    <span v-if="ar.statut && ar.statut !== 'premiere_analyse'" data-mi-statut :data-statut="ar.statut" :class="['mr-1 px-1 rounded text-[9px] font-black uppercase', ar.statut === 'nouvel_evenement' ? 'bg-violet-600 text-white' : (ar.statut === 'mise_a_jour' ? 'bg-sky-100 text-sky-800' : (ar.statut === 'ancien_decouvert' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-500'))]">{{ ar.statut === 'nouvel_evenement' ? 'nouveau' : (ar.statut === 'mise_a_jour' ? 'mise à jour' : (ar.statut === 'ancien_decouvert' ? 'ancien, découvert récemment' : 'déjà connu')) }}</span>
+                                                                    <span class="font-bold text-slate-500">{{ ar.date || 'sans date' }} · {{ ar.source }}</span> —
+                                                                    <a v-if="ar.lien" :href="ar.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ ar.titre }}</a>
+                                                                    <span v-else dir="auto">{{ ar.titre }}</span>
+                                                                    <span v-if="ar.pertinence != null" data-mi-pertinence class="ml-1 text-[10px] font-bold text-emerald-700" :title="ar.raisonIA">{{ '★'.repeat(ar.pertinence) }}<span v-if="ar.raisonIA" class="text-slate-500 font-semibold"> — {{ ar.raisonIA }}</span></span>
+                                                                </li>
+                                                            </ol>
+                                                        </details>
+                                                        <!-- v37.138 : les annonces — des prix DEMANDÉS ; comparables ou simples indications, avec leurs raisons ; « inconnu » quand l'annonce ne dit pas -->
+                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && (mi.contexte.presse.annonces || []).length" data-mi-annonces :open="uiOuvert('intel.annonces', false)" @toggle="uiFixer('intel.annonces', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
+                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">🏷️ Annonces — prix demandés, pas des ventes ({{ mi.contexte.presse.annonces.filter(x => x.classe === 'comparable').length }} comparables · {{ mi.contexte.presse.annonces.filter(x => x.classe !== 'comparable').length }} indications)</summary>
+                                                            <ul class="mt-2 space-y-1.5 text-[11px] text-slate-700">
+                                                                <li v-for="(x, k) in mi.contexte.presse.annonces" :key="'an' + k" data-mi-annonce :data-classe="x.classe" class="rounded-lg ring-1 px-2 py-1" :class="x.classe === 'comparable' ? 'ring-emerald-300 bg-emerald-50' : 'ring-slate-200 bg-white'">
+                                                                    <span :class="['mr-1 px-1 rounded text-[9px] font-black uppercase', x.classe === 'comparable' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600']">{{ x.classe === 'comparable' ? 'comparable' : 'indication' }}</span>
+                                                                    <a :href="x.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline font-bold">{{ x.titre }}</a>
+                                                                    <span class="block text-[10px] text-slate-500 font-semibold">{{ x.source || x.domaine }} · {{ x.date || 'date inconnue' }} · prix demandé : {{ x.prix_demande ? Math.round(x.prix_demande).toLocaleString('fr-FR') + ' DH' : 'inconnu' }} · au m² : {{ x.prix_m2 ? Math.round(x.prix_m2).toLocaleString('fr-FR') + ' DH' + (x.prix_m2_calcule ? ' (calculé)' : '') : 'inconnu' }} · surface : {{ x.surface_m2 ? Math.round(x.surface_m2).toLocaleString('fr-FR') + ' m²' : 'inconnue' }} · lieu : {{ x.lieu || (x.marrakech ? 'Marrakech (vague)' : 'inconnu') }} · zonage : {{ x.zonage || 'inconnu' }} · titre : {{ x.titre_foncier || 'inconnu' }}</span>
+                                                                    <span v-if="x.raisons && x.raisons.length" data-mi-annonce-raisons class="block text-[10px] text-amber-700 font-bold">non comparable : {{ x.raisons.join(' · ') }}</span>
+                                                                </li>
+                                                            </ul>
+                                                        </details>
+                                                        <!-- v37.138 : les signaux sociaux — traçables, non vérifiés -->
+                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && (mi.contexte.presse.signaux || []).length" data-mi-signaux :open="uiOuvert('intel.signaux', false)" @toggle="uiFixer('intel.signaux', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
+                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">💬 Ce qui se dit localement — signaux non vérifiés ({{ mi.contexte.presse.signaux.length }})</summary>
+                                                            <ul class="mt-2 space-y-1 text-[11px] text-slate-700">
+                                                                <li v-for="(x, k) in mi.contexte.presse.signaux" :key="'sg' + k" data-mi-signal>
+                                                                    <span class="font-bold text-slate-500">{{ x.date || 'sans date' }} · {{ /youtube\.com|youtu\.be/.test(x.plateforme || '') ? '▶ YouTube' : x.plateforme }}</span> —
+                                                                    <a :href="x.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ x.titre }}</a>
+                                                                    <span class="block text-[10px] text-slate-400 font-semibold">lu : {{ x.niveau }}</span>
+                                                                </li>
+                                                            </ul>
+                                                        </details>
+                                                        <!-- v37.142 : LES SOURCES PROPOSÉES — trouvées par la collecte, normalisées, notées ; rien ne s'active sans votre décision -->
+                                                        <details v-if="mi.html && !mi.loading" data-sp :open="uiOuvert('intel.sourcesProposees', false)" @toggle="uiFixer('intel.sourcesProposees', $event.target.open); if ($event.target.open) chargerSourcesProposees(mi.contexte && mi.contexte.presse ? mi.contexte.presse.lieux : [])" class="mt-3 pt-2 border-t border-slate-200">
+                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">🧭 Sources proposées<span v-if="srcProp.charge"> ({{ srcProp.propositions.length }} à décider · {{ srcProp.suivies.length }} suivie{{ srcProp.suivies.length > 1 ? 's' : '' }})</span></summary>
+                                                            <p class="mt-1 text-[10px] text-slate-500">Des sites et des pages trouvés plusieurs fois par la collecte pour ce bien. Le score est calculé sans IA ; ses raisons sont affichées. <b>Rien n'est interrogé sans votre accord</b> : une source acceptée entre dans la collecte au cycle suivant.</p>
+                                                            <p v-if="srcProp.chargement" class="text-[11px] text-slate-500 font-bold mt-2">⏳ Lecture des propositions…</p>
+                                                            <p v-if="srcProp.erreur" data-sp-erreur class="mt-2 rounded-lg bg-rose-50 ring-1 ring-rose-200 px-2 py-1 text-[11px] font-bold text-rose-800">⛔ {{ srcProp.erreur }}</p>
+                                                            <p v-if="srcProp.message" data-sp-message class="mt-2 rounded-lg bg-emerald-50 ring-1 ring-emerald-200 px-2 py-1 text-[11px] font-bold text-emerald-800">{{ srcProp.message }}</p>
+                                                            <div v-if="srcProp.charge" class="mt-2 flex flex-wrap gap-1" data-sp-filtres>
+                                                                <button v-for="f in SP_FILTRES" :key="f[0]" type="button" :data-sp-filtre="f[0]" @click="srcProp.filtre = f[0]"
+                                                                        :class="['px-2 py-0.5 rounded-full text-[10px] font-black', srcProp.filtre === f[0] ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">{{ f[1] }}</button>
+                                                            </div>
+                                                            <p v-if="srcProp.charge && !sourcesProposeesFiltrees.length" data-sp-vide class="mt-2 text-[11px] text-slate-500">Aucune proposition {{ srcProp.filtre === 'toutes' ? '' : 'dans ce filtre ' }}pour l'instant : la collecte en ajoute quand un site revient plusieurs fois.</p>
+                                                            <ul class="mt-2 space-y-2">
+                                                                <li v-for="p in sourcesProposeesFiltrees" :key="p.cle" data-sp-ligne :data-cle="p.cle" :data-type="p.type" class="rounded-xl ring-1 ring-slate-200 p-2 text-[11px]">
+                                                                    <div class="flex flex-wrap items-center gap-1">
+                                                                        <span data-sp-score :class="['px-1.5 rounded font-black', p.score >= 60 ? 'bg-emerald-100 text-emerald-800' : (p.score >= 30 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600')]" :title="'Score ' + p.score + '/100'">{{ p.score }}</span>
+                                                                        <b data-sp-domaine dir="auto" class="text-slate-800">{{ p.page ? p.registrable + '/' + p.page : p.domaine }}</b>
+                                                                        <span class="px-1 rounded bg-slate-100 text-slate-600 font-bold">{{ SP_TYPES[p.type] || p.type }}</span>
+                                                                        <span class="px-1 rounded bg-slate-100 text-slate-600 font-bold uppercase">{{ p.langue }}</span>
+                                                                        <span class="px-1 rounded font-bold" :class="p.confiance === 'forte' ? 'bg-emerald-50 text-emerald-700' : (p.confiance === 'moyenne' ? 'bg-sky-50 text-sky-700' : 'bg-amber-50 text-amber-700')">confiance {{ p.confiance }}</span>
+                                                                        <span class="text-slate-400 font-bold">{{ p.bien === srcProp.bien ? 'ce bien' : 'un autre bien' }}</span>
+                                                                    </div>
+                                                                    <p v-if="p.mention" data-sp-mention class="mt-1 text-[10px] font-black text-amber-700">⚠️ {{ p.mention }} — la page n'est pas lue, seuls les moteurs de recherche la voient.</p>
+                                                                    <p class="mt-1 text-slate-600" data-sp-compteurs>{{ p.occurrences }} apparition{{ p.occurrences > 1 ? 's' : '' }} · {{ p.requetes }} requête{{ p.requetes > 1 ? 's' : '' }} distincte{{ p.requetes > 1 ? 's' : '' }} · {{ p.jours }} jour{{ p.jours > 1 ? 's' : '' }} · vue le {{ new Date(p.dernier).toLocaleDateString('fr-FR') }}</p>
+                                                                    <p v-if="p.exemples && p.exemples[0]" class="mt-0.5" data-sp-exemple>Exemple : <a :href="p.exemples[0].url" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ p.exemples[0].titre }}</a> <span class="text-slate-400">{{ p.exemples[0].date || 'sans date' }}</span></p>
+                                                                    <p class="mt-0.5 text-[10px] text-slate-500" data-sp-raisons>Pourquoi : <span v-for="(r, k) in p.raisons" :key="k" :class="r[0] < 0 ? 'text-rose-600' : 'text-emerald-700'">{{ (r[0] > 0 ? '+' : '') + r[0] }} {{ r[1] }}{{ k < p.raisons.length - 1 ? ' · ' : '' }}</span></p>
+                                                                    <p class="mt-0.5 text-[10px] text-slate-400" data-sp-normalisation>{{ p.normalisation }}</p>
+                                                                    <div class="mt-1 flex flex-wrap gap-1">
+                                                                        <button type="button" data-sp-accepter @click="deciderSourceProposee(p, 'accepter')" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">Accepter</button>
+                                                                        <button type="button" data-sp-ignorer @click="deciderSourceProposee(p, 'ignorer')" class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-black">Ignorer</button>
+                                                                        <button type="button" data-sp-une-fois @click="deciderSourceProposee(p, 'une_fois')" class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-black">Surveiller une fois</button>
+                                                                        <button type="button" data-sp-voir @click="voirExemplesSource(p)" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-black">Voir les exemples</button>
+                                                                        <button type="button" data-sp-modifier @click="modifierSourceProposee(p)" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-black">Modifier avant acceptation</button>
+                                                                    </div>
+                                                                    <ul v-if="srcProp.exemples[p.cle]" data-sp-exemples class="mt-1 pl-3 border-l-2 border-slate-200 space-y-0.5">
+                                                                        <li v-if="srcProp.exemples[p.cle].chargement" class="text-slate-400">⏳</li>
+                                                                        <li v-for="(x, k) in (srcProp.exemples[p.cle].liste || [])" :key="k"><span class="text-slate-400">{{ x.date || 'sans date' }}</span> <a :href="x.url" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ x.titre }}</a><span v-if="x.pertinent" class="text-emerald-700 font-bold"> · nomme le lieu</span></li>
+                                                                    </ul>
+                                                                    <div v-if="srcProp.edition && srcProp.edition.cle === p.cle" data-sp-edition class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-1 text-[10px] bg-slate-50 rounded-lg p-2">
+                                                                        <label class="flex flex-col col-span-2">Nom<input v-model="srcProp.edition.nom" data-sp-e-nom class="border rounded px-1 py-0.5"></label>
+                                                                        <label class="flex flex-col">Type<select v-model="srcProp.edition.type" data-sp-e-type class="border rounded px-1 py-0.5"><option v-for="(lib, k) in SP_TYPES" :key="k" :value="k" :disabled="p.plateforme ? !['reseau', 'video'].includes(k) : ['reseau', 'video'].includes(k)">{{ lib }}</option></select></label>
+                                                                        <label class="flex flex-col">Langue<select v-model="srcProp.edition.langue" data-sp-e-langue class="border rounded px-1 py-0.5"><option value="fr">français</option><option value="ar">arabe</option></select></label>
+                                                                        <label class="flex flex-col">Fréquence<select v-model="srcProp.edition.frequence" data-sp-e-frequence class="border rounded px-1 py-0.5"><option value="quotidienne">quotidienne</option><option value="3h">toutes les 3 h</option><option value="demande">à la demande</option></select></label>
+                                                                        <label class="flex flex-col">Mode<select v-model="srcProp.edition.mode" data-sp-e-mode class="border rounded px-1 py-0.5"><option v-for="(lib, k) in SP_MODES" :key="k" :value="k" :disabled="!!p.plateforme && k !== 'signal'">{{ lib }}</option></select></label>
+                                                                        <label class="flex flex-col">Confiance<select v-model="srcProp.edition.confiance" data-sp-e-confiance class="border rounded px-1 py-0.5"><option value="faible">faible</option><option value="moyenne">moyenne</option><option value="forte" :disabled="!!p.plateforme">forte</option></select></label>
+                                                                        <label class="flex items-center gap-1 mt-3"><input type="checkbox" v-model="srcProp.edition.cebien" data-sp-e-bien> pour ce bien seulement</label>
+                                                                        <label v-if="srcProp.edition.mode === 'recherche'" class="flex flex-col col-span-2">Page de recherche ({q} = mots cherchés)<input v-model="srcProp.edition.flux" data-sp-e-flux class="border rounded px-1 py-0.5" :placeholder="'https://' + p.domaine + '/?s={q}'"></label>
+                                                                        <label class="flex flex-col col-span-2">Requêtes liées (une par ligne)<textarea v-model="srcProp.edition.requetes" data-sp-e-requetes rows="2" class="border rounded px-1 py-0.5"></textarea></label>
+                                                                        <label class="flex flex-col col-span-2">Note<input v-model="srcProp.edition.note" data-sp-e-note class="border rounded px-1 py-0.5"></label>
+                                                                        <p v-if="['rss', 'sitemap'].includes(srcProp.edition.mode)" class="col-span-2 md:col-span-4 text-amber-700 font-bold">Mode enregistré ; la collecte ne lit pas encore les RSS ni les sitemaps : la source sera cherchée par les moteurs en attendant.</p>
+                                                                        <div class="col-span-2 md:col-span-4 flex gap-1">
+                                                                            <button type="button" data-sp-e-accepter @click="validerModifSource(true)" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black">Enregistrer et accepter</button>
+                                                                            <button type="button" data-sp-e-enregistrer @click="validerModifSource(false)" class="px-2 py-0.5 rounded bg-slate-700 text-white text-[10px] font-black">Enregistrer</button>
+                                                                            <button type="button" @click="srcProp.edition = null" class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-black">Annuler</button>
+                                                                        </div>
+                                                                    </div>
+                                                                </li>
+                                                            </ul>
+                                                            <div v-if="srcProp.charge && srcProp.suivies.length" data-sp-suivies class="mt-3">
+                                                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Sources acceptées</p>
+                                                                <ul class="mt-1 space-y-1 text-[11px]">
+                                                                    <li v-for="p in srcProp.suivies" :key="p.cle" data-sp-suivie :data-cle="p.cle" :data-statut="p.statut" class="flex flex-wrap items-center gap-1">
+                                                                        <b dir="auto">{{ (p.config && p.config.nom) || p.domaine }}</b>
+                                                                        <span class="text-slate-400">{{ p.page ? p.registrable + '/' + p.page : p.domaine }} · {{ SP_TYPES[p.type] || p.type }}</span>
+                                                                        <span :class="['px-1 rounded font-bold', p.statut === 'accepted' ? 'bg-emerald-50 text-emerald-700' : (p.statut === 'one_time' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-500')]">{{ SP_STATUTS[p.statut] || p.statut }}</span>
+                                                                        <span v-if="p.mention" class="text-amber-700 font-bold">{{ p.mention }}</span>
+                                                                        <button v-if="p.statut === 'accepted' || p.statut === 'one_time'" type="button" data-sp-pause @click="deciderSourceProposee(p, 'pause')" class="px-1.5 rounded bg-slate-100 text-[10px] font-black">⏸️ Pause</button>
+                                                                        <button v-if="p.statut === 'paused'" type="button" data-sp-reprendre @click="deciderSourceProposee(p, 'reprendre')" class="px-1.5 rounded bg-slate-100 text-[10px] font-black">▶️ Reprendre</button>
+                                                                        <button type="button" data-sp-retirer @click="deciderSourceProposee(p, 'ignorer')" class="px-1.5 rounded text-rose-600 text-[10px] font-black">Retirer</button>
+                                                                    </li>
+                                                                </ul>
+                                                            </div>
+                                                            <details v-if="srcProp.charge" data-sp-ajout :open="uiOuvert('intel.sourceAjout', false)" @toggle="uiFixer('intel.sourceAjout', $event.target.open)" class="mt-3 rounded-xl ring-1 ring-slate-200 p-2">
+                                                                <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">➕ Ajouter une source à la main</summary>
+                                                                <div class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-1 text-[10px]">
+                                                                    <label class="flex flex-col col-span-2">Adresse (site ou page)<input v-model="srcProp.ajout.url" data-sp-a-url class="border rounded px-1 py-0.5" placeholder="https://www.facebook.com/nom-de-la-page"></label>
+                                                                    <label class="flex flex-col col-span-2">Nom<input v-model="srcProp.ajout.nom" data-sp-a-nom class="border rounded px-1 py-0.5"></label>
+                                                                    <label class="flex flex-col">Type<select v-model="srcProp.ajout.type" data-sp-a-type class="border rounded px-1 py-0.5"><option v-for="(lib, k) in SP_TYPES" :key="k" :value="k">{{ lib }}</option></select></label>
+                                                                    <label class="flex flex-col">Langue<select v-model="srcProp.ajout.langue" data-sp-a-langue class="border rounded px-1 py-0.5"><option value="fr">français</option><option value="ar">arabe</option></select></label>
+                                                                    <label class="flex flex-col">Fréquence<select v-model="srcProp.ajout.frequence" data-sp-a-frequence class="border rounded px-1 py-0.5"><option value="quotidienne">quotidienne</option><option value="3h">toutes les 3 h</option><option value="demande">à la demande</option></select></label>
+                                                                    <label class="flex flex-col">Confiance<select v-model="srcProp.ajout.confiance" data-sp-a-confiance class="border rounded px-1 py-0.5"><option value="faible">faible</option><option value="moyenne">moyenne</option><option value="forte">forte</option></select></label>
+                                                                    <label class="flex items-center gap-1"><input type="checkbox" v-model="srcProp.ajout.cebien" data-sp-a-bien> pour ce bien seulement</label>
+                                                                    <label class="flex flex-col col-span-2 md:col-span-3">Note<input v-model="srcProp.ajout.note" data-sp-a-note class="border rounded px-1 py-0.5"></label>
+                                                                </div>
+                                                                <p v-if="srcProp.ajout.aConfirmer" data-sp-a-confirmer class="mt-1 text-[10px] font-bold text-amber-800">{{ srcProp.ajout.aConfirmer }}</p>
+                                                                <button type="button" data-sp-a-ajouter @click="ajouterSourceManuelle(mi.contexte && mi.contexte.presse ? mi.contexte.presse.lieux : [])" class="mt-2 px-3 py-1 rounded-lg bg-slate-800 text-white text-[10px] font-black uppercase">{{ srcProp.ajout.aConfirmer ? 'Confirmer l\'ajout' : 'Ajouter' }}</button>
+                                                                <p class="mt-1 text-[10px] text-slate-400">L'adresse est normalisée (www., m., fr.… regroupés) ; un doublon est signalé, jamais écrasé. La liste des médias (📰 Sources) reste disponible comme avant.</p>
+                                                            </details>
+                                                        </details>
+                                                        <p v-if="mi.html && !mi.loading" class="text-[9px] text-slate-400 font-bold mt-3 pt-2 border-t border-slate-200">
+                                                            Synthèse de l'IA à partir de la presse locale et de recherches web — à recouper avant toute décision d'achat ou de vente.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                </template>
+    </script>
     <script>
-        const { createApp, ref, computed, watch, onMounted, onBeforeUnmount, toRaw, nextTick, reactive } = Vue;
+        const { createApp, ref, computed, watch, onMounted, onBeforeUnmount, toRaw, nextTick, reactive, provide, inject, toRef } = Vue;
+        //  v37.161 — lu tout de suite : le montage de l'appli remplace #app (le gabarit pourrait s'y trouver)
+        const TPL_BLOC_INTEL = (document.getElementById('tpl-bloc-intel') || {}).innerHTML || '<div></div>';
         /*  v37.32 — L'INTERFACE SE SOUVIENT. L'état des tiroirs et accordéons (déplié /
             replié), par APPAREIL, dans le localStorage — jamais dans les données
             financières : ni envoyé au serveur, ni partagé entre deux PC, et déplier un
@@ -9713,12 +9752,25 @@
             }
         };
 
+        //  v37.161 — « PAS DE NEWS NI DE RECHERCHE SUR LA VERSION MOBILE » : le bloc Intelligence marché vivait dans une ligne du tableau
+        //  du bureau, que le téléphone n'affiche pas. Le voici composant : il lit l'état de l'appli (fourni par la racine) et son actif.
+        const BlocIntel = {
+            props: ['asset'],
+            components: { 'base-chart': BaseChart },
+            setup(props) { const e = inject('etatApp') || {}; return Object.assign({}, e, { asset: toRef(props, 'asset') }); },
+            template: TPL_BLOC_INTEL,
+        };
+
         try {
             const app = createApp({
-                components: { 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
+                components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.160 YouTube dans la veille";
+                    const CURRENT_VERSION = "37.161 L'Intelligence marché au téléphone";
                     const CHANGELOG = [
+        { version: "37.161 L'Intelligence marché au téléphone", date: "2026-11-28", changes: [
+            "📱 « PAS DE NEWS NI DE RECHERCHE SUR LA VERSION MOBILE » — l'Intelligence marché (actualités de la zone, signaux locaux, annonces, verdict, calibration, sources proposées) vivait dans une ligne du tableau du bureau, que le téléphone n'affiche pas. L'onglet Wealth du téléphone s'ouvre maintenant sur « 🧠 Intelligence marché » : un bouton par actif (« lancer la recherche » / « ✓ recherche faite — ouvrir ») ; et un 🧠 sur chaque actif des listes. Le bloc s'ouvre en plein écran, « ‹ » pour revenir ; les boutons flottants s'effacent pendant ce temps.",
+            "UN SEUL BLOC — ce n'est pas une copie : le bloc est devenu un composant (bloc-intel), le même au bureau (sous la ligne du tableau, inchangé) et au téléphone ; une amélioration de l'un vaut pour l'autre. PREUVE — test_intel_mobile.mjs (vrai CSS, 390 px) : la liste des actifs, les 🧠, le plein écran du même bloc, l'analyse lisible sans défilement de côté, le retour ; au bureau, le bloc toujours sous la ligne. Les suites du bureau (presse : 120 contrôles, mémoire : 53, sources : 45) passent sans changement.",
+        ] },
         { version: "37.160 YouTube dans la veille", date: "2026-11-28", changes: [
             "▶ « AMÉLIORE LA RECHERCHE EN AJOUTANT D'AUTRES SOURCES, COMME YOUTUBE » — YouTube figurait parmi les sources, mais n'était interrogé qu'à travers Bing et DuckDuckGo (« site:youtube.com … »), qui n'en rendent presque rien. Désormais, à chaque Recherche Éclair et dans la collecte quotidienne : la recherche de YouTube elle-même, triée par date, pour chaque lieu du bien (en français, en arabe et son autre orthographe) — 3 à 4 recherches de plus, sous le plafond des 60.",
             "LA LECTURE — la page de résultats est lue dans ses données (titre, chaîne, description, « il y a 3 jours » / « منذ أسبوعين » convertis en date) ; chaque vidéo qui NOMME le lieu rejoint « 💬 Ce qui se dit localement — signaux non vérifiés », datée, marquée « ▶ YouTube », avec son lien. Une page de consentement ou de blocage est dite « échec » dans le diagnostic de la recherche, jamais inventée.",
@@ -15653,6 +15705,17 @@
                         if (open && !cur.html && !cur.loading) chargerMarketIntel(asset);
                     };
                     const rafraichirMarketIntel = (asset) => chargerMarketIntel(asset);
+                    //  v37.161 — au téléphone : l'Intelligence marché d'un actif, en plein écran (le même bloc qu'au bureau)
+                    const intelMobile = ref(null);
+                    const actifsIntel = computed(() => [...(roiAssets.value || []), ...(stressAssets.value || [])]);
+                    const intelMobileAsset = computed(() => intelMobile.value == null ? null : (actifsIntel.value.find(a => String(a.id) === String(intelMobile.value)) || null));
+                    const ouvrirIntelMobile = (asset) => {
+                        if (!asset) return;
+                        intelMobile.value = asset.id;
+                        const cur = marketIntel.value[asset.id] || {};
+                        if (!cur.open) toggleMarketIntel(asset);   // ouvre, et lance la recherche si elle n'a pas encore été faite
+                    };
+                    const fermerIntelMobile = () => { intelMobile.value = null; };
                     /* ═══ v37.140 — LA CALIBRATION FONCIÈRE (étape 1 : bandeau, prix observés, règles) ════════════════════════════
                        Déterministe et traçable : l'application calcule, le CFO explique. Règles :
                        • moins de 3 comparables réellement proches → aucune nouvelle estimation ;
@@ -29273,7 +29336,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                     watch(() => aCategoriser.value.map(l => l.id + ':' + (l.sure || '') + ':' + (l.source || '')).join('|'),
                           () => _balayerACategoriser(), { immediate: true });
 
-                    return { 
+                    const __etatApp = {
                         CURRENT_VERSION, CHANGELOG, showChangelog, showImportWarning, importDeltas, fileVersionImported, confirmerImport, annulerImport, 
                         activeTab, appMode, modeEdition, fileInput, soldesInitiaux, donneesAnnuelles, projetStudio,
                         // v37.50 : édition du budget sans mode édition
@@ -29475,8 +29538,11 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         semaineDecalage, changerSemaine, saisirSemaineConso, retirerSaisiesCycle,
                         // v37.7 — retour d'écriture
                         serveurDivergent, rafraichissementEnCours, rafraichirDepuisServeur, forcerRechargementServeur, imposerMaVersion,
-                        merlinActive, merlinBubble, toggleMerlin, closeMerlinBubble, askMerlinFollowup
+                        merlinActive, merlinBubble, toggleMerlin, closeMerlinBubble, askMerlinFollowup,
+                        intelMobile, intelMobileAsset, ouvrirIntelMobile, fermerIntelMobile, actifsIntel
                     };
+                    provide('etatApp', __etatApp);   // v37.161 : le composant bloc-intel lit l'état de l'appli
+                    return __etatApp;
                 }
             });
 

@@ -41,7 +41,7 @@ v('  → rien n\'est posé sur le ➕ : v37.62, plus de 🪄 ni de 💾 flottant
   !/'bottom-20 left-4 w-12 h-12 text-xl'/.test(html) && !/'bottom-20 right-4 w-12 h-12 text-xl'/.test(html) && !/fixed bottom-\[8\.5rem\] left-4 z-50 bg-purple-600/.test(html)
   && /data-flottant="saisie"\s+class="fixed bottom-20 right-4/.test(html));
 v('  → 📑 🧠 masqués pendant la saisie rapide et l\'import (ils couvraient Montant, Catégorie, Libellé)',
-  (html.match(/v-if="isMobile && !showSaisieQuickModal && !importBanque\.ouvert"/g) || []).length === 2);
+  (html.match(/v-if="isMobile && !showSaisieQuickModal && !importBanque\.ouvert(?: && !intelMobileAsset)?"/g) || []).length === 2);
 v('  → l\'OCR : thème sombre (canal clair inversé), centimes relus trois fois, 3e lecture « en-tête » si aucun solde',
   /const _ecranSombre = /.test(html) && /mode === 'max'/.test(html) && /for \(const \[dx, k\] of \[\[3, 2\], \[0, 2\], \[3, 3\], \[5, 2\], \[1, 2\]\]\)/.test(html) && /textes\.enTete = 2/.test(html));
 //  Dépôt PUBLIC : tout RIB écrit dans l'appli et les fixtures est fictif
