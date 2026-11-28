@@ -180,6 +180,21 @@ try {
         v('E. « ↩ Annuler la copie » : 2028 disparaît ; 2027 redevient comme avant (Syndic 300 mensuel, 1 flux, épargne 3 000)',
           R.a && R.b && !R.d8 && R.syndic === 300 && !R.per && R.flux === 1 && !R.trace && R.ep === 3000, JSON.stringify(R));
     });
+    await section('F', async () => {
+        //  v37.159 — « c'est quoi ce bouton d'annuler en haut ? » : un rappel discret qui dit ce que c'est, demande avant de défaire, et se congédie
+        await E((st) => { st.ouvrirCopieAnnee(); st.appliquerCopieAnnee(); st.anneeAffichage = 2027; st.appMode = 'previsionnel'; st.activeTab = 'parametres'; });
+        await attendre(400);
+        const txt = (await page.textContent('[data-copie-info]')).replace(/\s+/g, ' ').trim();
+        const titre = await page.getAttribute('[data-copie-info]', 'title');
+        let msg = ''; page.once('dialog', d => { msg = d.message(); d.dismiss(); });
+        await page.click('[data-annuler-copie]'); await attendre(300);
+        const garde = await E((st) => !!st.donneesAnnuelles[2027].copieAnnee && st.donneesAnnuelles[2027].chargesFixes.syndic.valeur === 1275);
+        v('F. en haut de 2027 : « 📋 copié de 2026 le jj/mm/aaaa · défaire · ✕ », expliqué au survol ; « défaire » DEMANDE d\'abord (refusé : rien ne bouge)',
+          /📋 copié de 2026 le \d\d\/\d\d\/\d{4} défaire ?✕/.test(txt) && /Copier vers/.test(titre || '') && /Défaire la copie du [\s\S]* seront perdues/.test(msg) && garde, JSON.stringify({ txt, titre, msg, garde }));
+        await page.click('[data-oublier-copie]'); await attendre(300);
+        const R = await E((st) => ({ trace: !!st.donneesAnnuelles[2027].copieAnnee, syndic: st.donneesAnnuelles[2027].chargesFixes.syndic.valeur }));
+        v('  → « ✕ » : le rappel disparaît, la copie reste (Syndic 1 275)', !R.trace && R.syndic === 1275 && (await page.$$('[data-copie-info]')).length === 0, JSON.stringify(R));
+    });
     v('aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
 } finally {
     await browser.close();

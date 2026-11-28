@@ -585,7 +585,12 @@
                             </button>
                             <!-- v37.158 : copier le Budget et le Calendrier de cette année vers les années à venir -->
                             <button type="button" data-copier-annee @click="ouvrirCopieAnnee" class="bg-indigo-100 text-indigo-800 hover:bg-indigo-200 font-bold px-3 py-1.5 rounded-lg text-xs transition-colors shadow-sm uppercase tracking-wider">📋 Copier vers…</button>
-                            <button v-if="(donneesAnnuelles[anneeAffichage] || {}).copieAnnee" type="button" data-annuler-copie @click="annulerCopieAnnee(anneeAffichage)" :title="'Copiée depuis ' + donneesAnnuelles[anneeAffichage].copieAnnee.de + ' le ' + donneesAnnuelles[anneeAffichage].copieAnnee.le" class="bg-white border border-gray-300 text-gray-600 hover:bg-gray-100 font-bold px-3 py-1.5 rounded-lg text-xs">↩ Annuler la copie de {{ donneesAnnuelles[anneeAffichage].copieAnnee.de }}</button>
+                            <span v-if="(donneesAnnuelles[anneeAffichage] || {}).copieAnnee" data-copie-info class="text-[10px] font-semibold text-gray-500 flex items-center gap-1"
+                                  :title="'Le ' + dateFrCourte(donneesAnnuelles[anneeAffichage].copieAnnee.le) + ', vous avez copié des lignes de ' + donneesAnnuelles[anneeAffichage].copieAnnee.de + ' vers ' + anneeAffichage + ' (bouton « Copier vers… »). « défaire » remet ' + anneeAffichage + ' exactement comme avant cette copie.'">
+                                📋 copié de {{ donneesAnnuelles[anneeAffichage].copieAnnee.de }} le {{ dateFrCourte(donneesAnnuelles[anneeAffichage].copieAnnee.le) }}
+                                <button type="button" data-annuler-copie @click="confirmerAnnulerCopie(anneeAffichage)" class="text-indigo-600 font-black hover:underline">défaire</button>
+                                <button type="button" data-oublier-copie @click="oublierCopieAnnee(anneeAffichage)" title="Garder la copie et ne plus afficher ce rappel" class="text-gray-400 font-black hover:text-gray-600">✕</button>
+                            </span>
                         </div>
                     </div>
                     <!-- v32.80 : patrimoine projeté ramené sur une seule ligne -->
@@ -1758,8 +1763,8 @@
                                 <h3 class="font-black text-gray-700 uppercase tracking-widest text-sm">Mois {{ moisNum }} - {{ nomDuMois(moisNum) }} {{ anneeAffichage }}</h3>
                                 <!-- v37.35 : ce que contient le mois, même fermé — sorties, entrées, virements -->
                                 <span class="flex flex-wrap items-center justify-end gap-1.5" data-mois-resume :data-mois="moisNum">
-                                    <span v-if="operationsAutoAnnee[moisNum].length" data-mois-auto :title="operationsAutoAnnee[moisNum].map(o => o.texte).join('\n')"
-                                          class="text-sm font-black text-amber-800 bg-amber-100 border border-amber-300 px-3 py-1.5 rounded-full whitespace-nowrap">🤖 {{ operationsAutoAnnee[moisNum].length }} posé{{ operationsAutoAnnee[moisNum].length > 1 ? 's' : '' }} par l’appli</span>
+                                    <span v-if="operationsAutoAnnee[moisNum].length" data-mois-auto :title="'Réglé par l’appli :\n' + operationsAutoAnnee[moisNum].map(o => '• ' + o.texte).join('\n')"
+                                          class="text-[11px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full whitespace-nowrap">🤖 {{ operationsAutoAnnee[moisNum].length }}</span>
                                     <span v-if="resumesMois[moisNum].sorties > 0" data-mois-sorties class="text-sm font-black text-red-600 bg-red-100 px-4 py-1.5 rounded-full shadow-inner whitespace-nowrap">{{ formatMAD(resumesMois[moisNum].sorties) }}</span>
                                     <span v-if="resumesMois[moisNum].entrees > 0" data-mois-entrees class="text-sm font-black text-green-700 bg-green-100 px-3 py-1.5 rounded-full shadow-inner whitespace-nowrap">+ {{ formatMAD(resumesMois[moisNum].entrees) }}</span>
                                     <span v-if="resumesMois[moisNum].virements > 0" data-mois-virements :title="formatMAD(resumesMois[moisNum].montantVirements) + ' transférés entre vos comptes'"
@@ -1768,11 +1773,10 @@
                             </div>
                             <div v-show="moisOuverts.includes(moisNum)" class="p-4 md:p-6 bg-white space-y-3">
                                 <!-- v37.155 : ce que l'appli a posé, changé ou retiré ce mois — toujours affiché -->
-                                <div v-if="operationsAutoAnnee[moisNum].length" data-mois-auto-detail class="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-1.5">
-                                    <p class="text-[10px] font-black uppercase tracking-widest text-amber-800">🤖 Posé par l’appli ce mois</p>
-                                    <div v-for="op in operationsAutoAnnee[moisNum]" :key="op.cle" data-mois-auto-ligne :data-type="op.type" class="flex items-start gap-2 text-[12px]">
-                                        <span class="shrink-0">{{ op.icone }}</span>
-                                        <span :class="['flex-1 font-bold', op.type === 'retrait' ? 'text-gray-500' : 'text-gray-800']">{{ op.texte }}<span class="block text-[10px] font-semibold text-amber-700">{{ op.par }}</span></span>
+                                <!-- v37.159 : allégé — une ligne par effet, en clair ; qui l'a fait et quand, au survol -->
+                                <div v-if="operationsAutoAnnee[moisNum].length" data-mois-auto-detail class="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-1.5 space-y-0.5">
+                                    <div v-for="op in operationsAutoAnnee[moisNum]" :key="op.cle" data-mois-auto-ligne :data-type="op.type" :title="op.par" class="text-[11px] font-semibold text-amber-900 leading-snug">
+                                        🤖 <span :class="op.type === 'retrait' ? 'text-gray-500' : ''">{{ op.texte }}</span>
                                     </div>
                                 </div>
                                 <div v-for="depense in getDepensesMois(moisNum, anneeAffichage)" :key="depense.id" :data-dep-id="depense.id" class="bg-gray-50 rounded-xl group border border-transparent hover:border-slate-200 transition-all">
@@ -9713,8 +9717,13 @@
             const app = createApp({
                 components: { 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.158 Copier une année, en choisissant quoi";
+                    const CURRENT_VERSION = "37.159 Moins d'annonces, plus claires";
                     const CHANGELOG = [
+        { version: "37.159 Moins d'annonces, plus claires", date: "2026-11-28", changes: [
+            "🤫 « C'EST TROP LOURD CES ANNONCES, EN PLUS JE NE SAIS PAS CE QU'ELLES FONT CONCRÈTEMENT, ET C'EST QUOI CE BOUTON D'ANNULER EN HAUT DE LA PAGE ? » — au Calendrier, l'en-tête d'un mois ne porte plus qu'une petite pastille « 🤖 2 » (le détail au survol) ; dans le mois, une ligne discrète par effet, dite en clair : « Épargne « Epargne urgence » : 14 250 DH versés ce mois au lieu de 5 000 DH », « Virement ajouté : … », « Ancien virement supprimé (remplacé) : … », « Virement remplacé par l'épargne « … » : … », « Doublon supprimé : … » ; qui l'a fait et quand, au survol.",
+            "LE BOUTON DU HAUT — « ↩ Annuler la copie de 2026 » devient un rappel discret : « 📋 copié de 2026 le jj/mm/aaaa · défaire · ✕ », expliqué au survol (« vous avez copié des lignes de 2026 vers 2027 avec Copier vers… ») ; « défaire » demande d'abord (les changements faits depuis dans l'année seraient perdus) ; « ✕ » garde la copie et efface le rappel. Au passage : ce rappel ne pouvait pas s'afficher (une fonction au nom commençant par « _ » n'est pas lisible depuis l'écran) — corrigé.",
+            "PREUVE — test_operations_auto.mjs (pastille et lignes en clair) ; test_copie_annee.mjs (section F : le rappel, sa bulle, « défaire » qui demande — refusé, rien ne bouge —, « ✕ » qui garde la copie).",
+        ] },
         { version: "37.158 Copier une année, en choisissant quoi", date: "2026-11-27", changes: [
             "📋 « JE VEUX POUVOIR COPIER LES INPUTS DU CALENDRIER PLURIANNUEL ET DU BUDGET STRUCTUREL DE 2026 À 2027 — JE NE VEUX PAS CHANGER CHAMP PAR CHAMP SUR CHAQUE ANNÉE » + « ET JE PEUX CHOISIR CE QUE JE COPIE » — à côté de « + Nouvelle année » : « 📋 Copier vers… ». Vers une ou plusieurs années à venir, ou une année créée pour l'occasion.",
             "CHOISIR — six rubriques à cocher (Revenus, Charges fixes, Charges variables, Épargne · Flux exceptionnels, Virements), et dans chacune, ligne par ligne (« ▸ choisir », tout / rien). Budget : chaque ligne cochée REMPLACE la même ligne de l'année cible (montant, compte, jour, rythme, nom), le pointage repart à zéro, les lignes propres à la cible sont gardées, les lignes vides de remplissage ne sont jamais copiées. Les montants variables selon le mois : seulement si on coche l'option — jamais ceux d'« Adapter au potentiel », propres à l'année source. Calendrier : flux et virements au même mois, AJOUTÉS sans doubler ceux déjà présents (pas les virements posés par l'appli, ni les reports d'un cycle). L'aperçu dit, année par année, ce qui va changer. « ↩ Annuler la copie de 2026 » (à côté de l'année) remet l'année comme avant — ou la retire si elle avait été créée.",
@@ -17826,6 +17835,14 @@
                         copieAnnee.value = null;
                         return faits;
                     };
+                    //  v37.159 : « c'est quoi ce bouton d'annuler en haut de la page ? » — il dit ce qu'il est, demande avant de défaire
+                    //  (les changements faits dans l'année depuis la copie seraient perdus), et peut être congédié.
+                    const confirmerAnnulerCopie = (an) => {
+                        const r = ((donneesAnnuelles.value || {})[Number(an)] || {}).copieAnnee; if (!r) return false;
+                        if (!confirm('Défaire la copie du ' + _dateFr(r.le) + ' (de ' + r.de + ' vers ' + an + ') ?\n\n' + an + ' redeviendra exactement comme avant cette copie — les modifications faites depuis dans ' + an + ' (Budget, Calendrier) seront perdues.')) return false;
+                        return annulerCopieAnnee(an);
+                    };
+                    const oublierCopieAnnee = (an) => { const d = (donneesAnnuelles.value || {})[Number(an)]; if (d && d.copieAnnee) { delete d.copieAnnee; handleDataChange(); } };
                     const annulerCopieAnnee = (an) => {
                         const D = donneesAnnuelles.value, d = D[Number(an)], r = d && d.copieAnnee;
                         if (!r) return false;
@@ -21619,9 +21636,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const out = [], aj = d.alimentationJusteBesoin, rc = d.recalibrage;
                         const parQui = (le) => (rc && rc.le === le ? 'Recalibrer ' + a : 'Alimentation au juste besoin') + (le ? ', le ' + _dateFr(le) : '');
                         (d.virementsInternes || []).filter(v => v && v.origine === 'juste_besoin' && Number(v.mois) === M).forEach(v =>
-                            out.push({ cle: 'aj+' + v.id, type: 'ajout', icone: '🔄', texte: 'Virement posé : ' + _libVirement(v), par: parQui(aj && aj.le) }));
+                            out.push({ cle: 'aj+' + v.id, type: 'ajout', icone: '🔄', texte: 'Virement ajouté : ' + _libVirement(v), par: parQui(aj && aj.le) }));
                         ((aj && aj.retires) || []).filter(x => x && Number(x.an) === a && x.v && Number(x.v.mois) === M).forEach((x, i) =>
-                            out.push({ cle: 'aj-' + (x.v.id || i), type: 'retrait', icone: '🗑️', texte: 'Ancien virement retiré (remplacé) : ' + _libVirement(x.v), par: parQui(aj && aj.le) }));
+                            out.push({ cle: 'aj-' + (x.v.id || i), type: 'retrait', icone: '🗑️', texte: 'Ancien virement supprimé (remplacé) : ' + _libVirement(x.v), par: parQui(aj && aj.le) }));
                         (Array.isArray(d.epargne) ? d.epargne : Object.values(d.epargne || {})).forEach(o => {
                             const ap = o && o.adapteePotentiel;
                             if (!ap || Number(ap.an) !== a) return;
@@ -21629,14 +21646,14 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             if (ap.mois && ap.mois[M] !== undefined) {
                                 const red = ap.plafonnes && ap.plafonnes[M] !== undefined;
                                 out.push({ cle: 'ep' + o.id, type: 'epargne', icone: '⚖️', par,
-                                           texte: '« ' + nom + ' » : ' + formatMAD(ap.mois[M]) + ' ce mois (montant de base ' + formatMAD(o.valeur) + ')'
-                                                  + (red ? ' — réduit au lieu de ' + formatMAD(ap.plafonnes[M]) + ' pour que ' + getNomCompte(ap.compteSource || o.sourceCompte || 'courant') + ' reste ≥ 0' : '') });
+                                           texte: 'Épargne « ' + nom + ' » : ' + formatMAD(ap.mois[M]) + ' versés ce mois au lieu de ' + formatMAD(o.valeur)
+                                                  + (red ? ' (réduit pour que ' + getNomCompte(ap.compteSource || o.sourceCompte || 'courant') + ' ne passe pas sous zéro)' : '') });
                             }
                             (ap.virementsAbsorbes || []).filter(v => v && Number(v.mois) === M).forEach((v, i) =>
-                                out.push({ cle: 'ab' + o.id + '-' + (v.id || i), type: 'retrait', icone: '📥', texte: 'Virement intégré à « ' + nom + ' » (retiré du Calendrier) : ' + _libVirement(v), par }));
+                                out.push({ cle: 'ab' + o.id + '-' + (v.id || i), type: 'retrait', icone: '📥', texte: 'Virement remplacé par l’épargne « ' + nom + ' » : ' + _libVirement(v), par }));
                         });
                         (d.doublonsRetires || []).filter(x => x && x.v && Number(x.v.mois) === M).forEach((x, i) =>
-                            out.push({ cle: 'db' + (x.v.id || i) + '-' + i, type: 'retrait', icone: '🧹', texte: 'Doublon retiré : ' + _libVirement(x.v), par: (rc && rc.le === x.le ? 'Recalibrer ' + a : 'Retirer les doublons') + ', le ' + _dateFr(x.le) }));
+                            out.push({ cle: 'db' + (x.v.id || i) + '-' + i, type: 'retrait', icone: '🧹', texte: 'Doublon supprimé : ' + _libVirement(x.v), par: (rc && rc.le === x.le ? 'Recalibrer ' + a : 'Retirer les doublons') + ', le ' + _dateFr(x.le) }));
                         return out;
                     };
                     const operationsAutoAnnee = computed(() => {
@@ -29422,7 +29439,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         tachesPilotage, tachesATraiter, tachesTerminees, tachesGroupees,
                         resteATraiterPilotage, totalTraitePilotage, pilotageTermineOuvert, revenusRestantsPilotage,
                         entreesPilotage, tiroirsPilotage, dejaValidePilotage, suspendusPilotage, restesCyclePrecedent, ciblesReport, resteCible, resteMarquerPaye, resteReporter, resteClore,
-                        tachesSansDate, valeurEffective, copieAnnee, ouvrirCopieAnnee, apercuCopieAnnee, RUBRIQUES_COPIE, lignesSourceCopie, basculerLigneCopie, toutesLignesCopie, appliquerCopieAnnee, annulerCopieAnnee, planCopieAnnee, actionReleve, ouvrirActionReleve, enregistrerActionReleve, supprimerActionReleve, allerAActionReleve, operationsAutoDuMois, operationsAutoAnnee, resumeExceptions, propositionAdaptation, proposerAdaptation, validerAdaptation, basDuCompteAdapte: _basDuCompte, cleDeCompte, buildJournalReleve: _buildJournalReleve, PERIODICITES_FIXES, periodiciteDe, estMoisDePaiement, moisDePaiement, mensuelLisse, resumePeriodicite, choisirPeriodicite, choisirDepartPeriodicite,
+                        tachesSansDate, valeurEffective, copieAnnee, ouvrirCopieAnnee, confirmerAnnulerCopie, oublierCopieAnnee, dateFrCourte: _dateFr, apercuCopieAnnee, RUBRIQUES_COPIE, lignesSourceCopie, basculerLigneCopie, toutesLignesCopie, appliquerCopieAnnee, annulerCopieAnnee, planCopieAnnee, actionReleve, ouvrirActionReleve, enregistrerActionReleve, supprimerActionReleve, allerAActionReleve, operationsAutoDuMois, operationsAutoAnnee, resumeExceptions, propositionAdaptation, proposerAdaptation, validerAdaptation, basDuCompteAdapte: _basDuCompte, cleDeCompte, buildJournalReleve: _buildJournalReleve, PERIODICITES_FIXES, periodiciteDe, estMoisDePaiement, moisDePaiement, mensuelLisse, resumePeriodicite, choisirPeriodicite, choisirDepartPeriodicite,
                         // Exposé pour les tests : le constructeur du Relevé.
                         // Exposé pour les tests : le rang du jour dans le cycle, seul
                         // arbitre du classement retard / cette semaine / plus tard.

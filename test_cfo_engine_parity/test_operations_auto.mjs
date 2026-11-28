@@ -122,23 +122,23 @@ try {
         O = await ops();
         console.log('    par mois :', JSON.stringify(O, null, 1).slice(0, 1500));
         const tous = Object.values(O).flat();
-        v('C. après « Recalibrer 2026 » : le doublon de décembre est dit, dans décembre (« 🧹 Doublon retiré : 1 000 DH de Compte Salaire vers … (le 15) »)',
-          R.db === 1 && (O[12] || []).some(x => /^retrait 🧹 Doublon retiré : 1.000 DH de Compte Salaire vers Dépenses Annuelles & Projets \(le 15\) \| Recalibrer 2026/.test(x.replace(/\s/g, ' '))), JSON.stringify(O[12]));
-        v('  → chaque virement posé pour le Courant est dit dans SON mois (« 🔄 Virement posé : … de Compte Salaire vers Compte Courant »)',
-          R.aj.length >= 1 && R.aj.every(([m, mt]) => (O[m] || []).some(x => /^ajout 🔄 Virement posé : .* de Compte Salaire vers Compte Courant/.test(x))), JSON.stringify({ aj: R.aj, O }));
-        v('  → les mois de l\'épargne réadaptée sont dits (« ⚖️ « Alimentation… » : X ce mois (montant de base 3 000 DH) »)',
-          R.ep && Object.keys(R.ep).length >= 1 && Object.keys(R.ep).every(m => (O[m] || []).some(x => /^epargne ⚖️ « Alimentation Dépenses Annuelles & Projets » : .* ce mois \(montant de base 3.000 DH\)/.test(x.replace(/\s/g, ' ')))), JSON.stringify({ ep: R.ep, O }));
+        v('C. après « Recalibrer 2026 » : le doublon de décembre est dit, dans décembre (« 🧹 Doublon supprimé : 1 000 DH de Compte Salaire vers … (le 15) »)',
+          R.db === 1 && (O[12] || []).some(x => /^retrait 🧹 Doublon supprimé : 1.000 DH de Compte Salaire vers Dépenses Annuelles & Projets \(le 15\) \| Recalibrer 2026/.test(x.replace(/\s/g, ' '))), JSON.stringify(O[12]));
+        v('  → chaque virement posé pour le Courant est dit dans SON mois (« 🔄 Virement ajouté : … de Compte Salaire vers Compte Courant »)',
+          R.aj.length >= 1 && R.aj.every(([m, mt]) => (O[m] || []).some(x => /^ajout 🔄 Virement ajouté : .* de Compte Salaire vers Compte Courant/.test(x))), JSON.stringify({ aj: R.aj, O }));
+        v('  → les mois de l\'épargne réadaptée sont dits (« ⚖️ Épargne « Alimentation… » : X versés ce mois au lieu de 3 000 DH »)',
+          R.ep && Object.keys(R.ep).length >= 1 && Object.keys(R.ep).every(m => (O[m] || []).some(x => /^epargne ⚖️ Épargne « Alimentation Dépenses Annuelles & Projets » : .* versés ce mois au lieu de 3.000 DH/.test(x.replace(/\s/g, ' ')))), JSON.stringify({ ep: R.ep, O }));
         v('  → et qui l\'a fait : « Recalibrer 2026, le jj/mm/aaaa »', tous.length >= 3 && tous.every(x => /\| (Recalibrer 2026|Adapter au potentiel|Alimentation au juste besoin|Retirer les doublons), le \d\d\/\d\d\/\d{4}$/.test(x)), JSON.stringify(tous));
     });
 
     await section('D', async () => {
         await E((st) => { st.appMode = 'previsionnel'; st.activeTab = 'irregulieres'; }); await attendre(600);
         const H = await page.$$eval('[data-mois-auto]', els => els.map(e => [e.closest('[data-mois-resume]').dataset.mois, e.textContent.replace(/\s+/g, ' ').trim()]));
-        const attendu = Object.entries(O).map(([m, l]) => [String(m), '🤖 ' + l.length + ' posé' + (l.length > 1 ? 's' : '') + ' par l’appli']);
-        v('D. Calendrier : l\'en-tête de chaque mois concerné, MÊME FERMÉ, dit « 🤖 N posé(s) par l’appli »', JSON.stringify(H) === JSON.stringify(attendu), JSON.stringify({ H, attendu }));
+        const attendu = Object.entries(O).map(([m, l]) => [String(m), '🤖 ' + l.length]);
+        v('D. Calendrier : l\'en-tête de chaque mois concerné, MÊME FERMÉ, porte une petite pastille « 🤖 N » (le détail au survol)', JSON.stringify(H) === JSON.stringify(attendu), JSON.stringify({ H, attendu }));
         await E((st) => { st.moisOuverts.splice(0, st.moisOuverts.length, 12); }); await attendre(300);
         const L = await page.$$eval('[data-mois-auto-detail] [data-mois-auto-ligne]', els => els.filter(e => e.offsetParent !== null).map(e => e.dataset.type + ' ' + e.textContent.replace(/\s+/g, ' ').trim()));
-        v('  → décembre ouvert : « 🤖 Posé par l’appli ce mois », une ligne par opération (doublon, épargne…)', L.length === (O[12] || []).length && L.some(x => /Doublon retiré/.test(x)), JSON.stringify(L));
+        v('  → décembre ouvert : une ligne discrète par effet, en clair (doublon, épargne…) ; qui et quand au survol', L.length === (O[12] || []).length && L.some(x => /Doublon supprimé/.test(x)), JSON.stringify(L));
         const auto = await E((st) => { const mois = (st.donneesAnnuelles[2026].virementsInternes || []).filter(v => v.origine === 'juste_besoin').map(v => v.mois); return [...new Set(mois)]; });
         await E((st, ms) => { st.moisOuverts.splice(0, st.moisOuverts.length, ...ms); }, auto); await attendre(300);
         const badges = await page.$$eval('[data-vir-auto]', els => els.filter(e => e.offsetParent !== null).length);
