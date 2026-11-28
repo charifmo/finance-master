@@ -124,6 +124,13 @@ const presse = http.createServer(async (req, res) => {
     if (u.hostname === 'marrakech7.com') { await attendre(3500); return html('<!DOCTYPE html><html><body></body></html>'); }   // trop lent : délai de 2 s
     if (u.pathname === '/bing') { res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8' });
         return res.end(q.startsWith('site:kech24.com ') && q.includes('واحة سيدي ابراهيم') ? BING_KECH24 : rss([])); }
+    //  v37.160 — YouTube (page de résultats, données « ytInitialData ») : une vidéo de la commune pour « Ouahat Sidi Brahim », rien pour les autres lieux
+    if (u.pathname === '/youtube') {
+        const yq = u.searchParams.get('search_query') || '';
+        const vids = yq.includes('Ouahat Sidi Brahim') ? [{ videoRenderer: { videoId: 'oUaHaT12345', title: { runs: [{ text: 'Ouahat Sidi Brahim : la commune présente le projet de route vers la RN9' }] },
+            ownerText: { runs: [{ text: 'Marrakech TV' }] }, publishedTimeText: { simpleText: 'il y a 5 jours' }, detailedMetadataSnippets: [{ snippetText: { runs: [{ text: 'Session du conseil communal' }] } }] } }] : [];
+        return html('<html><body><script>var ytInitialData = ' + JSON.stringify({ contents: { sectionListRenderer: { contents: [{ itemSectionRenderer: { contents: vids } }] } } }) + ';</script></body></html>');
+    }
     //  v37.111 — les moteurs du web : DuckDuckGo (page HTML) trouve un post public d'un groupe Facebook ; Bing web, rien
     if (u.pathname === '/web/ddg') return html(q.includes('site:facebook.com') && q.includes('Ouahat Sidi Brahim')
         ? '<html><body><div class="results"><div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=' + encodeURIComponent('https://www.facebook.com/groups/ouahat/posts/42') + '&amp;rut=x">Ouahat Sidi Brahim : réunion des ayants droit sur la bande RN9</a>'
@@ -201,7 +208,7 @@ fs.writeFileSync(path.join(F, 'finance_data.json'), JSON.stringify(fx));
 const src = JSON.parse(fs.readFileSync(path.join(RACINE, 'veille_sources.json'), 'utf8'));
 src.delai_s = 2;
 src.moteurs = src.moteurs.map(m => ({ ...m, gabarit: m.role === 'site' ? `http://127.0.0.1:${pPresse}/bing?q={q}`
-    : (m.role === 'web' ? `http://127.0.0.1:${pPresse}/web/${m.id}?q={q}` : `http://127.0.0.1:${pPresse}/gnews?q={q}&hl=${m.langue}`) }));
+    : (m.role === 'web' ? `http://127.0.0.1:${pPresse}/web/${m.id}?q={q}` : (m.role === 'video' ? `http://127.0.0.1:${pPresse}/youtube?search_query={q}` : `http://127.0.0.1:${pPresse}/gnews?q={q}&hl=${m.langue}`)) }));
 // les sites en http:// (le proxy local les joue) ; Al Marrakchia garde un ancien réglage « &feed=rss2 », qui ne doit jamais partir
 src.sources = src.sources.map(s => s.flux ? { ...s, flux: s.flux.replace('https://', 'http://') + (s.domaine === 'almarrakchia.net' ? '&feed=rss2' : '') } : s);
 const ecrireSources = (plus = {}) => fs.writeFileSync(path.join(F, 'veille_sources.json'), JSON.stringify({ ...src, ...plus }));
@@ -300,7 +307,7 @@ try {
     recues.length = 0;
     const inj = await revue({ action: 'revue', lieux: ['http://169.254.169.254/latest/meta-data'], sujets: [] });
     v('une URL envoyée comme lieu n\'est qu\'un texte : seule la presse configurée est appelée',
-      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com'].includes(x.hote))
+      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg', '/youtube'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com'].includes(x.hote))
       && !/[:/]/.test(inj.d.termes.lieux[0]), JSON.stringify(inj.d?.termes));
   });
 
@@ -388,14 +395,15 @@ try {
       liens.some(l => l.t === '🔗 almarrakchia.net' && l.href === 'https://news.google.com/rss/articles/A1') && !liens.some(l => l.t === '🔗 news.google.com'), JSON.stringify(liens));
     const medias = await page.$$eval('tr [data-mi-media]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     v('la carte détaille chaque média local, porte par porte (Google, page de recherche, Bing, accueil)',
-      medias.length === 8 && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
+      medias.length === 9 && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
       && medias.some(m => /Marrakech 7 — 0 retenu .*page de recherche du site : échec \(pas de réponse en 2 s\).*page d'accueil : échec \(pas de réponse en 2 s\)/.test(m)), JSON.stringify(medias));
-    v('v37.111 : la carte détaille aussi les familles — réseaux sociaux (1 retenu par DuckDuckGo), forums, annonces',
-      medias.some(m => /^Réseaux sociaux \(facebook\.com, instagram\.com, youtube\.com\) — 1 retenu · Bing \(web\) : aucun article · DuckDuckGo : 1 article$/.test(m))
+    v('v37.111 : la carte détaille aussi les familles — réseaux sociaux (2 signaux : le post trouvé par DuckDuckGo et la vidéo YouTube), forums, annonces',
+      medias.some(m => /^Réseaux sociaux \(facebook\.com, instagram\.com, youtube\.com\) — 2 retenus · Bing \(web\) : aucun article · DuckDuckGo : 1 article$/.test(m))
       && medias.some(m => /^Forums \(/.test(m)) && medias.some(m => /^Annonces immobilières \(avito\.ma/.test(m)), JSON.stringify(medias));
     //  v37.138 : le post Facebook n'est plus une « actualité » numérotée — il est dans les SIGNAUX LOCAUX, non vérifiés, avec son lien
-    v('  → v37.138 : le post Facebook est dans les SIGNAUX LOCAUX (pas parmi les actualités), marqué non vérifié, avec son lien et le niveau de lecture',
-      /\[S1\] (www\.)?facebook\.com · sans date — « Ouahat Sidi Brahim : réunion des ayants droit/.test(qN) && qN.includes('https://www.facebook.com/groups/ouahat/posts/42')
+    v('  → v37.138 : le post Facebook est dans les SIGNAUX LOCAUX (pas parmi les actualités), marqué non vérifié, avec son lien et le niveau de lecture — v37.160 : la vidéo YouTube datée passe devant',
+      /\[S2\] (www\.)?facebook\.com · sans date — « Ouahat Sidi Brahim : réunion des ayants droit/.test(qN)
+      && /\[S1\] youtube\.com · \d{4}-\d\d-\d\d — « Ouahat Sidi Brahim : la commune présente le projet de route vers la RN9/.test(qN) && qN.includes('https://www.youtube.com/watch?v=oUaHaT12345') && qN.includes('https://www.facebook.com/groups/ouahat/posts/42')
       && qN.includes('« signal non vérifié »') && qN.includes("ni l'accès au post complet ni sa véracité") && !lignes.some(l => /facebook/i.test(l)), (qN.match(/SIGNAUX LOCAUX[\s\S]{0,400}/) || [''])[0]);
     v('  → les familles ne sont pas citées comme « médias locaux muets »', !/Médias locaux sans article retenu ici : [^\n]*(Forums|Annonces|groupe:)/.test(qN));
     const arts = await page.$$eval('tr [data-mi-article]', els => els.map(e => ({ t: e.innerText, href: e.querySelector('a')?.getAttribute('href') || null })));

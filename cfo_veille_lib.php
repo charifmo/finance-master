@@ -161,10 +161,10 @@ function cfo_vp_url(string $gabarit, string $q): string { return str_replace('{q
  * 'specifique' : la requête exige le lieu exact — tout article rendu le concerne.
  */
 function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
-    $moteurs = []; $secondaires = []; $webs = [];
+    $moteurs = []; $secondaires = []; $webs = []; $videos = [];
     foreach ($cfg['moteurs'] ?? [] as $m) {
         if (empty($m['gabarit'])) continue;
-        if (($m['role'] ?? '') === 'site') $secondaires[] = $m; elseif (($m['role'] ?? '') === 'web') $webs[] = $m; else $moteurs[$m['langue'] ?? 'fr'] = $m;
+        if (($m['role'] ?? '') === 'site') $secondaires[] = $m; elseif (($m['role'] ?? '') === 'web') $webs[] = $m; elseif (($m['role'] ?? '') === 'video') $videos[] = $m; else $moteurs[$m['langue'] ?? 'fr'] = $m;
     }
     // v37.40 : un média mis en pause depuis l'écran n'est pas interrogé
     $sources = array_values(array_filter($cfg['sources'] ?? [], fn($s) => ($s['actif'] ?? true) !== false && !empty($s['domaine'])));
@@ -195,6 +195,17 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
                 'specifique' => $specifique, 'url' => cfo_vp_url($moteurs[$lg]['gabarit'], $q)] + $plus;
     };
     $strict = []; $theme = []; $pages = []; $second = []; $accueil = []; $zone = [];
+    //  v37.160 — « AMÉLIORE LA RECHERCHE EN AJOUTANT D'AUTRES SOURCES, COMME YOUTUBE » : YouTube n'était interrogé qu'à travers Bing et
+    //  DuckDuckGo (« site:youtube.com … ») qui n'en rendent presque rien. Maintenant, la recherche de YouTube elle-même, triée par date,
+    //  pour chaque lieu (le premier en français, le premier en arabe et son autre orthographe, le second) — 4 au plus.
+    $vid = [];
+    if ($videos && $tousLieux) {
+        $ordre = array_values(array_unique(array_merge(array_slice($parLangue['fr'], 0, 1), array_slice($ortho($parLangue['ar'][0] ?? ''), 0, 2), array_slice($parLangue['fr'], 1, 1), array_slice($parLangue['ar'], 1, 1))));
+        foreach (array_slice(array_values(array_filter($ordre, fn($l) => trim((string)$l) !== '')), 0, 4) as $l)
+            foreach ($videos as $m) $vid[] = ['type' => 'moteur', 'canal' => (string)($m['id'] ?? 'video'), 'nom' => (string)($m['nom'] ?? 'vidéo'), 'libelle' => (string)($m['nom'] ?? 'vidéo') . ' · ' . $l,
+                'q' => cfo_vp_guillemets($l), 'langue' => cfo_vp_arabe($l) ? 'ar' : 'fr', 'specifique' => true, 'url' => cfo_vp_url($m['gabarit'], cfo_vp_guillemets($l)),
+                'format' => (string)($m['format'] ?? ''), 'domaine' => (string)($m['domaine'] ?? 'youtube.com'), 'media' => (string)($m['nom'] ?? 'YouTube')];
+    }
     foreach ($locales as $s) {
         $lg = $langue($s);
         if ($tousLieux) {
@@ -292,7 +303,7 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
             'libelle' => 'zone · grands projets (Bing)', 'q' => $q, 'langue' => 'fr', 'specifique' => false, 'url' => cfo_vp_url($m['gabarit'], $q)];
     }
     if ($suj['ar']) $zone[] = $moteur('ar', 'مراكش ' . cfo_vp_ou($suj['ar']), false, 'zone (مراكش)');
-    return array_slice(array_values(array_filter(array_merge($strict, $theme, $projets, $catal, $webGroupes, $pages, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
+    return array_slice(array_values(array_filter(array_merge($strict, $theme, $vid, $projets, $catal, $webGroupes, $pages, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
 }
 
 /** v37.42 : l'adresse de recherche d'un site, sans demande de flux (« &feed=rss2 », « /feed/ », « format=rss ») — on lit la PAGE. */
@@ -882,6 +893,7 @@ function cfo_vp_lire_html_brut(string $html, array $req, array $cfg, string $url
  * est lu comme sa liste de résultats.
  */
 function cfo_vp_lire_reponse(string $corps, array $req, array $cfg): array {
+    if (($req['format'] ?? '') === 'youtube_html') { $d = cfo_vp_lire_youtube($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
     if (($req['format'] ?? '') === 'html_ddg') { $d = cfo_vp_lire_ddg($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
     if (($req['format'] ?? '') === 'brave_json') { $d = cfo_vp_lire_brave($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
     if (($req['type'] ?? '') === 'page') {
@@ -891,6 +903,83 @@ function cfo_vp_lire_reponse(string $corps, array $req, array $cfg): array {
     }
     $rss = cfo_vp_lire_rss($corps, $req, $cfg);
     return ['mode' => $rss === null ? null : 'moteur', 'articles' => $rss];
+}
+
+
+/**
+ * v37.160 — « IL Y A 3 JOURS », « 3 days ago », « منذ أسبوعين », « Diffusé il y a 2 semaines » → l'heure approchée (timestamp), ou null.
+ * C'est ainsi que YouTube date ses vidéos dans une page de résultats.
+ */
+function cfo_vp_date_relative(string $t, ?int $maintenant = null): ?int {
+    $now = $maintenant ?? time();
+    $t = mb_strtolower(trim($t));
+    $u = ['minute' => 60, 'heure' => 3600, 'hour' => 3600, 'jour' => 86400, 'day' => 86400, 'semaine' => 7 * 86400, 'week' => 7 * 86400, 'mois' => 30 * 86400, 'month' => 30 * 86400, 'an' => 365 * 86400, 'année' => 365 * 86400, 'year' => 365 * 86400];
+    if (preg_match('/(\d+)\s*(minute|heure|hour|jour|day|semaine|week|mois|month|année|an|year)s?\b/u', $t, $m)) return $now - (int)$m[1] * $u[$m[2]];
+    //  l'arabe : le duel (« يومين », « أسبوعين », « شهرين », « سنتين ») vaut 2 ; sans nombre, 1
+    $ar = [['دقيق', 60], ['ساع', 3600], ['يوم', 86400], ['أيام', 86400], ['ايام', 86400], ['أسبوع', 7 * 86400], ['اسبوع', 7 * 86400], ['أسابيع', 7 * 86400], ['اسابيع', 7 * 86400],
+           ['شهر', 30 * 86400], ['أشهر', 30 * 86400], ['اشهر', 30 * 86400], ['سن', 365 * 86400], ['عام', 365 * 86400], ['أعوام', 365 * 86400]];
+    if (preg_match('/(منذ|قبل)/u', $t)) {
+        $n = preg_match('/(\d+)/u', strtr($t, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']), $mm) ? (int)$mm[1] : null;
+        foreach ($ar as [$mot, $sec]) if (mb_strpos($t, $mot) !== false) {
+            if ($n === null) $n = preg_match('/(يومين|ساعتين|أسبوعين|اسبوعين|شهرين|سنتين|عامين|دقيقتين)/u', $t) ? 2 : 1;
+            return $now - $n * $sec;
+        }
+    }
+    return null;
+}
+
+/** v37.160 — tous les « videoRenderer » d'une structure ytInitialData, dans l'ordre */
+function cfo_vp_yt_videos($n, array &$out, int $max = 30): void {
+    if (count($out) >= $max || !is_array($n)) return;
+    if (isset($n['videoRenderer']) && is_array($n['videoRenderer'])) { $out[] = $n['videoRenderer']; return; }
+    foreach ($n as $v) { if (is_array($v)) cfo_vp_yt_videos($v, $out, $max); if (count($out) >= $max) return; }
+}
+function cfo_vp_yt_texte($x): string {
+    if (!is_array($x)) return '';
+    if (isset($x['simpleText'])) return (string)$x['simpleText'];
+    return implode('', array_map(fn($r) => (string)($r['text'] ?? ''), (array)($x['runs'] ?? [])));
+}
+
+/**
+ * v37.160 — la page de résultats de YouTube → articles (vidéos). Lue dans « ytInitialData » (les données que la page porte, sans
+ * JavaScript à exécuter) : titre, chaîne, description, date relative (« il y a 3 jours »). null si la page n'en porte pas (page de
+ * consentement, blocage) — on le dit, on n'invente rien. Chaque vidéo est un SIGNAL (portée « réseau »), pas un article de presse.
+ */
+function cfo_vp_lire_youtube(string $html, array $req, array $cfg, ?int $maintenant = null): ?array {
+    $p = strpos($html, 'ytInitialData');
+    if ($p === false) return null;
+    $deb = strpos($html, '{', $p);
+    if ($deb === false) return null;
+    //  la fin de l'objet : on compte les accolades hors chaînes
+    $prof = 0; $chaine = false; $echap = false; $fin = null; $L = strlen($html);
+    for ($i = $deb; $i < $L; $i++) {
+        $c = $html[$i];
+        if ($chaine) { if ($echap) $echap = false; elseif ($c === '\\') $echap = true; elseif ($c === '"') $chaine = false; continue; }
+        if ($c === '"') $chaine = true; elseif ($c === '{') $prof++; elseif ($c === '}') { $prof--; if ($prof === 0) { $fin = $i; break; } }
+    }
+    if ($fin === null) return null;
+    $j = json_decode(substr($html, $deb, $fin - $deb + 1), true);
+    if (!is_array($j)) return null;
+    $vids = []; cfo_vp_yt_videos($j, $vids);
+    $media = cfo_vp_media($cfg, 'www.youtube.com', '/watch');
+    $out = [];
+    foreach ($vids as $v) {
+        $id = (string)($v['videoId'] ?? '');
+        $titre = trim(cfo_vp_yt_texte($v['title'] ?? null));
+        if ($id === '' || $titre === '' || !preg_match('/^[\w-]{6,20}$/', $id)) continue;
+        $chaine = trim(cfo_vp_yt_texte($v['ownerText'] ?? ($v['longBylineText'] ?? null)));
+        $desc = '';
+        foreach ((array)($v['detailedMetadataSnippets'] ?? []) as $sn) { $desc = trim(cfo_vp_yt_texte($sn['snippetText'] ?? null)); if ($desc !== '') break; }
+        if ($desc === '') $desc = trim(cfo_vp_yt_texte($v['descriptionSnippet'] ?? null));
+        $quand = trim(cfo_vp_yt_texte($v['publishedTimeText'] ?? null));
+        $ts = $quand !== '' ? cfo_vp_date_relative($quand, $maintenant) : null;
+        $ex = trim(($chaine !== '' ? $chaine . ' — ' : '') . $desc);
+        $out[] = ['titre' => mb_substr($titre, 0, 300), 'url' => 'https://www.youtube.com/watch?v=' . $id, 'source' => 'YouTube' . ($chaine !== '' ? ' · ' . $chaine : ''),
+                  'domaine' => 'youtube.com', 'portee' => $media['portee'] ?? 'reseau', 'ts' => $ts, 'date' => $ts ? gmdate('Y-m-d', $ts) : null,
+                  'extrait' => mb_strlen($ex) > 280 ? rtrim(mb_substr($ex, 0, 277)) . '…' : $ex, 'specifique' => !empty($req['specifique']), 'langue' => $req['langue'] ?? 'fr'];
+        if (count($out) >= 20) break;
+    }
+    return $out;
 }
 
 /**
@@ -970,7 +1059,7 @@ function cfo_vp_retenus_de(array $retenus, array $r): int {
     $cle = strtolower((string)($r['domaine'] ?? ''));
     [$dom, $chemin] = array_pad(explode('/', $cle, 2), 2, '');
     return count(array_filter($retenus, function ($a) use ($dom, $chemin) {
-        $d = strtolower((string)($a['domaine'] ?? ''));
+        $d = strtolower((string)preg_replace('/^www\./', '', (string)($a['domaine'] ?? ($a['plateforme'] ?? ''))));   // v37.160 : un signal porte son site dans « plateforme »
         if ($d !== $dom && substr($d, -strlen($dom) - 1) !== '.' . $dom) return false;
         if ($chemin === '') return true;
         $p = strtolower(trim((string)parse_url((string)($a['url'] ?? ''), PHP_URL_PATH), '/'));
