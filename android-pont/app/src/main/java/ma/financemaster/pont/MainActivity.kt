@@ -85,7 +85,10 @@ class MainActivity : ComponentActivity() {
         col.addView(aide("Pas, sommeil détaillé, alimentation, poids… depuis la plus ancienne donnée de Health Connect (tranches de 30 jours, peut prendre plusieurs minutes, continue appli fermée). Aussi déclenchable depuis l'appli Santé sur le PC."))
         histo = aide("")
         col.addView(histo)
-        col.addView(bouton("Récupérer tout l'historique") { Synchro.relancerHistorique(this); lifecycleScope.launch { rafraichir() } })
+        col.addView(bouton("Récupérer tout l'historique") {
+            if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 7)
+            Synchro.relancerHistorique(this); lifecycleScope.launch { rafraichir() }
+        })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(248, 250, 252)); addView(col) })
         Synchro.planifier(this)

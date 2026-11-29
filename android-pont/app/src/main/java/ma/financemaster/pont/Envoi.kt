@@ -25,6 +25,7 @@ class Reglages(context: Context) {
     /** l'historique en cours : la date la plus ancienne déjà envoyée ("" = pas commencé), et les tranches vides d'affilée */
     var histoCurseur: String get() = p.getString("histo_curseur", "") ?: ""; set(v) = p.edit().putString("histo_curseur", v).apply()
     var histoVides: Int get() = p.getInt("histo_vides", 0); set(v) = p.edit().putInt("histo_vides", v).apply()
+    var histoDebut: String get() = p.getString("histo_debut", "") ?: ""; set(v) = p.edit().putString("histo_debut", v).apply()
     var histoEtat: String get() = p.getString("histo_etat", "") ?: ""; set(v) = p.edit().putString("histo_etat", v).apply()
     val pret: Boolean get() = adresse.startsWith("https://") || adresse.startsWith("http://")
 }
@@ -40,7 +41,7 @@ object Envoi {
             fun mettre(cle: String, v: Number?) { if (v != null) o.put(cle, v) }
             mettre("pas", j.pas); mettre("distance_m", j.distanceM?.let { Math.round(it) }); mettre("kcal_actives", j.kcalActives?.let { Math.round(it) })
             mettre("kcal_totales", j.kcalTotales?.let { Math.round(it) }); mettre("fc_moy", j.fcMoy); mettre("fc_min", j.fcMin); mettre("fc_max", j.fcMax)
-            mettre("fc_repos", j.fcRepos); mettre("exercice_min", j.exerciceMin); mettre("sommeil_min", j.sommeilMin)
+            mettre("fc_repos", j.fcRepos); mettre("fc_repos_est", j.fcReposEst); mettre("exercice_min", j.exerciceMin); mettre("sommeil_min", j.sommeilMin)
             mettre("poids_kg", j.poidsKg?.let { Math.round(it * 10) / 10.0 }); mettre("vfc_ms", j.vfcMs?.let { Math.round(it) }); mettre("spo2", j.spo2?.let { Math.round(it * 10) / 10.0 })
             mettre("sommeil_profond_min", j.profondMin); mettre("sommeil_leger_min", j.legerMin); mettre("sommeil_rem_min", j.remMin); mettre("sommeil_eveil_min", j.eveilMin)
             mettre("coucher_min", j.coucherMin); mettre("reveil_min", j.reveilMin)
@@ -108,4 +109,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.3" }
+object BuildConfigVersion { const val NOM = "1.4" }
