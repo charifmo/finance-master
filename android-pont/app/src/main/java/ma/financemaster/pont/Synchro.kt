@@ -9,6 +9,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -23,7 +25,8 @@ object Synchro {
         val client = HealthConnectClient.getOrCreate(context)
         val jours = if (test) emptyList() else Lecteur.lire(client, 30)
         jours.lastOrNull { it.date == LocalDate.now() }?.pas?.let { r.pasAujourdhui = it }
-        val (code, rep) = Envoi.poster(r, Envoi.corps(jours, test))
+        //  v1.0.1 : le réseau ne peut JAMAIS se faire sur le fil principal (le bouton appelle depuis l'écran) → NetworkOnMainThreadException
+        val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours, test)) }
         val quand = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM HH:mm"))
         val manque = if (Lecteur.manques.isNotEmpty()) " · non lus : " + Lecteur.manques.joinToString(", ") else ""
         val etat = when {
