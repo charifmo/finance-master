@@ -39,7 +39,7 @@ fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '19
 const port = 28000 + Math.floor(Math.random() * 1500);
 const portOff = port + 1600;
 const offFaux = spawn('php', ['-S', `127.0.0.1:${portOff}`, path.join(ICI, 'fixtures/off_faux.php')], { stdio: 'ignore' });
-const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_OFF_URL: `http://127.0.0.1:${portOff}` }, stdio: 'ignore' });
+const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_OFF_URL: `http://127.0.0.1:${portOff}`, SANTE_OFF_SEARCH_URL: `http://127.0.0.1:${portOff}` }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/sante/`;
 for (let i = 0; i < 50; i++) { try { await fetch(U + 'biomarqueurs.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
 const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--no-sandbox'] });
@@ -99,16 +99,19 @@ try {
     v('  → un nom déjà pris par la base est refusé', /existe déjà/.test(await page.textContent('[data-plat-message]')));
     //  F. v1.35 — Open Food Facts (faux serveur, produits fictifs)
     await page.uncheck('[data-filtre-perso]'); await page.fill('[data-recherche-aliment]', 'jben');
-    await page.click('[data-off-chercher]');
-    await page.waitForFunction(() => document.querySelectorAll('[data-off-produit]').length > 0, null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-off-produit]').length > 0, null, { timeout: 10000 });   // sans clic : la recherche part seule
     const prods = await page.$$eval('[data-off-produit]', l => l.map(x => x.getAttribute('data-off-produit')));
-    v('F. Open Food Facts : 3 produits avec calories (celui sans valeurs écarté), le marocain en tête, marque dans le nom', prods.length === 3 && prods[0] === 'Jben frais — Fromagerie Test', prods);
+    v('F. Open Food Facts, AUTOMATIQUE dès 3 lettres (moteur rapide en panne → recherche classique) : 3 produits avec calories (celui sans valeurs écarté), le marocain en tête, marque dans le nom', prods.length === 3 && prods[0] === 'Jben frais — Fromagerie Test', prods);
     const kj = await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.off.produits.find(p => /kJ/.test(p.nom)).kcal);
     v('  → énergie donnée seulement en kJ : convertie (1 255 kJ = 300 kcal)', kj === 300, kj);
     await page.fill('[data-repas-texte]', '');
     await page.click('[data-off-produit="Jben frais — Fromagerie Test"] [data-off-ajouter]');
     const itOff = await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.repasItems.map(i => [i.nom, i.g, i.kcal, i.connu]));
     v('  → « + 100 g » : le produit gardé dans « mes aliments » et ajouté au repas (190 kcal)', JSON.stringify(itOff) === JSON.stringify([['Jben frais — Fromagerie Test', 100, 190, true]]), itOff);
+    await page.fill('[data-recherche-aliment]', 'oreo');
+    await page.waitForFunction(() => document.querySelector('[data-off-produit="Oreo Original"]'), null, { timeout: 10000 });
+    const oreo = await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.off.produits[0]);
+    v('  → « oreo » (moteur rapide) : Oreo Original, 474 kcal, portion 11 g, marqué raffiné (38 g de sucres)', oreo.kcal === 474 && oreo.portions.portion === 11 && oreo.raffine === true, oreo);
     await page.fill('[data-repas-texte]', '');
     await page.fill('[data-off-code]', '6111111111111'); await page.click('[data-off-chercher]');
     await page.waitForFunction(() => document.querySelector('[data-off-produit="Lben entier — Laiterie Test"]'), null, { timeout: 10000 });

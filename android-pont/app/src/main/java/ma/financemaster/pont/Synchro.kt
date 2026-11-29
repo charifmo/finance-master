@@ -30,12 +30,13 @@ object Synchro {
         val jours = if (test) emptyList() else Lecteur.lire(client, 30)
         jours.lastOrNull { it.date == LocalDate.now() }?.pas?.let { r.pasAujourdhui = it }
         //  v1.0.1 : le réseau ne peut JAMAIS se faire sur le fil principal (le bouton appelle depuis l'écran) → NetworkOnMainThreadException
-        val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours, test)) }
+        val seances = if (test) emptyList() else Lecteur.seances.toList()
+        val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours, test, seances)) }
         val quand = maintenant()
         val manque = if (Lecteur.manques.isNotEmpty()) " · non lus : " + Lecteur.manques.joinToString(", ") else ""
         val etat = when {
             code in 200..299 && test -> "✓ Connexion OK ($quand)"
-            code in 200..299 -> "✓ Envoyé le $quand — ${jours.count { !it.vide }} jours$manque"
+            code in 200..299 -> "✓ Envoyé le $quand — ${jours.count { !it.vide }} jours, ${seances.size} séance(s)$manque"
             code == 0 -> "✗ Serveur injoignable ($quand) : $rep"
             code == 401 -> "✗ Refusé (401) : identifiant ou mot de passe du site faux. Tapez-les ainsi : identifiant:motdepasse"
             code == 403 -> "✗ Refusé (403) : jeton ou mot de passe refusé par l'appli Santé"
@@ -61,9 +62,10 @@ object Synchro {
         while (fin > limite && r.histoVides < 4) {
             val debut = fin.minusDays(29)
             val jours = Lecteur.lire(client, debut, fin)
-            val pleins = jours.count { !it.vide }
+            val sea = Lecteur.seances.toList()
+            val pleins = jours.count { !it.vide } + sea.size
             if (pleins > 0) {
-                val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours)) }
+                val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours, false, sea)) }
                 if (code !in 200..299) { r.histoEtat = "✗ Historique interrompu (erreur $code) : ${rep.take(120)} — il reprendra"; progres(r.histoEtat); return false }
                 envoyes += pleins; r.histoVides = 0
             } else r.histoVides = r.histoVides + 1

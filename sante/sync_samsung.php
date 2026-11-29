@@ -65,13 +65,15 @@ if (sante_pont_est($p)) {
         foreach ((array)$c1['journal'] as $j) if (is_array($j) && empty($j['ok'])) $raisons[] = (string)($j['erreur'] ?? ($j['message'] ?? '?'));
         $refus[] = $d . ' : ' . implode(', ', $raisons);
     }
+    //  v1.36 — les séances (marche, course…), avec leur détail et la courbe de FC
+    $nbSeances = is_array($p['seances'] ?? null) ? sante_pont_seances($courant, $p['seances']) : 0;
     $quand = gmdate('Y-m-d\TH:i:s\Z'); $ver = mb_substr((string)($p['version'] ?? ''), 0, 20);
     $courant['sync_pont'] = ['derniere' => $quand, 'version' => $ver, 'appareil' => mb_substr((string)($p['appareil'] ?? ''), 0, 40), 'jours' => $appliques];
     $courant['sync_auto'] = ['derniere' => $quand, 'source' => trim('Pont Android ' . $ver), 'jours' => $appliques] + ($refus ? ['erreur' => mb_substr(implode(' ; ', $refus), 0, 400)] : []);
     $w = sante_ecrire($courant);
     $tout_refuse = $r['calls'] && !$appliques;
     http_response_code(!$w['ok'] ? 500 : ($tout_refuse ? 422 : 200));
-    echo json_encode(['ok' => $w['ok'] && !$tout_refuse, 'source' => 'pont', 'jours' => $appliques, 'dates' => $r['dates'], 'ignores' => $r['ignores'], 'refus' => $refus], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => $w['ok'] && !$tout_refuse, 'source' => 'pont', 'jours' => $appliques, 'seances' => $nbSeances, 'dates' => $r['dates'], 'ignores' => $r['ignores'], 'refus' => $refus], JSON_UNESCAPED_UNICODE);
     exit;
 }
 

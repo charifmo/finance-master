@@ -33,7 +33,7 @@ class Reglages(context: Context) {
 object Envoi {
     const val FORMAT = "fm_pont_1"
 
-    fun corps(jours: List<Lecteur.Jour>, test: Boolean = false): String {
+    fun corps(jours: List<Lecteur.Jour>, test: Boolean = false, seances: List<Lecteur.Seance> = emptyList()): String {
         val liste = JSONArray()
         jours.forEach { j ->
             val o = JSONObject().put("date", j.date.toString())
@@ -55,7 +55,16 @@ object Envoi {
             if (o.length() > 1) liste.put(o)
         }
         return JSONObject().put("format", FORMAT).put("version", BuildConfigVersion.NOM).put("appareil", Build.MODEL ?: "")
-            .put("fuseau", ZoneId.systemDefault().id).put("test", test).put("jours", liste).toString()
+            .put("fuseau", ZoneId.systemDefault().id).put("test", test).put("jours", liste).put("seances", JSONArray().apply { seances.forEach { x ->
+                val z = x.debut.atZone(ZoneId.systemDefault())
+                put(JSONObject().put("id", "hc_" + x.id.take(56)).put("date", z.toLocalDate().toString()).put("heure", "%02d:%02d".format(z.hour, z.minute))
+                    .put("nom", x.nom).put("type", x.type).put("duree_s", java.time.Duration.between(x.debut, x.fin).seconds).apply {
+                        x.distanceM?.let { put("distance_m", Math.round(it)) }; x.pas?.let { put("pas", it) }; x.kcal?.let { put("kcal", Math.round(it)) }
+                        x.fcMoy?.let { put("fc_moy", it) }; x.fcMin?.let { put("fc_min", it) }; x.fcMax?.let { put("fc_max", it) }
+                        x.vitesseMaxKmh?.let { put("vitesse_max_kmh", Math.round(it * 10) / 10.0) }; x.deniveleM?.let { put("denivele_m", Math.round(it)) }
+                        if (x.fcCourbe.isNotEmpty()) { put("fc_courbe", JSONArray(x.fcCourbe)); put("fc_pas_s", x.pasSec) }
+                    })
+            } }).toString()
     }
 
     /** Accepte « Basic xxxx » (recopié de l'appli Santé) OU simplement « identifiant:motdepasse » (l'appli fabrique le Basic). */
@@ -96,4 +105,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.1" }
+object BuildConfigVersion { const val NOM = "1.2" }

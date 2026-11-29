@@ -63,6 +63,12 @@ function sante_norm_seance($x): ?array {
         }
         if ($k) $o['par_km'] = $k;
     }
+    //  v1.36 — la fréquence cardiaque pendant la séance (pont Android), un point toutes les fc_pas_s secondes
+    if (is_array($x['fc_courbe'] ?? null)) {
+        $c = [];
+        foreach (array_slice(array_values($x['fc_courbe']), 0, 400) as $v) if (is_numeric($v) && $v >= 30 && $v <= 240) $c[] = (int)round((float)$v);
+        if (count($c) >= 2) { $o['fc_courbe'] = $c; $o['fc_pas_s'] = max(10, min(3600, (int)($x['fc_pas_s'] ?? 60))); }
+    }
     $o['source'] = mb_substr((string)($x['source'] ?? 'samsung'), 0, 30);
     return $o;
 }

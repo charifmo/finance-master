@@ -1,6 +1,6 @@
 <?php
 /**
- * Santé Master v1.35 — RECHERCHE DANS OPEN FOOD FACTS (des millions de produits, avec les marques, dont le Maroc).
+ * Santé Master v1.35-1.36 — RECHERCHE DANS OPEN FOOD FACTS (des millions de produits, avec les marques, dont le Maroc).
  *   GET ?q=jben            → les produits trouvés, valeurs pour 100 g (ceux vendus au Maroc en tête)
  *   GET ?code=6111…        → un produit par son code-barres
  * Seul le texte cherché (ou le code-barres) part vers Open Food Facts, avec un nom d'appli générique : rien de personnel.
@@ -44,33 +44,52 @@ function sante_off_aliment(array $p): ?array {
     ];
 }
 
-function sante_off_get(string $url): ?array {
+/** → [réponse JSON ou null, message d'erreur]. curl si présent (plus robuste), sinon file_get_contents. Cache 7 jours. */
+function sante_off_get(string $url, int $delai = 20): array {
     $dossier = dirname(sante_fichier()) . '/backups/off_cache';
     $f = $dossier . '/' . sha1($url) . '.json';
-    if (is_file($f) && filemtime($f) > time() - 7 * 86400 && ($c = json_decode((string)file_get_contents($f), true))) return $c;
-    $ctx = stream_context_create(['http' => ['timeout' => 12, 'header' => "User-Agent: SanteMaster/1.35 (appli personnelle de suivi)\r\nAccept: application/json\r\n"]]);
-    $t = @file_get_contents($url, false, $ctx);
-    $j = $t !== false ? json_decode($t, true) : null;
-    if (!is_array($j)) return null;
+    if (is_file($f) && filemtime($f) > time() - 7 * 86400 && ($c = json_decode((string)file_get_contents($f), true))) return [$c, ''];
+    $ua = 'SanteMaster/1.36 (appli personnelle de suivi nutritionnel)';
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $delai, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_FOLLOWLOCATION => true, CURLOPT_USERAGENT => $ua, CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_ENCODING => '']);
+        $t = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+        if ($t === false || $code >= 400) return [null, $err !== '' ? $err : 'réponse HTTP ' . $code];
+    } else {
+        $ctx = stream_context_create(['http' => ['timeout' => $delai, 'ignore_errors' => true, 'header' => "User-Agent: $ua\r\nAccept: application/json\r\n"]]);
+        $t = @file_get_contents($url, false, $ctx);
+        if ($t === false) return [null, ini_get('allow_url_fopen') ? 'connexion impossible' : 'allow_url_fopen désactivé et curl absent'];
+    }
+    $j = json_decode((string)$t, true);
+    if (!is_array($j)) return [null, 'réponse illisible'];
     if (!is_dir($dossier)) @mkdir($dossier, 0775, true);
     @file_put_contents($f, $t);
-    return $j;
+    return [$j, ''];
 }
 
 $base = rtrim(getenv('SANTE_OFF_URL') ?: 'https://world.openfoodfacts.org', '/');
 $code = preg_replace('/\D/', '', (string)($_GET['code'] ?? ''));
 if ($code !== '') {
     if (strlen($code) < 6 || strlen($code) > 14) { http_response_code(400); echo json_encode(['ok' => false, 'erreur' => 'code-barres : 6 à 14 chiffres']); exit; }
-    $j = sante_off_get($base . '/api/v2/product/' . $code . '.json?fields=' . SANTE_OFF_CHAMPS);
-    if ($j === null) { http_response_code(502); echo json_encode(['ok' => false, 'erreur' => 'Open Food Facts injoignable'], JSON_UNESCAPED_UNICODE); exit; }
+    [$j, $e] = sante_off_get($base . '/api/v2/product/' . $code . '.json?fields=' . SANTE_OFF_CHAMPS);
+    if ($j === null) { http_response_code(502); echo json_encode(['ok' => false, 'erreur' => 'Open Food Facts injoignable depuis le serveur (' . $e . ')'], JSON_UNESCAPED_UNICODE); exit; }
     $a = is_array($j['product'] ?? null) ? sante_off_aliment($j['product']) : null;
     echo json_encode(['ok' => true, 'produits' => $a ? [$a] : []], JSON_UNESCAPED_UNICODE); exit;
 }
 $q = trim(mb_substr((string)($_GET['q'] ?? ''), 0, 80));
 if (mb_strlen($q) < 2) { http_response_code(400); echo json_encode(['ok' => false, 'erreur' => 'au moins 2 lettres']); exit; }
 $page = max(1, min(10, (int)($_GET['page'] ?? 1)));
-$j = sante_off_get($base . '/cgi/search.pl?' . http_build_query(['search_terms' => $q, 'search_simple' => 1, 'action' => 'process', 'json' => 1, 'page_size' => 40, 'page' => $page, 'fields' => SANTE_OFF_CHAMPS, 'lc' => 'fr']));
-if ($j === null) { http_response_code(502); echo json_encode(['ok' => false, 'erreur' => 'Open Food Facts injoignable (réessayez dans un instant)'], JSON_UNESCAPED_UNICODE); exit; }
+//  1) le moteur rapide d'Open Food Facts (search-a-licious) ; 2) sinon la recherche classique (souvent lente)
+$produits = null; $total = 0; $erreurs = [];
+$rapide = rtrim(getenv('SANTE_OFF_SEARCH_URL') ?: 'https://search.openfoodfacts.org', '/');
+[$j, $e] = sante_off_get($rapide . '/search?' . http_build_query(['q' => $q, 'page_size' => 40, 'page' => $page, 'fields' => SANTE_OFF_CHAMPS, 'langs' => 'fr,en']), 12);
+if ($j !== null && is_array($j['hits'] ?? null)) { $produits = $j['hits']; $total = (int)($j['count'] ?? count($produits)); } else $erreurs[] = 'moteur rapide : ' . ($e ?: 'format inattendu');
+if (!$produits) {
+    [$j, $e] = sante_off_get($base . '/cgi/search.pl?' . http_build_query(['search_terms' => $q, 'search_simple' => 1, 'action' => 'process', 'json' => 1, 'page_size' => 40, 'page' => $page, 'fields' => SANTE_OFF_CHAMPS, 'lc' => 'fr']), 25);
+    if ($j !== null) { $produits = (array)($j['products'] ?? []); $total = (int)($j['count'] ?? count($produits)); } else $erreurs[] = 'recherche classique : ' . $e;
+}
+if ($produits === null) { http_response_code(502); echo json_encode(['ok' => false, 'erreur' => 'Open Food Facts injoignable depuis le serveur (' . implode(' ; ', $erreurs) . ')'], JSON_UNESCAPED_UNICODE); exit; }
+$j = ['products' => $produits, 'count' => $total];
 $out = []; $vus = [];
 foreach ((array)($j['products'] ?? []) as $p) {
     if (!is_array($p) || !($a = sante_off_aliment($p))) continue;
