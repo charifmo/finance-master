@@ -114,6 +114,11 @@ try {
     sante_seance_vraisemblance($q, 90, 177, ['age' => 44, 'sexe' => 'H', 'jour' => ['pas' => 9000, 'kcal_actives' => 700]]);
     v('  → une vraie valeur de séance (3 300 pas, 260 kcal) reste telle quelle', empty($q['pas_estime']) && empty($q['kcal_estime']) && $q['pas'] === 3300 && $q['kcal'] === 260, $q);
 
+    //  K. v1.42 — valeurs lues pour la séance (Pont 1.6+) : jamais remplacées, même loin de l'estimation
+    $r = ['date' => '2026-11-20', 'nom' => 'Marche', 'duree_s' => 3600, 'distance_m' => 2500, 'pas' => 900, 'pas_seance' => true, 'kcal' => 60, 'kcal_type' => 'seance', 'fc_moy' => 110];
+    sante_seance_vraisemblance($r, 90, 177, ['age' => 44, 'sexe' => 'H', 'jour' => ['pas' => 21600, 'kcal_actives' => 1440]]);
+    v('K. pas et calories lus POUR la séance (entité Samsung) : gardés tels quels, jamais « estimés »', $r['pas'] === 900 && $r['kcal'] === 60 && empty($r['pas_estime']) && empty($r['kcal_estime']), $r);
+
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {
         $ch = curl_init("http://127.0.0.1:$port/sante/sante_pont_commande.php");

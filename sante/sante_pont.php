@@ -189,7 +189,10 @@ function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille, array
         $p = (float)$totalJour * $t / 86400;
         return abs((float)$recu - $p) <= max(3, 0.15 * $p);
     };
-    if ($kg && $kg > 30 && $kg < 300) {
+    //  v1.42 — une valeur LUE POUR LA SÉANCE (Pont 1.6+ : enregistrements contenus dans la séance) est une vraie mesure : jamais remplacée
+    $kcalSeance = !empty($s['kcal_type']) && isset($s['kcal']) && empty($s['kcal_estime']);
+    $pasSeance = !empty($s['pas_seance']) && isset($s['pas']) && empty($s['pas_estime']);
+    if ($kg && $kg > 30 && $kg < 300 && !$kcalSeance) {
         $recu = array_key_exists('kcal_recu', $s) ? (float)$s['kcal_recu'] : (isset($s['kcal']) && empty($s['kcal_estime']) ? (float)$s['kcal'] : null);
         $age = $ctx['age'] ?? null; $fc = isset($s['fc_moy']) ? (float)$s['fc_moy'] : null; $femme = ($ctx['sexe'] ?? 'H') === 'F';
         if ($fc && $age) { $kmin = $femme ? (-20.4022 + 0.4472 * $fc - 0.1263 * $kg + 0.074 * $age) / 4.184 : (-55.0969 + 0.6309 * $fc + 0.1988 * $kg + 0.2017 * $age) / 4.184; $methode = 'fc'; }
@@ -200,7 +203,7 @@ function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille, array
             $s['kcal'] = (int)round($attendu); $s['kcal_estime'] = true; $s['kcal_methode'] = $methode;
         }
     }
-    if ($taille && $taille > 100 && $taille < 250 && (isset($s['pas']) || isset($s['pas_recu']) || !empty($s['detail_grossier']))) {
+    if (!$pasSeance && $taille && $taille > 100 && $taille < 250 && (isset($s['pas']) || isset($s['pas_recu']) || !empty($s['detail_grossier']))) {
         $recu = array_key_exists('pas_recu', $s) ? (float)$s['pas_recu'] : (isset($s['pas']) ? (float)$s['pas'] : null);
         $attendu = $d / ($taille / 100 * ($course ? 0.65 : 0.415));
         if ($recu === null || !empty($s['pas_estime']) || $recu < 0.4 * $attendu || $prorata($recu, $jour['pas'] ?? null)) { if ($recu !== null) $s['pas_recu'] = (int)round($recu); $s['pas'] = (int)round($attendu); $s['pas_estime'] = true; }
