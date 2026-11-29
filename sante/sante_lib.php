@@ -22,10 +22,12 @@ const SANTE_BORNES_SAMSUNG = ['pas' => [0, 100000], 'kcal_actives' => [0, 10000]
     //  v1.33 — le pont Android : phases du sommeil, heures de coucher et de réveil (minutes depuis minuit), ce qui a été mangé
     'sommeil_profond_min' => [0, 1440], 'sommeil_leger_min' => [0, 1440], 'sommeil_rem_min' => [0, 1440], 'sommeil_eveil_min' => [0, 1440],
     'coucher_min' => [0, 1439], 'reveil_min' => [0, 1439],
-    'kcal_mangees' => [0, 20000], 'prot_g' => [0, 1000], 'glu_g' => [0, 2000], 'lip_g' => [0, 1000], 'fib_g' => [0, 300], 'sucre_g' => [0, 2000]];
+    'kcal_mangees' => [0, 20000], 'prot_g' => [0, 1000], 'glu_g' => [0, 2000], 'lip_g' => [0, 1000], 'fib_g' => [0, 300], 'sucre_g' => [0, 2000],
+    //  v1.44 — pont 2.0 : composition corporelle, étages
+    'masse_osseuse' => [0.5, 20], 'eau_corporelle' => [10, 120], 'etages' => [0, 500]];
 const SANTE_CHAMPS_SAMSUNG = ['pas', 'kcal_actives', 'fc_moy', 'fc_repos', 'sommeil_min', 'poids', 'fc_min', 'fc_max', 'distance_km', 'kcal_totales', 'exercice_min', 'spo2',
     'tension_sys', 'tension_dia', 'hydratation_ml', 'graisse_pct', 'vfc_ms', 'vo2max', 'freq_resp', 'temperature', 'glycemie', 'masse_maigre', 'tour_taille', 'kcal_repos', 'fc_repos_est',
-    'sommeil_profond_min', 'sommeil_leger_min', 'sommeil_rem_min', 'sommeil_eveil_min', 'coucher_min', 'reveil_min', 'kcal_mangees', 'prot_g', 'glu_g', 'lip_g', 'fib_g', 'sucre_g'];
+    'sommeil_profond_min', 'sommeil_leger_min', 'sommeil_rem_min', 'sommeil_eveil_min', 'coucher_min', 'reveil_min', 'kcal_mangees', 'prot_g', 'glu_g', 'lip_g', 'fib_g', 'sucre_g', 'masse_osseuse', 'eau_corporelle', 'etages'];
 
 const SANTE_MOMENTS_HC = ['petit-dejeuner', 'dejeuner', 'diner', 'collation', ''];
 /**
