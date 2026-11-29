@@ -87,6 +87,11 @@ try {
     v('  → zones de FC calculées depuis la courbe (FC max 220 − âge = 176) : 20 min < 60 % (85 et 100 bpm), 13 min 60-70 % (120 bpm)', ($m['fc_max_ref'] ?? 0) === 176 && $m['zones_s'] === [1200, 780, 0, 0, 0], [$m['fc_max_ref'] ?? null, $m['zones_s'] ?? null]);
     v('  → la même course déjà lue dans le .zip (18:00, 30 min) est COMPLÉTÉE (FC, courbe), pas doublée ; son détail par km reste',
       !isset($L['hc_zip']) && ($L['zip-uuid-1']['fc_moy'] ?? 0) == 150 && count($L['zip-uuid-1']['fc_courbe'] ?? []) === 3 && !empty($L['zip-uuid-1']['par_km']) && $L['zip-uuid-1']['distance_m'] == 5000, $L);
+    //  v1.41 — le pont renvoie la course du .zip avec des calories ESTIMÉES (Samsung n'a écrit que des totaux par jour) : le .zip garde les siennes
+    file_put_contents($data, json_encode(array_replace($lire(), ['seances' => array_map(fn($x) => $x['id'] === 'zip-uuid-1' ? $x + ['kcal' => 410, 'pas' => 5200] : $x, $lire()['seances'])])));
+    $post(['format' => 'fm_pont_1', 'version' => '1.6', 'jours' => [], 'seances' => [['id' => 'hc_zip2', 'date' => '2026-11-27', 'heure' => '18:00', 'nom' => 'Course', 'duree_s' => 1800, 'distance_m' => 5000, 'fc_moy' => 150, 'detail_grossier' => true]]]);
+    $Z = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'zip-uuid-1'))[0] ?? [];
+    v('  → v1.41 : séance du .zip complétée par le pont : ses vraies calories (410) et pas (5 200) restent, jamais « estimés »', ($Z['kcal'] ?? 0) == 410 && ($Z['pas'] ?? 0) == 5200 && empty($Z['kcal_estime']) && empty($Z['pas_estime']) && !in_array('hc_zip2', array_column($lire()['seances'], 'id'), true), $Z);
     $post(['format' => 'fm_pont_1', 'version' => '1.2', 'jours' => [], 'seances' => [['id' => 'hc_abc', 'date' => '2026-11-28', 'heure' => '08:39', 'nom' => 'Marche', 'duree_s' => 1974, 'distance_m' => 2600]]]);
     $L2 = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_abc'));
     v('  → renvoyée : remplacée, jamais en double', count($L2) === 1 && $L2[0]['distance_m'] == 2600, $L2);

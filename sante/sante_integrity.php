@@ -79,6 +79,9 @@ function sante_norm_seance($x): ?array {
     foreach (['kcal_recu' => [0, 10000], 'pas_recu' => [0, 200000]] as $k => [$a, $b]) { $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = (int)round($v); }
     foreach (['kcal_estime', 'pas_estime'] as $k) if (!empty($x[$k])) $o[$k] = true;
     if (in_array($x['kcal_methode'] ?? '', ['fc', 'vitesse'], true)) $o['kcal_methode'] = $x['kcal_methode'];
+    //  v1.41 — calories lues pour la séance (« actives » ou « totales ») ; Samsung n'a écrit que des totaux par journée
+    if (in_array($x['kcal_type'] ?? '', ['actives', 'totales'], true)) $o['kcal_type'] = $x['kcal_type'];
+    if (!empty($x['detail_grossier'])) $o['detail_grossier'] = true;
     if (isset($x['appli']) && is_string($x['appli']) && preg_match('/^[A-Za-z0-9_.]{1,80}$/', $x['appli'])) $o['appli'] = $x['appli'];
     $o['source'] = mb_substr((string)($x['source'] ?? 'samsung'), 0, 30);
     return $o;

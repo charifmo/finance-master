@@ -345,3 +345,14 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
 - **Zones de FC** : une ligne par zone en colonnes (nom sans retour à la ligne, barre, temps passé, %, bornes).
 - **Recherche d'aliments tolérante** (sans IA ni dictionnaire) : squelette de consonnes (msemen = msmen = mssemen), 1-2
   fautes de frappe, lettres dans l'ordre ; dans la saisie d'un repas, « msmen » est compris comme msemen, et c'est dit.
+
+## v1.41 — Les vraies valeurs de chaque séance (Pont 1.6, export .zip prioritaire)
+
+- **Pont 1.6, lecture fine** : pas et calories d'une séance lus dans les enregistrements CONTENUS dans la séance (par
+  appli d'origine, couverture ≥ 50 %) — plus jamais la part d'un total de la journée. Calories actives, sinon totales
+  (`kcal_type`). Si Samsung n'a écrit que des totaux par jour : `detail_grossier`, et le serveur estime (marqué).
+- **Diagnostic** dans le Pont : pour la dernière séance, ce que Health Connect contient (enregistrements, appli, part de
+  la séance couverte).
+- **Export Samsung (.zip) prioritaire** : c'est l'entité séance complète (vraies calories, vrais pas, temps par km,
+  zones). Importée, elle REMPLACE la même séance reçue par le Pont (même jour, début et durée à 2 min près) et garde les
+  courbes de FC et de vitesse du Pont ; côté serveur, une séance du .zip complétée par le pont garde ses vraies valeurs.
