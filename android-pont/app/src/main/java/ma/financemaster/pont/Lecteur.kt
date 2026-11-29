@@ -58,6 +58,8 @@ object Lecteur {
         //  v1.1 — ce qui a été mangé (totaux du jour) et la liste des aliments ; repas == null : l'alimentation n'a pas pu être lue
         var kcalMangees: Double? = null, var protG: Double? = null, var gluG: Double? = null, var lipG: Double? = null, var fibG: Double? = null, var sucreG: Double? = null,
         var repas: MutableList<Repas>? = null,
+        //  v1.4 — FC au repos estimée (Samsung n'écrit pas toujours RestingHeartRate) : moyenne des 10 % de mesures les plus basses du jour
+        var fcReposEst: Long? = null,
     ) {
         val vide: Boolean get() = pas == null && sommeilMin == null && poidsKg == null && fcMoy == null && kcalActives == null && repas.isNullOrEmpty()
     }
@@ -215,6 +217,11 @@ object Lecteur {
                 seances += x
             }
         }
+        parJour("FC au repos estimée") {
+            lireTout(client, HeartRateRecord::class, debut.atStartOfDay(zone).toInstant(), a).flatMap { it.samples }
+                .groupBy { it.time.atZone(zone).toLocalDate() }
+                .forEach { (d, l) -> if (l.size >= 10) { val tri = l.map { it.beatsPerMinute }.sorted(); val n = maxOf(3, tri.size / 10); jours[d]?.fcReposEst = Math.round(tri.take(n).average()) } }
+        }
         parJour("poids") {
             lireTout(client, WeightRecord::class, de, a).sortedBy { it.time }
                 .forEach { w -> jours[w.time.atZone(zone).toLocalDate()]?.poidsKg = w.weight.inKilograms }   // la dernière pesée du jour
@@ -228,6 +235,20 @@ object Lecteur {
                 .forEach { (d, l) -> jours[d]?.spo2 = l.map { it.percentage.value }.average() }
         }
         return jours.values.sortedBy { it.date }
+    }
+
+    /** v1.4 — la date de la plus ancienne donnée de Health Connect (pas, sommeil, poids, séances, FC) : jusqu'où remonter. */
+    suspend fun plusAncienneDate(client: HealthConnectClient): LocalDate? {
+        val zone = ZoneId.systemDefault()
+        val filtre = TimeRangeFilter.between(Instant.parse("2000-01-01T00:00:00Z"), Instant.now())
+        val dates = mutableListOf<Instant>()
+        suspend fun premier(bloc: suspend () -> Instant?) { try { bloc()?.let { dates += it } } catch (e: Exception) { } }
+        premier { client.readRecords(ReadRecordsRequest(StepsRecord::class, filtre, ascendingOrder = true, pageSize = 1)).records.firstOrNull()?.startTime }
+        premier { client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, filtre, ascendingOrder = true, pageSize = 1)).records.firstOrNull()?.startTime }
+        premier { client.readRecords(ReadRecordsRequest(WeightRecord::class, filtre, ascendingOrder = true, pageSize = 1)).records.firstOrNull()?.time }
+        premier { client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, filtre, ascendingOrder = true, pageSize = 1)).records.firstOrNull()?.startTime }
+        premier { client.readRecords(ReadRecordsRequest(HeartRateRecord::class, filtre, ascendingOrder = true, pageSize = 1)).records.firstOrNull()?.startTime }
+        return dates.minOrNull()?.atZone(zone)?.toLocalDate()
     }
 
     private suspend fun <T : Record> lireTout(client: HealthConnectClient, type: KClass<T>, de: Instant, a: Instant): List<T> {

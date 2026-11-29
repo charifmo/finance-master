@@ -22,14 +22,14 @@ $R = sante_pont_calls(['format' => 'fm_pont_1', 'jours' => [
 $a = $R['calls'][1]['args'] ?? [];
 v('A. un jour → le moteur : pas 10 432, distance 7,81 km, kcal 412, FC 78, repos 58, sommeil 412, poids 96,8, SpO2 96,4 ; dates triées',
   $R['dates'] === ['2026-11-26', '2026-11-28'] && $a['pas'] === 10432 && $a['distance_km'] == 7.81 && $a['kcal_actives'] === 412 && $a['fc_moy'] === 78 && $a['poids'] == 96.8 && $a['spo2'] == 96.4 && !empty($a['_sans_pas_activite']), $R);
-$H = sante_pont_calls(['format' => 'fm_pont_1', 'jours' => [['date' => '2023-11-29', 'pas' => 7000], ['date' => '2015-01-01', 'pas' => 7000]]], $now);
-v('A2. v1.33 — tout l\'historique : un jour d\'il y a 3 ans est accepté, un jour de plus de 10 ans refusé', $H['dates'] === ['2023-11-29'] && $H['ignores'] === 1, $H);
+$H = sante_pont_calls(['format' => 'fm_pont_1', 'jours' => [['date' => '2023-11-29', 'pas' => 7000], ['date' => '2005-01-01', 'pas' => 7000], ['date' => '2014-03-01', 'pas' => 6000]]], $now);
+v('A2. v1.33 — tout l\'historique : 2014 et il y a 3 ans acceptés, plus de 20 ans refusé', $H['dates'] === ['2014-03-01', '2023-11-29'] && $H['ignores'] === 1, $H);
 v('  → écartés : la FC absurde (999), le jour du futur, la date illisible ; « 0 pas / 0 sommeil » n\'est pas une donnée (rien d\'écrit)', $R['ignores'] === 3 && !in_array('2026-11-27', $R['dates'], true), $R);
 
 //  B. le vrai serveur
 $tmp = sys_get_temp_dir() . '/pont_' . getmypid(); @mkdir($tmp);
 $data = $tmp . '/sante.json';
-file_put_contents($data, json_encode(['profil' => ['naissance' => '1982-01-01'], 'seances' => [['id' => 'zip-uuid-1', 'date' => '2026-11-27', 'heure' => '18:00', 'nom' => 'Course', 'duree_s' => 1800, 'distance_m' => 5000, 'par_km' => [['km' => 1, 'duree_s' => 360]]]], 'journal' => ['2026-11-28' => ['samsung' => ['pas' => 1000], 'activite' => ['pas' => 1000]], '2026-11-26' => ['activite' => ['pas' => 3333]]]]));
+file_put_contents($data, json_encode(['profil' => ['naissance' => '1982-01-01', 'taille_cm' => 177], 'seances' => [['id' => 'zip-uuid-1', 'date' => '2026-11-27', 'heure' => '18:00', 'nom' => 'Course', 'duree_s' => 1800, 'distance_m' => 5000, 'par_km' => [['km' => 1, 'duree_s' => 360]]]], 'journal' => ['2026-11-28' => ['samsung' => ['pas' => 1000], 'activite' => ['pas' => 1000]], '2026-11-26' => ['activite' => ['pas' => 3333]]]]));
 $port = 18000 + getmypid() % 1000;
 $cmd = sprintf('SANTE_DATA_FILE=%s SANTE_SAMSUNG_TOKEN=jeton-de-test-pont php -S 127.0.0.1:%d -t %s >/dev/null 2>&1 & echo $!', escapeshellarg($data), $port, escapeshellarg(dirname(__DIR__)));
 $pid = (int)shell_exec($cmd); usleep(600000);
@@ -90,6 +90,15 @@ try {
     $post(['format' => 'fm_pont_1', 'version' => '1.2', 'jours' => [], 'seances' => [['id' => 'hc_abc', 'date' => '2026-11-28', 'heure' => '08:39', 'nom' => 'Marche', 'duree_s' => 1974, 'distance_m' => 2600]]]);
     $L2 = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_abc'));
     v('  → renvoyée : remplacée, jamais en double', count($L2) === 1 && $L2[0]['distance_m'] == 2600, $L2);
+
+    //  I. v1.39 — vraisemblance : « 7 kcal, 151 pas » pour 42 min et 3 km → estimations marquées, valeurs reçues gardées
+    $post(['format' => 'fm_pont_1', 'version' => '1.3', 'jours' => [], 'seances' => [['id' => 'hc_faux', 'date' => '2026-11-24', 'heure' => '08:06', 'nom' => 'Marche', 'duree_s' => 2523, 'distance_m' => 3000, 'kcal' => 7, 'pas' => 151, 'fc_moy' => 100],
+        ['id' => 'hc_bon', 'date' => '2026-11-25', 'heure' => '08:06', 'nom' => 'Marche', 'duree_s' => 1974, 'distance_m' => 2580, 'kcal' => 265, 'pas' => 3367]]]);
+    $L3 = []; foreach ($lire()['seances'] ?? [] as $x) $L3[$x['id']] = $x;
+    $f = $L3['hc_faux'] ?? []; $b = $L3['hc_bon'] ?? [];
+    v('I. 7 kcal / 151 pas pour 42 min et 3 km : ≈ 216 kcal (ACSM, 96,8 kg) et ≈ 4 084 pas (taille 177), marqués estimés, reçus gardés',
+      ($f['kcal'] ?? 0) === 216 && !empty($f['kcal_estime']) && ($f['kcal_recu'] ?? 0) === 7 && ($f['pas'] ?? 0) === 4084 && !empty($f['pas_estime']) && ($f['pas_recu'] ?? 0) === 151, $f);
+    v('  → une séance plausible (265 kcal, 3 367 pas) n’est pas touchée', ($b['kcal'] ?? 0) === 265 && empty($b['kcal_estime']) && ($b['pas'] ?? 0) === 3367 && empty($b['pas_estime']), $b);
 
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {

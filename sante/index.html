@@ -10,13 +10,19 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.38"></script>
-    <script src="sante_import.js?v=1.38"></script>
-    <script src="sante_samsung.js?v=1.38"></script>
-    <script src="sante_protocole.js?v=1.38"></script>
+    <script src="sante_calculs.js?v=1.39"></script>
+    <script src="sante_import.js?v=1.39"></script>
+    <script src="sante_samsung.js?v=1.39"></script>
+    <script src="sante_protocole.js?v=1.39"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
-        .carte { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+        .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
+        /* v1.39 — refonte : panneaux par thème, lignes de mesures, barres empilées */
+        .panneau { transition: box-shadow .15s, border-color .15s; }
+        .panneau:hover { border-color: #a7f3d0; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -10px rgba(5, 150, 105, .25); }
+        .ligne-mesure { display: flex; justify-content: space-between; gap: .5rem; padding: .3rem 0; border-bottom: 1px dashed #eef2f6; }
+        .ligne-mesure:last-child { border-bottom: 0; }
+        body { background: #f4f7fa; }
         .tabnum { font-variant-numeric: tabular-nums; }
         [v-cloak] { display: none; }
         /* v1.10 — le chat du Médecin-Chef IA : corps 16 px, interligne 1,65, paragraphes et listes espacés */
@@ -84,19 +90,24 @@
             <p class="flex-1 min-w-0 text-sm font-black uppercase tracking-[0.08em] md:tracking-[0.2em] text-emerald-700 truncate" data-titre-onglet>{{ (ONGLETS.find(o => o.id === onglet) || {}).icone }} {{ (ONGLETS.find(o => o.id === onglet) || {}).nom }}</p>
             <div class="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-3">
             <label class="text-[11px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-2"><span class="hidden sm:inline">Jour</span>
-                <input type="date" v-model="dateJour" data-date-jour class="text-slate-800 rounded-lg px-2 py-1.5 text-sm font-bold border border-slate-200 bg-slate-50">
+                <span class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50">
+                    <button type="button" data-jour-precedent @click="changerJour(-1)" class="px-2 py-1.5 text-slate-500 hover:text-emerald-700 font-black" title="Jour précédent">◀</button>
+                    <input type="date" v-model="dateJour" data-date-jour class="text-slate-800 px-1 py-1.5 text-sm font-bold bg-transparent">
+                    <button type="button" data-jour-suivant @click="changerJour(1)" :disabled="dateJour >= aujourdhui()" class="px-2 py-1.5 text-slate-500 hover:text-emerald-700 font-black disabled:opacity-30" title="Jour suivant">▶</button>
+                </span>
+                <button v-if="dateJour !== aujourdhui()" type="button" data-jour-aujourdhui @click="dateJour = aujourdhui()" class="normal-case tracking-normal px-2 py-1 rounded-lg bg-emerald-600 text-white text-xs font-black">Aujourd’hui</button>
             </label>
             <span data-statut-sauvegarde class="text-xs font-bold px-2.5 py-1 rounded-full" :class="statut === 'conflit' ? 'bg-rose-500 text-white' : statut === 'modifié' ? 'bg-amber-100 text-amber-800' : statut === 'erreur' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-50 text-emerald-700'">{{ libelleStatut }}</span>
             </div>
         </header>
 
     <main class="flex-1 overflow-y-auto">
-    <div class="max-w-6xl mx-auto px-4 py-5 space-y-5">
+    <div class="max-w-[1500px] mx-auto px-3 md:px-6 py-4 md:py-5 space-y-5 pb-24 md:pb-6">
         <div v-if="statut === 'erreur'" data-erreur-sauvegarde class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900 flex flex-wrap items-center gap-2">
             <span class="flex-1 min-w-[200px]">⚠️ Non enregistré sur le serveur : {{ erreurSauvegarde || 'raison inconnue' }}. Vos données restent dans cette page : ne la fermez pas avant d'avoir réessayé.</span>
             <button type="button" data-reessayer class="px-3 py-1 rounded-lg bg-rose-600 text-white font-black" @click="sauver()">↻ Réessayer</button>
         </div>
-        <p class="text-[11px] text-slate-500 font-semibold" data-avertissement>Outil de suivi personnel : les calculs aident à comprendre, ils ne remplacent pas l’avis de votre médecin.</p>
+
 
         <!-- Accueil : rien encore -->
         <section v-if="vide" data-accueil class="carte p-5 space-y-3 border-emerald-200 bg-emerald-50/50">
@@ -116,15 +127,12 @@
         <section v-show="onglet === 'pilotage'" data-section="pilotage" class="space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-3" data-pilotage-entete>
                 <div class="min-w-0">
-                    <h2 class="text-lg font-black text-emerald-900">📊 Tableau de bord — {{ dateLisible(dateJour) }}</h2>
+                    <h2 class="text-lg font-black text-slate-800 first-letter:uppercase" data-titre-jour>{{ dateLongue(dateJour) }}<span v-if="dateJour === aujourdhui()" class="ml-2 text-xs font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 align-middle">aujourd’hui</span></h2>
                     <p class="text-xs text-slate-500 truncate">{{ resumeProfil }}</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" data-statut-synchro @click="onglet = 'poids'" class="text-xs font-black px-3 py-1.5 rounded-full border" :class="fraicheurSync.classe">{{ fraicheurSync.texte }}</button>
-                    <div class="inline-flex flex-wrap rounded-full border border-slate-200 bg-white p-0.5 text-xs font-black" role="group" aria-label="Période des courbes" data-periode>
-                        <button v-for="[p, lib] in PERIODES_PILOTAGE" :key="p" type="button" :data-periode-choix="p" @click="periodePilotage = p" class="px-2.5 py-1 rounded-full" :class="periodePilotage === p ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
-                        <button type="button" data-periode-choix="perso" @click="ouvrirPeriodePerso" class="px-2.5 py-1 rounded-full" :class="periodePilotage === 'perso' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">📅 Dates…</button>
-                    </div>
+                    <button type="button" data-statut-synchro @click="onglet = 'synchro'" class="text-xs font-black px-3 py-1.5 rounded-full border" :class="fraicheurSync.classe">{{ fraicheurSync.texte }}</button>
+
                 </div>
             </div>
 
@@ -133,25 +141,45 @@
                 <p v-for="m in manquesPilotage" :key="m.id" :data-manque="m.id" class="flex flex-wrap items-center gap-2 text-amber-900"><span class="font-bold">⚠️ {{ m.texte }}</span><button type="button" class="underline font-black" @click="m.action()">{{ m.bouton }}</button></p>
             </div>
 
-            <!-- les indicateurs clés -->
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-3" data-kpis>
-                <button v-for="k in kpis" :key="k.id" type="button" :data-kpi="k.id" @click="k.onglet && (onglet = k.onglet)" class="carte p-3 text-left flex flex-col gap-1 min-w-0" :class="k.onglet ? 'hover:border-emerald-300 cursor-pointer' : 'cursor-default'">
-                    <span class="flex items-center justify-between gap-1">
-                        <span class="text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-slate-500 truncate">{{ k.icone }} {{ k.label }}</span>
-                        <span v-if="k.tendance" class="text-[10px] font-black px-1.5 rounded-full shrink-0" :class="k.tendance.bon === null ? 'bg-slate-100 text-slate-600' : k.tendance.bon ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'" :title="'par rapport à la moyenne des 7 jours précédents'">{{ k.tendance.txt }}</span>
-                    </span>
-                    <span class="flex items-baseline gap-1 min-w-0">
-                        <span class="text-2xl font-black tabnum truncate" :class="k.etat === 'ok' ? 'text-emerald-700' : k.etat === 'alerte' ? 'text-rose-700' : 'text-slate-900'" :data-pas="k.id === 'pas' ? '' : null">{{ k.valeur }}</span>
-                        <span class="text-[11px] font-bold text-slate-500 truncate">{{ k.unite }}</span>
-                    </span>
-                    <span v-if="k.progres !== null && k.progres !== undefined" class="block h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full rounded-full" :class="k.progres >= 100 ? 'bg-emerald-500' : 'bg-emerald-400'" :style="{ width: Math.min(100, k.progres) + '%' }"></span></span>
-                    <span class="text-[11px] text-slate-500 leading-snug">{{ k.sous }}</span>
-                    <svg v-if="k.spark" viewBox="0 0 100 28" preserveAspectRatio="none" class="w-full h-7 mt-auto" aria-hidden="true"><polyline :points="k.spark" fill="none" stroke="#10b981" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>
-                </button>
+            <!-- v1.39 — LES PANNEAUX PAR THÈME : tout ce qu'on sait du jour, regroupé (plus de chiffres éparpillés) -->
+            <div class="flex items-center justify-end gap-2 -mb-2 text-xs">
+                <span v-if="persoTableau.masques.length && !persoTableau.edition" class="text-slate-400">{{ persoTableau.masques.length }} panneau(x) masqué(s)</span>
+                <button type="button" data-personnaliser @click="persoTableau.edition = !persoTableau.edition" class="px-2.5 py-1 rounded-lg border font-bold" :class="persoTableau.edition ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 text-slate-600 hover:bg-white'">{{ persoTableau.edition ? '✓ Terminé' : '⚙️ Personnaliser' }}</button>
+            </div>
+            <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4" data-kpis>
+                <div v-for="d in domainesAffiches" :key="d.id" class="carte panneau p-4 flex flex-col gap-2 min-w-0" :data-domaine="d.id" :data-kpi="d.id">
+                    <div v-if="persoTableau.edition" class="flex items-center gap-1 -mt-1 mb-1 text-xs" :data-edition="d.id">
+                        <button type="button" @click="deplacerPanneau(d.id, -1)" class="px-2 rounded border border-slate-200 font-black hover:bg-slate-50" title="Avant">◀</button>
+                        <button type="button" @click="deplacerPanneau(d.id, 1)" class="px-2 rounded border border-slate-200 font-black hover:bg-slate-50" title="Après">▶</button>
+                        <button type="button" @click="basculerPanneau(d.id)" class="ml-auto px-2 rounded font-bold" :class="persoTableau.masques.includes(d.id) ? 'bg-slate-200 text-slate-600' : 'bg-emerald-100 text-emerald-800'" :data-masquer="d.id">{{ persoTableau.masques.includes(d.id) ? '🙈 masqué' : '👁 affiché' }}</button>
+                    </div>
+                    <div class="flex items-center gap-2" :class="persoTableau.edition && persoTableau.masques.includes(d.id) ? 'opacity-40' : ''">
+                        <span class="w-9 h-9 rounded-xl grid place-items-center text-lg shrink-0" :style="{ background: d.fond }">{{ d.icone }}</span>
+                        <h3 class="font-black text-slate-800 flex-1 min-w-0 truncate">{{ d.titre }}</h3>
+                        <span v-if="d.tendance" class="text-[10px] font-black px-1.5 py-0.5 rounded-full shrink-0" :class="d.tendance.bon === null ? 'bg-slate-100 text-slate-600' : d.tendance.bon ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'" title="par rapport à la moyenne des 7 jours précédents">{{ d.tendance.txt }}</span>
+                        <button type="button" @click="explorerDomaine(d)" class="text-xs font-black text-emerald-700 hover:underline shrink-0" :data-explorer-domaine="d.id" title="Voir l’évolution dans l’explorateur">📈</button>
+                        <button v-if="d.onglet" type="button" @click="onglet = d.onglet" class="text-xs font-black text-slate-500 hover:text-emerald-700 shrink-0" :title="'Ouvrir ' + d.titre">↗</button>
+                    </div>
+                    <div class="flex items-baseline gap-1.5 min-w-0">
+                        <span class="text-3xl font-black tabnum tracking-tight" :class="d.etat === 'ok' ? 'text-emerald-700' : d.etat === 'alerte' ? 'text-rose-700' : 'text-slate-900'" :data-pas="d.id === 'activite' ? '' : null">{{ d.valeur }}</span>
+                        <span class="text-xs font-bold text-slate-500 truncate">{{ d.unite }}</span>
+                    </div>
+                    <span v-if="d.progres !== null && d.progres !== undefined" class="block h-2 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full rounded-full" :style="{ width: Math.min(100, Math.max(0, d.progres)) + '%', background: d.couleur }"></span></span>
+                    <p v-if="d.sous" class="text-[11px] text-slate-500 leading-snug">{{ d.sous }}</p>
+                    <div v-if="d.barre && d.barre.some(x => x.v)" class="space-y-1" :data-barre-domaine="d.id">
+                        <div class="flex h-3 rounded-full overflow-hidden bg-slate-100"><span v-for="x in d.barre" :key="x.nom" :style="{ width: (100 * (x.v || 0) / d.barre.reduce((t, y) => t + (y.v || 0), 0)) + '%', background: x.couleur }" :title="x.nom + ' ' + x.texte"></span></div>
+                        <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-500"><span v-for="x in d.barre" :key="x.nom"><span class="inline-block w-2 h-2 rounded-sm mr-0.5 align-middle" :style="{ background: x.couleur }"></span>{{ x.nom }} <b class="text-slate-700">{{ x.texte }}</b></span></div>
+                    </div>
+                    <div class="text-xs mt-1">
+                        <div v-for="l in d.lignes" :key="l.label" class="ligne-mesure" :data-ligne="d.id + ':' + l.label"><span class="text-slate-500">{{ l.label }}</span><span class="font-bold tabnum text-right text-slate-800">{{ l.valeur }}</span></div>
+                        <p v-if="!d.lignes.length" class="text-slate-400">Rien de reçu pour ce jour.</p>
+                    </div>
+                    <svg v-if="d.spark" viewBox="0 0 100 28" preserveAspectRatio="none" class="w-full h-8 mt-auto" aria-hidden="true"><polyline :points="d.spark" fill="none" :stroke="d.couleur" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+                </div>
             </div>
 
             <!-- v1.20 — la journée heure par heure (comme Samsung Health) : pas par heure et fréquence cardiaque min–max -->
-            <div class="carte p-4" data-journee-heures>
+            <div v-if="journeeHeures.aDonnees" class="carte p-4" data-journee-heures>
                 <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
                     <h3 class="font-black text-emerald-900 text-sm">⏱️ {{ dateJour === aujourdhui() ? 'Aujourd’hui' : dateLisible(dateJour) }}, heure par heure</h3>
                     <span class="text-[11px] text-slate-500" data-derniere-mesure>{{ journeeHeures.derniere ? 'dernière mesure reçue : ' + journeeHeures.derniere : '' }}</span>
@@ -161,7 +189,12 @@
             </div>
 
             <!-- v1.38 — LES COURBES INTERACTIVES : période, regroupement, zoom (glisser), déplacement — les graphes bougent ensemble -->
-            <div class="carte p-3 flex flex-wrap items-center gap-2 text-xs sticky top-14 z-20" data-outils-courbes>
+            <div class="carte p-3 flex flex-wrap items-center gap-2 text-xs sticky top-0 z-20" data-outils-courbes>
+                <span class="font-bold text-slate-500">Période :</span>
+                    <div class="inline-flex flex-wrap rounded-full border border-slate-200 bg-white p-0.5 font-black" role="group" aria-label="Période des courbes" data-periode>
+                        <button v-for="[p, lib] in PERIODES_PILOTAGE" :key="p" type="button" :data-periode-choix="p" @click="periodePilotage = p" class="px-2.5 py-1 rounded-full" :class="periodePilotage === p ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
+                        <button type="button" data-periode-choix="perso" @click="ouvrirPeriodePerso" class="px-2.5 py-1 rounded-full" :class="periodePilotage === 'perso' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">📅 Dates…</button>
+                    </div>
                 <div v-if="periodePilotage === 'perso'" class="flex items-center gap-1" data-periode-perso>
                     <label class="font-bold">du <input type="date" v-model="periodePerso.du" :max="periodePerso.au || aujourdhui()" class="border rounded px-1 py-0.5"></label>
                     <label class="font-bold">au <input type="date" v-model="periodePerso.au" :min="periodePerso.du" :max="aujourdhui()" class="border rounded px-1 py-0.5"></label>
@@ -830,22 +863,44 @@
                 </div>
             </div>
             <!-- v1.26 — LES SÉANCES : chacune avec sa distance, sa vitesse, sa FC, ses calories, ses zones de FC et ses temps par km -->
+        </section>
+
+        <!-- ═════ v1.39 — ACTIVITÉ : les séances (marche, course…), le bilan de la période ═════ -->
+        <section v-show="onglet === 'activite'" data-section="activite" class="space-y-5">
             <div class="carte p-4 space-y-3" data-seances>
                 <div class="flex flex-wrap items-center gap-2">
-                    <h2 class="font-black text-emerald-900 mr-auto">🏃 Séances <span class="text-slate-400 font-bold text-sm">({{ (etat.seances || []).length }})</span></h2>
+                    <h2 class="font-black text-emerald-900 mr-auto">🏃 Séances <span class="text-slate-400 font-bold text-sm">({{ seancesListe.length }} sur {{ (etat.seances || []).length }})</span></h2>
                     <span v-if="dernierVo2" class="text-xs font-black px-2 py-1 rounded-full bg-amber-50 text-amber-800" data-vo2>VO₂ max {{ fmt1(dernierVo2.v) }} · {{ niveauVo2(dernierVo2.v) }} · {{ dateCourte(dernierVo2.date) }}</span>
-                    <select v-model="seancesVue.type" data-seances-type class="border rounded-lg px-2 py-1 text-xs"><option value="">toutes</option><option v-for="t in typesSeances" :key="t" :value="t">{{ t }}</option></select>
+                    <div class="inline-flex rounded-full border border-slate-200 p-0.5 text-xs font-black" data-seances-periode>
+                        <button v-for="[p, lib] in PERIODES_SEANCES" :key="p" type="button" :data-seances-periode-choix="p" @click="seancesVue.periode = p; seancesVue.n = 20" class="px-2.5 py-1 rounded-full" :class="seancesVue.periode === p ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
+                    </div>
+                    <input v-model="seancesVue.q" data-seances-recherche class="border rounded-lg px-2 py-1 text-xs w-40" placeholder="🔎 chercher (nom, date…)">
+                    <select v-model="seancesVue.type" data-seances-type class="border rounded-lg px-2 py-1 text-xs"><option value="">Tous les types</option><option v-for="t in typesSeances" :key="t" :value="t">{{ t }}</option></select>
                 </div>
-                <p v-if="!seancesListe.length" class="text-sm text-slate-500" data-seances-vide>Aucune séance. Elles arrivent avec le Pont Santé (synchro ou « Récupérer tout l’historique »), ou de l’export Samsung Health (.zip) ci-dessous.</p>
-                <ul class="divide-y divide-slate-100">
-                    <li v-for="s in seancesListe.slice(0, seancesVue.n)" :key="s.id" data-seance :data-id="s.id" class="py-2">
-                        <button type="button" class="w-full text-left flex flex-wrap items-baseline gap-x-3 gap-y-0.5" @click="seancesVue.ouverte = seancesVue.ouverte === s.id ? null : s.id">
-                            <b class="text-sm">{{ s.nom }}</b>
-                            <span class="text-xs text-slate-500">{{ dateLisible(s.date) }}{{ s.heure ? ' · ' + s.heure : '' }}</span>
-                            <span class="text-sm tabnum" data-seance-resume>{{ dureeLisible(s.duree_s) }}<template v-if="s.distance_m"> · {{ fmt2(s.distance_m / 1000) }} km</template><template v-if="s.vitesse_kmh"> · {{ fmt1(s.vitesse_kmh) }} km/h</template><template v-if="s.fc_moy"> · ❤️ {{ s.fc_moy }} bpm</template><template v-if="s.kcal"> · 🔥 {{ s.kcal }} kcal</template></span>
-                            <span class="ml-auto text-xs text-emerald-700 font-bold">{{ seancesVue.ouverte === s.id ? '▾' : '▸' }}</span>
+                <!-- le bilan de la période (comme l'écran « Exercice » de Samsung Health) -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2" data-seances-bilan>
+                    <div v-for="b in bilanSeances" :key="b.id" class="rounded-xl bg-slate-50 px-3 py-2" :data-bilan="b.id"><p class="text-[10px] font-black uppercase tracking-wide text-slate-400">{{ b.label }}</p><p class="text-lg font-black tabnum text-slate-800">{{ b.valeur }}</p></div>
+                </div>
+                <div v-show="seancesListe.length" class="relative" style="height: 11rem"><canvas id="graphSeances"></canvas></div>
+                <p v-if="!seancesListe.length" class="text-sm text-slate-500" data-seances-vide>Aucune séance. Elles arrivent avec le Pont Santé (synchro ou « Récupérer tout l’historique »), ou de l’export Samsung Health (.zip) : onglet « Synchro & imports ».</p>
+                <div v-for="g in seancesParSemaine" :key="g.cle" class="space-y-1.5" :data-semaine="g.cle">
+                    <p class="flex flex-wrap items-baseline gap-x-3 pt-2 text-xs"><b class="text-slate-700">{{ g.titre }}</b><span class="text-slate-500 tabnum">{{ g.resume }}</span></p>
+                <ul class="space-y-1.5">
+                    <li v-for="s in g.seances" :key="s.id" data-seance :data-id="s.id" class="rounded-xl border bg-white transition-colors" :class="seancesVue.ouverte === s.id ? 'border-emerald-300 shadow-sm' : 'border-slate-100 hover:border-emerald-200'">
+                        <button type="button" class="w-full text-left p-2.5 flex items-center gap-3" @click="seancesVue.ouverte = seancesVue.ouverte === s.id ? null : s.id">
+                            <span class="w-10 h-10 rounded-xl grid place-items-center text-xl shrink-0" :style="{ background: styleSeance(s).fond }">{{ styleSeance(s).icone }}</span>
+                            <span class="min-w-0 w-36 shrink-0"><b class="text-sm block truncate">{{ s.nom }}</b><span class="text-[11px] text-slate-500">{{ dateLisible(s.date) }}{{ s.heure ? ' · ' + s.heure : '' }}</span></span>
+                            <span class="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-5 gap-x-4 gap-y-0.5 text-sm tabnum" data-seance-resume>
+                                <span><b>{{ dureeLisible(s.duree_s) }}</b></span>
+                                <span><template v-if="s.distance_m"><b>{{ fmt2(s.distance_m / 1000) }}</b> km</template></span>
+                                <span class="text-slate-600"><template v-if="s.vitesse_kmh">{{ fmt1(s.vitesse_kmh) }} km/h</template></span>
+                                <span :class="s.fc_moy ? 'text-rose-600' : 'text-slate-300'">❤️ {{ s.fc_moy ? s.fc_moy + ' bpm' : 'sans FC' }}</span>
+                                <span class="text-orange-600"><template v-if="s.kcal">🔥 {{ s.kcal_estime ? '≈ ' : '' }}{{ s.kcal }} kcal</template></span>
+                            </span>
+                            <svg v-if="s.fc_courbe" viewBox="0 0 300 100" preserveAspectRatio="none" class="hidden md:block w-28 h-8 shrink-0"><polyline :points="courbeSerie(s.fc_courbe, 3)" fill="none" stroke="#e11d48" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+                            <span class="text-xs text-emerald-700 font-bold shrink-0">{{ seancesVue.ouverte === s.id ? '▾' : '▸' }}</span>
                         </button>
-                        <div v-if="seancesVue.ouverte === s.id" class="mt-2 space-y-3" data-seance-detail>
+                        <div v-if="seancesVue.ouverte === s.id" class="px-3 pb-3 space-y-3 border-t border-slate-100 pt-3" data-seance-detail>
                             <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
                                 <p class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Durée</span><br><b class="text-sm tabnum">{{ dureeLisible(s.duree_s) }}</b></p>
                                 <p v-if="s.distance_m" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Distance</span><br><b class="text-sm tabnum">{{ fmt2(s.distance_m / 1000) }}</b> km</p>
@@ -853,10 +908,10 @@
                                 <p v-if="s.vitesse_max_kmh" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Vitesse max</span><br><b class="text-sm tabnum">{{ fmt1(s.vitesse_max_kmh) }}</b> km/h</p>
                                 <p v-if="s.fc_moy" class="rounded-lg bg-rose-50 p-2"><span class="text-slate-500">FC moyenne / max</span><br><b class="text-sm tabnum">{{ s.fc_moy }}</b>{{ s.fc_max ? ' / ' + s.fc_max : '' }} bpm<span v-if="s.fc_min" class="text-slate-400"> · min {{ s.fc_min }}</span></p>
                                 <p v-else class="rounded-lg bg-slate-50 p-2 text-slate-500" data-seance-sans-fc>❤️ FC non mesurée<br><span class="text-[11px]">séance sans montre (ou montre non portée)</span></p>
-                                <p v-if="s.kcal" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Calories</span><br><b class="text-sm tabnum">{{ s.kcal }}</b> kcal</p>
+                                <p v-if="s.kcal" class="rounded-lg p-2" :class="s.kcal_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-kcal><span class="text-slate-500">Calories</span><br><b class="text-sm tabnum">{{ s.kcal_estime ? '≈ ' : '' }}{{ s.kcal }}</b> kcal<span v-if="s.kcal_estime" class="block text-[10px] text-amber-800" :title="'Calcul ACSM : vitesse, durée, poids de la dernière pesée'">estimées{{ s.kcal_recu != null ? ' (reçu : ' + s.kcal_recu + ' kcal, invraisemblable)' : '' }}</span></p>
                                 <p v-if="s.kcal" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dépense</span><br><b class="text-sm tabnum">{{ fmt(s.kcal / s.duree_s * 3600) }}</b> kcal/h</p>
-                                <p v-if="s.pas" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ fmt(s.pas) }}</b><span class="text-slate-400"> · {{ fmt(s.pas / s.duree_s * 60) }} pas/min</span></p>
-                                <p v-if="s.pas && s.distance_m" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Longueur de pas</span><br><b class="text-sm tabnum">{{ fmt(s.distance_m / s.pas * 100) }}</b> cm</p>
+                                <p v-if="s.pas" class="rounded-lg p-2" :class="s.pas_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-pas><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ s.pas_estime ? '≈ ' : '' }}{{ fmt(s.pas) }}</b><span v-if="s.pas_estime" class="block text-[10px] text-amber-800">estimés d’après la distance et votre taille{{ s.pas_recu != null ? ' (reçu : ' + fmt(s.pas_recu) + ')' : '' }}</span><span class="text-slate-400"> · {{ fmt(s.pas / s.duree_s * 60) }} pas/min</span></p>
+                                <p v-if="s.pas && s.distance_m && !s.pas_estime" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Longueur de pas</span><br><b class="text-sm tabnum">{{ fmt(s.distance_m / s.pas * 100) }}</b> cm</p>
                                 <p v-if="s.denivele_m != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dénivelé</span><br><b class="text-sm tabnum">{{ s.denivele_m }}</b> m</p>
                                 <p v-if="s.vo2max" class="rounded-lg bg-amber-50 p-2"><span class="text-slate-500">VO₂ max</span><br><b class="text-sm tabnum">{{ fmt1(s.vo2max) }}</b> · {{ niveauVo2(s.vo2max) }}</p>
                             </div>
@@ -892,11 +947,16 @@
                         </div>
                     </li>
                 </ul>
+                </div>
                 <button v-if="seancesListe.length > seancesVue.n" type="button" data-seances-plus @click="seancesVue.n += 20" class="text-xs font-black text-emerald-700 underline">Voir 20 séances de plus ({{ seancesListe.length - seancesVue.n }} restantes)</button>
             </div>
+        </section>
+
+        <!-- ═════ v1.39 — SYNCHRO & IMPORTS : le téléphone (Pont Santé), l'historique reçu, l'export Samsung (.zip) ═════ -->
+        <section v-show="onglet === 'synchro'" data-section="synchro" class="space-y-5">
             <div class="carte p-4 space-y-3" data-samsung>
-                <h2 class="font-black text-emerald-900">📲 Samsung Health</h2>
-                <p class="text-sm" data-samsung-jour>Aujourd’hui : {{ fmt(jour.samsung.pas) }} pas · {{ fmt(jour.samsung.kcal_actives) }} kcal actives · FC repos {{ jour.samsung.fc_repos ?? '—' }} · sommeil {{ jour.samsung.sommeil_min == null ? '—' : Math.floor(jour.samsung.sommeil_min / 60) + ' h ' + String(jour.samsung.sommeil_min % 60).padStart(2, '0') }}</p>
+                <h2 class="font-black text-emerald-900">📲 Téléphone et Samsung Health</h2>
+                <p class="text-sm" data-samsung-jour>Aujourd’hui : {{ fmt(jour.samsung.pas) }} pas · {{ fmt(jour.samsung.kcal_actives) }} kcal actives · FC repos {{ jour.samsung.fc_repos ?? jour.samsung.fc_repos_est ?? '—' }} · sommeil {{ jour.samsung.sommeil_min == null ? '—' : Math.floor(jour.samsung.sommeil_min / 60) + ' h ' + String(jour.samsung.sommeil_min % 60).padStart(2, '0') }}</p>
                 <div class="text-sm space-y-3">
                     <div class="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-3 space-y-2" data-synchro-auto>
                         <div class="flex flex-wrap items-center gap-2">
@@ -971,12 +1031,12 @@
                     </div>
                     <details class="rounded-xl border border-slate-200 px-3 py-2" data-historique-hc :open="historiqueHc.length > 0">
                         <summary class="cursor-pointer font-bold text-slate-700">📚 Historique reçu du téléphone <span class="font-semibold text-slate-500">({{ historiqueHc.length }} jours<span v-if="historiqueHc.length"> · depuis le {{ dateCourte(historiqueHc[historiqueHc.length - 1].date) }}</span>)</span></summary>
-                        <div class="overflow-x-auto mt-2"><table class="w-full text-xs tabnum min-w-[560px]">
+                        <div class="overflow-x-auto mt-2"><table class="w-full text-xs tabnum min-w-[640px] [&_td]:px-2 [&_th]:px-2 [&_td]:py-1">
                             <thead><tr class="text-slate-400 text-left"><th class="font-bold">Jour</th><th class="font-bold text-right">Pas</th><th class="font-bold">Sommeil</th><th class="font-bold text-right">Mangé</th><th class="font-bold text-right">FC repos</th><th class="font-bold text-right">Poids</th></tr></thead>
                             <tbody><tr v-for="h in historiqueHc.slice(0, historiqueVue.n)" :key="h.date" class="border-t border-slate-100 cursor-pointer hover:bg-emerald-50" @click="dateJour = h.date" :data-histo-jour="h.date">
                                 <td class="font-bold">{{ dateCourte(h.date) }}</td><td class="text-right">{{ fmt(h.s.pas) }}</td>
                                 <td>{{ h.s.sommeil_min == null ? '—' : duree(h.s.sommeil_min) }}<span v-if="h.s.sommeil_profond_min != null" class="text-slate-400"> · prof. {{ duree(h.s.sommeil_profond_min) }} · par. {{ duree(h.s.sommeil_rem_min) }}</span></td>
-                                <td class="text-right">{{ h.s.kcal_mangees == null ? '—' : fmt(h.s.kcal_mangees) + ' kcal' }}</td><td class="text-right">{{ h.s.fc_repos ?? '—' }}</td><td class="text-right">{{ h.s.poids == null ? '—' : fmt1(h.s.poids) }}</td></tr></tbody>
+                                <td class="text-right">{{ h.s.kcal_mangees == null ? '—' : fmt(h.s.kcal_mangees) + ' kcal' }}</td><td class="text-right">{{ h.s.fc_repos ?? (h.s.fc_repos_est != null ? h.s.fc_repos_est + ' (est.)' : '—') }}</td><td class="text-right">{{ h.s.poids == null ? '—' : fmt1(h.s.poids) }}</td></tr></tbody>
                         </table></div>
                         <button v-if="historiqueHc.length > historiqueVue.n" type="button" data-histo-plus @click="historiqueVue.n += 60" class="mt-1 text-xs font-black text-emerald-700 underline">Voir 60 jours de plus ({{ historiqueHc.length - historiqueVue.n }} restants)</button>
                         <p class="text-[11px] text-slate-500 mt-1">Cliquez sur un jour pour l’ouvrir (détail des mesures et des aliments).</p>
@@ -1105,8 +1165,13 @@
                 <ul class="list-disc pl-5"><li v-for="s in etat.supplements" :key="s.nom" :class="s.actif ? '' : 'line-through text-slate-400'">{{ s.nom }}{{ s.dose ? ' — ' + s.dose : '' }}{{ s.moment ? ' (' + s.moment + ')' : '' }}</li></ul>
             </div>
         </section>
+        <p class="text-[10px] text-slate-400 font-semibold text-center pt-4" data-avertissement>Outil de suivi personnel : les calculs aident à comprendre, ils ne remplacent pas l’avis de votre médecin.</p>
     </div>
     </main>
+    <!-- v1.39 — téléphone : les onglets en bas, à portée de pouce -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-5 text-[10px] font-bold" data-onglets-bas>
+        <button v-for="o in ONGLETS.slice(0, 5)" :key="o.id" type="button" :data-onglet-bas="o.id" @click="onglet = o.id" class="py-1.5 flex flex-col items-center gap-0.5" :class="onglet === o.id ? 'text-emerald-700' : 'text-slate-500'"><span class="text-lg leading-none">{{ o.icone }}</span><span class="truncate max-w-full px-0.5">{{ o.court || o.nom }}</span></button>
+    </nav>
     </div>
 </div>
 
@@ -1123,10 +1188,12 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.38';
+        const VERSION = '1.39';
         const ONGLETS = [
-            { id: 'pilotage', icone: '🎯', nom: 'Pilotage' }, { id: 'analyses', icone: '🩸', nom: 'Analyses' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
-            { id: 'plans', icone: '📋', nom: 'Plans' }, { id: 'poids', icone: '📱', nom: 'Samsung & Poids' }, { id: 'cmo', icone: '🧠', nom: 'Médecin-Chef IA' },
+            //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
+            { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
+            { id: 'poids', icone: '⚖️', nom: 'Corps' }, { id: 'analyses', icone: '🩸', nom: 'Analyses' }, { id: 'plans', icone: '📋', nom: 'Plans' },
+            { id: 'cmo', icone: '🧠', nom: 'Médecin-Chef IA' }, { id: 'synchro', icone: '🔄', nom: 'Synchro & imports' },
         ].map(o => ({ ...o, libelle: o.icone + ' ' + o.nom }));
         const CHECKLIST = [
             { id: 'zone2', libelle: 'Marche Zone 2 à jeun (40-45 min)' }, { id: 'cafe_mct', libelle: 'Café noir + 1 c. à c. d’huile MCT C8' },
@@ -1243,7 +1310,7 @@ createApp({
         const pesees = computed(() => etat.poids || []);
         const dernierPoids = computed(() => pesees.value.length ? pesees.value[pesees.value.length - 1].kg : null);
         const bmr = computed(() => C.bmr(dernierPoids.value, C.num(etat.profil.taille_cm), age.value, etat.profil.sexe || 'H'));
-        const energie = computed(() => C.bilanEnergie(kcalJour.value || null, bmr.value, C.num(jour.value.samsung.kcal_actives)));
+        const energie = computed(() => C.bilanEnergie(kcalJour.value || C.num(jour.value.samsung.kcal_mangees) || null, bmr.value, C.num(jour.value.samsung.kcal_actives)));
 
         // ── analyses ──
         const systeme = ref('cardio'), merlin = ref(false), marqueurChoisi = ref(null), importOuvert = ref(false), editionTable = ref(false), docSurligne = ref(null);
@@ -1858,9 +1925,13 @@ createApp({
         };
         watch([() => compoVue.periode, () => compoVue.mesure, () => (etat.compo || []).length, () => etat.poids.length, onglet], dessinerCompo);
         //  les séances : les plus récentes d'abord, filtrables par type ; le VO₂ max le plus récent (séance ou journal)
-        const seancesVue = reactive({ type: '', n: 20, ouverte: null });
+        const seancesVue = reactive({ type: '', n: 20, ouverte: null, periode: 'tout', q: '' });
+        const PERIODES_SEANCES = [[7, '7 j'], [30, '30 j'], [90, '3 mois'], [365, '1 an'], ['tout', 'Tout']];
+        const STYLES_SEANCE = [[/course|run|jog/i, '🏃', '#ffedd5'], [/v[ée]lo|bik|cycl/i, '🚴', '#e0f2fe'], [/nata|nage|swim|piscine/i, '🏊', '#cffafe'], [/muscu|halt[ée]r|poids du corps|strength|gym/i, '🏋️', '#ede9fe'],
+                               [/yoga|pilates|[ée]tirement/i, '🧘', '#fce7f3'], [/rando|hik/i, '🥾', '#ecfccb'], [/elliptique|rameur|escalier|hiit/i, '⚡', '#fef9c3'], [/marche|walk/i, '🚶', '#d1fae5']];
+        const styleSeance = (s) => { const x = STYLES_SEANCE.find(([re]) => re.test(s.nom || '')); return x ? { icone: x[1], fond: x[2] } : { icone: '💪', fond: '#f1f5f9' }; };
         const typesSeances = computed(() => [...new Set((etat.seances || []).map(s => s.nom))].sort());
-        const seancesListe = computed(() => (etat.seances || []).filter(s => !seancesVue.type || s.nom === seancesVue.type).slice().sort((a, b) => (b.date + (b.heure || '')) < (a.date + (a.heure || '')) ? -1 : 1));
+        const seancesListe = computed(() => (etat.seances || []).filter(s => (!seancesVue.type || s.nom === seancesVue.type) && (!seancesVue.q.trim() || (s.nom + ' ' + dateLisible(s.date) + ' ' + s.date).toLowerCase().includes(seancesVue.q.trim().toLowerCase())) && (seancesVue.periode === 'tout' || s.date > Cref.value.decaler(aujourdhui(), -seancesVue.periode))).slice().sort((a, b) => (b.date + (b.heure || '')) < (a.date + (a.heure || '')) ? -1 : 1));
         const dernierVo2 = computed(() => {
             let best = null;
             Object.entries(etat.journal).forEach(([d, j]) => { const v = j && j.samsung && j.samsung.vo2max; if (v && (!best || d > best.date)) best = { date: d, v }; });
@@ -1878,6 +1949,37 @@ createApp({
         const pctZone = (s, i) => { const t = (s.zones_s || []).reduce((a, x) => a + x, 0); return t ? Math.round(s.zones_s[i] / t * 100) : 0; };
         const bornesZone = (s, i) => { const z = ZONES_FC[i], f = s.fc_max_ref; if (!f) return ''; return i === 0 ? '< ' + Math.round(f * z.b) + ' bpm' : Math.round(f * z.a) + '-' + (i === 4 ? f : Math.round(f * z.b) - 1) + ' bpm'; };
         const dureeLisible = (s, court) => { s = Math.round(Number(s) || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ' h ' + String(m).padStart(2, '0') : (court ? m + ':' + String(x).padStart(2, '0') : m + ' min ' + String(x).padStart(2, '0') + ' s'); };
+        //  v1.39 — le bilan de la période et les séances groupées par semaine (lundi → dimanche)
+        const bilanSeances = computed(() => {
+            const l = seancesListe.value, somme = (k) => l.reduce((t, s) => t + (Number(s[k]) || 0), 0), fc = l.filter(s => s.fc_moy), d = somme('duree_s');
+            return [{ id: 'nb', label: 'Séances', valeur: fmt(l.length) }, { id: 'duree', label: 'Durée totale', valeur: dureeLisible(d) }, { id: 'distance', label: 'Distance', valeur: fmt1(somme('distance_m') / 1000) + ' km' },
+                    { id: 'kcal', label: 'Calories', valeur: fmt(somme('kcal')) + ' kcal' }, { id: 'pas', label: 'Pas', valeur: fmt(somme('pas')) },
+                    { id: 'fc', label: 'FC moyenne', valeur: fc.length ? fmt(fc.reduce((t, s) => t + s.fc_moy * s.duree_s, 0) / fc.reduce((t, s) => t + s.duree_s, 0)) + ' bpm' : '—' }];
+        });
+        const lundiDe = (d) => { const w = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7; return Cref.value.decaler(d, -w); };
+        const seancesParSemaine = computed(() => {
+            const out = [], idx = {};
+            seancesListe.value.slice(0, seancesVue.n).forEach(s => { const k = lundiDe(s.date); if (!(k in idx)) { idx[k] = out.length; out.push({ cle: k, seances: [] }); } out[idx[k]].seances.push(s); });
+            return out.map(g => {
+                const tout = seancesListe.value.filter(s => lundiDe(s.date) === g.cle), d = tout.reduce((t, s) => t + s.duree_s, 0), km = tout.reduce((t, s) => t + (s.distance_m || 0), 0) / 1000, kc = tout.reduce((t, s) => t + (s.kcal || 0), 0);
+                return { ...g, titre: 'Semaine du ' + dateLisible(g.cle), resume: [dureeLisible(d), km ? fmt1(km) + ' km' : null, kc ? fmt(kc) + ' kcal' : null, tout.length + ' séance' + (tout.length > 1 ? 's' : '')].filter(Boolean).join(' · ') };
+            });
+        });
+        //  le graphique : durée des séances par jour (≤ 90 jours) ou par semaine
+        let graphS = null;
+        const dessinerSeances = async () => {
+            if (onglet.value !== 'activite' || typeof Chart === 'undefined') return;
+            await nextTick();
+            const cv = document.getElementById('graphSeances'); if (!cv) return;
+            const l = seancesListe.value; if (graphS) { graphS.destroy(); graphS = null; } if (!l.length) return;
+            const parSemaine = seancesVue.periode === 'tout' || seancesVue.periode > 90, cle = (d) => parSemaine ? lundiDe(d) : d, cumul = {};
+            l.forEach(s => { const k = cle(s.date); cumul[k] = (cumul[k] || 0) + s.duree_s / 60; });
+            const debut = l.reduce((m, s) => s.date < m ? s.date : m, l[0].date), cles = [];
+            for (let d = cle(debut); d <= aujourdhui() && cles.length < 800; d = Cref.value.decaler(d, parSemaine ? 7 : 1)) cles.push(d);
+            graphS = new Chart(cv, { type: 'bar', data: { labels: cles.map(d => (parSemaine ? 'sem. ' : '') + d.slice(8, 10) + '/' + d.slice(5, 7)), datasets: [{ label: 'Minutes de séance' + (parSemaine ? ' par semaine' : ' par jour'), data: cles.map(k => cumul[k] ? Math.round(cumul[k]) : null), backgroundColor: '#38bdf8', borderRadius: 3 }] },
+                options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 10 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: { size: 10 } } } } } });
+        };
+        watch([onglet, seancesListe, () => seancesVue.periode], dessinerSeances);
         const allure = (s) => { const p = s.duree_s / (s.distance_m / 1000); return Math.floor(p / 60) + ':' + String(Math.round(p % 60)).padStart(2, '0'); };
         const fmt2 = (v) => v == null ? '—' : Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -1955,7 +2057,7 @@ createApp({
             if (protocole.value) { const x = Cref.value.suiviPlan(protocole.value, etat.journal, d); return x.du_jour.length ? Math.round(100 * x.du_jour.filter(i => i.fait).length / x.du_jour.length) : null; }
             return j.checklist ? Math.round(100 * CHECKLIST.filter(c => j.checklist[c.id]).length / CHECKLIST.length) : null;
         };
-        const netDuJour = (d) => { const j = etat.journal[d]; if (!j) return null; const k = (j.repas || []).reduce((s, r) => s + Number((r.totaux || {}).kcal || 0), 0); return k ? C.bilanEnergie(k, bmr.value, mesure(d, 'kcal_actives')).net : null; };
+        const netDuJour = (d) => { const j = etat.journal[d]; if (!j) return null; const k = (j.repas || []).reduce((s, r) => s + Number((r.totaux || {}).kcal || 0), 0) || valeur((j.samsung || {}).kcal_mangees); return k ? C.bilanEnergie(k, bmr.value, mesure(d, 'kcal_actives')).net : null; };
         const joursAvant = (fin, n) => { const l = []; for (let k = n - 1; k >= 0; k--) l.push(Cref.value.decaler(fin, -k)); return l; };
         //  les séries de la période (une valeur par jour, null quand rien n'est connu)
         const premierJour = computed(() => { const d = Object.keys(etat.journal || {}).filter(k => /^\d{4}-/.test(k)).concat((pesees.value || []).map(p => p.date)).sort()[0]; return d || dateJour.value; });
@@ -2138,6 +2240,60 @@ createApp({
             extra('tour_taille', '📐', 'Tour de taille', s.tour_taille, v => fmt(v), 'cm');
             return l;
         });
+        //  v1.39 — LES PANNEAUX PAR THÈME (reprennent les indicateurs, et tout le détail du jour)
+        const dateLongue = (d) => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch (_) { return d; } };
+        const changerJour = (n) => { const d = Cref.value.decaler(dateJour.value, n); if (d <= aujourdhui()) dateJour.value = d; };
+        const domaines = computed(() => {
+            const K = Object.fromEntries(kpis.value.map(k => [k.id, k])), J = jour.value.samsung || {}, V = (k) => valeur(J[k]), L = [], s = seriesPilotage.value, m = moyennes7.value;
+            const lignes = (l) => l.filter(x => x && x[1] !== null && x[1] !== undefined && x[1] !== '' && x[1] !== '—').map(([label, v]) => ({ label, valeur: v }));
+            const seances = (etat.seances || []).filter(x => x.date === dateJour.value);
+            //  🚶 activité
+            L.push({ id: 'activite', icone: '🚶', titre: 'Activité', couleur: '#10b981', fond: '#d1fae5', valeur: K.pas.valeur, unite: 'pas', progres: K.pas.progres, etat: K.pas.etat, tendance: K.pas.tendance, spark: K.pas.spark,
+                     sous: K.pas.sous, explo: ['pas', 'distance', 'kcal'],
+                     lignes: lignes([['Distance', V('distance_km') === null ? null : fmt1(V('distance_km')) + ' km'], ['Calories actives', V('kcal_actives') === null ? null : fmt(V('kcal_actives')) + ' kcal'],
+                                     ['Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal'], ['Séances (montre)', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min'],
+                                     ['Zone 2 (saisie)', K.exercice ? K.exercice.valeur + ' min' : null], ['Séances du jour', seances.length ? seances.map(x => x.nom + ' ' + dureeLisible(x.duree_s, true) + (x.distance_m ? ' · ' + fmt2(x.distance_m / 1000) + ' km' : '')).join(' · ') : null]]) });
+            //  😴 sommeil
+            const so = V('sommeil_min');
+            L.push({ id: 'sommeil', icone: '😴', titre: 'Sommeil', couleur: '#6366f1', fond: '#e0e7ff', valeur: duree(so), unite: V('coucher_min') !== null && V('reveil_min') !== null ? heureMin(V('coucher_min')) + ' → ' + heureMin(V('reveil_min')) : '', progres: K.sommeil.progres, etat: K.sommeil.etat,
+                     tendance: K.sommeil.tendance, spark: K.sommeil.spark, sous: 'moy. 7 j ' + duree(m.sommeil === null ? null : Math.round(m.sommeil)) + ' · objectif 7 h 30', explo: ['sommeil', 'profond', 'rem'],
+                     barre: [{ nom: 'Profond', v: V('sommeil_profond_min'), couleur: '#3730a3', texte: duree(V('sommeil_profond_min')) }, { nom: 'Léger', v: V('sommeil_leger_min'), couleur: '#818cf8', texte: duree(V('sommeil_leger_min')) },
+                             { nom: 'Paradoxal', v: V('sommeil_rem_min'), couleur: '#c084fc', texte: duree(V('sommeil_rem_min')) }, { nom: 'Éveil', v: V('sommeil_eveil_min'), couleur: '#fbbf24', texte: (V('sommeil_eveil_min') ?? '—') + ' min' }],
+                     lignes: lignes([['Sommeil profond', so && V('sommeil_profond_min') !== null ? Math.round(100 * V('sommeil_profond_min') / so) + ' %' : null], ['Paradoxal', so && V('sommeil_rem_min') !== null ? Math.round(100 * V('sommeil_rem_min') / so) + ' %' : null],
+                                     ['FC au repos', K.coeur.valeur !== '—' ? K.coeur.valeur + ' ' + K.coeur.unite : null], ['VFC', V('vfc_ms') === null ? null : fmt(V('vfc_ms')) + ' ms']]) });
+            //  ❤️ cœur
+            L.push({ id: 'coeur', icone: '❤️', titre: 'Cœur', couleur: '#e11d48', fond: '#ffe4e6', valeur: K.coeur.valeur, unite: K.coeur.unite + ' au repos', progres: null, etat: null, tendance: K.coeur.tendance, spark: K.coeur.spark, sous: K.coeur.sous, explo: ['fc_repos', 'vfc', 'fc_moy'],
+                     lignes: lignes([['FC moyenne', V('fc_moy') === null ? null : fmt(V('fc_moy')) + ' bpm'], ['FC min – max', V('fc_min') !== null && V('fc_max') !== null ? fmt(V('fc_min')) + ' – ' + fmt(V('fc_max')) + ' bpm' : null],
+                                     ['VFC', K.vfc ? K.vfc.valeur + ' ms' : null], ['SpO2', K.spo2 ? K.spo2.valeur + ' %' : null], ['Tension', K.tension ? K.tension.valeur + ' mmHg' : null], ['VO₂ max', K.vo2max ? K.vo2max.valeur : null]]) });
+            //  🍽️ nutrition
+            const ici = kcalJour.value || 0, sh = V('kcal_mangees'), tot = ici || sh;
+            const P = (jour.value.repas || []).reduce((t, r) => t + Number((r.totaux || {}).prot || 0), 0) || V('prot_g'), G = (jour.value.repas || []).reduce((t, r) => t + Number((r.totaux || {}).glu || 0), 0) || V('glu_g'),
+                  Lp = (jour.value.repas || []).reduce((t, r) => t + Number((r.totaux || {}).lip || 0), 0) || V('lip_g');
+            L.push({ id: 'nutrition', icone: '🍽️', titre: 'Nutrition', couleur: '#d946ef', fond: '#fae8ff', valeur: tot ? fmt(tot) : '—', unite: 'kcal mangées', progres: null, etat: null, tendance: null, spark: sparkline(s.mange), onglet: 'nutrition',
+                     sous: [ici ? 'noté ici ' + fmt(ici) : null, sh ? 'Samsung Health ' + fmt(sh) : null].filter(Boolean).join(' · ') || 'aucun repas noté', explo: ['mange', 'net', 'kcal'],
+                     barre: P || G || Lp ? [{ nom: 'Protéines', v: (P || 0) * 4, couleur: '#0ea5e9', texte: fmt(P) + ' g' }, { nom: 'Glucides', v: (G || 0) * 4, couleur: '#f59e0b', texte: fmt(G) + ' g' }, { nom: 'Lipides', v: (Lp || 0) * 9, couleur: '#ef4444', texte: fmt(Lp) + ' g' }] : null,
+                     lignes: lignes([['Bilan net', K.energie.valeur !== '—' ? K.energie.valeur + ' kcal' : null], ['Métabolisme de base', bmr.value === null ? null : fmt(bmr.value) + ' kcal'], ['Repas notés', (jour.value.repas || []).length || null],
+                                     ['Aliments (Samsung)', (jour.value.nutrition_hc || []).length || null], ['Eau', K.eau ? K.eau.valeur + ' L' : null]]) });
+            //  ⚖️ corps
+            L.push({ id: 'corps', icone: '⚖️', titre: 'Corps', couleur: '#0d9488', fond: '#ccfbf1', valeur: K.poids.valeur, unite: 'kg', progres: null, etat: K.poids.etat, tendance: null, spark: K.poids.spark, sous: K.poids.sous, onglet: 'poids', explo: ['poids', 'graisse'],
+                     lignes: lignes([['Reste à perdre', (() => { const c = C.num(etat.objectifs.poids_kg), P2 = pesees.value; return c !== null && P2.length ? fmt1(P2[P2.length - 1].kg - c) + ' kg' : null; })()],
+                                     ['IMC', (() => { const t = C.num(etat.profil.taille_cm), P2 = pesees.value; return t && P2.length ? fmt1(P2[P2.length - 1].kg / (t / 100) ** 2) : null; })()],
+                                     ['Masse grasse', K.graisse ? K.graisse.valeur + ' %' : null], ['Tour de taille', K.tour_taille ? K.tour_taille.valeur + ' cm' : null], ['Glycémie', K.glycemie ? K.glycemie.valeur + ' mg/dL' : null]]) });
+            //  ✅ protocole
+            L.push({ id: 'protocole', icone: '✅', titre: K.protocole.label, couleur: '#7c3aed', fond: '#ede9fe', valeur: K.protocole.valeur, unite: 'faits', progres: K.protocole.progres, etat: K.protocole.etat, tendance: null, spark: K.protocole.spark, sous: K.protocole.sous, onglet: K.protocole.onglet, explo: ['taux'],
+                     lignes: lignes([['Exercice', K.exercice ? K.exercice.sous : null]]) });
+            return L;
+        });
+        //  v1.39 — personnaliser : l'ordre des panneaux et ceux qu'on masque (retenu sur cet appareil)
+        const persoTableau = reactive((() => { try { const x = JSON.parse(localStorage.getItem('sante_tableau') || 'null'); if (x && Array.isArray(x.ordre)) return { ordre: x.ordre, masques: x.masques || [], edition: false }; } catch (_) { /* rien */ } return { ordre: [], masques: [], edition: false }; })());
+        const garderTableau = () => { try { localStorage.setItem('sante_tableau', JSON.stringify({ ordre: persoTableau.ordre, masques: persoTableau.masques })); } catch (_) { /* rien */ } };
+        const domainesAffiches = computed(() => {
+            const l = domaines.value.slice().sort((a, b) => { const i = persoTableau.ordre.indexOf(a.id), j = persoTableau.ordre.indexOf(b.id); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); });
+            return persoTableau.edition ? l : l.filter(d => !persoTableau.masques.includes(d.id));
+        });
+        const deplacerPanneau = (id, sens) => { const o = domainesAffiches.value.map(d => d.id), i = o.indexOf(id), j = i + sens; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; persoTableau.ordre = o; garderTableau(); };
+        const basculerPanneau = (id) => { const i = persoTableau.masques.indexOf(id); if (i >= 0) persoTableau.masques.splice(i, 1); else persoTableau.masques.push(id); garderTableau(); };
+        const explorerDomaine = async (d) => { explo.mesures.splice(0, explo.mesures.length, ...d.explo); try { localStorage.setItem('sante_explo', JSON.stringify(explo.mesures)); } catch (_) { /* rien */ } await nextTick(); const e = document.querySelector('[data-explorateur]'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
         //  les mesures reçues du téléphone pour le jour affiché (tout le détail)
         const mesuresJour = computed(() => {
             const J = jour.value.samsung || {}, l = [], a = (id, icone, label, v) => { if (v !== null) l.push({ id, icone, label, valeur: v }); }, V = (k) => valeur(J[k]);
@@ -2184,7 +2340,7 @@ createApp({
             if (!der) l.push({ id: 'pesee', texte: 'Aucune pesée enregistrée.', bouton: 'Ajouter une pesée', action: () => { onglet.value = 'poids'; } });
             else { const j = Math.round((Date.parse(dateJour.value) - Date.parse(der.date)) / 864e5); if (j > 7) l.push({ id: 'pesee', texte: 'Dernière pesée il y a ' + j + ' jours (' + fmt1(der.kg) + ' kg) : le téléphone n’envoie que les nouvelles mesures.', bouton: 'Noter une pesée', action: () => { onglet.value = 'poids'; } }); }
             //  v1.24 — la synchro du téléphone : ce qui manque, et pourquoi (relevé par le serveur à chaque envoi)
-            const voir = () => { onglet.value = 'poids'; nextTick(() => { const e = document.querySelector('[data-synchro-auto]'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); };
+            const voir = () => { onglet.value = 'synchro'; nextTick(() => { const e = document.querySelector('[data-synchro-auto]'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); };
             for (const d of diagnosticSynchro.value) l.push({ ...d, bouton: 'Comment régler', action: voir });
             return l;
         });
@@ -2539,7 +2695,7 @@ createApp({
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,
                  valeursSuspectes, docsOuverts, basculerDocs, nbValeursTotal, verifierBilanIA, accepterBilanIA, refuserBilanIA, toutAccepterBilanIA, texteBilan, apercus, apercusPrets, lectureEnCours, messageBilan, survolDepot, ICONES, lireFichiersBilan, analyserBilan, retirerApercu, retirerValeurApercu, lireApercu, ajouterApercu, ajouterTous,
                  editionTable, docSurligne, sourceValeur, groupesBilan, bilansRecents, nbDocuments, lignesOuvertes, bornesTexte, aConfirmer, confirmer, supprimerValeur, supprimerDocument, supprimerBilan, nettoyage, messageNettoyage, toutEffacer,
-                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, PERIODES_PILOTAGE, GROUPES_PILOTAGE, groupePilotage, periodePerso, ouvrirPeriodePerso, fenetrePilotage, zoomActif, zoomer, deplacer, reinitZoom, MESURES_EXPLO, explo, basculerExplo, resumesGraphes, GRAPHES_PILOTAGE, kpis, mesuresJour, duree, courbeFc, courbeSerie, NOMS_APPLIS, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
+                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, domaines, domainesAffiches, dateLongue, persoTableau, deplacerPanneau, basculerPanneau, explorerDomaine, changerJour, PERIODES_SEANCES, styleSeance, bilanSeances, seancesParSemaine, periodePilotage, PERIODES_PILOTAGE, GROUPES_PILOTAGE, groupePilotage, periodePerso, ouvrirPeriodePerso, fenetrePilotage, zoomActif, zoomer, deplacer, reinitZoom, MESURES_EXPLO, explo, basculerExplo, resumesGraphes, GRAPHES_PILOTAGE, kpis, mesuresJour, duree, courbeFc, courbeSerie, NOMS_APPLIS, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
                  triPar, basculerJour, supprimerTri, estCorrige, triCorrections, enregistrerProtocole, oublierLecon, reglesParSection, supprimerProtocole, verif, verifierAvecIA, accepterIA, refuserIA, toutAccepterIA, groupesDuJour, semaineGrille, cocherPlan, editeurPlan, ouvrirEditeurPlan, importerPlan, lireTextePlan, ajouterElementPlan, enregistrerPlan, supprimerPlan,
                  repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, typesAliments, cuisinesAliments, tousAliments, rechAliment, resultatsAliments, ajouterAuRepas, noterEnUnClic, off, chercherOff, garderProduit, ajouterProduit, oublierProduit, platForm, platItems, platTotaux, platPoids, enregistrerPlat, modifierPlat, supprimerPlat, resumePlat, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
                  cmoUrl, sauverCmoUrl, LIB_HC, cmoMessages, cmoQuestion, cmoAttente, demanderCmo, envoyerCmo, nouvelleConversationCmo, copierCmo, cmoFil, cmoChamp, cmoCopie, estMobile, CMO_SUGGESTIONS,
