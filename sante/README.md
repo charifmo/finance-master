@@ -41,6 +41,16 @@ initial (profil, bilans, protocole) se charge par **« 📂 Importer mon dossier
 - **🧹 Tout effacer** : les analyses seules, ou toute l'appli ; confirmé en tapant `EFFACER`. Le serveur garde ses
   30 sauvegardes tournantes.
 
+## Le mini-pont Android, à la place de HC Webhook (v1.32)
+
+Un navigateur ne peut pas lire Health Connect (base locale du téléphone, sans API web) : il faut un petit bout d'Android.
+Plutôt que HC Webhook (des morceaux que le serveur devait recoller et dédoublonner), le **Pont Santé** (`android-pont/`)
+demande à Health Connect les **totaux par jour déjà dédoublonnés par Android** (`aggregate()`) et les envoie, 30 jours à la
+fois, toutes les heures. `sante/sante_pont.php` (format `fm_pont_1`, reçu par `sync_samsung.php`) : un jour reçu **remplace**
+le jour ; la case « pas » de la saisie suit si elle portait l'ancien total synchronisé (jamais une saisie à la main) ; tant
+que le pont a envoyé dans les 48 h, HC Webhook est ignoré. L'APK est compilé par GitHub Actions et publié dans la version
+« pont-sante » ; installation : `android-pont/README.md`. Preuve serveur : `test_cfo_engine_parity/test_sante_pont.php`.
+
 ## La synchro ne perd plus de pas (v1.31)
 
 L'audit de « 1 000 pas affichés pour 10 000 comptés » a trouvé la cause côté serveur (`sante_hc.php`) :

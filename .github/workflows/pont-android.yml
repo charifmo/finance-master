@@ -1,0 +1,46 @@
+#  Santé v1.32 — le mini-pont Android (android-pont/) compilé sur GitHub : pas besoin d'Android Studio.
+#  Chaque modification du pont construit l'APK ; sur main, il est publié dans la version « pont-sante » (lien fixe à ouvrir
+#  depuis le téléphone).
+name: Pont Santé (APK Android)
+
+on:
+  push:
+    paths:
+      - 'android-pont/**'
+      - '.github/workflows/pont-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+      - name: Construire l'APK
+        working-directory: android-pont
+        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Nommer l'APK
+        run: cp android-pont/app/build/outputs/apk/debug/app-debug.apk pont-sante.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pont-sante-apk
+          path: pont-sante.apk
+      - name: Publier dans la version « pont-sante »
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pont-sante
+          name: Pont Santé — dernière version
+          body: "APK du mini-pont Android (remplace HC Webhook). Sur le téléphone : télécharger pont-sante.apk, l'installer (autoriser les sources inconnues pour le navigateur), puis suivre android-pont/README.md."
+          files: pont-sante.apk
+          prerelease: true
+          make_latest: false

@@ -10,6 +10,7 @@
 require_once __DIR__ . '/sante_store.php';
 require_once __DIR__ . '/sante_intent_engine.php';
 require_once __DIR__ . '/sante_hc.php';
+require_once __DIR__ . '/sante_pont.php';
 header('Content-Type: application/json; charset=utf-8');
 //  v1.25 — CHAQUE tentative du téléphone est notée, même refusée (jeton, JSON, jours refusés) : le diagnostic
 //  (php sante/hc_diagnostic.php) distingue « le téléphone n'envoie rien » de « le serveur refuse ».
@@ -44,6 +45,36 @@ if (!$bon) { http_response_code(403); echo json_encode(['ok' => false, 'erreur' 
 $p = json_decode((string)file_get_contents('php://input'), true);
 if (!is_array($p)) { http_response_code(400); echo json_encode(['ok' => false, 'erreur' => 'JSON attendu']); exit; }
 
+//  v1.32 — LE MINI-PONT ANDROID (android-pont/, remplace HC Webhook) : des TOTAUX PAR JOUR déjà dédoublonnés par Android
+//  (Health Connect aggregate()). Un jour reçu remplace le jour ; rien à recoller. Le bouton « Tester » du pont : rien d'écrit.
+if (sante_pont_est($p)) {
+    $GLOBALS['sante_auth_mode'] = $GLOBALS['sante_auth_mode'] ?? 'pont';
+    if (!empty($p['test'])) { echo json_encode(['ok' => true, 'test' => true, 'source' => 'pont', 'message' => 'Connexion OK : Santé Master reçoit le pont (rien n’est enregistré pour un test).'], JSON_UNESCAPED_UNICODE); exit; }
+    [$t] = sante_lire();
+    $etat = sante_normaliser(json_decode($t, true) ?: []); $etat = json_decode(json_encode($etat), true);
+    $r = sante_pont_calls($p);
+    $GLOBALS['sante_recu'] = ['pont_jours' => count((array)$p['jours'])];
+    $courant = $etat; $appliques = 0; $refus = [];
+    foreach ($r['calls'] as $call) {
+        $d = $call['args']['date'];
+        $ancS = isset($courant['journal'][$d]['samsung']['pas']) ? (float)$courant['journal'][$d]['samsung']['pas'] : null;
+        $ancA = isset($courant['journal'][$d]['activite']['pas']) ? (float)$courant['journal'][$d]['activite']['pas'] : null;
+        $c1 = sante_compiler([$call], $courant);
+        if ($c1['status'] === 'ok') { $courant = json_decode(json_encode($c1['etat']), true); sante_pont_activite($courant, $d, $ancS, $ancA); $appliques++; continue; }
+        $raisons = [];
+        foreach ((array)$c1['journal'] as $j) if (is_array($j) && empty($j['ok'])) $raisons[] = (string)($j['erreur'] ?? ($j['message'] ?? '?'));
+        $refus[] = $d . ' : ' . implode(', ', $raisons);
+    }
+    $quand = gmdate('Y-m-d\TH:i:s\Z'); $ver = mb_substr((string)($p['version'] ?? ''), 0, 20);
+    $courant['sync_pont'] = ['derniere' => $quand, 'version' => $ver, 'appareil' => mb_substr((string)($p['appareil'] ?? ''), 0, 40), 'jours' => $appliques];
+    $courant['sync_auto'] = ['derniere' => $quand, 'source' => trim('Pont Android ' . $ver), 'jours' => $appliques] + ($refus ? ['erreur' => mb_substr(implode(' ; ', $refus), 0, 400)] : []);
+    $w = sante_ecrire($courant);
+    $tout_refuse = $r['calls'] && !$appliques;
+    http_response_code(!$w['ok'] ? 500 : ($tout_refuse ? 422 : 200));
+    echo json_encode(['ok' => $w['ok'] && !$tout_refuse, 'source' => 'pont', 'jours' => $appliques, 'dates' => $r['dates'], 'ignores' => $r['ignores'], 'refus' => $refus], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 //  v1.12 — le bouton « Test » de HC Webhook envoie de FAUSSES données de démonstration (« test »: true) : on confirme la
 //  connexion (jeton et mot de passe sont bons) sans rien écrire dans le journal
 //  v1.24 — résumé de chaque envoi gardé à côté des sauvegardes (diagnostic : « php sante/hc_diagnostic.php » sur le serveur)
@@ -59,6 +90,8 @@ if (sante_hc_est_payload($p)) {
     [$t] = sante_lire();
     $etat = json_decode($t, true) ?: [];
     $etat = sante_normaliser($etat); $etat = json_decode(json_encode($etat), true);
+    //  v1.32 — le pont Android a envoyé dans les 48 h : HC Webhook est ignoré (deux sources pour les mêmes jours se battraient)
+    if (sante_pont_actif($etat)) { echo json_encode(['ok' => true, 'source' => 'hc_webhook', 'jours' => 0, 'ignore' => 'pont Android actif : les totaux viennent du pont (désinstallez HC Webhook)'], JSON_UNESCAPED_UNICODE); exit; }
     $r = sante_hc_integrer($p, $etat);
     //  v1.16 — la taille (Health Connect « Height ») remplit le profil : c'est elle qui manquait au métabolisme de base
     if ($r['taille_cm'] !== null && (float)($etat['profil']['taille_cm'] ?? 0) !== (float)$r['taille_cm']) $r['calls'][] = ['function' => 'sync_samsung_health', 'args' => ['date' => gmdate('Y-m-d'), 'taille_cm' => $r['taille_cm']]];
