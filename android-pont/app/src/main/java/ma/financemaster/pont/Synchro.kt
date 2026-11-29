@@ -33,7 +33,7 @@ object Synchro {
             code in 200..299 && test -> "✓ Connexion OK ($quand)"
             code in 200..299 -> "✓ Envoyé le $quand — ${jours.count { it.pas != null || it.sommeilMin != null }} jours$manque"
             code == 0 -> "✗ Serveur injoignable ($quand) : $rep"
-            code == 401 -> "✗ Refusé (401) : l'en-tête « Authorization » (mot de passe du site) est faux ou manquant"
+            code == 401 -> "✗ Refusé (401) : identifiant ou mot de passe du site faux. Tapez-les ainsi : identifiant:motdepasse"
             code == 403 -> "✗ Refusé (403) : jeton ou mot de passe refusé par l'appli Santé"
             else -> "✗ Erreur $code ($quand) : ${rep.take(160)}"
         }

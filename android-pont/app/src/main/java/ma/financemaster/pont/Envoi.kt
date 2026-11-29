@@ -39,13 +39,22 @@ object Envoi {
             .put("fuseau", ZoneId.systemDefault().id).put("test", test).put("jours", liste).toString()
     }
 
+    /** Accepte « Basic xxxx » (recopié de l'appli Santé) OU simplement « identifiant:motdepasse » (l'appli fabrique le Basic). */
+    fun enTeteAutorisation(saisie: String): String {
+        val t = saisie.trim()
+        if (t.isEmpty() || t.startsWith("Basic ", ignoreCase = true) || t.startsWith("Bearer ", ignoreCase = true)) return t
+        if (!t.contains(":")) return t
+        return "Basic " + android.util.Base64.encodeToString(t.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+    }
+
     /** → (code HTTP, réponse) ; code 0 si le serveur n'a pas pu être joint. */
     fun poster(r: Reglages, corps: String): Pair<Int, String> {
         return try {
             val c = URL(r.adresse).openConnection() as HttpURLConnection
             c.requestMethod = "POST"; c.connectTimeout = 20000; c.readTimeout = 30000; c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            if (r.autorisation.isNotEmpty()) c.setRequestProperty("Authorization", r.autorisation)
+            val auth = enTeteAutorisation(r.autorisation)
+            if (auth.isNotEmpty()) c.setRequestProperty("Authorization", auth)
             if (r.jeton.isNotEmpty()) c.setRequestProperty("X-Sante-Token", r.jeton)
             c.outputStream.use { it.write(corps.toByteArray(Charsets.UTF_8)) }
             val code = c.responseCode
@@ -57,4 +66,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.0.1" }
+object BuildConfigVersion { const val NOM = "1.0.2" }
