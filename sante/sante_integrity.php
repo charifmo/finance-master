@@ -241,6 +241,8 @@ function sante_normaliser($e): array {
         foreach ((array)($jour['repas'] ?? []) as $r) if (is_array($r) && is_array($r['items'] ?? null)) $jo['repas'][] = $r;
         foreach (['pas', 'zone2_min', 'marches_post', 'soleus_min', 'machines'] as $k) if (isset(($jour['activite'] ?? [])[$k])) $jo['activite'][$k] = $k === 'machines' ? !empty($jour['activite'][$k]) : sante_num($jour['activite'][$k]);
         foreach (SANTE_CHAMPS_SAMSUNG as $k) if (isset(($jour['samsung'] ?? [])[$k]) && sante_num($jour['samsung'][$k]) !== null) $jo['samsung'][$k] = sante_num($jour['samsung'][$k]);
+        //  v1.33 — ce qui a été mangé, noté dans Samsung Health (pont Android)
+        if (is_array($jour['nutrition_hc'] ?? null) && ($nh = sante_norm_repas_hc($jour['nutrition_hc']))) $jo['nutrition_hc'] = $nh;
         //  v1.4 — ce qui a été RÉALISÉ du plan ce jour-là : { id d'élément du plan: true }
         $pf = [];
         foreach ((array)($jour['plan_fait'] ?? []) as $id => $fait) if (!empty($fait) && is_string($id) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $id)) $pf[$id] = true;

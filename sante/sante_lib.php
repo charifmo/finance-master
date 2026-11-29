@@ -18,9 +18,40 @@ const SANTE_BORNES_SAMSUNG = ['pas' => [0, 100000], 'kcal_actives' => [0, 10000]
     'fc_min' => [25, 230], 'fc_max' => [25, 250], 'distance_km' => [0, 300], 'kcal_totales' => [0, 20000], 'exercice_min' => [0, 1440], 'spo2' => [50, 100],
     'tension_sys' => [60, 260], 'tension_dia' => [30, 160], 'hydratation_ml' => [0, 15000], 'graisse_pct' => [2, 80], 'vfc_ms' => [1, 300],
     //  v1.17
-    'vo2max' => [10, 90], 'freq_resp' => [4, 60], 'temperature' => [30, 45], 'glycemie' => [20, 600], 'masse_maigre' => [20, 200], 'tour_taille' => [40, 250], 'kcal_repos' => [500, 5000], 'fc_repos_est' => [25, 150]];
+    'vo2max' => [10, 90], 'freq_resp' => [4, 60], 'temperature' => [30, 45], 'glycemie' => [20, 600], 'masse_maigre' => [20, 200], 'tour_taille' => [40, 250], 'kcal_repos' => [500, 5000], 'fc_repos_est' => [25, 150],
+    //  v1.33 — le pont Android : phases du sommeil, heures de coucher et de réveil (minutes depuis minuit), ce qui a été mangé
+    'sommeil_profond_min' => [0, 1440], 'sommeil_leger_min' => [0, 1440], 'sommeil_rem_min' => [0, 1440], 'sommeil_eveil_min' => [0, 1440],
+    'coucher_min' => [0, 1439], 'reveil_min' => [0, 1439],
+    'kcal_mangees' => [0, 20000], 'prot_g' => [0, 1000], 'glu_g' => [0, 2000], 'lip_g' => [0, 1000], 'fib_g' => [0, 300], 'sucre_g' => [0, 2000]];
 const SANTE_CHAMPS_SAMSUNG = ['pas', 'kcal_actives', 'fc_moy', 'fc_repos', 'sommeil_min', 'poids', 'fc_min', 'fc_max', 'distance_km', 'kcal_totales', 'exercice_min', 'spo2',
-    'tension_sys', 'tension_dia', 'hydratation_ml', 'graisse_pct', 'vfc_ms', 'vo2max', 'freq_resp', 'temperature', 'glycemie', 'masse_maigre', 'tour_taille', 'kcal_repos', 'fc_repos_est'];
+    'tension_sys', 'tension_dia', 'hydratation_ml', 'graisse_pct', 'vfc_ms', 'vo2max', 'freq_resp', 'temperature', 'glycemie', 'masse_maigre', 'tour_taille', 'kcal_repos', 'fc_repos_est',
+    'sommeil_profond_min', 'sommeil_leger_min', 'sommeil_rem_min', 'sommeil_eveil_min', 'coucher_min', 'reveil_min', 'kcal_mangees', 'prot_g', 'glu_g', 'lip_g', 'fib_g', 'sucre_g'];
+
+const SANTE_MOMENTS_HC = ['petit-dejeuner', 'dejeuner', 'diner', 'collation', ''];
+/**
+ * v1.33 — Ce qui a été mangé ce jour-là, tel que noté dans Samsung Health (Health Connect, NutritionRecord), via le pont.
+ * Liste rangée par heure : { h: "HH:MM", moment, nom, kcal, prot, glu, lip, fib }. Valeurs négatives ou absurdes écartées.
+ */
+function sante_norm_repas_hc($l): array {
+    $out = [];
+    foreach (array_slice(is_array($l) ? array_values($l) : [], 0, 120) as $x) {
+        if (!is_array($x)) continue;
+        $e = [];
+        $h = (string)($x['h'] ?? '');
+        if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $h)) $e['h'] = $h;
+        $m = (string)($x['moment'] ?? '');
+        $e['moment'] = in_array($m, SANTE_MOMENTS_HC, true) ? $m : '';
+        $e['nom'] = mb_substr(trim((string)($x['nom'] ?? '')), 0, 80);
+        foreach (['kcal' => 10000, 'prot' => 1000, 'glu' => 2000, 'lip' => 1000, 'fib' => 300] as $k => $hi) {
+            $v = isset($x[$k]) && is_numeric($x[$k]) ? (float)$x[$k] : null;
+            if ($v !== null && $v >= 0 && $v <= $hi) $e[$k] = round($v, $k === 'kcal' ? 0 : 1);
+        }
+        if ($e['nom'] === '' && !isset($e['kcal'])) continue;
+        $out[] = $e;
+    }
+    usort($out, fn($a, $b) => strcmp($a['h'] ?? '', $b['h'] ?? ''));
+    return $out;
+}
 
 const SANTE_KCAL_PAR_KG = 7700;   // énergie d'un kilo de masse grasse (approximation usuelle)
 

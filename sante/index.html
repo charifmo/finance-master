@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.32"></script>
-    <script src="sante_import.js?v=1.32"></script>
-    <script src="sante_samsung.js?v=1.32"></script>
-    <script src="sante_protocole.js?v=1.32"></script>
+    <script src="sante_calculs.js?v=1.33"></script>
+    <script src="sante_import.js?v=1.33"></script>
+    <script src="sante_samsung.js?v=1.33"></script>
+    <script src="sante_protocole.js?v=1.33"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
@@ -210,6 +210,10 @@
                             <tr v-for="m in mesuresJour" :key="m.id" :data-mesure="m.id" class="border-b border-slate-100 last:border-0"><td class="py-1">{{ m.icone }} {{ m.label }}</td><td class="py-1 text-right font-bold">{{ m.valeur }}</td></tr>
                         </tbody></table>
                         <p v-else class="text-xs text-slate-500">Rien de reçu du téléphone pour ce jour.</p>
+                        <div v-if="jour.nutrition_hc && jour.nutrition_hc.length" class="mt-2" data-aliments-hc>
+                            <p class="text-[11px] font-black text-slate-600">🍽️ Ce que j’ai mangé (noté dans Samsung Health)</p>
+                            <ul class="text-xs divide-y divide-slate-100"><li v-for="(r, i) in jour.nutrition_hc" :key="i" class="py-0.5 flex gap-2"><span class="text-slate-400 tabnum w-10 shrink-0">{{ r.h || '' }}</span><span class="flex-1 min-w-0">{{ r.nom || LIB_MOMENT_HC[r.moment] || 'aliment' }}<span v-if="r.nom && r.moment" class="text-slate-400"> · {{ LIB_MOMENT_HC[r.moment] }}</span></span><span class="tabnum font-bold">{{ r.kcal == null ? '' : fmt(r.kcal) + ' kcal' }}</span></li></ul>
+                        </div>
                         <p v-if="etat.sync_auto && etat.sync_auto.detail_pas && etat.sync_auto.detail_pas.date === dateJour" class="mt-2 text-[11px] text-slate-600" data-pas-sources>🔎 Pas par source : <span v-for="(n, nom, i) in etat.sync_auto.detail_pas.sources" :key="nom">{{ i ? ' · ' : '' }}{{ nom }} {{ fmt(n) }}</span> → <b>{{ fmt(etat.sync_auto.detail_pas.retenu) }} retenus</b> (les pas comptés à la fois par la montre et le téléphone ne comptent qu’une fois, minute par minute)</p>
                     </div>
                     <div class="carte p-4">
@@ -788,6 +792,23 @@
                             <p v-if="etat.sync_auto && etat.sync_auto.recu && Object.keys(etat.sync_auto.recu).length" class="w-full text-[11px] text-slate-600" data-recu-synchro>📦 Dernier envoi du téléphone : <span v-for="(n, t, i) in etat.sync_auto.recu" :key="t">{{ i ? ' · ' : '' }}{{ LIB_HC[t] || t }} {{ n }}</span><span class="text-slate-400"> (seulement le nouveau depuis l’envoi précédent)</span></p>
                             <p v-if="etat.sync_auto && etat.sync_auto.erreur" class="w-full text-[11px] font-bold text-rose-700 break-words" data-erreur-synchro>⚠️ Dernier envoi : certains jours refusés par le serveur — {{ etat.sync_auto.erreur }}</p>
                         </div>
+                        <div class="rounded-lg border border-emerald-300 bg-white p-2 space-y-2 text-xs" data-pont>
+                            <p class="font-black text-emerald-900">🔗 Pont Santé (appli Android) <span v-if="etat.sync_pont" class="font-semibold text-slate-500">— v{{ etat.sync_pont.version }} · {{ etat.sync_pont.appareil }} · dernier envoi {{ depuisQuand(etat.sync_pont.derniere) }}</span></p>
+                            <p class="text-slate-600">Il lit Health Connect (pas, sommeil détaillé, alimentation, poids, FC…) et envoie ici les totaux de chaque jour. Le téléphone vérifie toutes les 15 min ce que vous lui demandez ici (depuis ce PC aussi).</p>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" data-pont-synchro @click="commanderPont('synchroniser')" class="px-2 py-1 rounded-lg bg-emerald-600 text-white font-black">🔄 Synchroniser maintenant</button>
+                                <button type="button" data-pont-historique @click="commanderPont('historique')" class="px-2 py-1 rounded-lg border border-emerald-600 text-emerald-800 font-black">📚 Récupérer tout l’historique</button>
+                                <label class="font-bold">Synchro automatique toutes les
+                                    <select data-pont-intervalle :value="pont.intervalle_min" @change="commanderPont('intervalle', Number($event.target.value))" class="border rounded px-1 py-0.5 font-normal">
+                                        <option v-for="m in INTERVALLES_PONT" :key="m" :value="m">{{ m < 60 ? m + ' min' : (m / 60) + ' h' }}</option>
+                                    </select></label>
+                            </div>
+                            <p v-if="pont.message" class="font-bold" :class="/^❌/.test(pont.message) ? 'text-rose-700' : 'text-emerald-800'" data-pont-message>{{ pont.message }}</p>
+                            <p v-else-if="pont.demande && etatDemandePont" class="text-slate-600" data-pont-attente>{{ etatDemandePont }}</p>
+                            <p class="text-[11px] text-slate-500">Installer : sur le téléphone, ouvrez <a href="https://github.com/charifmo/finance-master/releases/download/pont-sante/pont-sante.apk" class="underline font-bold text-emerald-700" target="_blank" rel="noopener">pont-sante.apk</a>, puis dans le Pont : l’adresse <code class="bg-slate-100 px-1 rounded break-all">{{ urlWebhook }}</code> et <code class="bg-slate-100 px-1 rounded">identifiant:motdepasse</code> (ceux du site) → « Enregistrer et tester » → « Autoriser la lecture » (tout cocher, y compris l’historique et l’arrière-plan).</p>
+                        </div>
+                        <details :open="!etat.sync_pont" class="rounded-lg border border-slate-200 px-2 py-1" data-hc-webhook><summary class="cursor-pointer text-xs font-bold text-slate-600">Ancienne méthode : l’appli HC Webhook</summary>
+                        <div class="space-y-2 mt-2">
                         <p class="text-xs text-slate-600">Une page web ne peut pas lire Samsung Health toute seule (Android l’interdit aux sites). La petite appli gratuite <b>HC Webhook</b> le fait pour elle : elle lit Samsung Health (via Health Connect) et envoie ici vos pas, calories, sommeil, poids et fréquence cardiaque — toute seule toutes les heures, ou d’un appui sur son widget « Synchroniser ».</p>
                         <div data-diagnostic-synchro v-if="diagnosticSynchro.length" class="text-xs rounded-lg border border-amber-200 bg-amber-50 p-2 text-amber-900"><b>🩺 Ce qui cloche aujourd’hui :</b>
                                 <ul class="list-disc pl-5 mt-1 space-y-0.5"><li v-for="d in diagnosticSynchro" :key="d.id" :data-diag="d.id">{{ d.texte }}</li></ul>
@@ -832,7 +853,20 @@
                             <li><b>Votre bouton</b> : appui long sur l’écran d’accueil du téléphone → <b>Widgets</b> → HC Webhook → <b>« Synchroniser »</b>. Un appui = vos données arrivent ici ; revenez sur cette page, elle se met à jour.</li>
                         </ol>
                         <p class="text-[11px] text-slate-500">Votre jeton secret est créé et gardé sur le serveur (jamais dans le dépôt). <button type="button" v-if="configAuto.jeton" @click="preparerSynchro(true)" class="underline">Changer de jeton</button> — l’ancien cesse aussitôt de marcher, il faudra recoller les en-têtes.</p>
+                        </div></details>
                     </div>
+                    <details class="rounded-xl border border-slate-200 px-3 py-2" data-historique-hc :open="historiqueHc.length > 0">
+                        <summary class="cursor-pointer font-bold text-slate-700">📚 Historique reçu du téléphone <span class="font-semibold text-slate-500">({{ historiqueHc.length }} jours<span v-if="historiqueHc.length"> · depuis le {{ dateCourte(historiqueHc[historiqueHc.length - 1].date) }}</span>)</span></summary>
+                        <div class="overflow-x-auto mt-2"><table class="w-full text-xs tabnum min-w-[560px]">
+                            <thead><tr class="text-slate-400 text-left"><th class="font-bold">Jour</th><th class="font-bold text-right">Pas</th><th class="font-bold">Sommeil</th><th class="font-bold text-right">Mangé</th><th class="font-bold text-right">FC repos</th><th class="font-bold text-right">Poids</th></tr></thead>
+                            <tbody><tr v-for="h in historiqueHc.slice(0, historiqueVue.n)" :key="h.date" class="border-t border-slate-100 cursor-pointer hover:bg-emerald-50" @click="dateJour = h.date" :data-histo-jour="h.date">
+                                <td class="font-bold">{{ dateCourte(h.date) }}</td><td class="text-right">{{ fmt(h.s.pas) }}</td>
+                                <td>{{ h.s.sommeil_min == null ? '—' : duree(h.s.sommeil_min) }}<span v-if="h.s.sommeil_profond_min != null" class="text-slate-400"> · prof. {{ duree(h.s.sommeil_profond_min) }} · par. {{ duree(h.s.sommeil_rem_min) }}</span></td>
+                                <td class="text-right">{{ h.s.kcal_mangees == null ? '—' : fmt(h.s.kcal_mangees) + ' kcal' }}</td><td class="text-right">{{ h.s.fc_repos ?? '—' }}</td><td class="text-right">{{ h.s.poids == null ? '—' : fmt1(h.s.poids) }}</td></tr></tbody>
+                        </table></div>
+                        <button v-if="historiqueHc.length > historiqueVue.n" type="button" data-histo-plus @click="historiqueVue.n += 60" class="mt-1 text-xs font-black text-emerald-700 underline">Voir 60 jours de plus ({{ historiqueHc.length - historiqueVue.n }} restants)</button>
+                        <p class="text-[11px] text-slate-500 mt-1">Cliquez sur un jour pour l’ouvrir (détail des mesures et des aliments).</p>
+                    </details>
                     <details class="rounded-xl border border-slate-200 px-3 py-2" data-sans-appli>
                     <summary class="cursor-pointer font-bold text-slate-700">2. Sans appli : importer l’export de Samsung Health (.zip)</summary>
                     <div class="mt-2 space-y-2">
@@ -975,7 +1009,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.32';
+        const VERSION = '1.33';
         const ONGLETS = [
             { id: 'pilotage', icone: '🎯', nom: 'Pilotage' }, { id: 'analyses', icone: '🩸', nom: 'Analyses' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
             { id: 'plans', icone: '📋', nom: 'Plans' }, { id: 'poids', icone: '📱', nom: 'Samsung & Poids' }, { id: 'cmo', icone: '🧠', nom: 'Médecin-Chef IA' },
@@ -1748,6 +1782,34 @@ createApp({
             return { txt: (pct > 0 ? '+' : '') + pct + ' %', bon: pct === 0 || plusEstMieux === null ? null : (pct > 0) === plusEstMieux };
         };
         const fmt1 = (n) => n === null || n === undefined ? '—' : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+        const heureMin = (m) => m === null || m === undefined ? '—' : Math.floor(m / 60) + ':' + String(Math.round(m % 60)).padStart(2, '0');
+        const LIB_MOMENT_HC = { 'petit-dejeuner': 'petit-déjeuner', dejeuner: 'déjeuner', diner: 'dîner', collation: 'collation', '': '' };
+        //  v1.33 — tous les jours reçus du téléphone, du plus récent au plus ancien
+        const historiqueVue = reactive({ n: 60 });
+        const historiqueHc = computed(() => Object.keys(etat.journal || {}).filter(d => { const s = etat.journal[d].samsung; return s && Object.keys(s).length; }).sort().reverse().map(d => ({ date: d, s: etat.journal[d].samsung })));
+        //  v1.33 — les demandes au pont Android (depuis ce PC ou ce téléphone)
+        const INTERVALLES_PONT = [15, 30, 60, 120, 240, 360, 720, 1440];
+        const pont = reactive({ demande: null, historique: null, intervalle_min: 60, message: '' });
+        const chargerPont = async () => { try { const r = await fetch('sante_pont_commande.php', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); Object.assign(pont, { demande: j.demande, historique: j.historique, intervalle_min: j.intervalle_min }); } catch (e) { /* hors ligne */ } };
+        const commanderPont = async (action, minutes) => {
+            pont.message = '⏳ Envoi…';
+            try {
+                const r = await fetch('sante_pont_commande.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, minutes }) });
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok || !j.ok) throw new Error(j.erreur || ('erreur ' + r.status));
+                Object.assign(pont, { demande: j.demande, historique: j.historique, intervalle_min: j.intervalle_min });
+                pont.message = action === 'intervalle' ? '✓ Synchro toutes les ' + (j.intervalle_min < 60 ? j.intervalle_min + ' min' : (j.intervalle_min / 60) + ' h') + ' (le téléphone l’applique à sa prochaine vérification, sous 15 min)'
+                    : action === 'historique' ? '✓ Demandé : le téléphone récupère tout l’historique à sa prochaine vérification (sous 15 min), puis l’envoie par tranches de 30 jours — revenez dans quelques minutes'
+                    : '✓ Demandé : le téléphone synchronise à sa prochaine vérification (sous 15 min) ; cette page se met à jour quand vous revenez dessus';
+            } catch (e) { pont.message = '❌ ' + (e.message || e); }
+            setTimeout(() => { if (!/^❌/.test(pont.message)) pont.message = ''; }, 12000);
+        };
+        const etatDemandePont = computed(() => {
+            const d = Date.parse(pont.demande || ''), f = Date.parse((etat.sync_pont || {}).derniere || '');
+            if (!d) return '';
+            return f >= d ? '✓ Dernière demande de synchro faite par le téléphone' : '⏳ Synchro demandée ' + depuisQuand(pont.demande) + ' : en attente du téléphone (il vérifie toutes les 15 min)';
+        });
+        onMounted(chargerPont);
         const duree = (min) => min === null || min === undefined ? '—' : Math.floor(min / 60) + ' h ' + String(Math.round(min % 60)).padStart(2, '0');
         const derniere = (l, jours) => { for (let i = l.length - 1; i >= 0; i--) if (l[i] !== null) return { v: l[i], d: jours[i] }; return null; };
         const tauxJournee = computed(() => protocole.value
@@ -1806,7 +1868,10 @@ createApp({
             a('kcal', '🔥', 'Calories actives', V('kcal_actives') === null ? null : fmt(V('kcal_actives')) + ' kcal');
             a('kcal_totales', '🔥', 'Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal');
             a('exercice', '🏃', 'Séances (montre)', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min');
-            a('sommeil', '😴', 'Sommeil', V('sommeil_min') === null ? null : duree(V('sommeil_min')));
+            a('sommeil', '😴', 'Sommeil', V('sommeil_min') === null ? null : duree(V('sommeil_min')) + (V('coucher_min') !== null && V('reveil_min') !== null ? ' (' + heureMin(V('coucher_min')) + ' → ' + heureMin(V('reveil_min')) + ')' : ''));
+            //  v1.33 — les phases du sommeil (pont Android)
+            if (V('sommeil_profond_min') !== null || V('sommeil_rem_min') !== null) a('sommeil_phases', '🌙', 'Phases', ['profond ' + duree(V('sommeil_profond_min')), 'léger ' + duree(V('sommeil_leger_min')), 'paradoxal ' + duree(V('sommeil_rem_min')), 'éveil ' + (V('sommeil_eveil_min') ?? '—') + ' min'].join(' · '));
+            a('mange', '🍽️', 'Mangé (Samsung Health)', V('kcal_mangees') === null ? null : fmt(V('kcal_mangees')) + ' kcal' + (V('prot_g') !== null ? ' · P ' + fmt(V('prot_g')) + ' g · G ' + fmt(V('glu_g')) + ' g · L ' + fmt(V('lip_g')) + ' g' : ''));
             a('fc_moy', '❤️', 'FC moyenne', V('fc_moy') === null ? null : fmt(V('fc_moy')) + ' bpm' + (V('fc_min') !== null && V('fc_max') !== null ? ' (' + fmt(V('fc_min')) + '–' + fmt(V('fc_max')) + ')' : ''));
             a('fc_repos', '💤', 'FC au repos', V('fc_repos') !== null ? fmt(V('fc_repos')) + ' bpm' : V('fc_repos_est') !== null ? fmt(V('fc_repos_est')) + ' bpm (estimée)' : null);
             a('vfc', '📈', 'VFC', V('vfc_ms') === null ? null : fmt(V('vfc_ms')) + ' ms');
@@ -2173,7 +2238,7 @@ createApp({
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,
                  valeursSuspectes, docsOuverts, basculerDocs, nbValeursTotal, verifierBilanIA, accepterBilanIA, refuserBilanIA, toutAccepterBilanIA, texteBilan, apercus, apercusPrets, lectureEnCours, messageBilan, survolDepot, ICONES, lireFichiersBilan, analyserBilan, retirerApercu, retirerValeurApercu, lireApercu, ajouterApercu, ajouterTous,
                  editionTable, docSurligne, sourceValeur, groupesBilan, bilansRecents, nbDocuments, lignesOuvertes, bornesTexte, aConfirmer, confirmer, supprimerValeur, supprimerDocument, supprimerBilan, nettoyage, messageNettoyage, toutEffacer,
-                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
+                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, duree, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
                  triPar, basculerJour, supprimerTri, estCorrige, triCorrections, enregistrerProtocole, oublierLecon, reglesParSection, supprimerProtocole, verif, verifierAvecIA, accepterIA, refuserIA, toutAccepterIA, groupesDuJour, semaineGrille, cocherPlan, editeurPlan, ouvrirEditeurPlan, importerPlan, lireTextePlan, ajouterElementPlan, enregistrerPlan, supprimerPlan,
                  repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
                  cmoUrl, sauverCmoUrl, LIB_HC, cmoMessages, cmoQuestion, cmoAttente, demanderCmo, envoyerCmo, nouvelleConversationCmo, copierCmo, cmoFil, cmoChamp, cmoCopie, estMobile, CMO_SUGGESTIONS,

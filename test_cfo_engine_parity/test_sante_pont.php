@@ -22,6 +22,8 @@ $R = sante_pont_calls(['format' => 'fm_pont_1', 'jours' => [
 $a = $R['calls'][1]['args'] ?? [];
 v('A. un jour → le moteur : pas 10 432, distance 7,81 km, kcal 412, FC 78, repos 58, sommeil 412, poids 96,8, SpO2 96,4 ; dates triées',
   $R['dates'] === ['2026-11-26', '2026-11-28'] && $a['pas'] === 10432 && $a['distance_km'] == 7.81 && $a['kcal_actives'] === 412 && $a['fc_moy'] === 78 && $a['poids'] == 96.8 && $a['spo2'] == 96.4 && !empty($a['_sans_pas_activite']), $R);
+$H = sante_pont_calls(['format' => 'fm_pont_1', 'jours' => [['date' => '2023-11-29', 'pas' => 7000], ['date' => '2015-01-01', 'pas' => 7000]]], $now);
+v('A2. v1.33 — tout l\'historique : un jour d\'il y a 3 ans est accepté, un jour de plus de 10 ans refusé', $H['dates'] === ['2023-11-29'] && $H['ignores'] === 1, $H);
 v('  → écartés : la FC absurde (999), le jour du futur, la date illisible ; « 0 pas / 0 sommeil » n\'est pas une donnée (rien d\'écrit)', $R['ignores'] === 3 && !in_array('2026-11-27', $R['dates'], true), $R);
 
 //  B. le vrai serveur
@@ -58,7 +60,37 @@ try {
     //  HC Webhook, encore installé, envoie des morceaux : ignoré tant que le pont a envoyé dans les 48 h
     [$c, $j] = $post(['timestamp' => gmdate('c'), 'app_version' => '1.9', 'timezone' => 'Africa/Casablanca', 'steps' => [['count' => 13, 'start_time' => '2026-11-28T00:00:00+01:00', 'end_time' => '2026-11-28T23:59:00+01:00']]]);
     v('E. HC Webhook encore installé : son envoi est accepté (200) mais IGNORÉ — le pont fait foi (11 020 reste)', $c === 200 && !empty($j['ignore']) && ($lire()['journal']['2026-11-28']['samsung']['pas'] ?? 0) == 11020, [$c, $j]);
+    //  F. v1.33 — phases du sommeil, coucher / réveil, ce qui a été mangé
+    $repas = [['h' => '13:05', 'moment' => 'dejeuner', 'nom' => 'Tajine poulet', 'kcal' => 640, 'prot' => 42, 'glu' => 38, 'lip' => 31, 'fib' => 7],
+              ['h' => '08:10', 'moment' => 'petit-dejeuner', 'nom' => 'Omelette', 'kcal' => 310, 'prot' => 21, 'glu' => 2, 'lip' => 24],
+              ['h' => '99:99', 'moment' => 'nimporte', 'nom' => 'Datte', 'kcal' => -5]];
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '1.1', 'jours' => [['date' => '2026-11-27', 'sommeil_min' => 401, 'sommeil_profond_min' => 72, 'sommeil_leger_min' => 228,
+        'sommeil_rem_min' => 101, 'sommeil_eveil_min' => 24, 'coucher_min' => 1395, 'reveil_min' => 420, 'kcal_mangees' => 950, 'prot_g' => 63, 'glu_g' => 40, 'lip_g' => 55, 'repas_hc' => $repas]]]);
+    $J = $lire()['journal']['2026-11-27'] ?? []; $S = $J['samsung'] ?? []; $N = $J['nutrition_hc'] ?? [];
+    v('F. sommeil détaillé : profond 72, léger 228, paradoxal 101, éveil 24 min, couché 23:15, levé 7:00 ; mangé 950 kcal (P 63 / G 40 / L 55)',
+      $c === 200 && $S['sommeil_profond_min'] == 72 && $S['sommeil_leger_min'] == 228 && $S['sommeil_rem_min'] == 101 && $S['sommeil_eveil_min'] == 24 && $S['coucher_min'] == 1395 && $S['reveil_min'] == 420 && $S['kcal_mangees'] == 950 && $S['prot_g'] == 63, [$c, $j, $S]);
+    v('  → les aliments, rangés par heure (omelette 8:10, tajine 13:05) ; heure / moment / calories absurdes écartés, l\'aliment gardé',
+      count($N) === 3 && $N[1]['nom'] === 'Omelette' && $N[2]['nom'] === 'Tajine poulet' && $N[2]['kcal'] == 640 && !isset($N[0]['h']) && $N[0]['moment'] === '' && !isset($N[0]['kcal']), $N);
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '1.1', 'jours' => [['date' => '2026-11-27', 'kcal_mangees' => 310, 'repas_hc' => [$repas[1]]]]]);
+    v('  → la liste renvoyée REMPLACE celle du jour (un aliment supprimé dans Samsung Health disparaît)', count($lire()['journal']['2026-11-27']['nutrition_hc'] ?? []) === 1, $lire()['journal']['2026-11-27'] ?? null);
+
+    //  G. v1.33 — les demandes du PC au téléphone
+    $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {
+        $ch = curl_init("http://127.0.0.1:$port/sante/sante_pont_commande.php");
+        $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $entetes), CURLOPT_TIMEOUT => 10];
+        if ($corps !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($corps)];
+        curl_setopt_array($ch, $o); $r = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        return [$code, json_decode((string)$r, true)];
+    };
+    [$c, $j] = $cmd(null);
+    v('G. le pont lit les demandes : rien demandé, synchro toutes les 60 min par défaut', $c === 200 && $j['demande'] === null && $j['intervalle_min'] === 60, [$c, $j]);
+    $cmd(['action' => 'synchroniser']); $cmd(['action' => 'historique']); [$c2] = $cmd(['action' => 'intervalle', 'minutes' => 15]);
+    [$c, $j] = $cmd(null);
+    v('  → depuis le PC : « synchroniser », « tout l\'historique », toutes les 15 min — le pont les voit', $c2 === 200 && $j['demande'] && $j['historique'] && $j['intervalle_min'] === 15, $j);
+    [$c, $j] = $cmd(['action' => 'intervalle', 'minutes' => 5]); [$c3] = $cmd(null, []);
+    v('  → 5 min refusé (Android : 15 min au minimum en tâche de fond) ; sans jeton ni mot de passe : 403', $c === 400 && $c3 === 403, [$c, $j, $c3]);
 } finally {
+    @unlink($tmp . '/sante_pont_commande.json');
     if ($pid) posix_kill($pid, 15) || exec('kill ' . $pid);
     @unlink($data); foreach (glob($tmp . '/backups/*') ?: [] as $x) @unlink($x); @rmdir($tmp . '/backups'); @rmdir($tmp);
 }

@@ -7,6 +7,7 @@ import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -33,10 +34,13 @@ object Lecteur {
     val TYPES: List<KClass<out Record>> = listOf(
         StepsRecord::class, DistanceRecord::class, ActiveCaloriesBurnedRecord::class, TotalCaloriesBurnedRecord::class,
         HeartRateRecord::class, RestingHeartRateRecord::class, ExerciseSessionRecord::class, SleepSessionRecord::class,
-        WeightRecord::class, HeartRateVariabilityRmssdRecord::class, OxygenSaturationRecord::class,
+        WeightRecord::class, HeartRateVariabilityRmssdRecord::class, OxygenSaturationRecord::class, NutritionRecord::class,
     )
     const val PERMISSION_ARRIERE_PLAN = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
+    /** v1.1 — lire AU-DELÀ des 30 jours d'avant la première autorisation (tout l'historique). Facultative : demandée, pas exigée. */
+    const val PERMISSION_HISTORIQUE = "android.permission.health.READ_HEALTH_DATA_HISTORY"
     val PERMISSIONS: Set<String> = TYPES.map { HealthPermission.getReadPermission(it) }.toSet() + PERMISSION_ARRIERE_PLAN
+    val PERMISSIONS_DEMANDEES: Set<String> = PERMISSIONS + PERMISSION_HISTORIQUE
 
     /** Un jour lu. null = rien reçu ce jour-là pour ce champ (le serveur ne touche pas à la valeur stockée). */
     data class Jour(
@@ -44,16 +48,30 @@ object Lecteur {
         var pas: Long? = null, var distanceM: Double? = null, var kcalActives: Double? = null, var kcalTotales: Double? = null,
         var fcMoy: Long? = null, var fcMin: Long? = null, var fcMax: Long? = null, var fcRepos: Long? = null,
         var exerciceMin: Long? = null, var sommeilMin: Long? = null, var poidsKg: Double? = null, var vfcMs: Double? = null, var spo2: Double? = null,
-    )
+        //  v1.1 — les phases du sommeil, l'heure du coucher et du réveil (minutes depuis minuit)
+        var profondMin: Long? = null, var legerMin: Long? = null, var remMin: Long? = null, var eveilMin: Long? = null, var coucherMin: Int? = null, var reveilMin: Int? = null,
+        //  v1.1 — ce qui a été mangé (totaux du jour) et la liste des aliments ; repas == null : l'alimentation n'a pas pu être lue
+        var kcalMangees: Double? = null, var protG: Double? = null, var gluG: Double? = null, var lipG: Double? = null, var fibG: Double? = null, var sucreG: Double? = null,
+        var repas: MutableList<Repas>? = null,
+    ) {
+        val vide: Boolean get() = pas == null && sommeilMin == null && poidsKg == null && fcMoy == null && kcalActives == null && repas.isNullOrEmpty()
+    }
+    data class Repas(val h: String, val moment: String, val nom: String, val kcal: Double?, val prot: Double?, val glu: Double?, val lip: Double?, val fib: Double?)
 
     /** Ce qui n'a pas pu être lu (autorisation refusée…) : dit à l'écran, jamais caché. */
     val manques = mutableListOf<String>()
 
     suspend fun lire(client: HealthConnectClient, nbJours: Int = 30): List<Jour> {
+        val aujourdhui = LocalDate.now(ZoneId.systemDefault())
+        return lire(client, aujourdhui.minusDays((nbJours - 1).toLong()), aujourdhui)
+    }
+
+    /** v1.1 — une période quelconque (l'historique est lu par tranches de 30 jours, du plus récent au plus ancien). */
+    suspend fun lire(client: HealthConnectClient, debut: LocalDate, fin: LocalDate): List<Jour> {
         manques.clear()
         val zone = ZoneId.systemDefault()
-        val aujourdhui = LocalDate.now(zone)
-        val debut = aujourdhui.minusDays((nbJours - 1).toLong())
+        val aujourdhui = fin
+        val nbJours = java.time.temporal.ChronoUnit.DAYS.between(debut, fin).toInt() + 1
         val jours = (0 until nbJours).associate { val d = debut.plusDays(it.toLong()); d to Jour(d) }
         val filtreLocal = TimeRangeFilter.between(debut.atStartOfDay(), aujourdhui.plusDays(1).atStartOfDay())
 
@@ -92,20 +110,44 @@ object Lecteur {
 
         //  mesure par mesure (sur la même période, un jour de marge pour la nuit d'avant)
         val de = debut.minusDays(1).atStartOfDay(zone).toInstant()
-        val a = Instant.now()
+        val a = minOf(Instant.now(), aujourdhui.plusDays(1).atStartOfDay(zone).toInstant())
         parJour("sommeil") {
-            val parNuit = mutableMapOf<LocalDate, Long>()
+            //  par nuit (jour du réveil) : durée sans les éveils, phases, premier coucher et dernier réveil
+            class Nuit { var min = 0L; var profond = 0L; var leger = 0L; var rem = 0L; var eveil = 0L; var phases = false; var coucher: Instant? = null; var reveil: Instant? = null }
+            val parNuit = mutableMapOf<LocalDate, Nuit>()
             lireTout(client, SleepSessionRecord::class, de, a).forEach { s ->
-                var duree = Duration.between(s.startTime, s.endTime)
-                s.stages.filter { it.stage == SleepSessionRecord.STAGE_TYPE_AWAKE || it.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED }
-                    .forEach { duree = duree.minus(Duration.between(it.startTime, it.endTime)) }
-                val reveil = s.endTime.atZone(zone).toLocalDate()
-                val min = duree.toMinutes()
+                fun dureeDe(t: Int) = s.stages.filter { it.stage == t }.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }
+                val eveil = dureeDe(SleepSessionRecord.STAGE_TYPE_AWAKE) + dureeDe(SleepSessionRecord.STAGE_TYPE_OUT_OF_BED) + dureeDe(7)   // 7 = éveillé au lit
+                val min = Duration.between(s.startTime, s.endTime).toMinutes() - eveil
                 //  une sieste (moins de 90 min, finie entre 10 h et 20 h) ne compte pas comme la nuit
                 val h = s.endTime.atZone(zone).hour
-                if (min > 0 && !(min < 90 && h in 10..19)) parNuit[reveil] = (parNuit[reveil] ?: 0) + min
+                if (min <= 0 || (min < 90 && h in 10..19)) return@forEach
+                val n = parNuit.getOrPut(s.endTime.atZone(zone).toLocalDate()) { Nuit() }
+                n.min += min; n.eveil += eveil
+                n.profond += dureeDe(SleepSessionRecord.STAGE_TYPE_DEEP); n.leger += dureeDe(SleepSessionRecord.STAGE_TYPE_LIGHT); n.rem += dureeDe(SleepSessionRecord.STAGE_TYPE_REM)
+                if (s.stages.isNotEmpty()) n.phases = true
+                val c0 = n.coucher; if (c0 == null || s.startTime < c0) n.coucher = s.startTime
+                val r0 = n.reveil; if (r0 == null || s.endTime > r0) n.reveil = s.endTime
             }
-            parNuit.forEach { (d, m) -> jours[d]?.sommeilMin = m.coerceAtMost(1440) }
+            fun minutes(t: Instant?) = t?.atZone(zone)?.let { it.hour * 60 + it.minute }
+            parNuit.forEach { (d, n) -> jours[d]?.apply {
+                sommeilMin = n.min.coerceAtMost(1440); coucherMin = minutes(n.coucher); reveilMin = minutes(n.reveil)
+                if (n.phases) { profondMin = n.profond; legerMin = n.leger; remMin = n.rem; eveilMin = n.eveil }
+            } }
+        }
+        parJour("alimentation") {
+            val moments = mapOf(1 to "petit-dejeuner", 2 to "dejeuner", 3 to "diner", 4 to "collation")
+            jours.values.forEach { it.repas = mutableListOf() }        // lue sans erreur : un jour sans aliment est un jour sans aliment
+            lireTout(client, NutritionRecord::class, debut.atStartOfDay(zone).toInstant(), a).sortedBy { it.startTime }.forEach { n ->
+                val t = n.startTime.atZone(zone)
+                val j = jours[t.toLocalDate()] ?: return@forEach
+                val r = Repas("%02d:%02d".format(t.hour, t.minute), moments[n.mealType] ?: "", n.name ?: "",
+                    n.energy?.inKilocalories, n.protein?.inGrams, n.totalCarbohydrate?.inGrams, n.totalFat?.inGrams, n.dietaryFiber?.inGrams)
+                j.repas?.add(r)
+                fun plus(v: Double?, x: Double?) = if (x == null) v else (v ?: 0.0) + x
+                j.kcalMangees = plus(j.kcalMangees, r.kcal); j.protG = plus(j.protG, r.prot); j.gluG = plus(j.gluG, r.glu)
+                j.lipG = plus(j.lipG, r.lip); j.fibG = plus(j.fibG, r.fib); j.sucreG = plus(j.sucreG, n.sugar?.inGrams)
+            }
         }
         parJour("poids") {
             lireTout(client, WeightRecord::class, de, a).sortedBy { it.time }

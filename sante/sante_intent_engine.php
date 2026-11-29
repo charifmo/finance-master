@@ -141,6 +141,12 @@ function sante_appliquer_sur(array &$etat, string $fn, array $a): array {
             $v = sante_num($a[$k]); if ($v === null || $v < $lo || $v > $hi) return [false, ['erreur' => "$k hors bornes ($lo-$hi) : " . json_encode($a[$k])]];
             $ch[$k] = ['avant' => $j['samsung'][$k] ?? null, 'apres' => $v]; $j['samsung'][$k] = $v;
         }
+        //  v1.33 — ce qui a été mangé (pont Android) : la liste reçue REMPLACE celle du jour
+        if (array_key_exists('repas_hc', $a) && is_array($a['repas_hc'])) {
+            $l = sante_norm_repas_hc($a['repas_hc']);
+            $ch['repas_hc'] = ['avant' => count($j['nutrition_hc'] ?? []), 'apres' => count($l)];
+            if ($l) $j['nutrition_hc'] = $l; else unset($j['nutrition_hc']);
+        }
         if (isset($j['samsung']['pas']) && !isset($a['_sans_pas_activite'])) $j['activite']['pas'] = max((float)($j['activite']['pas'] ?? 0), (float)$j['samsung']['pas']);
         if (isset($ch['poids'])) {
             $etat['poids'] = array_values(array_filter($etat['poids'], fn($p) => !($p['date'] === $date && $p['source'] === 'samsung')));

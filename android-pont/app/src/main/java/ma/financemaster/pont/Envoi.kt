@@ -17,6 +17,15 @@ class Reglages(context: Context) {
     var derniere: String get() = p.getString("derniere", "") ?: ""; set(v) = p.edit().putString("derniere", v).apply()
     var dernierEtat: String get() = p.getString("etat", "") ?: ""; set(v) = p.edit().putString("etat", v).apply()
     var pasAujourdhui: Long get() = p.getLong("pas_auj", -1); set(v) = p.edit().putLong("pas_auj", v).apply()
+    //  v1.1 — la synchro réglée depuis l'appli Santé (PC) : intervalle, dernière demande traitée, historique
+    var derniereMs: Long get() = p.getLong("derniere_ms", 0); set(v) = p.edit().putLong("derniere_ms", v).apply()
+    var intervalleMin: Int get() = p.getInt("intervalle", 60); set(v) = p.edit().putInt("intervalle", v).apply()
+    var demandeTraitee: String get() = p.getString("demande_traitee", "") ?: ""; set(v) = p.edit().putString("demande_traitee", v).apply()
+    var histoTraite: String get() = p.getString("histo_traite", "") ?: ""; set(v) = p.edit().putString("histo_traite", v).apply()
+    /** l'historique en cours : la date la plus ancienne déjà envoyée ("" = pas commencé), et les tranches vides d'affilée */
+    var histoCurseur: String get() = p.getString("histo_curseur", "") ?: ""; set(v) = p.edit().putString("histo_curseur", v).apply()
+    var histoVides: Int get() = p.getInt("histo_vides", 0); set(v) = p.edit().putInt("histo_vides", v).apply()
+    var histoEtat: String get() = p.getString("histo_etat", "") ?: ""; set(v) = p.edit().putString("histo_etat", v).apply()
     val pret: Boolean get() = adresse.startsWith("https://") || adresse.startsWith("http://")
 }
 
@@ -33,6 +42,16 @@ object Envoi {
             mettre("kcal_totales", j.kcalTotales?.let { Math.round(it) }); mettre("fc_moy", j.fcMoy); mettre("fc_min", j.fcMin); mettre("fc_max", j.fcMax)
             mettre("fc_repos", j.fcRepos); mettre("exercice_min", j.exerciceMin); mettre("sommeil_min", j.sommeilMin)
             mettre("poids_kg", j.poidsKg?.let { Math.round(it * 10) / 10.0 }); mettre("vfc_ms", j.vfcMs?.let { Math.round(it) }); mettre("spo2", j.spo2?.let { Math.round(it * 10) / 10.0 })
+            mettre("sommeil_profond_min", j.profondMin); mettre("sommeil_leger_min", j.legerMin); mettre("sommeil_rem_min", j.remMin); mettre("sommeil_eveil_min", j.eveilMin)
+            mettre("coucher_min", j.coucherMin); mettre("reveil_min", j.reveilMin)
+            fun g(v: Double?) = v?.let { Math.round(it * 10) / 10.0 }
+            mettre("kcal_mangees", j.kcalMangees?.let { Math.round(it) }); mettre("prot_g", g(j.protG)); mettre("glu_g", g(j.gluG)); mettre("lip_g", g(j.lipG)); mettre("fib_g", g(j.fibG)); mettre("sucre_g", g(j.sucreG))
+            //  la liste des aliments (elle remplace celle du jour) : envoyée si non vide, ou si le jour porte autre chose
+            val repas = j.repas
+            if (repas != null && (repas.isNotEmpty() || o.length() > 1)) o.put("repas_hc", JSONArray().apply { repas.forEach { r ->
+                put(JSONObject().put("h", r.h).put("moment", r.moment).put("nom", r.nom).apply {
+                    r.kcal?.let { put("kcal", Math.round(it)) }; r.prot?.let { put("prot", g(it)) }; r.glu?.let { put("glu", g(it)) }; r.lip?.let { put("lip", g(it)) }; r.fib?.let { put("fib", g(it)) } })
+            } })
             if (o.length() > 1) liste.put(o)
         }
         return JSONObject().put("format", FORMAT).put("version", BuildConfigVersion.NOM).put("appareil", Build.MODEL ?: "")
@@ -46,6 +65,17 @@ object Envoi {
         if (!t.contains(":")) return t
         return "Basic " + android.util.Base64.encodeToString(t.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
     }
+
+    /** v1.1 — les demandes de l'appli Santé (sante_pont_commande.php, à côté de sync_samsung.php). null si injoignable. */
+    fun commande(r: Reglages): JSONObject? = try {
+        val c = URL(r.adresse.substringBefore('?').substringBeforeLast('/') + "/sante_pont_commande.php").openConnection() as HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 20000
+        val auth = enTeteAutorisation(r.autorisation)
+        if (auth.isNotEmpty()) c.setRequestProperty("Authorization", auth)
+        if (r.jeton.isNotEmpty()) c.setRequestProperty("X-Sante-Token", r.jeton)
+        val o = if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().use { it.readText() }) else null
+        c.disconnect(); o
+    } catch (e: Exception) { null }
 
     /** → (code HTTP, réponse) ; code 0 si le serveur n'a pas pu être joint. */
     fun poster(r: Reglages, corps: String): Pair<Int, String> {
@@ -66,4 +96,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.0.2" }
+object BuildConfigVersion { const val NOM = "1.1" }
