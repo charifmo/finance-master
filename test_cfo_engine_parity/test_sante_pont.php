@@ -131,6 +131,14 @@ try {
     $rp = json_decode((string)curl_exec($chp), true); curl_close($chp);
     v('  → le parcours se relit à la demande (sante_parcours.php)', count($rp['points'] ?? []) === 41 && ($rp['points'][0][0] ?? 0) == 33.5731, $rp['erreur'] ?? '');
 
+    //  M. v1.44 — pont 2.0 : VO2 max, composition, métabolisme, tension, glycémie, eau bue, respiration, température, étages, taille
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.0', 'taille_cm' => 177.4, 'jours' => [['date' => '2026-11-25', 'vo2max' => 35.4, 'graisse_pct' => 34.8, 'masse_maigre_kg' => 70.2, 'masse_osseuse_kg' => 3.4,
+        'eau_corporelle_kg' => 51.0, 'kcal_repos' => 2088, 'tension_sys' => 128, 'tension_dia' => 82, 'glycemie' => 99, 'hydratation_ml' => 1750, 'freq_resp' => 14.5, 'temperature' => 36.6, 'etages' => 12]]]);
+    $E = $lire(); $M = $E['journal']['2026-11-25']['samsung'] ?? [];
+    v('M. VO2 max 35,4, graisse 34,8 %, masse maigre 70,2, osseuse 3,4, eau 51 kg, métabolisme 2 088, tension 128/82, glycémie 99, eau bue 1,75 L, respiration 14,5, 36,6 °C, 12 étages ; taille 177,4 → profil',
+      $c === 200 && $M['vo2max'] == 35.4 && $M['graisse_pct'] == 34.8 && $M['masse_maigre'] == 70.2 && $M['masse_osseuse'] == 3.4 && $M['eau_corporelle'] == 51 && $M['kcal_repos'] == 2088 && $M['tension_sys'] == 128 && $M['tension_dia'] == 82
+      && $M['glycemie'] == 99 && $M['hydratation_ml'] == 1750 && $M['freq_resp'] == 14.5 && $M['temperature'] == 36.6 && $M['etages'] == 12 && ($E['profil']['taille_cm'] ?? 0) == 177.4, [$c, $j, $M, $E['profil'] ?? null]);
+
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {
         $ch = curl_init("http://127.0.0.1:$port/sante/sante_pont_commande.php");

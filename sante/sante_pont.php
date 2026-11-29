@@ -26,6 +26,10 @@ const SANTE_PONT_CHAMPS = [
     //  v1.33 — phases du sommeil, heures de coucher / réveil (minutes depuis minuit), ce qui a été mangé (totaux du jour)
     'sommeil_profond_min' => ['sommeil_profond_min', 1, 0], 'sommeil_leger_min' => ['sommeil_leger_min', 1, 0], 'sommeil_rem_min' => ['sommeil_rem_min', 1, 0],
     'sommeil_eveil_min' => ['sommeil_eveil_min', 1, 0], 'coucher_min' => ['coucher_min', 1, 0], 'reveil_min' => ['reveil_min', 1, 0],
+    //  v1.44 — pont 2.0 : VO2 max, composition, métabolisme de base, tension, glycémie, eau bue, respiration, température, étages
+    'vo2max' => ['vo2max', 1, 1], 'graisse_pct' => ['graisse_pct', 1, 1], 'masse_maigre_kg' => ['masse_maigre', 1, 1], 'masse_osseuse_kg' => ['masse_osseuse', 1, 1],
+    'eau_corporelle_kg' => ['eau_corporelle', 1, 1], 'kcal_repos' => ['kcal_repos', 1, 0], 'tension_sys' => ['tension_sys', 1, 0], 'tension_dia' => ['tension_dia', 1, 0],
+    'glycemie' => ['glycemie', 1, 0], 'hydratation_ml' => ['hydratation_ml', 1, 0], 'freq_resp' => ['freq_resp', 1, 1], 'temperature' => ['temperature', 1, 1], 'etages' => ['etages', 1, 0],
     'kcal_mangees' => ['kcal_mangees', 1, 0], 'prot_g' => ['prot_g', 1, 1], 'glu_g' => ['glu_g', 1, 1], 'lip_g' => ['lip_g', 1, 1], 'fib_g' => ['fib_g', 1, 1], 'sucre_g' => ['sucre_g', 1, 1],
 ];
 //  v1.33 — tout l'historique de Health Connect (des années) : un jour de plus de 20 ans est refusé
@@ -62,6 +66,8 @@ function sante_pont_calls(array $p, ?int $maintenant = null): array {
         if (count($args) > 1) $calls[] = ['function' => 'sync_samsung_health', 'args' => $args + ['_sans_pas_activite' => true]];
     }
     usort($calls, fn($a, $b) => strcmp($a['args']['date'], $b['args']['date']));
+    //  v1.44 — la taille (Health Connect) va au profil
+    if (isset($p['taille_cm']) && is_numeric($p['taille_cm']) && $p['taille_cm'] >= 100 && $p['taille_cm'] <= 250) $calls[] = ['function' => 'sync_samsung_health', 'args' => ['date' => gmdate('Y-m-d', $now), 'taille_cm' => round((float)$p['taille_cm'], 1)]];
     return ['calls' => $calls, 'ignores' => $ignores, 'dates' => array_map(fn($c) => $c['args']['date'], $calls)];
 }
 

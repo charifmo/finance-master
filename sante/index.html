@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.43"></script>
-    <script src="sante_import.js?v=1.43"></script>
-    <script src="sante_samsung.js?v=1.43"></script>
-    <script src="sante_protocole.js?v=1.43"></script>
+    <script src="sante_calculs.js?v=1.44"></script>
+    <script src="sante_import.js?v=1.44"></script>
+    <script src="sante_samsung.js?v=1.44"></script>
+    <script src="sante_protocole.js?v=1.44"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -1218,7 +1218,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.43';
+        const VERSION = '1.44';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -2196,7 +2196,8 @@ createApp({
                      spo2: S('spo2'), tension_sys: S('tension_sys'), tension_dia: S('tension_dia'), eau: S('hydratation_ml'), vfc: S('vfc_ms'), graisse: S('graisse_pct'),
                      vo2max: S('vo2max'), glycemie: S('glycemie'), tour_taille: S('tour_taille'),
                      zone2: jours.map(d => valeur(((etat.journal[d] || {}).activite || {}).zone2_min)),
-                     profond: S('sommeil_profond_min'), rem: S('sommeil_rem_min'), mange: S('kcal_mangees'), kcal_totales: S('kcal_totales') };
+                     profond: S('sommeil_profond_min'), rem: S('sommeil_rem_min'), mange: S('kcal_mangees'), kcal_totales: S('kcal_totales'),
+                     masse_maigre: S('masse_maigre'), etages: S('etages'), kcal_repos: S('kcal_repos'), freq_resp: S('freq_resp'), temperature: S('temperature') };
         });
         //  regroupement : la moyenne par jour de chaque semaine / mois (les jours sans mesure ne comptent pas)
         const groupeEffectif = computed(() => groupePilotage.value !== 'auto' ? groupePilotage.value : seriesPilotage.value.jours.length > 540 ? 'mois' : seriesPilotage.value.jours.length > 120 ? 'semaine' : 'jour');
@@ -2229,7 +2230,9 @@ createApp({
             { id: 'rem', nom: 'Sommeil paradoxal (min)', couleur: '#a855f7' }, { id: 'fc_repos', nom: 'FC au repos', couleur: '#e11d48' }, { id: 'fc_moy', nom: 'FC moyenne', couleur: '#f43f5e' },
             { id: 'vfc', nom: 'VFC (ms)', couleur: '#be123c' }, { id: 'spo2', nom: 'SpO2 (%)', couleur: '#0891b2' }, { id: 'poids', nom: 'Poids (kg)', couleur: '#0d9488' },
             { id: 'graisse', nom: 'Masse grasse (%)', couleur: '#ca8a04' }, { id: 'taux', nom: 'Protocole suivi (%)', couleur: '#7c3aed' }, { id: 'tension_sys', nom: 'Tension (sys.)', couleur: '#64748b' },
-            { id: 'vo2max', nom: 'VO₂ max', couleur: '#b45309' }, { id: 'eau', nom: 'Eau (ml)', couleur: '#3b82f6' }];
+            { id: 'vo2max', nom: 'VO₂ max', couleur: '#b45309' }, { id: 'eau', nom: 'Eau (ml)', couleur: '#3b82f6' },
+            { id: 'etages', nom: 'Étages', couleur: '#84cc16' }, { id: 'masse_maigre', nom: 'Masse maigre (kg)', couleur: '#0f766e' }, { id: 'kcal_repos', nom: 'Métabolisme de base', couleur: '#a16207' },
+            { id: 'freq_resp', nom: 'Fréq. respiratoire', couleur: '#06b6d4' }, { id: 'temperature', nom: 'Température', couleur: '#dc2626' }];
         const explo = reactive((() => { try { const m = JSON.parse(localStorage.getItem('sante_explo') || 'null'); if (Array.isArray(m) && m.length) return { mesures: m.slice(0, 3) }; } catch (_) { /* rien */ } return { mesures: ['pas', 'sommeil'] }; })());
         const basculerExplo = (id) => { const i = explo.mesures.indexOf(id); if (i >= 0) explo.mesures.splice(i, 1); else { explo.mesures.push(id); if (explo.mesures.length > 3) explo.mesures.shift(); } try { localStorage.setItem('sante_explo', JSON.stringify(explo.mesures)); } catch (_) { /* rien */ } };
         const resumesGraphes = reactive({});
@@ -2372,7 +2375,7 @@ createApp({
                      sous: K.pas.sous, explo: ['pas', 'distance', 'kcal'],
                      lignes: lignes([['Distance', V('distance_km') === null ? null : fmt1(V('distance_km')) + ' km'], ['Calories actives', V('kcal_actives') === null ? null : fmt(V('kcal_actives')) + ' kcal'],
                                      ['Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal'], ['Séances (montre)', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min'],
-                                     ['Zone 2 (saisie)', K.exercice ? K.exercice.valeur + ' min' : null], ['Séances du jour', seances.length ? seances.map(x => x.nom + ' ' + dureeLisible(x.duree_s, true) + (x.distance_m ? ' · ' + fmt2(x.distance_m / 1000) + ' km' : '')).join(' · ') : null]]) });
+                                     ['Étages montés', V('etages') === null ? null : fmt(V('etages'))], ['Zone 2 (saisie)', K.exercice ? K.exercice.valeur + ' min' : null], ['Séances du jour', seances.length ? seances.map(x => x.nom + ' ' + dureeLisible(x.duree_s, true) + (x.distance_m ? ' · ' + fmt2(x.distance_m / 1000) + ' km' : '')).join(' · ') : null]]) });
             //  😴 sommeil
             const so = V('sommeil_min');
             L.push({ id: 'sommeil', icone: '😴', titre: 'Sommeil', couleur: '#6366f1', fond: '#e0e7ff', valeur: duree(so), unite: V('coucher_min') !== null && V('reveil_min') !== null ? heureMin(V('coucher_min')) + ' → ' + heureMin(V('reveil_min')) : '', progres: K.sommeil.progres, etat: K.sommeil.etat,
@@ -2384,7 +2387,8 @@ createApp({
             //  ❤️ cœur
             L.push({ id: 'coeur', icone: '❤️', titre: 'Cœur', couleur: '#e11d48', fond: '#ffe4e6', valeur: K.coeur.valeur, unite: K.coeur.unite + ' au repos', progres: null, etat: null, tendance: K.coeur.tendance, spark: K.coeur.spark, sous: K.coeur.sous, explo: ['fc_repos', 'vfc', 'fc_moy'],
                      lignes: lignes([['FC moyenne', V('fc_moy') === null ? null : fmt(V('fc_moy')) + ' bpm'], ['FC min – max', V('fc_min') !== null && V('fc_max') !== null ? fmt(V('fc_min')) + ' – ' + fmt(V('fc_max')) + ' bpm' : null],
-                                     ['VFC', K.vfc ? K.vfc.valeur + ' ms' : null], ['SpO2', K.spo2 ? K.spo2.valeur + ' %' : null], ['Tension', K.tension ? K.tension.valeur + ' mmHg' : null], ['VO₂ max', K.vo2max ? K.vo2max.valeur : null]]) });
+                                     ['VFC', K.vfc ? K.vfc.valeur + ' ms' : null], ['SpO2', K.spo2 ? K.spo2.valeur + ' %' : null], ['Tension', K.tension ? K.tension.valeur + ' mmHg' : null], ['VO₂ max', K.vo2max ? K.vo2max.valeur : null],
+                                     ['Fréq. respiratoire', V('freq_resp') === null ? null : fmt1(V('freq_resp')) + ' /min'], ['Température', V('temperature') === null ? null : fmt1(V('temperature')) + ' °C']]) });
             //  🍽️ nutrition
             const ici = kcalJour.value || 0, sh = V('kcal_mangees'), tot = ici || sh;
             const P = (jour.value.repas || []).reduce((t, r) => t + Number((r.totaux || {}).prot || 0), 0) || V('prot_g'), G = (jour.value.repas || []).reduce((t, r) => t + Number((r.totaux || {}).glu || 0), 0) || V('glu_g'),
@@ -2398,7 +2402,10 @@ createApp({
             L.push({ id: 'corps', icone: '⚖️', titre: 'Corps', couleur: '#0d9488', fond: '#ccfbf1', valeur: K.poids.valeur, unite: 'kg', progres: null, etat: K.poids.etat, tendance: null, spark: K.poids.spark, sous: K.poids.sous, onglet: 'poids', explo: ['poids', 'graisse'],
                      lignes: lignes([['Reste à perdre', (() => { const c = C.num(etat.objectifs.poids_kg), P2 = pesees.value; return c !== null && P2.length ? fmt1(P2[P2.length - 1].kg - c) + ' kg' : null; })()],
                                      ['IMC', (() => { const t = C.num(etat.profil.taille_cm), P2 = pesees.value; return t && P2.length ? fmt1(P2[P2.length - 1].kg / (t / 100) ** 2) : null; })()],
-                                     ['Masse grasse', K.graisse ? K.graisse.valeur + ' %' : null], ['Tour de taille', K.tour_taille ? K.tour_taille.valeur + ' cm' : null], ['Glycémie', K.glycemie ? K.glycemie.valeur + ' mg/dL' : null]]) });
+                                     ['Masse grasse', K.graisse ? K.graisse.valeur + ' %' : null], ['Masse maigre', V('masse_maigre') === null ? null : fmt1(V('masse_maigre')) + ' kg'],
+                                     ['Masse osseuse', V('masse_osseuse') === null ? null : fmt1(V('masse_osseuse')) + ' kg'], ['Eau corporelle', V('eau_corporelle') === null ? null : fmt1(V('eau_corporelle')) + ' kg'],
+                                     ['Métabolisme de base', V('kcal_repos') === null ? null : fmt(V('kcal_repos')) + ' kcal/j'],
+                                     ['Tour de taille', K.tour_taille ? K.tour_taille.valeur + ' cm' : null], ['Glycémie', K.glycemie ? K.glycemie.valeur + ' mg/dL' : null]]) });
             //  ✅ protocole
             L.push({ id: 'protocole', icone: '✅', titre: K.protocole.label, couleur: '#7c3aed', fond: '#ede9fe', valeur: K.protocole.valeur, unite: 'faits', progres: K.protocole.progres, etat: K.protocole.etat, tendance: null, spark: K.protocole.spark, sous: K.protocole.sous, onglet: K.protocole.onglet, explo: ['taux'],
                      lignes: lignes([['Exercice', K.exercice ? K.exercice.sous : null]]) });

@@ -373,3 +373,10 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
   la séance garde altitude min / max, dénivelés positif et négatif (altitude lissée), tours d'1 km → « temps par km ».
 - Page : tracé du parcours (SVG, rien n'est envoyé ailleurs), profil d'altitude, carte OpenStreetMap à la demande,
   « Enregistrée par ⌚ la montre / 📱 le téléphone », temps actif et pauses.
+
+## v1.44 — Pont 2.0 : tous les types de Samsung Health
+
+- Le Pont lit aussi : VO2 max, masse grasse, masse maigre, masse osseuse, eau corporelle, métabolisme de base, taille
+  (au profil), tension (moyenne du jour), glycémie (mg/dL), eau bue (total du jour), fréquence respiratoire, température,
+  étages montés. Ils s'affichent dans les panneaux (Corps, Cœur, Activité) et l'explorateur.
+- Diagnostic : un enregistrement écrit par l'appareil lui-même (« S24+ », montre) est nommé par son modèle.
