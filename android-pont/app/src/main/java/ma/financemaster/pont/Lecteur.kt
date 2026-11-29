@@ -8,6 +8,19 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BasalMetabolicRateRecord
+import androidx.health.connect.client.records.HeightRecord
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.metadata.Device
@@ -43,6 +56,8 @@ object Lecteur {
         HeartRateRecord::class, RestingHeartRateRecord::class, ExerciseSessionRecord::class, SleepSessionRecord::class,
         WeightRecord::class, HeartRateVariabilityRmssdRecord::class, OxygenSaturationRecord::class, NutritionRecord::class,
         SpeedRecord::class, ElevationGainedRecord::class,
+        //  v2.0
+        Vo2MaxRecord::class, BodyFatRecord::class, LeanBodyMassRecord::class, BoneMassRecord::class, BodyWaterMassRecord::class, BasalMetabolicRateRecord::class, HeightRecord::class, BloodPressureRecord::class, BloodGlucoseRecord::class, HydrationRecord::class, RespiratoryRateRecord::class, BodyTemperatureRecord::class, FloorsClimbedRecord::class,
     )
     const val PERMISSION_ARRIERE_PLAN = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     /** v1.1 — lire AU-DELÀ des 30 jours d'avant la première autorisation (tout l'historique). Facultative : demandée, pas exigée. */
@@ -65,6 +80,10 @@ object Lecteur {
         var repas: MutableList<Repas>? = null,
         //  v1.4 — FC au repos estimée (Samsung n'écrit pas toujours RestingHeartRate) : moyenne des 10 % de mesures les plus basses du jour
         var fcReposEst: Long? = null,
+        //  v2.0 — VO2 max, composition corporelle, métabolisme de base, tension, glycémie, eau bue, respiration, température, étages
+        var vo2max: Double? = null, var graissePct: Double? = null, var masseMaigreKg: Double? = null, var masseOsseuseKg: Double? = null, var eauCorporelleKg: Double? = null,
+        var kcalRepos: Double? = null, var tensionSys: Double? = null, var tensionDia: Double? = null, var glycemie: Double? = null, var hydratationMl: Double? = null,
+        var freqResp: Double? = null, var temperature: Double? = null, var etages: Double? = null,
     ) {
         val vide: Boolean get() = pas == null && sommeilMin == null && poidsKg == null && fcMoy == null && kcalActives == null && repas.isNullOrEmpty()
     }
@@ -92,7 +111,9 @@ object Lecteur {
      * v1.6 — LECTURE FINE : les enregistrements CONTENUS dans la séance (pas la part d'un total de la journée, que renvoie
      * aggregate() quand Samsung n'écrit que des totaux par jour). Par appli d'origine : somme et part de la séance couverte.
      */
-    private class Fin(val valeur: Double, val couverture: Double, val origine: String, val n: Int, val nAutour: Int, val origines: Set<String>)
+    private class Fin(val valeur: Double, val couverture: Double, val origine: String, val n: Int, val nAutour: Int, val origines: Set<String>, val appareil: String = "")
+    /** v2.0 — la taille la plus récente (va au profil) */
+    var tailleCm: Double? = null
     private suspend fun <T : Record> fin(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
         val recs = lireTout(client, type, debut.minusSeconds(300), fin.plusSeconds(300))
         val dans = recs.filter { val (a, b) = bornes(it); a >= debut.minusSeconds(60) && b <= fin.plusSeconds(60) && b > a }
@@ -101,7 +122,8 @@ object Lecteur {
         val meilleur = parOrigine.maxByOrNull { (_, l) -> l.sumOf { val (a, b) = bornes(it); Duration.between(a, b).seconds } }
         if (meilleur == null) Fin(0.0, 0.0, "", 0, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet())
         else Fin(meilleur.value.sumOf(valeur), meilleur.value.sumOf { val (a, b) = bornes(it); Duration.between(a, b).seconds } / total,
-                 meilleur.key, meilleur.value.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet())
+                 meilleur.key, meilleur.value.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(),
+                 meilleur.value.firstOrNull()?.metadata?.device?.let { d -> listOfNotNull(d.manufacturer, d.model).joinToString(" ").ifEmpty { if (d.type == Device.TYPE_WATCH) "montre" else if (d.type == Device.TYPE_PHONE) "téléphone" else "" } } ?: "")
     } catch (e: Exception) { null }
     //  un identifiant sans point (« j4fe4b7… ») : l'appareil qui a mesuré (montre ou téléphone Samsung), pas une appli
     private fun appli(p: String) = when { p == "com.sec.android.app.shealth" -> "Samsung Health"; p == "com.google.android.apps.fitness" -> "Google Fit"; p.isEmpty() -> "—"
@@ -109,7 +131,7 @@ object Lecteur {
     private fun decrire(nom: String, f: Fin?): String = when {
         f == null -> "$nom : non lisible (autorisation ?)"
         f.n == 0 -> "$nom : aucun enregistrement DANS la séance" + (if (f.nAutour > 0) " (${f.nAutour} autour, de ${f.origines.joinToString { appli(it) }} : des totaux plus longs)" else "")
-        else -> "$nom : ${f.n} enregistrement(s) de ${appli(f.origine)} couvrant ${Math.round(f.couverture * 100)} % de la séance"
+        else -> "$nom : ${f.n} enregistrement(s) de ${if (f.appareil.isNotEmpty() && !f.origine.contains('.')) "l'appareil « ${f.appareil} »" else appli(f.origine)} couvrant ${Math.round(f.couverture * 100)} % de la séance"
     }
 
     private val NOMS_SEANCE = mapOf(
@@ -299,6 +321,32 @@ object Lecteur {
                 .groupBy { it.time.atZone(zone).toLocalDate() }
                 .forEach { (d, l) -> if (l.size >= 10) { val tri = l.map { it.beatsPerMinute }.sorted(); val n = maxOf(3, tri.size / 10); jours[d]?.fcReposEst = Math.round(tri.take(n).average()) } }
         }
+        //  v2.0 — les autres mesures : la dernière du jour (la moyenne pour la tension), les totaux du jour pour l'eau bue et les étages
+        suspend fun <T : Record> parDerniere(nom: String, type: KClass<T>, temps: (T) -> Instant, poser: (Jour, T) -> Unit) = parJour(nom) {
+            lireTout(client, type, de, a).sortedBy(temps).forEach { r -> jours[temps(r).atZone(zone).toLocalDate()]?.let { poser(it, r) } }
+        }
+        parDerniere("VO2 max", Vo2MaxRecord::class, { it.time }) { j, r -> j.vo2max = r.vo2MillilitersPerMinuteKilogram }
+        parDerniere("masse grasse", BodyFatRecord::class, { it.time }) { j, r -> j.graissePct = r.percentage.value }
+        parDerniere("masse maigre", LeanBodyMassRecord::class, { it.time }) { j, r -> j.masseMaigreKg = r.mass.inKilograms }
+        parDerniere("masse osseuse", BoneMassRecord::class, { it.time }) { j, r -> j.masseOsseuseKg = r.mass.inKilograms }
+        parDerniere("eau corporelle", BodyWaterMassRecord::class, { it.time }) { j, r -> j.eauCorporelleKg = r.mass.inKilograms }
+        parDerniere("métabolisme de base", BasalMetabolicRateRecord::class, { it.time }) { j, r -> j.kcalRepos = r.basalMetabolicRate.inKilocaloriesPerDay }
+        parDerniere("glycémie", BloodGlucoseRecord::class, { it.time }) { j, r -> j.glycemie = r.level.inMilligramsPerDeciliter }
+        parDerniere("fréquence respiratoire", RespiratoryRateRecord::class, { it.time }) { j, r -> j.freqResp = r.rate }
+        parDerniere("température", BodyTemperatureRecord::class, { it.time }) { j, r -> j.temperature = r.temperature.inCelsius }
+        parJour("tension") {
+            lireTout(client, BloodPressureRecord::class, de, a).groupBy { it.time.atZone(zone).toLocalDate() }.forEach { (d, l) ->
+                jours[d]?.apply { tensionSys = l.map { it.systolic.inMillimetersOfMercury }.average(); tensionDia = l.map { it.diastolic.inMillimetersOfMercury }.average() } }
+        }
+        parJour("eau bue") {
+            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(HydrationRecord.VOLUME_TOTAL), filtreLocal, Period.ofDays(1)))
+                .forEach { g -> jours[g.startTime.toLocalDate()]?.hydratationMl = g.result[HydrationRecord.VOLUME_TOTAL]?.inMilliliters }
+        }
+        parJour("étages") {
+            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL), filtreLocal, Period.ofDays(1)))
+                .forEach { g -> jours[g.startTime.toLocalDate()]?.etages = g.result[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL] }
+        }
+        parJour("taille") { lireTout(client, HeightRecord::class, de, a).maxByOrNull { it.time }?.let { tailleCm = it.height.inMeters * 100 } }
         parJour("poids") {
             lireTout(client, WeightRecord::class, de, a).sortedBy { it.time }
                 .forEach { w -> jours[w.time.atZone(zone).toLocalDate()]?.poidsKg = w.weight.inKilograms }   // la dernière pesée du jour
