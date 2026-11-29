@@ -289,6 +289,22 @@ function sante_normaliser($e): array {
     $o['plans'] = new stdClass();
     foreach (['nutrition', 'exercice', 'protocole'] as $t) if (($n = sante_norm_plan($pl[$t] ?? null, $t)) !== null) { $o['plans'] = (array)$o['plans']; $o['plans'][$t] = $n; }
     //  v1.8 — ce que l'import d'un protocole range ailleurs que dans les cases du jour
+    //  v1.34 — mes plats composés (à partir de la base d'aliments) : { id, nom, type, cuisine, portions_nb, items: [{ nom, g, saisie }] }
+    $o['mes_plats'] = [];
+    foreach ((array)($e['mes_plats'] ?? []) as $p) {
+        if (!is_array($p) || trim((string)($p['nom'] ?? '')) === '' || !is_array($p['items'] ?? null) || count($o['mes_plats']) >= 300) continue;
+        $it = [];
+        foreach (array_slice($p['items'], 0, 40) as $x) {
+            $g = is_array($x) ? sante_num($x['g'] ?? null) : null;
+            if ($g === null || $g <= 0 || $g > 5000 || trim((string)($x['nom'] ?? '')) === '') continue;
+            $it[] = ['nom' => mb_substr(trim((string)$x['nom']), 0, 80), 'g' => round($g, 1)] + (isset($x['saisie']) && is_string($x['saisie']) && $x['saisie'] !== '' ? ['saisie' => mb_substr($x['saisie'], 0, 30)] : []);
+        }
+        if (!$it) continue;
+        $n = (int)($p['portions_nb'] ?? 1);
+        $o['mes_plats'][] = ['id' => is_string($p['id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $p['id']) ? $p['id'] : sante_uid(), 'nom' => mb_substr(trim((string)$p['nom']), 0, 80),
+            'type' => preg_match('/^[a-z_]{1,30}$/', (string)($p['type'] ?? '')) ? $p['type'] : 'plats', 'cuisine' => preg_match('/^[a-z_]{1,30}$/', (string)($p['cuisine'] ?? '')) ? $p['cuisine'] : 'marocaine',
+            'portions_nb' => max(1, min(50, $n)), 'items' => $it];
+    }
     $o['regles'] = [];
     foreach ((array)($e['regles'] ?? []) as $r) if (is_array($r) && trim((string)($r['texte'] ?? '')) !== '' && count($o['regles']) < 400)
         $o['regles'][] = ['id' => is_string($r['id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $r['id']) ? $r['id'] : sante_uid(), 'section' => mb_substr((string)($r['section'] ?? ''), 0, 120), 'texte' => mb_substr(trim((string)$r['texte']), 0, 700)];

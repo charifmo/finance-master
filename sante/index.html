@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.33"></script>
-    <script src="sante_import.js?v=1.33"></script>
-    <script src="sante_samsung.js?v=1.33"></script>
-    <script src="sante_protocole.js?v=1.33"></script>
+    <script src="sante_calculs.js?v=1.34"></script>
+    <script src="sante_import.js?v=1.34"></script>
+    <script src="sante_samsung.js?v=1.34"></script>
+    <script src="sante_protocole.js?v=1.34"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
@@ -458,12 +458,31 @@
                     </select>
                     <label class="flex items-center gap-1 font-semibold"><input type="checkbox" v-model="repas.marche" data-repas-marche class="w-4 h-4"> Marche de 15 min après</label>
                 </div>
-                <p class="text-xs text-slate-500">Dans l’ordre où vous mangez, séparés par des virgules : « salade 150, poulet 120, pain d’orge 60 » (grammes).</p>
+                <p class="text-xs text-slate-500">Dans l’ordre où vous mangez, séparés par des virgules. Grammes par défaut, ou ml, ou une portion : « salade 150, harira 1 bol, msemen 2 pièce, atay 2 verre, lben 250 ml ». Ou piochez dans la base ci-dessous.</p>
                 <input v-model="repas.texte" data-repas-texte class="w-full border rounded-lg px-2 py-1 text-sm" list="aliments-liste" placeholder="salade 150, poulet 120, pain d'orge 60">
-                <datalist id="aliments-liste"><option v-for="(a, n) in aliments" :key="n" :value="n"></option></datalist>
+                <datalist id="aliments-liste"><option v-for="(a, n) in tousAliments" :key="n" :value="n"></option></datalist>
+                <!-- v1.34 — la base d'aliments : recherche, filtres, ajout en un clic -->
+                <div class="rounded-xl border border-slate-200 p-2 space-y-2" data-base-aliments>
+                    <div class="flex flex-wrap gap-2 items-center text-xs">
+                        <input v-model="rechAliment.q" data-recherche-aliment class="flex-1 min-w-[160px] border rounded-lg px-2 py-1 text-sm" placeholder="🔎 chercher : harira, msemen, atay, tajine…">
+                        <select v-model="rechAliment.type" data-filtre-type class="border rounded-lg px-1 py-1"><option value="">Tous les types</option><option v-for="(l, t) in typesAliments" :key="t" :value="t">{{ l }}</option></select>
+                        <select v-model="rechAliment.cuisine" data-filtre-cuisine class="border rounded-lg px-1 py-1"><option value="">Toutes les cuisines</option><option v-for="(l, c) in cuisinesAliments" :key="c" :value="c">{{ l }}</option></select>
+                        <label class="flex items-center gap-1 font-bold"><input type="checkbox" v-model="rechAliment.perso" data-filtre-perso> ⭐ Mes plats</label>
+                        <span class="text-slate-400" data-nb-aliments>{{ resultatsAliments.length }} aliment(s)</span>
+                    </div>
+                    <ul class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                        <li v-for="a in resultatsAliments.slice(0, rechAliment.n)" :key="a.nom" class="py-1 flex flex-wrap items-center gap-1" :data-aliment="a.nom">
+                            <span class="font-bold flex-1 min-w-[140px]">{{ a.perso ? '⭐ ' : '' }}{{ a.nom }}<span v-if="a.cuisine === 'marocaine'" class="ml-1">🇲🇦</span><span class="font-normal text-slate-400"> · {{ fmt(a.kcal) }} kcal/100 g{{ a.estime ? ' · estimé' : '' }}</span></span>
+                            <button v-for="(g, pn) in a.portions" :key="pn" type="button" @click="ajouterAuRepas(a.nom, '1 ' + pn)" class="px-1.5 py-0.5 rounded border border-emerald-300 text-emerald-800 hover:bg-emerald-50" :data-ajouter-portion="pn">+ 1 {{ pn }} <span class="text-slate-400">{{ fmt(g) }} g · {{ fmt(a.kcal * g / 100) }} kcal</span></button>
+                            <button type="button" @click="ajouterAuRepas(a.nom, a.densite ? '100 ml' : '100')" class="px-1.5 py-0.5 rounded border border-slate-300 hover:bg-slate-50">+ 100 {{ a.densite ? 'ml' : 'g' }}</button>
+                            <button v-if="a.perso" type="button" @click="noterEnUnClic(a.nom)" class="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-black" data-noter-un-clic>➕ Noter 1 portion</button>
+                        </li>
+                    </ul>
+                    <button v-if="resultatsAliments.length > rechAliment.n" type="button" @click="rechAliment.n += 30" class="text-xs font-black text-emerald-700 underline">Voir 30 de plus</button>
+                </div>
                 <div v-if="repasItems.length" class="text-sm" data-repas-apercu>
-                    <table class="w-full tabnum text-xs"><thead><tr class="text-left text-slate-500"><th>#</th><th>Aliment</th><th>g</th><th>kcal</th><th>prot</th><th>glu</th><th>catégorie</th></tr></thead>
-                        <tbody><tr v-for="(it, i) in repasItems" :key="i" :class="it.connu ? '' : 'text-amber-700'"><td>{{ i + 1 }}</td><td>{{ it.nom }}{{ it.connu ? '' : ' (inconnu)' }}</td><td>{{ it.g }}</td><td>{{ it.kcal }}</td><td>{{ it.prot }}</td><td>{{ it.glu }}</td><td>{{ it.categorie }}{{ it.raffine ? ' · raffiné' : '' }}</td></tr></tbody></table>
+                    <table class="w-full tabnum text-xs"><thead><tr class="text-left text-slate-500"><th>#</th><th>Aliment</th><th>Quantité</th><th>kcal</th><th>prot</th><th>glu</th><th>catégorie</th></tr></thead>
+                        <tbody><tr v-for="(it, i) in repasItems" :key="i" :class="it.connu ? '' : 'text-amber-700'"><td>{{ i + 1 }}</td><td>{{ it.nom }}{{ it.connu ? '' : (it.erreur ? '' : ' (inconnu)') }}<span v-if="it.erreur" class="block text-[10px]">{{ it.erreur }}</span></td><td>{{ it.saisie ? it.saisie + ' (' + it.g + ' g)' : it.g + ' g' }}</td><td>{{ it.kcal }}</td><td>{{ it.prot }}</td><td>{{ it.glu }}</td><td>{{ it.categorie }}{{ it.raffine ? ' · raffiné' : '' }}</td></tr></tbody></table>
                     <p class="mt-2 font-black" data-repas-score>Score de séquençage : <span :class="repasScore.score >= 65 ? 'text-emerald-700' : repasScore.score >= 45 ? 'text-amber-600' : 'text-rose-700'">{{ repasScore.score }}/100</span> · {{ repasTotaux.kcal }} kcal · {{ repasTotaux.prot }} g de protéines</p>
                     <p class="text-[11px] text-slate-500">{{ repasScore.detail.join(' · ') }}</p>
                     <button type="button" data-repas-ajouter @click="ajouterRepas" :disabled="repasItems.some(i => !i.connu)" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-black disabled:opacity-40">✓ Noter ce repas</button>
@@ -475,11 +494,38 @@
                 <p v-if="!jour.repas.length" class="text-sm text-slate-500">Aucun repas noté.</p>
                 <div v-for="r in jour.repas" :key="r.id" class="border-t py-2 text-sm flex flex-wrap gap-2 items-center">
                     <span class="font-black w-28">{{ MOMENTS[r.moment] }}</span>
-                    <span class="flex-1 text-xs">{{ r.items.map(i => i.nom + ' ' + i.g + ' g').join(' → ') }}</span>
+                    <span class="flex-1 text-xs">{{ r.items.map(i => i.nom + ' ' + (i.saisie || i.g + ' g')).join(' → ') }}</span>
                     <span class="font-black tabnum">{{ r.totaux.kcal }} kcal</span>
                     <span class="text-xs font-black px-2 py-0.5 rounded-full" :class="r.score >= 65 ? 'bg-emerald-100 text-emerald-800' : r.score >= 45 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'">{{ r.score }}/100</span>
                     <button type="button" @click="retirerRepas(r.id)" class="text-rose-600 font-black">✕</button>
                 </div>
+            </div>
+
+            <div class="carte p-4 space-y-2" data-mes-plats>
+                <h3 class="font-black text-emerald-900">🍳 Mes plats composés <span class="text-xs font-semibold text-slate-500">— à partir de la base, notés ensuite en un clic</span></h3>
+                <div class="grid sm:grid-cols-4 gap-2 text-xs">
+                    <label class="font-bold sm:col-span-2">Nom du plat <input v-model="platForm.nom" data-plat-nom class="mt-0.5 w-full border rounded px-2 py-1 font-normal" placeholder="Couscous de maman, petit-déj du dimanche…"></label>
+                    <label class="font-bold">Type <select v-model="platForm.type" data-plat-type class="mt-0.5 w-full border rounded px-1 py-1 font-normal"><option v-for="(l, t) in typesAliments" :key="t" :value="t">{{ l }}</option></select></label>
+                    <label class="font-bold">Cuisine <select v-model="platForm.cuisine" class="mt-0.5 w-full border rounded px-1 py-1 font-normal"><option v-for="(l, c) in cuisinesAliments" :key="c" :value="c">{{ l }}</option></select></label>
+                </div>
+                <label class="block text-xs font-bold">Ingrédients du plat entier (mêmes règles : g, ml ou portions)
+                    <input v-model="platForm.texte" data-plat-texte list="aliments-base" class="mt-0.5 w-full border rounded px-2 py-1 font-normal text-sm" placeholder="couscous graine cuite 600, agneau cuit 400, carotte 300, navet cuit 200, huile d'olive 3 cuillère"></label>
+                <datalist id="aliments-base"><option v-for="(a, n) in aliments" :key="n" :value="n"></option></datalist>
+                <label class="text-xs font-bold">Nombre de portions <input v-model.number="platForm.portions_nb" data-plat-portions type="number" min="1" max="50" class="w-16 border rounded px-1 py-0.5 font-normal"></label>
+                <div v-if="platItems.length" class="text-xs" data-plat-apercu>
+                    <span v-for="(i, k) in platItems" :key="k" :class="i.connu ? 'text-emerald-800' : 'text-rose-700 font-bold'">{{ k ? ' · ' : '' }}{{ i.nom }} {{ i.connu ? i.g + ' g' : (i.erreur || '(pas dans la base)') }}</span>
+                    <p class="font-black mt-1">Plat entier : {{ fmt(platPoids) }} g · {{ fmt(platTotaux.kcal) }} kcal → par portion : {{ fmt(platTotaux.kcal / Math.max(1, platForm.portions_nb || 1)) }} kcal · P {{ fmt(platTotaux.prot / Math.max(1, platForm.portions_nb || 1)) }} g</p>
+                </div>
+                <div class="flex gap-2 items-center"><button type="button" data-plat-enregistrer @click="enregistrerPlat" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-black">{{ platForm.id ? '✓ Mettre à jour' : '✓ Enregistrer ce plat' }}</button>
+                    <span v-if="platForm.message" class="text-xs font-bold" :class="/^❌/.test(platForm.message) ? 'text-rose-700' : 'text-emerald-800'" data-plat-message>{{ platForm.message }}</span></div>
+                <ul v-if="etat.mes_plats.length" class="divide-y divide-slate-100 text-sm">
+                    <li v-for="p in etat.mes_plats" :key="p.id" class="py-1.5 flex flex-wrap items-center gap-2" :data-plat="p.nom">
+                        <span class="font-black flex-1 min-w-[140px]">⭐ {{ p.nom }} <span class="text-xs font-normal text-slate-500">{{ typesAliments[p.type] || p.type }} · {{ resumePlat(p) }}</span></span>
+                        <button type="button" @click="noterEnUnClic(p.nom)" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-xs font-black" data-plat-noter>➕ Noter ({{ MOMENTS[repas.moment] }})</button>
+                        <button type="button" @click="modifierPlat(p)" class="text-xs font-bold text-slate-600 underline">modifier</button>
+                        <button type="button" @click="supprimerPlat(p.id)" class="text-rose-600 font-black">✕</button>
+                    </li>
+                </ul>
             </div>
         </section>
 
@@ -1009,7 +1055,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.33';
+        const VERSION = '1.34';
         const ONGLETS = [
             { id: 'pilotage', icone: '🎯', nom: 'Pilotage' }, { id: 'analyses', icone: '🩸', nom: 'Analyses' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
             { id: 'plans', icone: '📋', nom: 'Plans' }, { id: 'poids', icone: '📱', nom: 'Samsung & Poids' }, { id: 'cmo', icone: '🧠', nom: 'Médecin-Chef IA' },
@@ -1025,20 +1071,20 @@ createApp({
         const aujourdhui = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
         const catalogue = ref({ marqueurs: {}, systemes: {} });
-        const aliments = ref({});
+        const aliments = ref({}), typesAliments = ref({}), cuisinesAliments = ref({});
         const explications = ref({});
         let C = SanteCalc.creer({});
         const Cref = shallowRef(C);
-        const etat = reactive({ profil: { terrain: [] }, objectifs: {}, bilans: [], poids: [], journal: {}, supplements: [], protocole: [], plans: {}, regles: [], cibles: {}, objectifs_suivi: [], lecons_plan: [], compo: [], seances: [] });
+        const etat = reactive({ profil: { terrain: [] }, objectifs: {}, bilans: [], poids: [], journal: {}, supplements: [], protocole: [], plans: {}, regles: [], cibles: {}, objectifs_suivi: [], lecons_plan: [], compo: [], seances: [], mes_plats: [] });
         const version = ref(null), statut = ref('chargement'), charge = ref(false);
         const onglet = ref('pilotage'), dateJour = ref(aujourdhui());
         const messageImport = ref('');
 
         // ── chargement et sauvegarde ──
-        const remplacer = (d) => { Object.keys(etat).forEach(k => delete etat[k]); Object.assign(etat, { profil: { terrain: [] }, objectifs: {}, bilans: [], poids: [], journal: {}, supplements: [], protocole: [], plans: {}, regles: [], cibles: {}, objectifs_suivi: [], lecons_plan: [], compo: [], seances: [] }, d || {}); if (!Array.isArray(etat.compo)) etat.compo = []; if (!Array.isArray(etat.seances)) etat.seances = []; if (Array.isArray(etat.journal)) etat.journal = {}; if (!etat.plans || Array.isArray(etat.plans)) etat.plans = {}; if (!etat.cibles || Array.isArray(etat.cibles)) etat.cibles = {}; };
+        const remplacer = (d) => { Object.keys(etat).forEach(k => delete etat[k]); Object.assign(etat, { profil: { terrain: [] }, objectifs: {}, bilans: [], poids: [], journal: {}, supplements: [], protocole: [], plans: {}, regles: [], cibles: {}, objectifs_suivi: [], lecons_plan: [], compo: [], seances: [] }, d || {}); if (!Array.isArray(etat.compo)) etat.compo = []; if (!Array.isArray(etat.seances)) etat.seances = []; if (!Array.isArray(etat.mes_plats)) etat.mes_plats = []; if (Array.isArray(etat.journal)) etat.journal = {}; if (!etat.plans || Array.isArray(etat.plans)) etat.plans = {}; if (!etat.cibles || Array.isArray(etat.cibles)) etat.cibles = {}; };
         const charger = async () => {
             const [cat, al, ex] = await Promise.all(['biomarqueurs.json', 'aliments.json', 'explications.json'].map(f => fetch(f, { cache: 'no-store' }).then(r => r.json())));
-            catalogue.value = cat; aliments.value = al.aliments || {}; explications.value = ex.marqueurs || {};
+            catalogue.value = cat; aliments.value = al.aliments || {}; typesAliments.value = al.types || {}; cuisinesAliments.value = al.cuisines || {}; explications.value = ex.marqueurs || {};
             C = SanteCalc.creer({ catalogue: cat, aliments: aliments.value }); Cref.value = C;
             const r = await fetch('save_sante.php', { cache: 'no-store' });
             version.value = r.headers.get('X-Sante-Version');
@@ -1375,18 +1421,97 @@ createApp({
 
         // ── nutrition ──
         const repas = reactive({ moment: 'dejeuner', marche: false, texte: '' });
-        const repasItems = computed(() => repas.texte.split(',').map(s => s.trim()).filter(Boolean).map(s => {
-            const m = /^(.*?)\s+(\d+(?:[.,]\d+)?)\s*g?$/i.exec(s);
-            return C.item(m ? { nom: m[1], g: m[2] } : { nom: s });
-        }));
+        //  v1.34 — LA BASE D'ALIMENTS (259, cuisine marocaine), LES UNITÉS (g, kg, ml, cl, l, portions), MES PLATS COMPOSÉS
+        const rnd1 = (x, d = 0) => { const f = 10 ** d; return Math.round(x * f) / f; };
+        const platVersAliment = (p) => {
+            const it = (p.items || []).map(i => C.item(i)), tot = it.reduce((t, i) => t + (Number(i.g) || 0), 0) || 1, k = (c) => it.reduce((t, i) => t + (Number(i[c]) || 0), 0) * 100 / tot;
+            const n = Math.max(1, Number(p.portions_nb) || 1);
+            return { categorie: 'mixte', raffine: it.some(i => i.raffine), kcal: rnd1(k('kcal'), 1), prot: rnd1(k('prot'), 2), glu: rnd1(k('glu'), 2), lip: rnd1(k('lip'), 2), fib: rnd1(k('fib'), 2), alias: [],
+                     type: p.type || 'plats', cuisine: p.cuisine || 'marocaine', portions: { portion: rnd1(tot / n, 1), 'plat entier': rnd1(tot, 1) }, perso: true, id: p.id, poids: rnd1(tot) };
+        };
+        const tousAliments = computed(() => { const o = { ...aliments.value }; (etat.mes_plats || []).forEach(p => { if (p && p.nom) o[p.nom] = platVersAliment(p); }); return o; });
+        const trouverAliment = (nom, base) => {
+            const T = base ? aliments.value : tousAliments.value, n = C.norm(nom || '');
+            for (const k of Object.keys(T)) if (C.norm(k) === n) return { nom: k, ...T[k] };
+            for (const k of Object.keys(T)) for (const al of (T[k].alias || [])) if (C.norm(al) === n) return { nom: k, ...T[k] };
+            return null;
+        };
+        const UNITES = { g: 1, gr: 1, gramme: 1, grammes: 1, kg: 1000 }, ML = { ml: 1, cl: 10, l: 1000, litre: 1000, litres: 1000 };
+        const singulier = (u) => u.replace(/(s|x)$/, '');
+        const quantiteEnG = (a, q, unite) => {
+            const u = C.norm(unite || '');
+            if (!u) return q;
+            if (UNITES[u]) return q * UNITES[u];
+            if (ML[u]) return q * ML[u] * (a.densite || 1);
+            const P = a.portions || {};
+            for (const k of Object.keys(P)) if (C.norm(k) === u || singulier(C.norm(k)) === singulier(u)) return q * P[k];
+            if (/^(portion|part|piece|unite)s?$/.test(u) && Object.keys(P).length) return q * P[Object.keys(P)[0]];
+            return null;
+        };
+        //  « harira 1 bol », « thé à la menthe sucré 2 verres », « lben 250 ml », « poulet 120 » (g), « msemen » (1 portion)
+        const resoudreLigne = (txt, base) => {
+            const m = /^(.*?)\s+(\d+(?:[.,]\d+)?)\s*([^\d]*)$/.exec(txt.trim());
+            const nom = m ? m[1] : txt.trim(), q = m ? Number(m[2].replace(',', '.')) : null, unite = m ? m[3].trim() : '';
+            const a = trouverAliment(nom, base);
+            if (!a) return C.item({ nom, g: q });
+            let g, saisie = '';
+            if (q === null) { const P = Object.entries(a.portions || {}); g = P.length ? P[0][1] : 100; saisie = P.length ? '1 ' + P[0][0] : ''; }
+            else { g = quantiteEnG(a, q, unite); saisie = unite && !UNITES[C.norm(unite)] ? q + ' ' + unite : ''; }
+            if (g === null) return { nom: a.nom, g: 0, categorie: a.categorie, raffine: !!a.raffine, connu: false, kcal: 0, prot: 0, glu: 0, lip: 0, fib: 0, erreur: '« ' + unite + ' » : unité inconnue pour ' + a.nom + ' (g, ml, ' + Object.keys(a.portions || {}).join(', ') + ')' };
+            g = rnd1(g, 1);
+            const f = g / 100;
+            const it = a.perso ? { nom: a.nom, g, categorie: a.categorie, raffine: !!a.raffine, connu: true, kcal: rnd1(a.kcal * f), prot: rnd1(a.prot * f, 1), glu: rnd1(a.glu * f, 1), lip: rnd1(a.lip * f, 1), fib: rnd1(a.fib * f, 1) }
+                               : C.item({ nom: a.nom, g });
+            if (saisie) it.saisie = saisie;
+            return it;
+        };
+        const repasItems = computed(() => repas.texte.split(',').map(s => s.trim()).filter(Boolean).map(s => resoudreLigne(s)));
+        //  la recherche dans la base : texte (nom ou alias, darija en lettres latines), type, cuisine, mes plats
+        const rechAliment = reactive({ q: '', type: '', cuisine: '', perso: false, n: 30 });
+        const resultatsAliments = computed(() => {
+            const n = C.norm(rechAliment.q), T = tousAliments.value;
+            return Object.keys(T).filter(k => {
+                const a = T[k];
+                if (rechAliment.type && a.type !== rechAliment.type) return false;
+                if (rechAliment.cuisine && a.cuisine !== rechAliment.cuisine) return false;
+                if (rechAliment.perso && !a.perso) return false;
+                return !n || C.norm(k).includes(n) || (a.alias || []).some(x => C.norm(x).includes(n));
+            }).sort((x, y) => (T[y].perso ? 1 : 0) - (T[x].perso ? 1 : 0) || (C.norm(x).startsWith(n) ? 0 : 1) - (C.norm(y).startsWith(n) ? 0 : 1) || x.localeCompare(y, 'fr'))
+              .map(k => ({ nom: k, ...T[k] }));
+        });
+        const ajouterAuRepas = (nom, qte) => { repas.texte = (repas.texte.trim() ? repas.texte.trim().replace(/,$/, '') + ', ' : '') + nom + (qte ? ' ' + qte : ''); };
+        const noterRepasItems = (items, moment, marche) => {
+            const sc = C.scoreSequencage(items, marche);
+            jour.value.repas.push({ id: Math.random().toString(16).slice(2, 14), moment, items, marche_post: marche, score: sc.score, score_detail: sc.detail, totaux: C.totauxRepas(items) });
+            if (moment === 'dejeuner') { if (sc.score >= 65) jour.value.checklist.dej_seq = true; if (marche) jour.value.checklist.dej_marche = true; }
+            if (moment === 'diner') { if (sc.score >= 65) jour.value.checklist.din_seq = true; if (marche) jour.value.checklist.din_marche = true; }
+        };
+        //  « en un clic » : un plat (ou un aliment) noté tout de suite, 1 portion, au moment choisi
+        const noterEnUnClic = (nom) => { const it = resoudreLigne(nom + ' 1 portion'); if (it.connu) noterRepasItems([it], repas.moment, false); };
+        //  composer un plat à partir de la base
+        const platForm = reactive({ id: '', nom: '', type: 'plats', cuisine: 'marocaine', portions_nb: 1, texte: '', message: '' });
+        const platItems = computed(() => platForm.texte.split(',').map(s => s.trim()).filter(Boolean).map(s => resoudreLigne(s, true)));
+        const platTotaux = computed(() => C.totauxRepas(platItems.value));
+        const platPoids = computed(() => rnd1(platItems.value.reduce((t, i) => t + (Number(i.g) || 0), 0)));
+        const enregistrerPlat = () => {
+            const nom = platForm.nom.trim();
+            if (!nom || !platItems.value.length || platItems.value.some(i => !i.connu)) { platForm.message = '❌ Un nom et des ingrédients de la base (en vert) sont nécessaires'; return; }
+            if (aliments.value[nom] || (etat.mes_plats || []).some(p => p.nom.toLowerCase() === nom.toLowerCase() && p.id !== platForm.id)) { platForm.message = '❌ Ce nom existe déjà : choisissez-en un autre'; return; }
+            const p = { id: platForm.id || Math.random().toString(16).slice(2, 14), nom, type: platForm.type, cuisine: platForm.cuisine, portions_nb: Math.max(1, Math.min(50, Number(platForm.portions_nb) || 1)),
+                        items: platItems.value.map(i => ({ nom: i.nom, g: i.g, ...(i.saisie ? { saisie: i.saisie } : {}) })) };
+            const i = etat.mes_plats.findIndex(x => x.id === p.id);
+            if (i >= 0) etat.mes_plats.splice(i, 1, p); else etat.mes_plats.push(p);
+            Object.assign(platForm, { id: '', nom: '', texte: '', portions_nb: 1, message: '✓ « ' + nom + ' » enregistré dans mes plats' });
+        };
+        const modifierPlat = (p) => Object.assign(platForm, { id: p.id, nom: p.nom, type: p.type, cuisine: p.cuisine, portions_nb: p.portions_nb, message: '',
+            texte: p.items.map(i => i.nom + ' ' + (i.saisie || i.g)).join(', ') });
+        const supprimerPlat = (id) => { etat.mes_plats = etat.mes_plats.filter(p => p.id !== id); if (platForm.id === id) Object.assign(platForm, { id: '', nom: '', texte: '' }); };
+        const resumePlat = (p) => { const a = platVersAliment(p); return fmt(a.kcal * a.portions.portion / 100) + ' kcal / portion (' + fmt(a.portions.portion) + ' g)'; };
         const repasScore = computed(() => C.scoreSequencage(repasItems.value, repas.marche));
         const repasTotaux = computed(() => C.totauxRepas(repasItems.value));
         const ajouterRepas = () => {
             if (!repasItems.value.length || repasItems.value.some(i => !i.connu)) return;
-            const sc = repasScore.value;
-            jour.value.repas.push({ id: Math.random().toString(16).slice(2, 14), moment: repas.moment, items: repasItems.value, marche_post: repas.marche, score: sc.score, score_detail: sc.detail, totaux: repasTotaux.value });
-            if (repas.moment === 'dejeuner') { if (sc.score >= 65) jour.value.checklist.dej_seq = true; if (repas.marche) jour.value.checklist.dej_marche = true; }
-            if (repas.moment === 'diner') { if (sc.score >= 65) jour.value.checklist.din_seq = true; if (repas.marche) jour.value.checklist.din_marche = true; }
+            noterRepasItems(repasItems.value, repas.moment, repas.marche);
             repas.texte = ''; repas.marche = false;
         };
         const retirerRepas = (id) => { jour.value.repas = jour.value.repas.filter(r => r.id !== id); };
@@ -2240,7 +2365,7 @@ createApp({
                  editionTable, docSurligne, sourceValeur, groupesBilan, bilansRecents, nbDocuments, lignesOuvertes, bornesTexte, aConfirmer, confirmer, supprimerValeur, supprimerDocument, supprimerBilan, nettoyage, messageNettoyage, toutEffacer,
                  TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, duree, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
                  triPar, basculerJour, supprimerTri, estCorrige, triCorrections, enregistrerProtocole, oublierLecon, reglesParSection, supprimerProtocole, verif, verifierAvecIA, accepterIA, refuserIA, toutAccepterIA, groupesDuJour, semaineGrille, cocherPlan, editeurPlan, ouvrirEditeurPlan, importerPlan, lireTextePlan, ajouterElementPlan, enregistrerPlan, supprimerPlan,
-                 repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
+                 repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, typesAliments, cuisinesAliments, tousAliments, rechAliment, resultatsAliments, ajouterAuRepas, noterEnUnClic, platForm, platItems, platTotaux, platPoids, enregistrerPlat, modifierPlat, supprimerPlat, resumePlat, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
                  cmoUrl, sauverCmoUrl, LIB_HC, cmoMessages, cmoQuestion, cmoAttente, demanderCmo, envoyerCmo, nouvelleConversationCmo, copierCmo, cmoFil, cmoChamp, cmoCopie, estMobile, CMO_SUGGESTIONS,
                  cmoPhrase, cmoChrono, grandirChampCmo, toucheCmo, dicteeDispo, cmoDictee, dicterCmo, C: Cref };
     }
