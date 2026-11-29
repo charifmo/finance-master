@@ -96,9 +96,18 @@ try {
         ['id' => 'hc_bon', 'date' => '2026-11-25', 'heure' => '08:06', 'nom' => 'Marche', 'duree_s' => 1974, 'distance_m' => 2580, 'kcal' => 265, 'pas' => 3367]]]);
     $L3 = []; foreach ($lire()['seances'] ?? [] as $x) $L3[$x['id']] = $x;
     $f = $L3['hc_faux'] ?? []; $b = $L3['hc_bon'] ?? [];
-    v('I. 7 kcal / 151 pas pour 42 min et 3 km : ≈ 216 kcal (ACSM, 96,8 kg) et ≈ 4 084 pas (taille 177), marqués estimés, reçus gardés',
-      ($f['kcal'] ?? 0) === 216 && !empty($f['kcal_estime']) && ($f['kcal_recu'] ?? 0) === 7 && ($f['pas'] ?? 0) === 4084 && !empty($f['pas_estime']) && ($f['pas_recu'] ?? 0) === 151, $f);
+    v('I. 7 kcal / 151 pas pour 42 min et 3 km, FC 100 : ≈ 363 kcal (Keytel : FC, 44 ans, 96,8 kg) et ≈ 4 084 pas (taille 177), marqués estimés, reçus gardés',
+      ($f['kcal'] ?? 0) === 363 && ($f['kcal_methode'] ?? '') === 'fc' && !empty($f['kcal_estime']) && ($f['kcal_recu'] ?? 0) === 7 && ($f['pas'] ?? 0) === 4084 && !empty($f['pas_estime']) && ($f['pas_recu'] ?? 0) === 151, $f);
     v('  → une séance plausible (265 kcal, 3 367 pas) n’est pas touchée', ($b['kcal'] ?? 0) === 265 && empty($b['kcal_estime']) && ($b['pas'] ?? 0) === 3367 && empty($b['pas_estime']), $b);
+
+    //  J. v1.40 — l'audit : Samsung n'écrit que des totaux par journée → Health Connect renvoie la PART DE LA JOURNÉE
+    $p = ['date' => '2026-11-20', 'nom' => 'Marche', 'duree_s' => 3600, 'distance_m' => 2500, 'pas' => 2500, 'kcal' => 50];
+    sante_seance_vraisemblance($p, 90, 177, ['age' => 44, 'sexe' => 'H', 'jour' => ['pas' => 60000, 'kcal_actives' => 1200]]);
+    v('J. pas = 60 000 × 1 h / 24 h et kcal = 1 200 / 24 : la part de la journée, reconnue même plausible → estimés (sans FC : vitesse)',
+      !empty($p['pas_estime']) && $p['pas_recu'] === 2500 && $p['pas'] === 3403 && !empty($p['kcal_estime']) && $p['kcal_methode'] === 'vitesse' && $p['kcal_recu'] === 50, $p);
+    $q = ['date' => '2026-11-20', 'nom' => 'Marche', 'duree_s' => 3600, 'distance_m' => 2500, 'pas' => 3300, 'kcal' => 260];
+    sante_seance_vraisemblance($q, 90, 177, ['age' => 44, 'sexe' => 'H', 'jour' => ['pas' => 9000, 'kcal_actives' => 700]]);
+    v('  → une vraie valeur de séance (3 300 pas, 260 kcal) reste telle quelle', empty($q['pas_estime']) && empty($q['kcal_estime']) && $q['pas'] === 3300 && $q['kcal'] === 260, $q);
 
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {

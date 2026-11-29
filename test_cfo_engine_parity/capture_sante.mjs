@@ -58,6 +58,7 @@ for (const o of onglets) {
     await pc.evaluate((o) => { const s = document.querySelector('#app').__vue_app__._instance.setupState; s.onglet = o; s.dateJour = '2026-11-29'; }, o); await pc.waitForTimeout(500);
     await pc.evaluate(() => document.querySelector('main').scrollTo(0, 0));
     await pc.screenshot({ path: path.join(SORTIE, 'pc_' + o + '.png') });
+    if (o === 'activite') await pc.evaluate(() => { const s = document.querySelector('#app').__vue_app__._instance.setupState; s.seancesVue.ouverte = 'hc_1'; });
     await pc.evaluate(() => document.querySelector('main').scrollTo(0, 900)); await pc.waitForTimeout(200);
     await pc.screenshot({ path: path.join(SORTIE, 'pc_' + o + '_2.png') });
 }

@@ -60,7 +60,15 @@ try {
 
     await page.fill('[data-recherche-aliment]', 'bghrir');
     v('B. recherche en darija (« bghrir ») → baghrir', (await page.$$eval('[data-aliment]', l => l.map(x => x.getAttribute('data-aliment')))).includes('baghrir'));
+    //  v1.40 — recherche tolérante : voyelles de la darija, fautes de frappe
+    const premier = async (q) => { await page.fill('[data-recherche-aliment]', q); return page.evaluate(() => (document.querySelector('#app').__vue_app__._instance.setupState.resultatsAliments[0] || {}).nom); };
+    const t1 = [await premier('msmen'), await premier('hrira'), await premier('bgrir'), await premier('atai'), await premier('pastila'), await premier('zzzzq')];
+    v('B2. recherche tolérante : msmen → msemen, hrira → harira, bgrir → baghrir, atai → thé à la menthe, pastila → pastilla ; « zzzzq » → rien', JSON.stringify(t1) === JSON.stringify(['msemen', 'harira', 'baghrir', 'thé à la menthe sucré', 'pastilla poulet', null]), t1);
     await page.fill('[data-recherche-aliment]', '');
+    await page.fill('[data-repas-texte]', 'msmen 2 pièce');
+    const corr = await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.repasItems.map(i => [i.nom, i.g, i.connu, i.corrigeDe]));
+    v('  → dans la saisie du repas : « msmen 2 pièce » compris comme msemen (160 g), et c’est dit', JSON.stringify(corr) === JSON.stringify([['msemen', 160, true, 'msmen']]) && /compris ainsi/.test(await page.textContent('[data-repas-apercu]')), corr);
+    await page.fill('[data-repas-texte]', '');
     await page.selectOption('[data-filtre-type]', 'patisseries'); await page.selectOption('[data-filtre-cuisine]', 'marocaine');
     const pat = await page.evaluate(() => { const s = document.querySelector('#app').__vue_app__._instance.setupState; return s.resultatsAliments.map(a => [a.type, a.cuisine]); });
     v(`  → filtres « Pâtisseries » + « Marocaine » : ${pat.length} résultats, tous de ce type et de cette cuisine`, pat.length >= 8 && pat.every(([t, c]) => t === 'patisseries' && c === 'marocaine'), pat.slice(0, 3));

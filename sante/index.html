@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.39"></script>
-    <script src="sante_import.js?v=1.39"></script>
-    <script src="sante_samsung.js?v=1.39"></script>
-    <script src="sante_protocole.js?v=1.39"></script>
+    <script src="sante_calculs.js?v=1.40"></script>
+    <script src="sante_import.js?v=1.40"></script>
+    <script src="sante_samsung.js?v=1.40"></script>
+    <script src="sante_protocole.js?v=1.40"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -535,7 +535,7 @@
                     </div>
                     <ul class="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
                         <li v-for="a in resultatsAliments.slice(0, rechAliment.n)" :key="a.nom" class="py-1 flex flex-wrap items-center gap-1" :data-aliment="a.nom">
-                            <span class="font-bold flex-1 min-w-[140px]">{{ a.perso ? '⭐ ' : a.off ? '🏷️ ' : '' }}{{ a.nom }}<span v-if="a.cuisine === 'marocaine'" class="ml-1">🇲🇦</span><span class="font-normal text-slate-400"> · {{ fmt(a.kcal) }} kcal/100 g{{ a.estime ? ' · estimé' : '' }}</span></span>
+                            <span class="font-bold flex-1 min-w-[140px]">{{ a.perso ? '⭐ ' : a.off ? '🏷️ ' : '' }}{{ a.nom }}<span v-if="a.cuisine === 'marocaine'" class="ml-1">🇲🇦</span><span v-if="a.approche" class="ml-1 text-[10px] font-bold text-sky-700">≈ proche</span><span class="font-normal text-slate-400"> · {{ fmt(a.kcal) }} kcal/100 g{{ a.estime ? ' · estimé' : '' }}</span></span>
                             <button v-for="(g, pn) in a.portions" :key="pn" type="button" @click="ajouterAuRepas(a.nom, '1 ' + pn)" class="px-1.5 py-0.5 rounded border border-emerald-300 text-emerald-800 hover:bg-emerald-50" :data-ajouter-portion="pn">+ 1 {{ pn }} <span class="text-slate-400">{{ fmt(g) }} g · {{ fmt(a.kcal * g / 100) }} kcal</span></button>
                             <button type="button" @click="ajouterAuRepas(a.nom, a.densite ? '100 ml' : '100')" class="px-1.5 py-0.5 rounded border border-slate-300 hover:bg-slate-50">+ 100 {{ a.densite ? 'ml' : 'g' }}</button>
                             <button v-if="a.perso" type="button" @click="noterEnUnClic(a.nom)" class="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-black" data-noter-un-clic>➕ Noter 1 portion</button>
@@ -564,7 +564,7 @@
                 </div>
                 <div v-if="repasItems.length" class="text-sm" data-repas-apercu>
                     <table class="w-full tabnum text-xs"><thead><tr class="text-left text-slate-500"><th>#</th><th>Aliment</th><th>Quantité</th><th>kcal</th><th>prot</th><th>glu</th><th>catégorie</th></tr></thead>
-                        <tbody><tr v-for="(it, i) in repasItems" :key="i" :class="it.connu ? '' : 'text-amber-700'"><td>{{ i + 1 }}</td><td>{{ it.nom }}{{ it.connu ? '' : (it.erreur ? '' : ' (inconnu)') }}<span v-if="it.erreur" class="block text-[10px]">{{ it.erreur }}</span></td><td>{{ it.saisie ? it.saisie + ' (' + it.g + ' g)' : it.g + ' g' }}</td><td>{{ it.kcal }}</td><td>{{ it.prot }}</td><td>{{ it.glu }}</td><td>{{ it.categorie }}{{ it.raffine ? ' · raffiné' : '' }}</td></tr></tbody></table>
+                        <tbody><tr v-for="(it, i) in repasItems" :key="i" :class="it.connu ? '' : 'text-amber-700'"><td>{{ i + 1 }}</td><td>{{ it.nom }}<span v-if="it.corrigeDe" class="text-[10px] text-sky-700"> (« {{ it.corrigeDe }} » compris ainsi)</span>{{ it.connu ? '' : (it.erreur ? '' : ' (inconnu)') }}<span v-if="it.erreur" class="block text-[10px]">{{ it.erreur }}</span></td><td>{{ it.saisie ? it.saisie + ' (' + it.g + ' g)' : it.g + ' g' }}</td><td>{{ it.kcal }}</td><td>{{ it.prot }}</td><td>{{ it.glu }}</td><td>{{ it.categorie }}{{ it.raffine ? ' · raffiné' : '' }}</td></tr></tbody></table>
                     <p class="mt-2 font-black" data-repas-score>Score de séquençage : <span :class="repasScore.score >= 65 ? 'text-emerald-700' : repasScore.score >= 45 ? 'text-amber-600' : 'text-rose-700'">{{ repasScore.score }}/100</span> · {{ repasTotaux.kcal }} kcal · {{ repasTotaux.prot }} g de protéines</p>
                     <p class="text-[11px] text-slate-500">{{ repasScore.detail.join(' · ') }}</p>
                     <button type="button" data-repas-ajouter @click="ajouterRepas" :disabled="repasItems.some(i => !i.connu)" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-black disabled:opacity-40">✓ Noter ce repas</button>
@@ -898,6 +898,7 @@
                                 <span class="text-orange-600"><template v-if="s.kcal">🔥 {{ s.kcal_estime ? '≈ ' : '' }}{{ s.kcal }} kcal</template></span>
                             </span>
                             <svg v-if="s.fc_courbe" viewBox="0 0 300 100" preserveAspectRatio="none" class="hidden md:block w-28 h-8 shrink-0"><polyline :points="courbeSerie(s.fc_courbe, 3)" fill="none" stroke="#e11d48" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+                            <span v-else class="hidden md:block w-28 shrink-0"></span>
                             <span class="text-xs text-emerald-700 font-bold shrink-0">{{ seancesVue.ouverte === s.id ? '▾' : '▸' }}</span>
                         </button>
                         <div v-if="seancesVue.ouverte === s.id" class="px-3 pb-3 space-y-3 border-t border-slate-100 pt-3" data-seance-detail>
@@ -908,9 +909,9 @@
                                 <p v-if="s.vitesse_max_kmh" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Vitesse max</span><br><b class="text-sm tabnum">{{ fmt1(s.vitesse_max_kmh) }}</b> km/h</p>
                                 <p v-if="s.fc_moy" class="rounded-lg bg-rose-50 p-2"><span class="text-slate-500">FC moyenne / max</span><br><b class="text-sm tabnum">{{ s.fc_moy }}</b>{{ s.fc_max ? ' / ' + s.fc_max : '' }} bpm<span v-if="s.fc_min" class="text-slate-400"> · min {{ s.fc_min }}</span></p>
                                 <p v-else class="rounded-lg bg-slate-50 p-2 text-slate-500" data-seance-sans-fc>❤️ FC non mesurée<br><span class="text-[11px]">séance sans montre (ou montre non portée)</span></p>
-                                <p v-if="s.kcal" class="rounded-lg p-2" :class="s.kcal_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-kcal><span class="text-slate-500">Calories</span><br><b class="text-sm tabnum">{{ s.kcal_estime ? '≈ ' : '' }}{{ s.kcal }}</b> kcal<span v-if="s.kcal_estime" class="block text-[10px] text-amber-800" :title="'Calcul ACSM : vitesse, durée, poids de la dernière pesée'">estimées{{ s.kcal_recu != null ? ' (reçu : ' + s.kcal_recu + ' kcal, invraisemblable)' : '' }}</span></p>
+                                <p v-if="s.kcal" class="rounded-lg p-2" :class="s.kcal_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-kcal><span class="text-slate-500">Calories</span><br><b class="text-sm tabnum">{{ s.kcal_estime ? '≈ ' : '' }}{{ s.kcal }}</b> kcal<span v-if="s.kcal_estime" class="block text-[10px] text-amber-800" :title="s.kcal_methode === 'fc' ? 'Formule de Keytel : FC moyenne de la séance, âge, poids, sexe' : 'Équation de l’ACSM : vitesse, durée, poids de la dernière pesée'">estimées d’après {{ s.kcal_methode === 'fc' ? 'votre FC' : 'la vitesse' }}{{ s.kcal_recu != null ? ' — reçu : ' + s.kcal_recu + ' kcal (part du total de la journée : Samsung ne donne pas la séance)' : '' }}</span></p>
                                 <p v-if="s.kcal" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dépense</span><br><b class="text-sm tabnum">{{ fmt(s.kcal / s.duree_s * 3600) }}</b> kcal/h</p>
-                                <p v-if="s.pas" class="rounded-lg p-2" :class="s.pas_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-pas><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ s.pas_estime ? '≈ ' : '' }}{{ fmt(s.pas) }}</b><span v-if="s.pas_estime" class="block text-[10px] text-amber-800">estimés d’après la distance et votre taille{{ s.pas_recu != null ? ' (reçu : ' + fmt(s.pas_recu) + ')' : '' }}</span><span class="text-slate-400"> · {{ fmt(s.pas / s.duree_s * 60) }} pas/min</span></p>
+                                <p v-if="s.pas" class="rounded-lg p-2" :class="s.pas_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-pas><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ s.pas_estime ? '≈ ' : '' }}{{ fmt(s.pas) }}</b><span v-if="s.pas_estime" class="block text-[10px] text-amber-800">estimés d’après la distance et votre taille{{ s.pas_recu != null ? ' — reçu : ' + fmt(s.pas_recu) + ' (part du total de la journée)' : '' }}</span><span class="text-slate-400"> · {{ fmt(s.pas / s.duree_s * 60) }} pas/min</span></p>
                                 <p v-if="s.pas && s.distance_m && !s.pas_estime" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Longueur de pas</span><br><b class="text-sm tabnum">{{ fmt(s.distance_m / s.pas * 100) }}</b> cm</p>
                                 <p v-if="s.denivele_m != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dénivelé</span><br><b class="text-sm tabnum">{{ s.denivele_m }}</b> m</p>
                                 <p v-if="s.vo2max" class="rounded-lg bg-amber-50 p-2"><span class="text-slate-500">VO₂ max</span><br><b class="text-sm tabnum">{{ fmt1(s.vo2max) }}</b> · {{ niveauVo2(s.vo2max) }}</p>
@@ -932,11 +933,15 @@
                             </div>
                             <div v-if="s.zones_s" data-seance-zones>
                                 <p class="text-[10px] font-black uppercase text-slate-400">Zones de fréquence cardiaque <span class="normal-case font-bold">(calculées en % de la FC max {{ s.fc_max_ref }} bpm)</span></p>
-                                <div v-for="(z, i) in ZONES_FC.slice().reverse()" :key="z.n" class="flex items-center gap-2 text-xs mt-1">
-                                    <span class="w-40 shrink-0">{{ z.n }} · {{ z.nom }}</span>
-                                    <span class="flex-1 h-2 rounded bg-slate-100 overflow-hidden"><span class="block h-2 rounded" :style="{ width: pctZone(s, z.n - 1) + '%', background: z.couleur }"></span></span>
-                                    <span class="w-24 text-right tabnum">{{ dureeLisible(s.zones_s[z.n - 1]) }} · {{ pctZone(s, z.n - 1) }} %</span>
-                                    <span class="w-24 text-right text-slate-400 tabnum">{{ bornesZone(s, z.n - 1) }}</span>
+                                <!-- v1.40 — une ligne par zone, en colonnes : nom (sans retour à la ligne), barre, TEMPS passé, %, bornes en bpm -->
+                                <div class="mt-1.5 space-y-1">
+                                    <div v-for="(z, i) in ZONES_FC.slice().reverse()" :key="z.n" class="grid grid-cols-[8.5rem_1fr_3.75rem_2.75rem] sm:grid-cols-[13rem_1fr_4.5rem_3rem_7rem] items-center gap-x-3 text-xs" :data-zone="z.n" :class="s.zones_s[z.n - 1] ? '' : 'text-slate-400'">
+                                        <span class="flex items-center gap-1.5 min-w-0 whitespace-nowrap"><span class="w-2.5 h-2.5 rounded-sm shrink-0" :style="{ background: z.couleur }"></span><b class="tabnum">{{ z.n }}</b><span class="truncate" :title="z.nom">{{ z.nom }}</span></span>
+                                        <span class="h-3 rounded-full bg-slate-100 overflow-hidden"><span class="block h-3 rounded-full" :style="{ width: Math.max(pctZone(s, z.n - 1), s.zones_s[z.n - 1] ? 1.5 : 0) + '%', background: z.couleur }"></span></span>
+                                        <span class="text-right tabnum font-black" :class="s.zones_s[z.n - 1] ? 'text-slate-800' : ''" data-zone-temps>{{ s.zones_s[z.n - 1] ? dureeLisible(s.zones_s[z.n - 1], true) : '—' }}</span>
+                                        <span class="text-right tabnum">{{ pctZone(s, z.n - 1) }} %</span>
+                                        <span class="hidden sm:block text-right text-slate-400 tabnum whitespace-nowrap">{{ bornesZone(s, z.n - 1) }}</span>
+                                    </div>
                                 </div>
                             </div>
                             <table v-if="s.par_km" data-seance-km class="w-full text-xs">
@@ -1188,7 +1193,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.39';
+        const VERSION = '1.40';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -1567,10 +1572,50 @@ createApp({
         const offVersAliment = (a) => ({ categorie: a.categorie || 'mixte', raffine: !!a.raffine, kcal: a.kcal, prot: a.prot, glu: a.glu, lip: a.lip, fib: a.fib, alias: a.code ? [a.code] : [],
             type: 'produits', cuisine: a.maroc ? 'marocaine' : 'internationale', portions: a.portions && a.portions.portion ? { portion: a.portions.portion } : {}, marque: a.marque, off: true, code: a.code });
         const tousAliments = computed(() => { const o = { ...aliments.value }; (etat.mes_aliments || []).forEach(a => { if (a && a.nom && !o[a.nom]) o[a.nom] = offVersAliment(a); }); (etat.mes_plats || []).forEach(p => { if (p && p.nom) o[p.nom] = platVersAliment(p); }); return o; });
+        //  v1.40 — RECHERCHE TOLÉRANTE (sans IA, sans dictionnaire) : la darija s'écrit en lettres latines de mille façons
+        //  (msemen, msmen, mssemen ; bghrir, baghrir ; atay, ataye) → on compare aussi le « squelette » de consonnes, et on
+        //  tolère 1 faute de frappe (2 au-delà de 6 lettres). Score : exact 100 > début 90 > mot qui commence 85 > contient 80
+        //  > même squelette 70 > 1-2 fautes 60/55 > lettres dans l'ordre 40.
+        const squelette = (n) => n.replace(/[aeiouy\s'-]/g, '').replace(/(.)\1+/g, '$1');
+        const distanceMots = (a, b, max) => {
+            if (Math.abs(a.length - b.length) > max) return max + 1;
+            let prec = Array.from({ length: b.length + 1 }, (_, j) => j), avant = null;
+            for (let i = 1; i <= a.length; i++) {
+                const cour = [i]; let mini = i;
+                for (let j = 1; j <= b.length; j++) {
+                    let v = Math.min(prec[j] + 1, cour[j - 1] + 1, prec[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+                    if (avant && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, avant[j - 2] + 1);   // inversion de 2 lettres
+                    cour.push(v); mini = Math.min(mini, v);
+                }
+                if (mini > max) return max + 1;
+                avant = prec; prec = cour;
+            }
+            return prec[b.length];
+        };
+        const scoreTexte = (q, cible) => {
+            const n = C.norm(cible);
+            if (!q || !n) return 0;
+            if (n === q) return 100;
+            if (n.startsWith(q)) return 90;
+            const mots = n.split(' ');
+            if (mots.some(w => w.startsWith(q))) return 85;
+            if (n.includes(q)) return 80;
+            const sq = squelette(q);
+            if (sq.length >= 3 && (squelette(n).startsWith(sq) || mots.some(w => squelette(w) === sq))) return 70;
+            if (q.length >= 4) { const max = q.length >= 6 ? 2 : 1, d = Math.min(distanceMots(q, n, max), ...mots.map(w => distanceMots(q, w, max)), ...mots.map(w => w.length > q.length ? distanceMots(q, w.slice(0, q.length), max) : max + 1)); if (d <= max) return d === 1 ? 60 : 55; }
+            if (q.length >= 4) { let i = 0; for (const c of n) if (c === q[i]) i++; if (i === q.length) return 40; }
+            return 0;
+        };
+        //  à score égal, le nom (ou l'alias) de longueur la plus proche de ce qui est tapé (« atai » → atay, pas « atay bla sokar »)
+        const scoreAliment = (q, k, a) => Math.max(...[k, ...(a.alias || [])].map(x => { const sc = scoreTexte(q, x); return sc ? sc - 0.001 * Math.abs(C.norm(x).length - q.length) : 0; }));
         const trouverAliment = (nom, base) => {
             const T = base ? aliments.value : tousAliments.value, n = C.norm(nom || '');
             for (const k of Object.keys(T)) if (C.norm(k) === n) return { nom: k, ...T[k] };
             for (const k of Object.keys(T)) for (const al of (T[k].alias || [])) if (C.norm(al) === n) return { nom: k, ...T[k] };
+            //  pas d'égalité exacte : le meilleur rapprochement s'il est net (≥ 60, devant le suivant) — dit à l'écran (« msmen → msemen »)
+            if (n.length < 3) return null;
+            const l = Object.keys(T).map(k => [k, scoreAliment(n, k, T[k])]).filter(x => x[1] >= 60).sort((x, y) => y[1] - x[1]);
+            if (l.length && (l.length === 1 || l[0][1] > l[1][1])) return { nom: l[0][0], ...T[l[0][0]], corrigeDe: nom };
             return null;
         };
         const UNITES = { g: 1, gr: 1, gramme: 1, grammes: 1, kg: 1000 }, ML = { ml: 1, cl: 10, l: 1000, litre: 1000, litres: 1000 };
@@ -1600,21 +1645,23 @@ createApp({
             const it = (a.perso || a.off) ? { nom: a.nom, g, categorie: a.categorie, raffine: !!a.raffine, connu: true, kcal: rnd1(a.kcal * f), prot: rnd1(a.prot * f, 1), glu: rnd1(a.glu * f, 1), lip: rnd1(a.lip * f, 1), fib: rnd1(a.fib * f, 1) }
                                : C.item({ nom: a.nom, g });
             if (saisie) it.saisie = saisie;
+            if (a.corrigeDe) it.corrigeDe = a.corrigeDe;
             return it;
         };
         const repasItems = computed(() => repas.texte.split(',').map(s => s.trim()).filter(Boolean).map(s => resoudreLigne(s)));
         //  la recherche dans la base : texte (nom ou alias, darija en lettres latines), type, cuisine, mes plats
         const rechAliment = reactive({ q: '', type: '', cuisine: '', perso: false, n: 30 });
         const resultatsAliments = computed(() => {
-            const n = C.norm(rechAliment.q), T = tousAliments.value;
+            const n = C.norm(rechAliment.q), T = tousAliments.value, sc = {};
             return Object.keys(T).filter(k => {
                 const a = T[k];
                 if (rechAliment.type && a.type !== rechAliment.type) return false;
                 if (rechAliment.cuisine && a.cuisine !== rechAliment.cuisine) return false;
                 if (rechAliment.perso && !a.perso) return false;
-                return !n || C.norm(k).includes(n) || (a.alias || []).some(x => C.norm(x).includes(n));
-            }).sort((x, y) => (T[y].perso ? 1 : 0) - (T[x].perso ? 1 : 0) || (C.norm(x).startsWith(n) ? 0 : 1) - (C.norm(y).startsWith(n) ? 0 : 1) || x.localeCompare(y, 'fr'))
-              .map(k => ({ nom: k, ...T[k] }));
+                if (!n) return true;
+                sc[k] = scoreAliment(n, k, a); return sc[k] > 0;
+            }).sort((x, y) => (sc[y] || 0) - (sc[x] || 0) || (T[y].perso ? 1 : 0) - (T[x].perso ? 1 : 0) || x.localeCompare(y, 'fr'))
+              .map(k => ({ nom: k, ...T[k], approche: n && sc[k] < 80 }));
         });
         //  v1.35 — OPEN FOOD FACTS : des millions de produits, avec les marques (Maroc en tête), et le code-barres
         const off = reactive({ q: '', code: '', produits: [], total: 0, page: 1, message: '', enCours: false });
