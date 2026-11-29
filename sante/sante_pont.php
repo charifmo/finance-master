@@ -121,14 +121,14 @@ function sante_pont_commande_appliquer(string $action, $minutes = null, ?int $ma
  * par ex. lue dans le .zip) est COMPLÉTÉE, pas doublée ; une séance du pont renvoyée remplace la précédente.
  */
 function sante_pont_seances(array &$etat, array $liste): int {
-    $fmax = null;
+    $fmax = null; $age = null;
     if (!empty($etat['profil']['naissance']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string)$etat['profil']['naissance'], $m)) {
         $age = (int)gmdate('Y') - (int)$m[1] - ((gmdate('md') < $m[2] . $m[3]) ? 1 : 0);
         if ($age >= 10 && $age <= 100) $fmax = 220 - $age;
     }
     $kg = null; foreach ((array)($etat['poids'] ?? []) as $p) if (is_array($p) && isset($p['kg'])) $kg = (float)$p['kg'];
     $taille = isset($etat['profil']['taille_cm']) && is_numeric($etat['profil']['taille_cm']) ? (float)$etat['profil']['taille_cm'] : null;
-    $se = []; foreach ((array)($etat['seances'] ?? []) as $x) if (is_array($x) && isset($x['id'])) { if (($x['source'] ?? '') === 'pont') sante_seance_vraisemblance($x, $kg, $taille); $se[$x['id']] = $x; }
+    $se = []; foreach ((array)($etat['seances'] ?? []) as $x) if (is_array($x) && isset($x['id'])) { if (($x['source'] ?? '') === 'pont') sante_seance_vraisemblance($x, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$x['date']]['samsung'] ?? []]); $se[$x['id']] = $x; }
     $min = fn($s) => !empty($s['heure']) ? intdiv((int)strtotime($s['date'] . ' ' . $s['heure'] . ':00 UTC'), 60) : null;
     $n = 0;
     foreach (array_slice($liste, 0, 300) as $x) {
@@ -141,7 +141,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
             $s['fc_min'] = $s['fc_min'] ?? min($s['fc_courbe']); $s['fc_max'] = $s['fc_max'] ?? max($s['fc_courbe']);
         }
         if (!empty($s['vitesse_courbe']) && empty($s['vitesse_max_kmh'])) $s['vitesse_max_kmh'] = max($s['vitesse_courbe']);
-        sante_seance_vraisemblance($s, $kg, $taille);
+        sante_seance_vraisemblance($s, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$s['date']]['samsung'] ?? []]);
         if ($fmax && !empty($s['fc_courbe'])) {
             $z = [0, 0, 0, 0, 0];
             foreach ($s['fc_courbe'] as $b) { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
@@ -162,25 +162,42 @@ function sante_pont_seances(array &$etat, array $liste): int {
 }
 
 /**
- * v1.39 — VRAISEMBLANCE d'une séance de marche ou de course (Health Connect découpe parfois mal : « 7 kcal, 151 pas pour
- * 42 min et 3 km »). Calories attendues : équation de l'ACSM (marche : VO2 = 3,5 + 0,1 × vitesse en m/min ; course :
- * 3,5 + 0,2 ×), 5 kcal par litre d'O2, poids de la dernière pesée. Pas attendus : distance ÷ foulée (taille × 0,415 en
- * marche, × 0,65 en course). Une valeur reçue sous 40 % de l'attendu est remplacée par l'estimation, marquée « estimé »,
- * la valeur reçue gardée à côté. Rien n'est estimé sans distance, durée, poids (et taille pour les pas).
+ * v1.39-1.40 — VRAISEMBLANCE d'une séance de marche ou de course.
+ * AUDIT (v1.40) : Samsung Health n'écrit dans Health Connect les pas et les calories actives qu'en GROS BLOCS (la journée) ;
+ * pour une séance, Health Connect renvoie alors la PART DE LA JOURNÉE au prorata du temps (« 211 pas, 33 kcal » pour
+ * 52 min = 5 800 pas × 52 / 1440). Une valeur reçue égale à ce prorata (à 15 % près, total du jour connu), ou sous 40 % de
+ * l'attendu, est remplacée par une estimation, marquée « estimé », la valeur reçue gardée à côté :
+ *  - calories : formule de Keytel d'après la FC moyenne de la séance, l'âge, le poids et le sexe (méthode « fc », proche
+ *    de Samsung Health) ; sans FC : équation de l'ACSM d'après la vitesse (méthode « vitesse ») ;
+ *  - pas : distance ÷ foulée (taille × 0,415 en marche, × 0,65 en course).
+ * Rien n'est estimé sans distance et durée, ni sans poids (calories) ou taille (pas).
  */
-function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille): void {
+function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille, array $ctx = []): void {
     $d = (float)($s['distance_m'] ?? 0); $t = (float)($s['duree_s'] ?? 0);
     if ($d <= 0 || $t < 60) return;
     $v = $d / $t * 60;                                                            // m/min
     if ($v < 25 || $v > 600) return;                                              // < 1,5 km/h ou > 36 km/h : pas une marche ni une course
     $course = $v > 134 || preg_match('/course|run|jog/i', (string)($s['nom'] ?? ''));    // > 8 km/h
-    if ($kg && $kg > 30 && $kg < 300 && empty($s['kcal_estime'])) {
-        $attendu = (3.5 + ($course ? 0.2 : 0.1) * $v) * $kg / 1000 * 5 * $t / 60;
-        $recu = isset($s['kcal']) ? (float)$s['kcal'] : null;
-        if ($recu === null || $recu < 0.4 * $attendu) { if ($recu !== null) $s['kcal_recu'] = (int)round($recu); $s['kcal'] = (int)round($attendu); $s['kcal_estime'] = true; }
+    $jour = (array)($ctx['jour'] ?? []);
+    $prorata = function ($recu, $totalJour) use ($t): bool {
+        if ($recu === null || !is_numeric($totalJour) || (float)$totalJour <= 0) return false;
+        $p = (float)$totalJour * $t / 86400;
+        return abs((float)$recu - $p) <= max(3, 0.15 * $p);
+    };
+    if ($kg && $kg > 30 && $kg < 300) {
+        $recu = array_key_exists('kcal_recu', $s) ? (float)$s['kcal_recu'] : (isset($s['kcal']) && empty($s['kcal_estime']) ? (float)$s['kcal'] : null);
+        $age = $ctx['age'] ?? null; $fc = isset($s['fc_moy']) ? (float)$s['fc_moy'] : null; $femme = ($ctx['sexe'] ?? 'H') === 'F';
+        if ($fc && $age) { $kmin = $femme ? (-20.4022 + 0.4472 * $fc - 0.1263 * $kg + 0.074 * $age) / 4.184 : (-55.0969 + 0.6309 * $fc + 0.1988 * $kg + 0.2017 * $age) / 4.184; $methode = 'fc'; }
+        else { $kmin = (3.5 + ($course ? 0.2 : 0.1) * $v) * $kg / 1000 * 5; $methode = 'vitesse'; }
+        $attendu = max(0, $kmin) * $t / 60;
+        if ($attendu > 0 && ($recu === null || !empty($s['kcal_estime']) || $recu < 0.4 * $attendu || $prorata($recu, $jour['kcal_actives'] ?? null))) {
+            if ($recu !== null) $s['kcal_recu'] = (int)round($recu);
+            $s['kcal'] = (int)round($attendu); $s['kcal_estime'] = true; $s['kcal_methode'] = $methode;
+        }
     }
-    if ($taille && $taille > 100 && $taille < 250 && isset($s['pas']) && empty($s['pas_estime'])) {
+    if ($taille && $taille > 100 && $taille < 250 && (isset($s['pas']) || isset($s['pas_recu']))) {
+        $recu = array_key_exists('pas_recu', $s) ? (float)$s['pas_recu'] : (float)$s['pas'];
         $attendu = $d / ($taille / 100 * ($course ? 0.65 : 0.415));
-        if ((float)$s['pas'] < 0.4 * $attendu) { $s['pas_recu'] = (int)$s['pas']; $s['pas'] = (int)round($attendu); $s['pas_estime'] = true; }
+        if (!empty($s['pas_estime']) || $recu < 0.4 * $attendu || $prorata($recu, $jour['pas'] ?? null)) { $s['pas_recu'] = (int)round($recu); $s['pas'] = (int)round($attendu); $s['pas_estime'] = true; }
     }
 }

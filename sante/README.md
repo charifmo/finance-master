@@ -334,3 +334,14 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
 - **Pont 1.4** : historique jusqu'à la plus ancienne donnée de Health Connect (plus d'arrêt sur les trous), tâche
   longue au premier plan avec notification (plus de coupure à 10 min / JobCancellationException), reprise propre ;
   FC au repos estimée sur le téléphone (10 % des mesures les plus basses du jour). Serveur : jours jusqu'à 20 ans.
+
+## v1.40 — Audit des valeurs Samsung, zones de FC lisibles, recherche tolérante
+
+- **Audit** : Samsung Health n'écrit dans Health Connect les pas et calories actives qu'en totaux par journée ; pour une
+  séance, Health Connect renvoie la part de la journée au prorata du temps (« 211 pas, 33 kcal » pour 52 min). Le serveur
+  reconnaît ce prorata (total du jour connu, à 15 % près) et le remplace par une estimation marquée : calories d'après
+  la FC moyenne (formule de Keytel : FC, âge, poids, sexe — proche de Samsung), sinon d'après la vitesse (ACSM) ; pas
+  d'après la distance et la taille. Distance, durée, FC, vitesse, dénivelé de la séance sont des mesures réelles.
+- **Zones de FC** : une ligne par zone en colonnes (nom sans retour à la ligne, barre, temps passé, %, bornes).
+- **Recherche d'aliments tolérante** (sans IA ni dictionnaire) : squelette de consonnes (msemen = msmen = mssemen), 1-2
+  fautes de frappe, lettres dans l'ordre ; dans la saisie d'un repas, « msmen » est compris comme msemen, et c'est dit.
