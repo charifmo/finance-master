@@ -57,4 +57,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.0" }
+object BuildConfigVersion { const val NOM = "1.0.1" }
