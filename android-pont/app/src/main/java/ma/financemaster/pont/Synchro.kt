@@ -20,6 +20,7 @@ import androidx.work.ForegroundInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -61,11 +62,13 @@ object Synchro {
      * au plus. Reprend où il s'était arrêté. Une tranche lue avec des erreurs (Health Connect limite le débit) est relue une
      * fois après une pause. → true si terminé.
      */
-    suspend fun historique(context: Context, progres: suspend (String) -> Unit = {}): Boolean {
+    suspend fun historique(context: Context, jeton: String = "", progres: suspend (String) -> Unit = {}): Boolean {
         val r = Reglages(context)
-        if (!r.pret || HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return true
+        //  seule la récupération en cours (son numéro) écrit l'état affiché
+        fun etat(t: String) { if (jeton.isEmpty() || r.histoJeton == jeton) r.histoEtat = t }
+        if (!r.pret || HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) { etat("✗ Historique : adresse du serveur ou Health Connect manquant"); return true }
         val client = HealthConnectClient.getOrCreate(context)
-        if (r.histoDebut.isEmpty()) r.histoDebut = Lecteur.plusAncienneDate(client)?.toString() ?: "?"
+        if (r.histoDebut.isEmpty()) { etat("⏳ Historique : recherche de la plus ancienne donnée…"); progres(r.histoEtat); r.histoDebut = Lecteur.plusAncienneDate(client)?.toString() ?: "?" }
         val plusAncien = r.histoDebut.takeIf { it != "?" }?.let { LocalDate.parse(it) }
         val limite = maxOf(LocalDate.now().minusYears(20), plusAncien ?: LocalDate.MIN)
         val fmtD = DateTimeFormatter.ofPattern("dd/MM/yyyy")
@@ -79,27 +82,56 @@ object Synchro {
             val pleins = jours.count { !it.vide } + sea.size
             if (pleins > 0) {
                 val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours, false, sea)) }
-                if (code !in 200..299) { r.histoEtat = "✗ Historique interrompu (erreur $code) : ${rep.take(120)} — il reprendra"; progres(r.histoEtat); return false }
+                if (code !in 200..299) { etat("✗ Historique interrompu (erreur $code) : ${rep.take(120)} — il reprendra"); progres(r.histoEtat); return false }
                 r.histoVides = 0
             } else r.histoVides = r.histoVides + 1
             r.histoCurseur = debut.toString()
             val fait = java.time.temporal.ChronoUnit.DAYS.between(debut, LocalDate.now())
-            r.histoEtat = "⏳ Historique : ${minOf(99, 100 * fait / total)} % — jusqu'au ${debut.format(fmtD)}" + (plusAncien?.let { " (plus ancienne donnée : ${it.format(fmtD)})" } ?: "")
+            etat("⏳ Historique : ${minOf(99, 100 * fait / total)} % — jusqu'au ${debut.format(fmtD)}" + (plusAncien?.let { " (plus ancienne donnée : ${it.format(fmtD)})" } ?: ""))
             progres(r.histoEtat)
             fin = debut.minusDays(1)
             delay(150)
         }
-        r.histoEtat = "✓ Historique récupéré (${maintenant()}) : depuis le " + (plusAncien ?: LocalDate.parse(r.histoCurseur)).format(fmtD) +
+        etat("✓ Historique récupéré (${maintenant()}) : depuis le " + (plusAncien ?: LocalDate.parse(r.histoCurseur.ifEmpty { LocalDate.now().toString() })).format(fmtD) +
             if (Lecteur.PERMISSION_HISTORIQUE !in client.permissionController.getGrantedPermissions())
-                " — autorisez « Accès à l'historique » dans Health Connect pour remonter plus loin que 30 jours avant l'installation" else ""
+                " — autorisez « Accès à l'historique » dans Health Connect pour remonter plus loin que 30 jours avant l'installation" else "")
         progres(r.histoEtat)
         return true
     }
 
-    fun relancerHistorique(context: Context) {
-        val r = Reglages(context); r.histoCurseur = ""; r.histoVides = 0; r.histoDebut = ""; r.histoEtat = "⏳ Historique : démarrage…"
+    /** v1.5 — reprend là où l'historique s'était arrêté (ou repart du début s'il était terminé, ou si on le demande). */
+    fun relancerHistorique(context: Context, depuisLeDebut: Boolean = false) {
+        val r = Reglages(context)
+        if (depuisLeDebut || r.histoEtat.startsWith("✓") || r.histoCurseur.isEmpty()) { r.histoCurseur = ""; r.histoVides = 0; r.histoDebut = "" }
+        val jeton = java.util.UUID.randomUUID().toString()
+        r.histoJeton = jeton
+        r.histoEtat = if (r.histoCurseur.isEmpty()) "⏳ Historique : démarrage…" else "⏳ Historique : reprise à partir du ${r.histoCurseur}…"
         WorkManager.getInstance(context).enqueueUniqueWork("pont_historique", ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<TacheHistorique>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
+            OneTimeWorkRequestBuilder<TacheHistorique>().setInputData(androidx.work.workDataOf("jeton" to jeton))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
+    }
+
+    /** v1.5 — ce qu'Android dit de la tâche d'historique (en cours, en attente, arrêtée…), pour l'écran. */
+    suspend fun etatTacheHistorique(context: Context): String = try {
+        val w = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("pont_historique").first().lastOrNull()
+        when (w?.state) {
+            null -> ""
+            androidx.work.WorkInfo.State.RUNNING -> "▶ Android : en cours"
+            androidx.work.WorkInfo.State.ENQUEUED -> "⏳ Android : en attente" + (if (w.runAttemptCount > 0) " de reprise (essai ${w.runAttemptCount + 1})" else "") + " — elle repart dès qu'Android le permet (réseau, batterie)"
+            androidx.work.WorkInfo.State.BLOCKED -> "⏳ Android : bloquée"
+            androidx.work.WorkInfo.State.SUCCEEDED -> "✓ Android : terminée"
+            androidx.work.WorkInfo.State.FAILED -> "✗ Android : échouée"
+            androidx.work.WorkInfo.State.CANCELLED -> "■ Android : arrêtée"
+            else -> ""
+        }
+    } catch (e: Exception) { "" }
+
+    /** Les raisons d'arrêt d'Android (WorkInfo.STOP_REASON_*) en clair. */
+    fun raisonArret(code: Int): String = when (code) {
+        1 -> "relancée par l'appli"; 2 -> "laissée pour une tâche prioritaire"; 3 -> "durée maximale atteinte"; 4 -> "état du téléphone"
+        5 -> "batterie faible"; 6 -> "pas en charge"; 7 -> "réseau perdu"; 8 -> "téléphone en veille"; 9 -> "stockage plein"
+        10 -> "quota d'Android dépassé"; 11 -> "restriction de batterie (autorisez « Non restreinte »)"; 12 -> "appli en veille d'Android"
+        13 -> "arrêtée par l'utilisateur"; 14 -> "traitement système"; else -> "raison $code"
     }
 
     /** La vérification toutes les 15 min (le minimum d'Android), même appli fermée : demandes du PC, et synchro à l'intervalle choisi. */
@@ -144,13 +176,21 @@ object Synchro {
             return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(42, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(42, n)
         }
         override suspend fun doWork(): Result {
+            val r = Reglages(applicationContext)
+            val jeton = inputData.getString("jeton") ?: ""
+            if (jeton.isNotEmpty() && r.histoJeton != jeton) return Result.success()        // une récupération plus récente a pris le relais
             //  au premier plan : plus de limite de 10 min (refusé si lancé appli fermée sur certains Android : on continue quand même)
             try { setForeground(notification("Démarrage…")) } catch (e: Exception) { }
             val fini = try {
-                historique(applicationContext) { t -> try { setForeground(notification(t)) } catch (e: Exception) { } }
+                historique(applicationContext, jeton) { t -> try { setForeground(notification(t)) } catch (e: Exception) { } }
             } catch (e: CancellationException) {
-                Reglages(applicationContext).histoEtat = "⏸ Historique mis en pause par Android — il reprend tout seul où il s'était arrêté"; throw e
-            } catch (e: Exception) { Reglages(applicationContext).histoEtat = "✗ Historique : ${e.javaClass.simpleName} — il reprendra"; false }
+                //  seulement si c'est bien la récupération en cours (pas celle qu'un nouvel appui vient de remplacer)
+                if (jeton.isEmpty() || r.histoJeton == jeton) {
+                    val raison = try { if (Build.VERSION.SDK_INT >= 31) raisonArret(stopReason) else "" } catch (x: Throwable) { "" }
+                    r.histoEtat = "⏸ Historique mis en pause par Android" + (if (raison.isNotEmpty()) " ($raison)" else "") + " — il reprend tout seul où il s'était arrêté (ou appuyez sur « Reprendre »)"
+                }
+                throw e
+            } catch (e: Exception) { if (jeton.isEmpty() || r.histoJeton == jeton) r.histoEtat = "✗ Historique : ${e.javaClass.simpleName} — il reprendra"; false }
             return if (fini) Result.success() else Result.retry()
         }
     }

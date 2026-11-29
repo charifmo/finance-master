@@ -26,6 +26,8 @@ class Reglages(context: Context) {
     var histoCurseur: String get() = p.getString("histo_curseur", "") ?: ""; set(v) = p.edit().putString("histo_curseur", v).apply()
     var histoVides: Int get() = p.getInt("histo_vides", 0); set(v) = p.edit().putInt("histo_vides", v).apply()
     var histoDebut: String get() = p.getString("histo_debut", "") ?: ""; set(v) = p.edit().putString("histo_debut", v).apply()
+    /** v1.5 — le numéro de la dernière récupération lancée : une tâche plus ancienne (annulée) n'écrit plus par-dessus l'état de la nouvelle */
+    var histoJeton: String get() = p.getString("histo_jeton", "") ?: ""; set(v) = p.edit().putString("histo_jeton", v).apply()
     var histoEtat: String get() = p.getString("histo_etat", "") ?: ""; set(v) = p.edit().putString("histo_etat", v).apply()
     val pret: Boolean get() = adresse.startsWith("https://") || adresse.startsWith("http://")
 }
@@ -109,4 +111,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.4" }
+object BuildConfigVersion { const val NOM = "1.5" }
