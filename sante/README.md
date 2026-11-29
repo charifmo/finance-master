@@ -271,3 +271,16 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
   maintenant », « Récupérer tout l'historique », intervalle (15 min à 24 h). Le téléphone vérifie toutes les 15 min
   (minimum d'Android en tâche de fond).
 - Onglet Samsung : bloc « Pont Santé » (HC Webhook replié dessous), tableau « Historique reçu du téléphone ».
+
+## v1.34 — La base d'aliments marocaine, les unités, mes plats composés
+
+- `aliments.json` v2 : **259 aliments, dont 118 marocains** (harira, bissara, msemen, baghrir, rghaif, khobz, tajines,
+  couscous, pastilla, rfissa, seffa, tanjia, chebakia, sellou, cornes de gazelle, amlou, atay, panaché…), valeurs pour
+  100 g (tables usuelles ; `estime` = plat maison, recette moyenne). Chaque aliment a un `type` et une `cuisine`
+  (filtres), des `portions` (bol, verre, pièce, cuillère…) et une `densite` pour les liquides (saisie en ml).
+- Saisie d'un repas : « harira 1 bol, atay 2 verre, lben 250 ml, poulet 120 » (grammes par défaut). Une unité
+  inconnue pour l'aliment est signalée.
+- Base consultable dans l'onglet Nutrition : recherche (darija en lettres latines), filtres type / cuisine / mes plats,
+  boutons « + 1 bol », « + 100 g ».
+- **Mes plats composés** (`etat.mes_plats`) : ingrédients de la base, nombre de portions → valeurs par portion ;
+  « ➕ Noter » ajoute 1 portion au repas du moment en un clic.
