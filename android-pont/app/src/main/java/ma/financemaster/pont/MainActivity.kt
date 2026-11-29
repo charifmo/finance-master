@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var auto: TextView
     private lateinit var histo: TextView
     private lateinit var histoTache: TextView
+    private lateinit var diag: TextView
 
     private val demande = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { lifecycleScope.launch { rafraichir() } }
 
@@ -92,6 +93,10 @@ class MainActivity : ComponentActivity() {
             if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 7)
             Synchro.relancerHistorique(this); lifecycleScope.launch { rafraichir() }
         })
+        col.addView(titre("5. Diagnostic : ce que Samsung écrit pour une séance"))
+        col.addView(aide("Après « Synchroniser maintenant » : pour votre dernière séance, ce que Health Connect contient vraiment (pas et calories écrits pour la séance, ou seulement des totaux par journée)."))
+        diag = aide("")
+        col.addView(diag)
         col.addView(bouton("Recommencer l'historique depuis le début") { Synchro.relancerHistorique(this, depuisLeDebut = true); lifecycleScope.launch { rafraichir() } })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(248, 250, 252)); addView(col) })
@@ -107,6 +112,7 @@ class MainActivity : ComponentActivity() {
         auto.text = "Automatique toutes les " + (if (iv % 60 == 0) "${iv / 60} h" else "$iv min") + " (réglable dans l'appli Santé, onglet Samsung). " +
             "Le téléphone vérifie toutes les 15 min si le PC demande une synchro. Les 30 derniers jours sont renvoyés à chaque fois : un jour reçu remplace le jour."
         histo.text = r.histoEtat.ifEmpty { "Pas encore récupéré." }
+        diag.text = r.diagnostic.ifEmpty { "Pas encore de séance lue." }
         histoTache.text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Synchro.etatTacheHistorique(this@MainActivity) }
         val dispo = HealthConnectClient.getSdkStatus(this)
         if (dispo != HealthConnectClient.SDK_AVAILABLE) { droits.text = "Health Connect n'est pas disponible (installez ou mettez à jour Health Connect)."; return }

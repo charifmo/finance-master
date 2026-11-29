@@ -69,9 +69,35 @@ object Lecteur {
         var distanceM: Double? = null, var pas: Long? = null, var kcal: Double? = null, var fcMoy: Long? = null, var fcMin: Long? = null, var fcMax: Long? = null,
         var vitesseMaxKmh: Double? = null, var deniveleM: Double? = null, var fcCourbe: List<Int> = emptyList(), var pasSec: Int = 60,
         var vitesseCourbe: List<Double> = emptyList(), var source: String = "",
+        //  v1.6 — « totales » ou « actives » : quelles calories de la séance ont été lues ; detailGrossier = Samsung n'a écrit que des totaux par journée
+        var kcalType: String = "", var detailGrossier: Boolean = false,
     )
     /** les séances lues par le dernier lire() (envoyées avec les jours) */
     val seances = mutableListOf<Seance>()
+    /** v1.6 — ce que Health Connect contient vraiment pour la dernière séance lue (affiché dans le Pont) */
+    var diagnostic: String = ""
+
+    /**
+     * v1.6 — LECTURE FINE : les enregistrements CONTENUS dans la séance (pas la part d'un total de la journée, que renvoie
+     * aggregate() quand Samsung n'écrit que des totaux par jour). Par appli d'origine : somme et part de la séance couverte.
+     */
+    private class Fin(val valeur: Double, val couverture: Double, val origine: String, val n: Int, val nAutour: Int, val origines: Set<String>)
+    private suspend fun <T : Record> fin(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
+        val recs = lireTout(client, type, debut.minusSeconds(300), fin.plusSeconds(300))
+        val dans = recs.filter { val (a, b) = bornes(it); a >= debut.minusSeconds(60) && b <= fin.plusSeconds(60) && b > a }
+        val total = Duration.between(debut, fin).seconds.toDouble().coerceAtLeast(1.0)
+        val parOrigine = dans.groupBy { it.metadata.dataOrigin.packageName }
+        val meilleur = parOrigine.maxByOrNull { (_, l) -> l.sumOf { val (a, b) = bornes(it); Duration.between(a, b).seconds } }
+        if (meilleur == null) Fin(0.0, 0.0, "", 0, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet())
+        else Fin(meilleur.value.sumOf(valeur), meilleur.value.sumOf { val (a, b) = bornes(it); Duration.between(a, b).seconds } / total,
+                 meilleur.key, meilleur.value.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet())
+    } catch (e: Exception) { null }
+    private fun appli(p: String) = when (p) { "com.sec.android.app.shealth" -> "Samsung Health"; "com.google.android.apps.fitness" -> "Google Fit"; "" -> "—"; else -> p.substringAfterLast('.') }
+    private fun decrire(nom: String, f: Fin?): String = when {
+        f == null -> "$nom : non lisible (autorisation ?)"
+        f.n == 0 -> "$nom : aucun enregistrement DANS la séance" + (if (f.nAutour > 0) " (${f.nAutour} autour, de ${f.origines.joinToString { appli(it) }} : des totaux plus longs)" else "")
+        else -> "$nom : ${f.n} enregistrement(s) de ${appli(f.origine)} couvrant ${Math.round(f.couverture * 100)} % de la séance"
+    }
 
     private val NOMS_SEANCE = mapOf(
         ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "Marche", ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to "Course",
@@ -188,8 +214,23 @@ object Lecteur {
                 val f = TimeRangeFilter.between(s.startTime, s.endTime)
                 //  v1.3 — chaque mesure demandée À PART : une autorisation manquante (vitesse, dénivelé…) ne vide plus toute la séance
                 suspend fun <T : Any> un(m: AggregateMetric<T>): T? = try { client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: Exception) { null }
-                x.pas = un(StepsRecord.COUNT_TOTAL); x.distanceM = un(DistanceRecord.DISTANCE_TOTAL)?.inMeters
-                x.kcal = un(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)?.inKilocalories ?: un(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.inKilocalories
+                x.distanceM = un(DistanceRecord.DISTANCE_TOTAL)?.inMeters
+                //  v1.6 — pas et calories : seulement ce qui est écrit POUR la séance (couvert à 50 % au moins), jamais une part du jour
+                val fPas = fin(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
+                val fAct = fin(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                val fTot = fin(client, TotalCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                if (fPas != null && fPas.couverture >= 0.5) x.pas = Math.round(fPas.valeur)
+                when {
+                    fAct != null && fAct.couverture >= 0.5 -> { x.kcal = fAct.valeur; x.kcalType = "actives" }
+                    fTot != null && fTot.couverture >= 0.5 -> { x.kcal = fTot.valeur; x.kcalType = "totales" }
+                }
+                x.detailGrossier = x.pas == null || x.kcal == null
+                if (seances.none { it.debut > s.startTime }) {
+                    val z = s.startTime.atZone(zone)
+                    diagnostic = "Dernière séance (${x.nom}, %02d/%02d à %02d:%02d) :\n".format(z.dayOfMonth, z.monthValue, z.hour, z.minute) +
+                        listOf(decrire("Pas", fPas), decrire("Calories actives", fAct), decrire("Calories totales", fTot)).joinToString("\n") +
+                        "\nDistance ${x.distanceM?.let { "%.2f km".format(it / 1000) } ?: "—"} (mesure réelle)"
+                }
                 x.fcMoy = un(HeartRateRecord.BPM_AVG); x.fcMin = un(HeartRateRecord.BPM_MIN); x.fcMax = un(HeartRateRecord.BPM_MAX)
                 x.vitesseMaxKmh = un(SpeedRecord.SPEED_MAX)?.inKilometersPerHour; x.deniveleM = un(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters
                 x.source = s.metadata.dataOrigin.packageName
