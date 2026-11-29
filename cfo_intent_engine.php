@@ -290,7 +290,10 @@ function cfo_semaines_annee(int $an, int $jdp): float {
     return $s;
 }
 function cfo_jour_de_paie($fd): int {
-    return (int)(oget(oget($fd, 'soldesInitiaux', onew()), 'jourDePaie') ?: 27) ?: 27;
+    //  v37.162 : le réglage « bouts de semaine » se lit au même endroit que le jour de paie (soldesInitiaux), pour tout le calcul qui suit
+    $si = oget($fd, 'soldesInitiaux', onew());
+    $GLOBALS['cfo_semaine'] = ['mode' => oget($si, 'semaineMode') === 'jour', 'defaut' => cfo_jour_valide(oget($si, 'jourHebdo')) ? (int)oget($si, 'jourHebdo') : CFO_JOUR_HEBDO_DEFAUT];
+    return (int)(oget($si, 'jourDePaie') ?: 27) ?: 27;
 }
 
 /*  v37.30 — UN RYTHME PAR LIGNE DE DÉTAIL (miroir de periodeDetail / coutVariableDuCycle,
@@ -323,16 +326,40 @@ function cfo_exception_du_mois($item, int $m) {
     }
     return $v;
 }
+/*  v37.162 — LE JOUR HABITUEL D'UNE LIGNE « / sem » (miroir de jourHebdo / occurrencesDuCycle / facteurLigne, index.html) :
+    0 = lundi … 6 = dimanche, dimanche par défaut ; un cycle coûte montant × le nombre de ces jours qu'il contient (4 ou 5). */
+const CFO_JOUR_HEBDO_DEFAUT = 6;
+function cfo_jour_valide($j): bool { return $j !== null && $j !== '' && is_numeric($j) && (int)$j == $j && $j >= 0 && $j <= 6; }
+function cfo_jour_hebdo($d, $cv): ?int {
+    $j = $d !== null ? oget($d, 'jour') : null; if (cfo_jour_valide($j)) return (int)$j;
+    $k = oget($cv, 'jour'); if (cfo_jour_valide($k)) return (int)$k;
+    $r = $GLOBALS['cfo_semaine'] ?? ['mode' => false];
+    return !empty($r['mode']) ? (int)$r['defaut'] : null;      // sans le réglage « jour habituel » : au prorata (null)
+}
+function cfo_occurrences_cycle(int $jour, int $m, int $an, int $jdp): int {
+    if ($jdp < 1) $jdp = 27;
+    $debut = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->setDate($an, $m - 1, $jdp)->setTime(12, 0);
+    $n = cfo_jours_cycle($m, $an, $jdp);
+    $decalage = ($jour - ((int)$debut->format('N') - 1) + 7) % 7;
+    return $decalage < $n ? intdiv($n - 1 - $decalage, 7) + 1 : 0;
+}
+function cfo_facteur_ligne($d, $cv, int $m, int $an, int $jdp): float {
+    $p = cfo_periode_detail($d, $cv);
+    if ($p !== 'semaine') return $p === 'quinzaine' ? cfo_semaines_cycle($m, $an, $jdp) / 2 : 1.0;
+    $j = cfo_jour_hebdo($d, $cv);
+    return $j === null ? cfo_semaines_cycle($m, $an, $jdp) : (float)cfo_occurrences_cycle($j, $m, $an, $jdp);
+}
 function cfo_cout_variable_cycle($cv, int $m, int $an, int $jdp, bool $avecExceptions = true): float {
-    $n = cfo_semaines_cycle($m, $an, $jdp);
     $exc = $avecExceptions ? cfo_exception_du_mois($cv, $m) : null;
     if ($exc === null && cfo_a_des_lignes($cv)) {
         $s = 0.0;
-        foreach (oget($cv, 'details') as $d) $s += (float)(oget($d, 'montant', 0) ?: 0) * cfo_facteur_periode(cfo_periode_detail($d, $cv), $n);
+        foreach (oget($cv, 'details') as $d) $s += (float)(oget($d, 'montant', 0) ?: 0) * cfo_facteur_ligne($d, $cv, $m, $an, $jdp);
         return $s;
     }
     $v = $exc !== null ? $exc : (float)(oget($cv, 'valeur', 0) ?: 0);
-    return oget($cv, 'periode') === 'semaine' ? $v * $n : $v;
+    if (oget($cv, 'periode') !== 'semaine') return $v;
+    $j = cfo_jour_hebdo(null, $cv);
+    return $v * ($j === null ? cfo_semaines_cycle($m, $an, $jdp) : cfo_occurrences_cycle($j, $m, $an, $jdp));
 }
 function cfo_details_uniformes($cv): bool {
     $unite = oget($cv, 'periode') === 'semaine' ? 'semaine' : 'cycle';
