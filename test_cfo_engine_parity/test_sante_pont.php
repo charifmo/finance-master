@@ -119,6 +119,18 @@ try {
     sante_seance_vraisemblance($r, 90, 177, ['age' => 44, 'sexe' => 'H', 'jour' => ['pas' => 21600, 'kcal_actives' => 1440]]);
     v('K. pas et calories lus POUR la séance (entité Samsung) : gardés tels quels, jamais « estimés »', $r['pas'] === 900 && $r['kcal'] === 60 && empty($r['pas_estime']) && empty($r['kcal_estime']), $r);
 
+    //  L. v1.43 — parcours GPS, altitude, tours, appareil
+    $route = []; for ($i = 0; $i <= 40; $i++) $route[] = [33.5731 + $i * 0.0004, -7.5898 + $i * 0.0003, 20 + ($i <= 20 ? $i : 40 - $i) * 1.5, $i * 60];
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '1.8', 'jours' => [], 'seances' => [['id' => 'hc_gps', 'date' => '2026-11-26', 'heure' => '07:30', 'nom' => 'Marche', 'duree_s' => 2400, 'distance_m' => 3000,
+        'appareil' => 'montre', 'duree_active_s' => 2300, 'tours' => [[1000, 760, 0], [1000, 790, 760], [1000, 800, 1550]], 'fc_courbe' => array_fill(0, 40, 100), 'fc_pas_s' => 60, 'parcours' => $route]]]);
+    $G = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_gps'))[0] ?? [];
+    $fic = $tmp . '/sante_parcours/hc_gps.json';
+    v('L. parcours GPS rangé à part (41 points), la séance garde : altitude 20 – 50 m, D+ ≈ D− ≈ 28 m (lissé), montre, temps actif, 3 km en tours', is_file($fic) && count(json_decode(file_get_contents($fic), true)) === 41 && !isset($G['parcours'])
+      && ($G['parcours_n'] ?? 0) === 41 && ($G['alt_min'] ?? 0) === 20 && ($G['alt_max'] ?? 0) === 50 && abs(($G['denivele_m'] ?? 0) - 28) <= 3 && abs(($G['denivele_neg'] ?? 0) - 28) <= 3 && ($G['appareil'] ?? '') === 'montre' && ($G['duree_active_s'] ?? 0) === 2300 && count($G['par_km'] ?? []) === 3 && ($G['par_km'][1]['duree_s'] ?? 0) === 790, $G);
+    $chp = curl_init("http://127.0.0.1:$port/sante/sante_parcours.php?id=hc_gps"); curl_setopt_array($chp, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['X-Sante-Token: jeton-de-test-pont']]);
+    $rp = json_decode((string)curl_exec($chp), true); curl_close($chp);
+    v('  → le parcours se relit à la demande (sante_parcours.php)', count($rp['points'] ?? []) === 41 && ($rp['points'][0][0] ?? 0) == 33.5731, $rp['erreur'] ?? '');
+
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {
         $ch = curl_init("http://127.0.0.1:$port/sante/sante_pont_commande.php");
@@ -135,7 +147,7 @@ try {
     [$c, $j] = $cmd(['action' => 'intervalle', 'minutes' => 5]); [$c3] = $cmd(null, []);
     v('  → 5 min refusé (Android : 15 min au minimum en tâche de fond) ; sans jeton ni mot de passe : 403', $c === 400 && $c3 === 403, [$c, $j, $c3]);
 } finally {
-    @unlink($tmp . '/sante_pont_commande.json');
+    @unlink($tmp . '/sante_pont_commande.json'); foreach (glob($tmp . '/sante_parcours/*') ?: [] as $x) @unlink($x); @rmdir($tmp . '/sante_parcours');
     if ($pid) posix_kill($pid, 15) || exec('kill ' . $pid);
     @unlink($data); foreach (glob($tmp . '/backups/*') ?: [] as $x) @unlink($x); @rmdir($tmp . '/backups'); @rmdir($tmp);
 }

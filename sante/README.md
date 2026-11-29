@@ -364,3 +364,12 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
   (`kcal_type` = seance), puis les calories actives, puis les totales ; `pas_seance` pour des pas lus dans la séance.
 - Serveur : une valeur lue pour la séance n'est jamais remplacée par une estimation.
 - L'identifiant d'appareil (« j4fe4b7… ») est affiché comme « l'appareil Samsung (montre ou téléphone) ».
+
+## v1.43 — Parcours GPS, altitude, tours, appareil (Pont 1.8)
+
+- Pont 1.8 : parcours GPS de chaque séance (autorisation « Itinéraires d'exercice » : choisir « Toujours autoriser »),
+  lu séance par séance, allégé à 400 points ; tours (longueur, durée) ; temps actif sans les pauses ; appareil (montre / téléphone).
+- Serveur : le parcours est rangé à part (`sante_parcours/<id>.json`, ignoré par git, relu par `sante_parcours.php`) ;
+  la séance garde altitude min / max, dénivelés positif et négatif (altitude lissée), tours d'1 km → « temps par km ».
+- Page : tracé du parcours (SVG, rien n'est envoyé ailleurs), profil d'altitude, carte OpenStreetMap à la demande,
+  « Enregistrée par ⌚ la montre / 📱 le téléphone », temps actif et pauses.

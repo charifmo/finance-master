@@ -82,6 +82,18 @@ function sante_norm_seance($x): ?array {
     //  v1.41 — calories lues pour la séance (« actives » ou « totales ») ; Samsung n'a écrit que des totaux par journée
     if (in_array($x['kcal_type'] ?? '', ['seance', 'actives', 'totales'], true)) $o['kcal_type'] = $x['kcal_type'];
     if (!empty($x['pas_seance'])) $o['pas_seance'] = true;
+    //  v1.43 — parcours GPS (gardé à part : sante_parcours/<id>.json), altitude, tours, temps actif, appareil
+    foreach (['parcours_n' => [2, 5000, 0], 'alt_min' => [-500, 9000, 0], 'alt_max' => [-500, 9000, 0], 'denivele_neg' => [0, 10000, 0], 'duree_active_s' => [30, 86400, 0]] as $k => [$a, $b, $dec]) {
+        $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = (int)round($v);
+    }
+    if (in_array($x['appareil'] ?? '', ['montre', 'telephone', 'autre'], true)) $o['appareil'] = $x['appareil'];
+    if (!empty($x['parcours_consentement'])) $o['parcours_consentement'] = true;
+    if (is_string($x['parcours_id'] ?? null) && preg_match('/^[A-Za-z0-9_.:-]{1,64}$/', $x['parcours_id'])) $o['parcours_id'] = $x['parcours_id'];
+    if (is_array($x['tours'] ?? null)) {
+        $t = [];
+        foreach (array_slice(array_values($x['tours']), 0, 200) as $l) if (is_array($l) && count($l) >= 2 && is_numeric($l[0]) && is_numeric($l[1]) && $l[0] > 0 && $l[0] <= 100000 && $l[1] > 0 && $l[1] <= 86400) $t[] = [(int)round($l[0]), (int)round($l[1]), (int)round((float)($l[2] ?? 0))];
+        if ($t) $o['tours'] = $t;
+    }
     if (!empty($x['detail_grossier'])) $o['detail_grossier'] = true;
     if (isset($x['appli']) && is_string($x['appli']) && preg_match('/^[A-Za-z0-9_.]{1,80}$/', $x['appli'])) $o['appli'] = $x['appli'];
     $o['source'] = mb_substr((string)($x['source'] ?? 'samsung'), 0, 30);
