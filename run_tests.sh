@@ -58,7 +58,7 @@ suite() {
 }
 
 echo "▸ Syntaxe PHP"
-[ "$PERIMETRE" = sante ] || for f in cfo_veille_collecte_lib.php cfo_veille_collecte.php cfo_veille_decouvertes.php cfo_veille_domaines.php cfo_relais.php cfo_intent_engine.php cfo_integrity.php cfo_rag_ids.php pending_commit.php tools_schema.php save_data.php get_ai_memory.php repair_finance_data.php cfo_memoire_lib.php cfo_memoire_garde.php cfo_veille_lib.php cfo_veille_presse.php cfo_veille_serveur.php cfo_veille_sources.php sante/sante_lib.php sante/sante_integrity.php sante/sante_intent_engine.php sante/sante_store.php sante/save_sante.php sante/sante_reparation.php sante/sante_api.php sante/sync_samsung.php sante/sante_hc.php sante/sante_jeton.php sante/sante_pont.php sante/sante_pont_commande.php sante/sante_cmo.php n8n/maj_workflow_sante.php sauvegarde.php; do
+[ "$PERIMETRE" = sante ] || for f in cfo_veille_collecte_lib.php cfo_veille_collecte.php cfo_veille_decouvertes.php cfo_veille_domaines.php cfo_relais.php cfo_intent_engine.php cfo_integrity.php cfo_rag_ids.php pending_commit.php tools_schema.php save_data.php get_ai_memory.php repair_finance_data.php cfo_memoire_lib.php cfo_memoire_garde.php cfo_veille_lib.php cfo_veille_presse.php cfo_veille_serveur.php cfo_veille_sources.php sante/sante_lib.php sante/sante_integrity.php sante/sante_intent_engine.php sante/sante_store.php sante/save_sante.php sante/sante_reparation.php sante/sante_api.php sante/sync_samsung.php sante/sante_hc.php sante/sante_jeton.php sante/sante_pont.php sante/sante_pont_commande.php sante/sante_off.php sante/sante_cmo.php n8n/maj_workflow_sante.php sauvegarde.php; do
     [ -f "$f" ] && php -l "$f" > /dev/null && echo "  ✅ $f"
 done
 
@@ -188,7 +188,7 @@ suite "Santé Master : synchro automatique HC Webhook (Health Connect)"  php tes
 suite "Santé Master : la synchro ne perd plus de pas (règle des 20 h)"  php test_cfo_engine_parity/test_sante_hc_correctif.php
 suite "Santé Master : le mini-pont Android (totaux Health Connect, un jour remplace le jour)"  php test_cfo_engine_parity/test_sante_pont.php
 suite "Santé Master : la page et le pont (historique, sommeil détaillé, aliments, demandes du PC)"  node test_cfo_engine_parity/test_sante_pont_page.mjs
-suite "Santé Master : la base d'aliments marocaine, les unités, mes plats composés"  node test_cfo_engine_parity/test_sante_aliments.mjs
+suite "Santé Master : la base d'aliments marocaine, les unités, mes plats, Open Food Facts"  node test_cfo_engine_parity/test_sante_aliments.mjs
 suite "Santé Master : la v1.20 rétablie après le retour d'une ancienne version"  php test_cfo_engine_parity/test_sante_reparation.php
 suite "Santé Master : l'agent Telegram (Médecin-Chef IA) réécrit et publié"  php test_cfo_engine_parity/test_sante_agent.php
 suite "Santé Master : l'appli, le stockage, l'API du CMO, le webhook Samsung"  node test_cfo_engine_parity/test_sante_appli.mjs

@@ -284,3 +284,12 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
   boutons « + 1 bol », « + 100 g ».
 - **Mes plats composés** (`etat.mes_plats`) : ingrédients de la base, nombre de portions → valeurs par portion ;
   « ➕ Noter » ajoute 1 portion au repas du moment en un clic.
+
+## v1.35 — Open Food Facts : les produits de marque (des millions), le code-barres
+
+- `sante_off.php` : recherche texte ou code-barres dans Open Food Facts (base ouverte, des millions de produits dont
+  beaucoup vendus au Maroc). Seul le mot cherché part, avec un nom d'appli générique ; réponses gardées 7 jours
+  (`backups/off_cache/`). Produits sans calories écartés ; énergie en kJ convertie ; produits du Maroc en tête.
+- Un produit ajouté est gardé dans `etat.mes_aliments` : il devient cherchable dans la base (type « Produits du
+  commerce »), par son nom ou son code-barres, même hors ligne.
+- Base locale : + 20 fromages (279 aliments).

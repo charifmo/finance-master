@@ -37,7 +37,9 @@ if (!pw || !vueJs || !fs.existsSync(chartJs) || !fs.existsSync(chromium)) { cons
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sante-alim-')), DATA = path.join(tmp, 'sante_data.json');
 fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' } }));
 const port = 28000 + Math.floor(Math.random() * 1500);
-const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA }, stdio: 'ignore' });
+const portOff = port + 1600;
+const offFaux = spawn('php', ['-S', `127.0.0.1:${portOff}`, path.join(ICI, 'fixtures/off_faux.php')], { stdio: 'ignore' });
+const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_OFF_URL: `http://127.0.0.1:${portOff}` }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/sante/`;
 for (let i = 0; i < 50; i++) { try { await fetch(U + 'biomarqueurs.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
 const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--no-sandbox'] });
@@ -49,6 +51,8 @@ try {
     await page.route('https://unpkg.com/**', r => r.fulfill({ body: fs.readFileSync(vueJs), contentType: 'text/javascript' }));
     await page.route('https://cdn.jsdelivr.net/npm/chart.js', r => r.fulfill({ body: fs.readFileSync(chartJs), contentType: 'text/javascript' }));
     await page.route('https://cdn.tailwindcss.com/**', r => r.fulfill({ body: '', contentType: 'text/javascript' }));
+    //  le mot de passe du site (Caddy) : envoyé tout seul par le navigateur en production
+    await page.route('**/sante_off.php*', r => r.continue({ headers: { ...r.request().headers(), authorization: 'Basic ' + Buffer.from('testeur:x').toString('base64') } }));
     await page.route('**/sante_pont_commande.php', r => r.fulfill({ body: '{"ok":true,"intervalle_min":60}', contentType: 'application/json' }));
     await page.goto(U, { waitUntil: 'load' });
     await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && !document.querySelector('[data-statut-sauvegarde]').textContent.includes('chargement'); }, null, { timeout: 20000 });
@@ -93,10 +97,29 @@ try {
     v('  → le plat apparaît dans la base, filtre « ⭐ Mes plats », avec « Noter 1 portion »', (await page.$$('[data-aliment="Couscous de maman"] [data-noter-un-clic]')).length === 1);
     await page.fill('[data-plat-nom]', 'harira'); await page.fill('[data-plat-texte]', 'lentilles cuites 100'); await page.click('[data-plat-enregistrer]');
     v('  → un nom déjà pris par la base est refusé', /existe déjà/.test(await page.textContent('[data-plat-message]')));
+    //  F. v1.35 — Open Food Facts (faux serveur, produits fictifs)
+    await page.uncheck('[data-filtre-perso]'); await page.fill('[data-recherche-aliment]', 'jben');
+    await page.click('[data-off-chercher]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-off-produit]').length > 0, null, { timeout: 10000 });
+    const prods = await page.$$eval('[data-off-produit]', l => l.map(x => x.getAttribute('data-off-produit')));
+    v('F. Open Food Facts : 3 produits avec calories (celui sans valeurs écarté), le marocain en tête, marque dans le nom', prods.length === 3 && prods[0] === 'Jben frais — Fromagerie Test', prods);
+    const kj = await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.off.produits.find(p => /kJ/.test(p.nom)).kcal);
+    v('  → énergie donnée seulement en kJ : convertie (1 255 kJ = 300 kcal)', kj === 300, kj);
+    await page.fill('[data-repas-texte]', '');
+    await page.click('[data-off-produit="Jben frais — Fromagerie Test"] [data-off-ajouter]');
+    const itOff = await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.repasItems.map(i => [i.nom, i.g, i.kcal, i.connu]));
+    v('  → « + 100 g » : le produit gardé dans « mes aliments » et ajouté au repas (190 kcal)', JSON.stringify(itOff) === JSON.stringify([['Jben frais — Fromagerie Test', 100, 190, true]]), itOff);
+    await page.fill('[data-repas-texte]', '');
+    await page.fill('[data-off-code]', '6111111111111'); await page.click('[data-off-chercher]');
+    await page.waitForFunction(() => document.querySelector('[data-off-produit="Lben entier — Laiterie Test"]'), null, { timeout: 10000 });
+    v('  → par code-barres : le produit trouvé (lben, portion 250 g)', await page.isVisible('[data-off-produit="Lben entier — Laiterie Test"]'));
+    await page.waitForFunction(() => /enregistré/.test(document.querySelector('[data-statut-sauvegarde]').textContent), null, { timeout: 10000 }); await page.waitForTimeout(1500);
+    const f2 = JSON.parse(fs.readFileSync(DATA, 'utf8'));
+    v('  → « mes aliments » gardé par le serveur (nom, marque, code, valeurs)', (f2.mes_aliments || []).some(a => a.nom === 'Jben frais — Fromagerie Test' && a.code === '6111111111112' && a.kcal === 190), f2.mes_aliments);
     v('E. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
 finally {
-    await browser.close(); php.kill();
+    await browser.close(); php.kill(); offFaux.kill();
     for (const x of fs.readdirSync(tmp)) { const p = path.join(tmp, x); if (fs.statSync(p).isFile()) fs.unlinkSync(p); }
 }
 console.log('  ' + '─'.repeat(92));

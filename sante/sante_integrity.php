@@ -305,6 +305,20 @@ function sante_normaliser($e): array {
             'type' => preg_match('/^[a-z_]{1,30}$/', (string)($p['type'] ?? '')) ? $p['type'] : 'plats', 'cuisine' => preg_match('/^[a-z_]{1,30}$/', (string)($p['cuisine'] ?? '')) ? $p['cuisine'] : 'marocaine',
             'portions_nb' => max(1, min(50, $n)), 'items' => $it];
     }
+    //  v1.35 — mes aliments gardés depuis Open Food Facts (produits de marque) : valeurs pour 100 g
+    $o['mes_aliments'] = [];
+    foreach ((array)($e['mes_aliments'] ?? []) as $a) {
+        if (!is_array($a) || trim((string)($a['nom'] ?? '')) === '' || count($o['mes_aliments']) >= 2000) continue;
+        $x = ['nom' => mb_substr(trim((string)$a['nom']), 0, 80), 'marque' => mb_substr((string)($a['marque'] ?? ''), 0, 40), 'code' => substr(preg_replace('/\D/', '', (string)($a['code'] ?? '')), 0, 14)];
+        $ok = true;
+        foreach (['kcal' => 950, 'prot' => 100, 'glu' => 100, 'lip' => 100, 'fib' => 100] as $k => $hi) { $v = sante_num($a[$k] ?? 0); if ($v === null || $v < 0 || $v > $hi) $ok = false; else $x[$k] = round($v, 1); }
+        if (!$ok) continue;
+        $x['categorie'] = in_array($a['categorie'] ?? '', ['fibres', 'proteines', 'glucides', 'lipides', 'mixte', 'boisson'], true) ? $a['categorie'] : 'mixte';
+        $x['raffine'] = !empty($a['raffine']); $x['maroc'] = !empty($a['maroc']);
+        $pg = sante_num(((array)($a['portions'] ?? []))['portion'] ?? null);
+        $x['portions'] = $pg !== null && $pg > 0 && $pg <= 2000 ? ['portion' => $pg] : new stdClass();
+        $o['mes_aliments'][] = $x;
+    }
     $o['regles'] = [];
     foreach ((array)($e['regles'] ?? []) as $r) if (is_array($r) && trim((string)($r['texte'] ?? '')) !== '' && count($o['regles']) < 400)
         $o['regles'][] = ['id' => is_string($r['id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $r['id']) ? $r['id'] : sante_uid(), 'section' => mb_substr((string)($r['section'] ?? ''), 0, 120), 'texte' => mb_substr(trim((string)$r['texte']), 0, 700)];
