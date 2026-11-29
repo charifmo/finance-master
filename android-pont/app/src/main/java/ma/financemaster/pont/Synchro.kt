@@ -121,6 +121,7 @@ object Synchro {
             androidx.work.WorkInfo.State.SUCCEEDED -> "✓ Android : terminée"
             androidx.work.WorkInfo.State.FAILED -> "✗ Android : échouée"
             androidx.work.WorkInfo.State.CANCELLED -> "■ Android : arrêtée"
+            else -> ""
         }
     } catch (e: Exception) { "" }
 
