@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.35"></script>
-    <script src="sante_import.js?v=1.35"></script>
-    <script src="sante_samsung.js?v=1.35"></script>
-    <script src="sante_protocole.js?v=1.35"></script>
+    <script src="sante_calculs.js?v=1.36"></script>
+    <script src="sante_import.js?v=1.36"></script>
+    <script src="sante_samsung.js?v=1.36"></script>
+    <script src="sante_protocole.js?v=1.36"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
@@ -482,9 +482,9 @@
                     <!-- v1.35 — Open Food Facts : marques, millions de produits, code-barres -->
                     <div class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1 text-xs" data-off>
                         <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" data-off-chercher @click="chercherOff(1)" :disabled="off.enCours" class="px-2 py-1 rounded-lg bg-slate-800 text-white font-black disabled:opacity-40">🌍 Chercher « {{ off.code || rechAliment.q || '…' }} » dans les produits de marque</button>
-                            <input v-model="off.code" data-off-code inputmode="numeric" class="w-40 border rounded px-2 py-1" placeholder="ou code-barres">
-                            <span class="text-slate-500">Open Food Facts : des millions de produits (Maroc en tête). Seul le mot cherché est envoyé.</span>
+                            <button type="button" data-off-chercher @click="chercherOff(1)" :disabled="off.enCours" class="px-2 py-1 rounded-lg bg-slate-800 text-white font-black disabled:opacity-40">{{ off.enCours ? '⏳ Recherche…' : '🌍 Chercher « ' + (off.code || rechAliment.q || '…') + ' » dans les produits de marque' }}</button>
+                            <input v-model="off.code" data-off-code inputmode="numeric" @keyup.enter="chercherOff(1)" class="w-40 border rounded px-2 py-1" placeholder="ou code-barres + Entrée">
+                            <span class="text-slate-500">Open Food Facts : des millions de produits (Maroc en tête), cherchés automatiquement dès 3 lettres. Seul le mot cherché est envoyé.</span>
                         </div>
                         <p v-if="off.message" class="font-bold" :class="/^❌/.test(off.message) ? 'text-rose-700' : 'text-slate-600'" data-off-message>{{ off.message }}</p>
                         <ul v-if="off.produits.length" class="max-h-72 overflow-y-auto divide-y divide-slate-200">
@@ -806,7 +806,7 @@
                     <span v-if="dernierVo2" class="text-xs font-black px-2 py-1 rounded-full bg-amber-50 text-amber-800" data-vo2>VO₂ max {{ fmt1(dernierVo2.v) }} · {{ niveauVo2(dernierVo2.v) }} · {{ dateCourte(dernierVo2.date) }}</span>
                     <select v-model="seancesVue.type" data-seances-type class="border rounded-lg px-2 py-1 text-xs"><option value="">toutes</option><option v-for="t in typesSeances" :key="t" :value="t">{{ t }}</option></select>
                 </div>
-                <p v-if="!seancesListe.length" class="text-sm text-slate-500" data-seances-vide>Aucune séance. Elles viennent de l’export Samsung Health (.zip) : importez-le ci-dessous, tout l’historique est lu.</p>
+                <p v-if="!seancesListe.length" class="text-sm text-slate-500" data-seances-vide>Aucune séance. Elles arrivent avec le Pont Santé (synchro ou « Récupérer tout l’historique »), ou de l’export Samsung Health (.zip) ci-dessous.</p>
                 <ul class="divide-y divide-slate-100">
                     <li v-for="s in seancesListe.slice(0, seancesVue.n)" :key="s.id" data-seance :data-id="s.id" class="py-2">
                         <button type="button" class="w-full text-left flex flex-wrap items-baseline gap-x-3 gap-y-0.5" @click="seancesVue.ouverte = seancesVue.ouverte === s.id ? null : s.id">
@@ -825,6 +825,11 @@
                                 <p v-if="s.pas" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ fmt(s.pas) }}</b></p>
                                 <p v-if="s.denivele_m != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dénivelé</span><br><b class="text-sm tabnum">{{ s.denivele_m }}</b> m</p>
                                 <p v-if="s.vo2max" class="rounded-lg bg-amber-50 p-2"><span class="text-slate-500">VO₂ max</span><br><b class="text-sm tabnum">{{ fmt1(s.vo2max) }}</b> · {{ niveauVo2(s.vo2max) }}</p>
+                            </div>
+                            <div v-if="s.fc_courbe" data-seance-courbe>
+                                <p class="text-[10px] font-black uppercase text-slate-400">Fréquence cardiaque pendant la séance <span class="normal-case font-bold">({{ Math.min(...s.fc_courbe) }} à {{ Math.max(...s.fc_courbe) }} bpm)</span></p>
+                                <svg viewBox="0 0 300 70" class="w-full h-24" preserveAspectRatio="none"><polyline :points="courbeFc(s)" fill="none" stroke="#e11d48" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+                                <div class="flex justify-between text-[10px] text-slate-400 tabnum"><span>0:00</span><span>{{ dureeLisible(s.duree_s, true) }}</span></div>
                             </div>
                             <div v-if="s.zones_s" data-seance-zones>
                                 <p class="text-[10px] font-black uppercase text-slate-400">Zones de fréquence cardiaque <span class="normal-case font-bold">(calculées en % de la FC max {{ s.fc_max_ref }} bpm)</span></p>
@@ -1074,7 +1079,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.35';
+        const VERSION = '1.36';
         const ONGLETS = [
             { id: 'pilotage', icone: '🎯', nom: 'Pilotage' }, { id: 'analyses', icone: '🩸', nom: 'Analyses' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
             { id: 'plans', icone: '📋', nom: 'Plans' }, { id: 'poids', icone: '📱', nom: 'Samsung & Poids' }, { id: 'cmo', icone: '🧠', nom: 'Médecin-Chef IA' },
@@ -1519,6 +1524,14 @@ createApp({
         const garderProduit = (p) => {
             if (!(etat.mes_aliments || []).some(a => a.nom === p.nom)) etat.mes_aliments.push({ nom: p.nom, marque: p.marque, code: p.code, kcal: p.kcal, prot: p.prot, glu: p.glu, lip: p.lip, fib: p.fib, categorie: p.categorie, raffine: p.raffine, maroc: p.maroc, portions: p.portions && p.portions.portion ? { portion: p.portions.portion } : {} });
         };
+        //  v1.36 — la recherche de marques part TOUTE SEULE (dès 3 lettres, quand la base locale a peu de résultats)
+        let minuteurOff = null;
+        watch(() => rechAliment.q, (q) => {
+            clearTimeout(minuteurOff);
+            q = (q || '').trim();
+            if (q.length < 3) { off.produits = []; off.message = ''; return; }
+            minuteurOff = setTimeout(() => { if (rechAliment.q.trim() === q && resultatsAliments.value.length < 8 && off.q !== q) chercherOff(1); }, 700);
+        });
         const ajouterProduit = (p, qte) => { garderProduit(p); ajouterAuRepas(p.nom, qte); };
         const oublierProduit = (nom) => { etat.mes_aliments = etat.mes_aliments.filter(a => a.nom !== nom); };
         const ajouterAuRepas = (nom, qte) => { repas.texte = (repas.texte.trim() ? repas.texte.trim().replace(/,$/, '') + ', ' : '') + nom + (qte ? ' ' + qte : ''); };
@@ -1814,6 +1827,7 @@ createApp({
         const niveauVo2 = (v) => v >= 45 ? 'excellent' : v >= 39 ? 'bon' : v >= 34 ? 'passable' : v >= 30 ? 'faible' : 'très faible';
         const ZONES_FC = [{ n: 1, nom: 'Récupération (< 60 %)', couleur: '#94a3b8', a: 0, b: 0.6 }, { n: 2, nom: 'Contrôle du poids (60-70 %)', couleur: '#22c55e', a: 0.6, b: 0.7 },
                           { n: 3, nom: 'Aérobie (70-80 %)', couleur: '#eab308', a: 0.7, b: 0.8 }, { n: 4, nom: 'Anaérobie (80-90 %)', couleur: '#f97316', a: 0.8, b: 0.9 }, { n: 5, nom: 'Maximum (≥ 90 %)', couleur: '#ef4444', a: 0.9, b: 1 }];
+        const courbeFc = (s) => { const c = s.fc_courbe || [], lo = Math.min(...c) - 3, hi = Math.max(...c) + 3; return c.map((v, i) => (i / Math.max(1, c.length - 1) * 300).toFixed(1) + ',' + (70 - (v - lo) / Math.max(1, hi - lo) * 70).toFixed(1)).join(' '); };
         const pctZone = (s, i) => { const t = (s.zones_s || []).reduce((a, x) => a + x, 0); return t ? Math.round(s.zones_s[i] / t * 100) : 0; };
         const bornesZone = (s, i) => { const z = ZONES_FC[i], f = s.fc_max_ref; if (!f) return ''; return i === 0 ? '< ' + Math.round(f * z.b) + ' bpm' : Math.round(f * z.a) + '-' + (i === 4 ? f : Math.round(f * z.b) - 1) + ' bpm'; };
         const dureeLisible = (s, court) => { s = Math.round(Number(s) || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ' h ' + String(m).padStart(2, '0') : (court ? m + ':' + String(x).padStart(2, '0') : m + ' min ' + String(x).padStart(2, '0') + ' s'); };
@@ -2405,7 +2419,7 @@ createApp({
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,
                  valeursSuspectes, docsOuverts, basculerDocs, nbValeursTotal, verifierBilanIA, accepterBilanIA, refuserBilanIA, toutAccepterBilanIA, texteBilan, apercus, apercusPrets, lectureEnCours, messageBilan, survolDepot, ICONES, lireFichiersBilan, analyserBilan, retirerApercu, retirerValeurApercu, lireApercu, ajouterApercu, ajouterTous,
                  editionTable, docSurligne, sourceValeur, groupesBilan, bilansRecents, nbDocuments, lignesOuvertes, bornesTexte, aConfirmer, confirmer, supprimerValeur, supprimerDocument, supprimerBilan, nettoyage, messageNettoyage, toutEffacer,
-                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, duree, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
+                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, duree, courbeFc, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
                  triPar, basculerJour, supprimerTri, estCorrige, triCorrections, enregistrerProtocole, oublierLecon, reglesParSection, supprimerProtocole, verif, verifierAvecIA, accepterIA, refuserIA, toutAccepterIA, groupesDuJour, semaineGrille, cocherPlan, editeurPlan, ouvrirEditeurPlan, importerPlan, lireTextePlan, ajouterElementPlan, enregistrerPlan, supprimerPlan,
                  repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, typesAliments, cuisinesAliments, tousAliments, rechAliment, resultatsAliments, ajouterAuRepas, noterEnUnClic, off, chercherOff, garderProduit, ajouterProduit, oublierProduit, platForm, platItems, platTotaux, platPoids, enregistrerPlat, modifierPlat, supprimerPlat, resumePlat, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
                  cmoUrl, sauverCmoUrl, LIB_HC, cmoMessages, cmoQuestion, cmoAttente, demanderCmo, envoyerCmo, nouvelleConversationCmo, copierCmo, cmoFil, cmoChamp, cmoCopie, estMobile, CMO_SUGGESTIONS,

@@ -29,7 +29,7 @@ v('  → écartés : la FC absurde (999), le jour du futur, la date illisible ; 
 //  B. le vrai serveur
 $tmp = sys_get_temp_dir() . '/pont_' . getmypid(); @mkdir($tmp);
 $data = $tmp . '/sante.json';
-file_put_contents($data, json_encode(['journal' => ['2026-11-28' => ['samsung' => ['pas' => 1000], 'activite' => ['pas' => 1000]], '2026-11-26' => ['activite' => ['pas' => 3333]]]]));
+file_put_contents($data, json_encode(['profil' => ['naissance' => '1982-01-01'], 'seances' => [['id' => 'zip-uuid-1', 'date' => '2026-11-27', 'heure' => '18:00', 'nom' => 'Course', 'duree_s' => 1800, 'distance_m' => 5000, 'par_km' => [['km' => 1, 'duree_s' => 360]]]], 'journal' => ['2026-11-28' => ['samsung' => ['pas' => 1000], 'activite' => ['pas' => 1000]], '2026-11-26' => ['activite' => ['pas' => 3333]]]]));
 $port = 18000 + getmypid() % 1000;
 $cmd = sprintf('SANTE_DATA_FILE=%s SANTE_SAMSUNG_TOKEN=jeton-de-test-pont php -S 127.0.0.1:%d -t %s >/dev/null 2>&1 & echo $!', escapeshellarg($data), $port, escapeshellarg(dirname(__DIR__)));
 $pid = (int)shell_exec($cmd); usleep(600000);
@@ -73,6 +73,23 @@ try {
       count($N) === 3 && $N[1]['nom'] === 'Omelette' && $N[2]['nom'] === 'Tajine poulet' && $N[2]['kcal'] == 640 && !isset($N[0]['h']) && $N[0]['moment'] === '' && !isset($N[0]['kcal']), $N);
     [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '1.1', 'jours' => [['date' => '2026-11-27', 'kcal_mangees' => 310, 'repas_hc' => [$repas[1]]]]]);
     v('  → la liste renvoyée REMPLACE celle du jour (un aliment supprimé dans Samsung Health disparaît)', count($lire()['journal']['2026-11-27']['nutrition_hc'] ?? []) === 1, $lire()['journal']['2026-11-27'] ?? null);
+
+    //  H. v1.36 — les séances, leur détail et la courbe de FC
+    $courbe = array_merge(array_fill(0, 10, 85), array_fill(0, 10, 100), array_fill(0, 13, 120));   // 33 minutes
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '1.2', 'jours' => [], 'seances' => [
+        ['id' => 'hc_abc', 'date' => '2026-11-28', 'heure' => '08:39', 'nom' => 'Marche', 'type' => 79, 'duree_s' => 1974, 'distance_m' => 2580, 'pas' => 3367, 'kcal' => 265, 'fc_moy' => 91, 'fc_max' => 103, 'denivele_m' => 4, 'fc_courbe' => $courbe, 'fc_pas_s' => 60],
+        ['id' => 'hc_zip', 'date' => '2026-11-27', 'heure' => '18:01', 'nom' => 'Course', 'duree_s' => 1830, 'fc_moy' => 150, 'fc_courbe' => [140, 150, 160], 'fc_pas_s' => 600],
+    ]]);
+    $L = []; foreach ($lire()['seances'] ?? [] as $x) $L[$x['id']] = $x;
+    $m = $L['hc_abc'] ?? [];
+    v('H. une séance du pont : marche 2,58 km, 32 min 54, 3 367 pas, 265 kcal, FC 91 / 103, dénivelé 4 m, vitesse 4,7 km/h, courbe de FC',
+      $c === 200 && ($j['seances'] ?? 0) === 2 && $m['distance_m'] == 2580 && $m['duree_s'] == 1974 && $m['pas'] == 3367 && $m['kcal'] == 265 && $m['fc_max'] == 103 && $m['denivele_m'] == 4 && $m['vitesse_kmh'] == 4.7 && count($m['fc_courbe']) === 33, [$c, $j, $m]);
+    v('  → zones de FC calculées depuis la courbe (FC max 220 − âge = 176) : 20 min < 60 % (85 et 100 bpm), 13 min 60-70 % (120 bpm)', ($m['fc_max_ref'] ?? 0) === 176 && $m['zones_s'] === [1200, 780, 0, 0, 0], [$m['fc_max_ref'] ?? null, $m['zones_s'] ?? null]);
+    v('  → la même course déjà lue dans le .zip (18:00, 30 min) est COMPLÉTÉE (FC, courbe), pas doublée ; son détail par km reste',
+      !isset($L['hc_zip']) && ($L['zip-uuid-1']['fc_moy'] ?? 0) == 150 && count($L['zip-uuid-1']['fc_courbe'] ?? []) === 3 && !empty($L['zip-uuid-1']['par_km']) && $L['zip-uuid-1']['distance_m'] == 5000, $L);
+    $post(['format' => 'fm_pont_1', 'version' => '1.2', 'jours' => [], 'seances' => [['id' => 'hc_abc', 'date' => '2026-11-28', 'heure' => '08:39', 'nom' => 'Marche', 'duree_s' => 1974, 'distance_m' => 2600]]]);
+    $L2 = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_abc'));
+    v('  → renvoyée : remplacée, jamais en double', count($L2) === 1 && $L2[0]['distance_m'] == 2600, $L2);
 
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {

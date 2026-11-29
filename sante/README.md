@@ -293,3 +293,13 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
 - Un produit ajouté est gardé dans `etat.mes_aliments` : il devient cherchable dans la base (type « Produits du
   commerce »), par son nom ou son code-barres, même hors ligne.
 - Base locale : + 20 fromages (279 aliments).
+
+## v1.36 — Les séances avec leur détail ; la recherche de marques automatique et plus fiable
+
+- **Pont 1.2** : chaque séance (marche, course, vélo…) de Health Connect → distance, durée, pas, calories, FC
+  moyenne / min / max, vitesse max, dénivelé et la **courbe de FC** (un point par minute, 300 au plus). Côté serveur
+  (`sante_pont_seances`) : même forme que les séances du .zip, zones de FC calculées (FC max = 220 − âge) ; une séance
+  déjà lue dans le .zip est complétée, pas doublée. La carte du parcours n'est pas lue (Health Connect demande un
+  accord séance par séance).
+- **Open Food Facts** : moteur rapide (search.openfoodfacts.org) d'abord, recherche classique ensuite ; curl ;
+  l'erreur exacte est dite. La recherche part toute seule dès 3 lettres quand la base locale a moins de 8 résultats.

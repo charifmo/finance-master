@@ -25,7 +25,7 @@ const jours = {};
 for (let i = 0; i < 75; i++) { const d = new Date(Date.UTC(2026, 10, 28) - i * 86400000).toISOString().slice(0, 10); jours[d] = { samsung: { pas: 5000 + i } }; }
 jours['2026-11-28'] = { samsung: { pas: 9876, sommeil_min: 401, sommeil_profond_min: 72, sommeil_leger_min: 228, sommeil_rem_min: 101, sommeil_eveil_min: 24, coucher_min: 1395, reveil_min: 420, kcal_mangees: 950, prot_g: 63, glu_g: 40, lip_g: 55 },
     nutrition_hc: [{ h: '08:10', moment: 'petit-dejeuner', nom: 'Omelette', kcal: 310 }, { h: '13:05', moment: 'dejeuner', nom: 'Tajine poulet', kcal: 640 }] };
-fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' }, journal: jours, sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
+fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' }, journal: jours, seances: [{ id: 'hc_1', date: '2026-11-28', heure: '08:39', nom: 'Marche', duree_s: 1974, distance_m: 2580, fc_moy: 91, fc_max: 103, fc_courbe: [85, 88, 92, 95, 103, 99, 90], fc_pas_s: 300, source: 'pont' }], sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
 const port = 25000 + Math.floor(Math.random() * 3000);
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_SAMSUNG_TOKEN: 'jeton-test' }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/sante/`;
@@ -69,6 +69,8 @@ try {
     v('  → « voir 60 jours de plus » : les 75', (await page.$$('[data-histo-jour]')).length === 75);
     await page.click('[data-histo-jour="2026-11-20"]');
     v('  → un clic sur un jour l’ouvre', await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.dateJour) === '2026-11-20');
+    await page.click('[data-seance][data-id="hc_1"] button');
+    v('E. une séance du pont : détail et courbe de FC (85 à 103 bpm)', await page.isVisible('[data-seance-courbe] polyline') && /85 à 103 bpm/.test(await page.textContent('[data-seance-courbe]')));
     v('D. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
 finally {

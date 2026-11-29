@@ -114,3 +114,40 @@ function sante_pont_commande_appliquer(string $action, $minutes = null, ?int $ma
     if (@file_put_contents($f . '.tmp', json_encode($c, JSON_PRETTY_PRINT)) === false || !@rename($f . '.tmp', $f)) return [false, "impossible d'écrire " . basename($f)];
     return [true, $c];
 }
+
+/* ── v1.36 — LES SÉANCES (marche, course, vélo…) envoyées par le pont ────────────────────────────────────────────────────
+ * Même forme que celles de l'export Samsung (.zip) : la même liste, le même affichage. Les zones de FC sont calculées
+ * depuis la courbe (FC max = 220 − âge du profil). Une séance déjà là (même jour, début à 2 min près, durée à 2 min près,
+ * par ex. lue dans le .zip) est COMPLÉTÉE, pas doublée ; une séance du pont renvoyée remplace la précédente.
+ */
+function sante_pont_seances(array &$etat, array $liste): int {
+    $fmax = null;
+    if (!empty($etat['profil']['naissance']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string)$etat['profil']['naissance'], $m)) {
+        $age = (int)gmdate('Y') - (int)$m[1] - ((gmdate('md') < $m[2] . $m[3]) ? 1 : 0);
+        if ($age >= 10 && $age <= 100) $fmax = 220 - $age;
+    }
+    $se = []; foreach ((array)($etat['seances'] ?? []) as $x) if (is_array($x) && isset($x['id'])) $se[$x['id']] = $x;
+    $min = fn($s) => !empty($s['heure']) ? intdiv((int)strtotime($s['date'] . ' ' . $s['heure'] . ':00 UTC'), 60) : null;
+    $n = 0;
+    foreach (array_slice($liste, 0, 300) as $x) {
+        $s = sante_norm_seance(['source' => 'pont'] + (array)$x);
+        if (!$s) continue;
+        if (!empty($s['distance_m']) && empty($s['vitesse_kmh'])) $s['vitesse_kmh'] = round($s['distance_m'] / $s['duree_s'] * 3.6, 1);
+        if ($fmax && !empty($s['fc_courbe'])) {
+            $z = [0, 0, 0, 0, 0];
+            foreach ($s['fc_courbe'] as $b) { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
+            $s['zones_s'] = $z; $s['fc_max_ref'] = $fmax;
+        }
+        $double = null;
+        foreach ($se as $id => $y) if ($id !== $s['id'] && ($y['source'] ?? '') !== 'pont' && $y['date'] === $s['date'] && $min($y) !== null && $min($s) !== null
+            && abs($min($y) - $min($s)) <= 2 && abs($y['duree_s'] - $s['duree_s']) <= 120) { $double = $id; break; }
+        if ($double !== null) {
+            $base = $se[$double];
+            foreach ($s as $k => $v) if (!isset($base[$k]) || in_array($k, ['fc_courbe', 'fc_pas_s'], true)) $base[$k] = $v;
+            $base['id'] = $double; $se[$double] = $base;
+        } else $se[$s['id']] = $s;
+        $n++;
+    }
+    $etat['seances'] = array_values($se);
+    return $n;
+}
