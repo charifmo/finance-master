@@ -25,7 +25,7 @@ const jours = {};
 for (let i = 0; i < 75; i++) { const d = new Date(Date.UTC(2026, 10, 28) - i * 86400000).toISOString().slice(0, 10); jours[d] = { samsung: { pas: 5000 + i } }; }
 jours['2026-11-28'] = { samsung: { pas: 9876, sommeil_min: 401, sommeil_profond_min: 72, sommeil_leger_min: 228, sommeil_rem_min: 101, sommeil_eveil_min: 24, coucher_min: 1395, reveil_min: 420, kcal_mangees: 950, prot_g: 63, glu_g: 40, lip_g: 55 },
     nutrition_hc: [{ h: '08:10', moment: 'petit-dejeuner', nom: 'Omelette', kcal: 310 }, { h: '13:05', moment: 'dejeuner', nom: 'Tajine poulet', kcal: 640 }] };
-fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' }, journal: jours, seances: [{ id: 'hc_1', date: '2026-11-28', heure: '08:39', nom: 'Marche', duree_s: 1974, distance_m: 2580, fc_moy: 91, fc_max: 103, fc_courbe: [85, 88, 92, 95, 103, 99, 90], fc_pas_s: 300, source: 'pont' }], sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
+fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' }, journal: jours, seances: [{ id: 'hc_1', date: '2026-11-28', heure: '08:39', nom: 'Marche', duree_s: 1974, distance_m: 2580, fc_moy: 91, fc_max: 103, fc_courbe: [85, 88, 92, 95, 103, 99, 90], vitesse_courbe: [4.2, 4.6, 4.8, 5.1, 4.9, 4.7, 4.4], vitesse_max_kmh: 5.1, pas: 3367, kcal: 265, fc_pas_s: 300, source: 'pont', appli: 'com.sec.android.app.shealth' }, { id: 'hc_2', date: '2026-11-27', heure: '18:00', nom: 'Marche', duree_s: 1200, distance_m: 1400, source: 'pont' }], sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
 const port = 25000 + Math.floor(Math.random() * 3000);
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_SAMSUNG_TOKEN: 'jeton-test' }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/sante/`;
@@ -71,6 +71,10 @@ try {
     v('  → un clic sur un jour l’ouvre', await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.dateJour) === '2026-11-20');
     await page.click('[data-seance][data-id="hc_1"] button');
     v('E. une séance du pont : détail et courbe de FC (85 à 103 bpm)', await page.isVisible('[data-seance-courbe] polyline') && /85 à 103 bpm/.test(await page.textContent('[data-seance-courbe]')));
+    const det = await page.textContent('[data-seance][data-id="hc_1"] [data-seance-detail]');
+    v('  → vitesse max, kcal/h, cadence (pas/min), longueur de pas, courbes FC + vitesse, source « Samsung Health »', /Vitesse max/.test(det) && /pas\/min/.test(det) && /Longueur de pas/.test(det) && /kcal\/h/.test(det) && (await page.$$('[data-seance][data-id="hc_1"] [data-seance-courbe] polyline')).length === 2 && /Samsung Health/.test(det), det.slice(0, 300));
+    await page.click('[data-seance][data-id="hc_2"] button');
+    v('  → une séance sans montre : « FC non mesurée » dit clairement', await page.isVisible('[data-seance][data-id="hc_2"] [data-seance-sans-fc]'));
     v('D. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
 finally {

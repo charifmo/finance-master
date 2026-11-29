@@ -62,7 +62,10 @@ object Envoi {
                         x.distanceM?.let { put("distance_m", Math.round(it)) }; x.pas?.let { put("pas", it) }; x.kcal?.let { put("kcal", Math.round(it)) }
                         x.fcMoy?.let { put("fc_moy", it) }; x.fcMin?.let { put("fc_min", it) }; x.fcMax?.let { put("fc_max", it) }
                         x.vitesseMaxKmh?.let { put("vitesse_max_kmh", Math.round(it * 10) / 10.0) }; x.deniveleM?.let { put("denivele_m", Math.round(it)) }
-                        if (x.fcCourbe.isNotEmpty()) { put("fc_courbe", JSONArray(x.fcCourbe)); put("fc_pas_s", x.pasSec) }
+                        put("fc_pas_s", x.pasSec)
+                        if (x.fcCourbe.isNotEmpty()) put("fc_courbe", JSONArray(x.fcCourbe))
+                        if (x.vitesseCourbe.isNotEmpty()) put("vitesse_courbe", JSONArray(x.vitesseCourbe))
+                        if (x.source.isNotEmpty()) put("appli", x.source)
                     })
             } }).toString()
     }
@@ -105,4 +108,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.2" }
+object BuildConfigVersion { const val NOM = "1.3" }

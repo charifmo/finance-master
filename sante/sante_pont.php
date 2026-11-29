@@ -133,6 +133,12 @@ function sante_pont_seances(array &$etat, array $liste): int {
         $s = sante_norm_seance(['source' => 'pont'] + (array)$x);
         if (!$s) continue;
         if (!empty($s['distance_m']) && empty($s['vitesse_kmh'])) $s['vitesse_kmh'] = round($s['distance_m'] / $s['duree_s'] * 3.6, 1);
+        //  v1.37 — ce qui manque se déduit des courbes (jamais inventé : seulement si la courbe existe)
+        if (!empty($s['fc_courbe'])) {
+            $s['fc_moy'] = $s['fc_moy'] ?? (int)round(array_sum($s['fc_courbe']) / count($s['fc_courbe']));
+            $s['fc_min'] = $s['fc_min'] ?? min($s['fc_courbe']); $s['fc_max'] = $s['fc_max'] ?? max($s['fc_courbe']);
+        }
+        if (!empty($s['vitesse_courbe']) && empty($s['vitesse_max_kmh'])) $s['vitesse_max_kmh'] = max($s['vitesse_courbe']);
         if ($fmax && !empty($s['fc_courbe'])) {
             $z = [0, 0, 0, 0, 0];
             foreach ($s['fc_courbe'] as $b) { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }

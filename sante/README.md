@@ -303,3 +303,11 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
   accord séance par séance).
 - **Open Food Facts** : moteur rapide (search.openfoodfacts.org) d'abord, recherche classique ensuite ; curl ;
   l'erreur exacte est dite. La recherche part toute seule dès 3 lettres quand la base locale a moins de 8 résultats.
+
+## v1.37 — Séances complètes (Pont 1.3)
+
+- Pont 1.3 : chaque mesure d'une séance demandée à part (une autorisation manquante ne vide plus toute la séance),
+  courbe de vitesse, appli source.
+- Serveur : FC moyenne / min / max et vitesse max déduites des courbes quand elles manquent.
+- Détail : vitesse max, kcal/h, cadence, longueur de pas, double courbe FC + vitesse avec axes, « FC non mesurée »
+  pour une séance sans montre, source.

@@ -11,6 +11,7 @@ import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -65,6 +66,7 @@ object Lecteur {
         val id: String, val debut: Instant, val fin: Instant, val type: Int, val nom: String,
         var distanceM: Double? = null, var pas: Long? = null, var kcal: Double? = null, var fcMoy: Long? = null, var fcMin: Long? = null, var fcMax: Long? = null,
         var vitesseMaxKmh: Double? = null, var deniveleM: Double? = null, var fcCourbe: List<Int> = emptyList(), var pasSec: Int = 60,
+        var vitesseCourbe: List<Double> = emptyList(), var source: String = "",
     )
     /** les séances lues par le dernier lire() (envoyées avec les jours) */
     val seances = mutableListOf<Seance>()
@@ -182,15 +184,14 @@ object Lecteur {
                 val nom = s.title?.takeIf { it.isNotBlank() } ?: NOMS_SEANCE[s.exerciseType] ?: "Séance"
                 val x = Seance(s.metadata.id, s.startTime, s.endTime, s.exerciseType, nom.take(40))
                 val f = TimeRangeFilter.between(s.startTime, s.endTime)
-                try {
-                    val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL, DistanceRecord.DISTANCE_TOTAL, ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
-                        TotalCaloriesBurnedRecord.ENERGY_TOTAL, HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX, SpeedRecord.SPEED_MAX,
-                        ElevationGainedRecord.ELEVATION_GAINED_TOTAL), f))
-                    x.pas = r[StepsRecord.COUNT_TOTAL]; x.distanceM = r[DistanceRecord.DISTANCE_TOTAL]?.inMeters
-                    x.kcal = r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: r[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
-                    x.fcMoy = r[HeartRateRecord.BPM_AVG]; x.fcMin = r[HeartRateRecord.BPM_MIN]; x.fcMax = r[HeartRateRecord.BPM_MAX]
-                    x.vitesseMaxKmh = r[SpeedRecord.SPEED_MAX]?.inKilometersPerHour; x.deniveleM = r[ElevationGainedRecord.ELEVATION_GAINED_TOTAL]?.inMeters
-                } catch (e: Exception) { if (manques.none { it.startsWith("détail des séances") }) manques += "détail des séances (${e.javaClass.simpleName})" }
+                //  v1.3 — chaque mesure demandée À PART : une autorisation manquante (vitesse, dénivelé…) ne vide plus toute la séance
+                suspend fun <T : Any> un(m: AggregateMetric<T>): T? = try { client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: Exception) { null }
+                x.pas = un(StepsRecord.COUNT_TOTAL); x.distanceM = un(DistanceRecord.DISTANCE_TOTAL)?.inMeters
+                x.kcal = un(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)?.inKilocalories ?: un(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.inKilocalories
+                x.fcMoy = un(HeartRateRecord.BPM_AVG); x.fcMin = un(HeartRateRecord.BPM_MIN); x.fcMax = un(HeartRateRecord.BPM_MAX)
+                x.vitesseMaxKmh = un(SpeedRecord.SPEED_MAX)?.inKilometersPerHour; x.deniveleM = un(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters
+                x.source = s.metadata.dataOrigin.packageName
+                x.pasSec = maxOf(60L, (Duration.between(s.startTime, s.endTime).seconds + 299) / 300).toInt()
                 //  la FC minute par minute (au plus 300 points : au-delà de 5 h, par tranches plus longues)
                 try {
                     val points = lireTout(client, HeartRateRecord::class, s.startTime, s.endTime).flatMap { it.samples }
@@ -200,6 +201,15 @@ object Lecteur {
                         val pas = maxOf(60L, (duree + 299) / 300)
                         x.pasSec = pas.toInt()
                         x.fcCourbe = points.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> l.map { it.beatsPerMinute }.average().toInt() }
+                    }
+                } catch (e: Exception) { }
+                //  v1.3 — la vitesse minute par minute (comme le graphique de Samsung Health)
+                try {
+                    val v = lireTout(client, SpeedRecord::class, s.startTime, s.endTime).flatMap { it.samples }
+                        .filter { it.time >= s.startTime && it.time <= s.endTime }.sortedBy { it.time }
+                    if (v.isNotEmpty()) {
+                        val pas = x.pasSec.toLong()
+                        x.vitesseCourbe = v.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> Math.round(l.map { it.speed.inKilometersPerHour }.average() * 10) / 10.0 }
                     }
                 } catch (e: Exception) { }
                 seances += x
