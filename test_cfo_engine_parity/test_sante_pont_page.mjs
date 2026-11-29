@@ -1,0 +1,80 @@
+/**
+ * Santé v1.33 — LA PAGE ET LE PONT ANDROID, dans un vrai navigateur sur le vrai PHP : les demandes au téléphone depuis le PC
+ * (synchroniser, tout l'historique, intervalle), l'historique reçu (tableau), les phases du sommeil et les aliments notés
+ * dans Samsung Health. Décor FICTIF.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+const ICI = path.dirname(fileURLToPath(import.meta.url)), RACINE = path.resolve(ICI, '..');
+const require = createRequire(import.meta.url);
+let ko = 0;
+const v = (t, ok, d = '') => { if (!ok) ko++; console.log(`  ${ok ? '✅' : '❌'} ${t.padEnd(90)} ${ok ? '' : (typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 400)}`); };
+console.log('\n  SANTÉ — LA PAGE ET LE PONT ANDROID (historique, sommeil détaillé, aliments, demandes du PC)\n  ' + '─'.repeat(90));
+const essai = (f) => { try { return f(); } catch { return null; } };
+const pw = essai(() => require('playwright-core')), vueJs = essai(() => require.resolve('vue/dist/vue.global.js'));
+const chartJs = path.join(RACINE, 'node_modules/chart.js/dist/chart.umd.js');
+const chromium = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
+if (!pw || !vueJs || !fs.existsSync(chartJs) || !fs.existsSync(chromium)) { console.log('  ⏭️  ignoré (playwright-core, vue, chart.js ou Chromium absent)'); process.exit(0); }
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sante-pont-')), DATA = path.join(tmp, 'sante_data.json'), CMD = path.join(tmp, 'sante_pont_commande.json');
+const jours = {};
+for (let i = 0; i < 75; i++) { const d = new Date(Date.UTC(2026, 10, 28) - i * 86400000).toISOString().slice(0, 10); jours[d] = { samsung: { pas: 5000 + i } }; }
+jours['2026-11-28'] = { samsung: { pas: 9876, sommeil_min: 401, sommeil_profond_min: 72, sommeil_leger_min: 228, sommeil_rem_min: 101, sommeil_eveil_min: 24, coucher_min: 1395, reveil_min: 420, kcal_mangees: 950, prot_g: 63, glu_g: 40, lip_g: 55 },
+    nutrition_hc: [{ h: '08:10', moment: 'petit-dejeuner', nom: 'Omelette', kcal: 310 }, { h: '13:05', moment: 'dejeuner', nom: 'Tajine poulet', kcal: 640 }] };
+fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' }, journal: jours, sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
+const port = 25000 + Math.floor(Math.random() * 3000);
+const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_SAMSUNG_TOKEN: 'jeton-test' }, stdio: 'ignore' });
+const U = `http://127.0.0.1:${port}/sante/`;
+for (let i = 0; i < 50; i++) { try { await fetch(U + 'biomarqueurs.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--no-sandbox'] });
+const erreurs = [];
+const message = (re) => (page) => page.waitForFunction((src) => new RegExp(src).test((document.querySelector('[data-pont-message]') || {}).textContent || ''), re, { timeout: 8000 });
+try {
+    const page = await browser.newPage({ viewport: { width: 1300, height: 1000 } });
+    page.on('pageerror', e => erreurs.push(String(e)));
+    await page.route('https://unpkg.com/**', r => r.fulfill({ body: fs.readFileSync(vueJs), contentType: 'text/javascript' }));
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', r => r.fulfill({ body: fs.readFileSync(chartJs), contentType: 'text/javascript' }));
+    await page.route('https://cdn.tailwindcss.com/**', r => r.fulfill({ body: '', contentType: 'text/javascript' }));
+    //  le mot de passe du site (Caddy) n'existe pas ici : le navigateur l'envoie tout seul en production, on l'ajoute ici
+    await page.route('**/sante_pont_commande.php', r => r.continue({ headers: { ...r.request().headers(), authorization: 'Basic ' + Buffer.from('testeur:x').toString('base64') } }));
+    await page.goto(U, { waitUntil: 'load' });
+    await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && !document.querySelector('[data-statut-sauvegarde]').textContent.includes('chargement'); }, null, { timeout: 20000 });
+    await page.evaluate(() => { document.querySelector('#app').__vue_app__._instance.setupState.dateJour = '2026-11-28'; });
+    await page.waitForTimeout(200);
+    const mes = await page.textContent('[data-mesures-jour]');
+    v('A. mesures du jour : sommeil 6 h 41 (23:15 → 7:00), phases profond 1 h 12 / paradoxal 1 h 41 / éveil 24 min', /6 h 41 \(23:15 → 7:00\)/.test(mes) && /profond 1 h 12/.test(mes) && /paradoxal 1 h 41/.test(mes) && /éveil 24 min/.test(mes), mes);
+    v('  → mangé 950 kcal (P 63 · G 40 · L 55) et la liste des aliments : omelette 8:10, tajine 13:05', /950 kcal · P 63 g · G 40 g · L 55 g/.test(mes) && /08:10\s*Omelette/.test(await page.textContent('[data-aliments-hc]')) && /Tajine poulet/.test(mes), mes);
+
+    await page.click('[data-onglet="poids"]');
+    const pontTxt = await page.textContent('[data-pont]');
+    v('B. onglet Samsung : le bloc « Pont Santé » (v1.1, SM-TEST), HC Webhook replié dessous', /Pont Santé/.test(pontTxt) && /v1\.1 · SM-TEST/.test(pontTxt) && !(await page.$eval('[data-hc-webhook]', d => d.open)), pontTxt.slice(0, 200));
+    await page.click('[data-pont-synchro]');
+    await message('Demandé')(page);
+    const cmd = JSON.parse(fs.readFileSync(CMD, 'utf8'));
+    v('  → « Synchroniser maintenant » (depuis le PC) : la demande est rangée pour le téléphone, « sous 15 min »', !!cmd.demande && /sous 15 min/.test(await page.textContent('[data-pont-message]')), cmd);
+    await page.click('[data-pont-historique]');
+    await message('historique')(page);
+    await page.selectOption('[data-pont-intervalle]', '30');
+    await message('30 min')(page);
+    const cmd2 = JSON.parse(fs.readFileSync(CMD, 'utf8'));
+    v('  → « Récupérer tout l’historique » et « toutes les 30 min » : rangés aussi', !!cmd2.historique && cmd2.intervalle_min === 30, cmd2);
+
+    const lignes = await page.$$eval('[data-histo-jour]', l => l.map(x => x.getAttribute('data-histo-jour')));
+    v('C. l’historique reçu : 75 jours, le plus récent en tête, 60 affichés puis « voir plus »', lignes.length === 60 && lignes[0] === '2026-11-28' && /75 jours/.test(await page.textContent('[data-historique-hc] summary')) && await page.isVisible('[data-histo-plus]'), lignes.slice(0, 3));
+    await page.click('[data-histo-plus]');
+    v('  → « voir 60 jours de plus » : les 75', (await page.$$('[data-histo-jour]')).length === 75);
+    await page.click('[data-histo-jour="2026-11-20"]');
+    v('  → un clic sur un jour l’ouvre', await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.dateJour) === '2026-11-20');
+    v('D. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
+} catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
+finally {
+    await browser.close(); php.kill();
+    for (const f of fs.readdirSync(tmp)) { const p = path.join(tmp, f); if (fs.statSync(p).isFile()) fs.unlinkSync(p); }
+}
+console.log('  ' + '─'.repeat(90));
+console.log(`  ${ko ? '❌ ÉCHEC' : '✅ TOUT PASSE'} — ${ko} contrôle(s) en échec\n`);
+process.exit(ko ? 1 : 0);

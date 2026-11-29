@@ -258,3 +258,16 @@ Workflow n8n du Médecin-Chef IA (Telegram « Telegram santé account », lectur
 indexation des fichiers Santé de Google Drive, lecture des captures Samsung Health.
 
 Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
+
+## v1.33 — Tout Health Connect, avec l'historique ; la synchro pilotée depuis le PC
+
+- **Pont Santé 1.1** (android-pont/) : bouton « Récupérer tout l'historique » (tranches de 30 jours, du plus récent au
+  plus ancien, jusqu'à 120 jours vides d'affilée ou 10 ans ; reprend où il s'était arrêté). Autorisation Health Connect
+  « Accès à l'historique » demandée (sans elle, Android limite à 30 jours avant l'installation).
+- **Sommeil détaillé** : phases (profond, léger, paradoxal, éveil), heure de coucher et de réveil.
+- **Alimentation** : ce qui est noté dans Samsung Health (NutritionRecord) — totaux du jour (kcal, P/G/L, fibres, sucres)
+  et la liste des aliments par heure (`journal[date].nutrition_hc`, remplacée à chaque envoi).
+- **Demandes du PC** (`sante_pont_commande.php`, `sante_pont_commande.json` à côté des données) : « Synchroniser
+  maintenant », « Récupérer tout l'historique », intervalle (15 min à 24 h). Le téléphone vérifie toutes les 15 min
+  (minimum d'Android en tâche de fond).
+- Onglet Samsung : bloc « Pont Santé » (HC Webhook replié dessous), tableau « Historique reçu du téléphone ».
