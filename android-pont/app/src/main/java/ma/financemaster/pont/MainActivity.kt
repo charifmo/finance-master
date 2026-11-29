@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var droits: TextView
     private lateinit var auto: TextView
     private lateinit var histo: TextView
+    private lateinit var histoTache: TextView
 
     private val demande = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { lifecycleScope.launch { rafraichir() } }
 
@@ -85,10 +86,13 @@ class MainActivity : ComponentActivity() {
         col.addView(aide("Pas, sommeil détaillé, alimentation, poids… depuis la plus ancienne donnée de Health Connect (tranches de 30 jours, peut prendre plusieurs minutes, continue appli fermée). Aussi déclenchable depuis l'appli Santé sur le PC."))
         histo = aide("")
         col.addView(histo)
-        col.addView(bouton("Récupérer tout l'historique") {
+        histoTache = aide("")
+        col.addView(histoTache)
+        col.addView(bouton("Récupérer / reprendre l'historique") {
             if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 7)
             Synchro.relancerHistorique(this); lifecycleScope.launch { rafraichir() }
         })
+        col.addView(bouton("Recommencer l'historique depuis le début") { Synchro.relancerHistorique(this, depuisLeDebut = true); lifecycleScope.launch { rafraichir() } })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(248, 250, 252)); addView(col) })
         Synchro.planifier(this)
@@ -103,6 +107,7 @@ class MainActivity : ComponentActivity() {
         auto.text = "Automatique toutes les " + (if (iv % 60 == 0) "${iv / 60} h" else "$iv min") + " (réglable dans l'appli Santé, onglet Samsung). " +
             "Le téléphone vérifie toutes les 15 min si le PC demande une synchro. Les 30 derniers jours sont renvoyés à chaque fois : un jour reçu remplace le jour."
         histo.text = r.histoEtat.ifEmpty { "Pas encore récupéré." }
+        histoTache.text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Synchro.etatTacheHistorique(this@MainActivity) }
         val dispo = HealthConnectClient.getSdkStatus(this)
         if (dispo != HealthConnectClient.SDK_AVAILABLE) { droits.text = "Health Connect n'est pas disponible (installez ou mettez à jour Health Connect)."; return }
         val accordes = HealthConnectClient.getOrCreate(this).permissionController.getGrantedPermissions()
