@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.37"></script>
-    <script src="sante_import.js?v=1.37"></script>
-    <script src="sante_samsung.js?v=1.37"></script>
-    <script src="sante_protocole.js?v=1.37"></script>
+    <script src="sante_calculs.js?v=1.38"></script>
+    <script src="sante_import.js?v=1.38"></script>
+    <script src="sante_samsung.js?v=1.38"></script>
+    <script src="sante_protocole.js?v=1.38"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
@@ -121,8 +121,9 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" data-statut-synchro @click="onglet = 'poids'" class="text-xs font-black px-3 py-1.5 rounded-full border" :class="fraicheurSync.classe">{{ fraicheurSync.texte }}</button>
-                    <div class="inline-flex rounded-full border border-slate-200 bg-white p-0.5 text-xs font-black" role="group" aria-label="Période des courbes" data-periode>
-                        <button v-for="p in [7, 30, 90]" :key="p" type="button" :data-periode-choix="p" @click="periodePilotage = p" class="px-3 py-1 rounded-full" :class="periodePilotage === p ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ p }} j</button>
+                    <div class="inline-flex flex-wrap rounded-full border border-slate-200 bg-white p-0.5 text-xs font-black" role="group" aria-label="Période des courbes" data-periode>
+                        <button v-for="[p, lib] in PERIODES_PILOTAGE" :key="p" type="button" :data-periode-choix="p" @click="periodePilotage = p" class="px-2.5 py-1 rounded-full" :class="periodePilotage === p ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
+                        <button type="button" data-periode-choix="perso" @click="ouvrirPeriodePerso" class="px-2.5 py-1 rounded-full" :class="periodePilotage === 'perso' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">📅 Dates…</button>
                     </div>
                 </div>
             </div>
@@ -159,12 +160,41 @@
                 <p v-if="!journeeHeures.aDonnees" class="text-xs text-slate-500">Pas encore de mesures détaillées pour ce jour<span v-if="dateJour === aujourdhui()"> : la journée commence, ou le téléphone ne les a pas encore envoyées</span>. Le détail heure par heure est gardé 8 jours.</p>
             </div>
 
-            <!-- les courbes -->
-            <div class="grid lg:grid-cols-2 gap-5" data-courbes>
-                <div class="carte p-4"><h3 class="font-black text-emerald-900 text-sm mb-2">🚶 Activité — pas par jour</h3><div class="relative" style="height: 14rem"><canvas id="graphActivite"></canvas></div></div>
-                <div class="carte p-4"><h3 class="font-black text-emerald-900 text-sm mb-2">⚖️ Poids</h3><div class="relative" style="height: 14rem"><canvas id="graphPoidsPilotage"></canvas></div></div>
-                <div class="carte p-4"><h3 class="font-black text-emerald-900 text-sm mb-2">😴 Sommeil et ❤️ fréquence cardiaque au repos</h3><div class="relative" style="height: 14rem"><canvas id="graphSommeil"></canvas></div></div>
-                <div class="carte p-4"><h3 class="font-black text-emerald-900 text-sm mb-2">🔥 Bilan énergétique et ✅ protocole suivi</h3><div class="relative" style="height: 14rem"><canvas id="graphEnergie"></canvas></div></div>
+            <!-- v1.38 — LES COURBES INTERACTIVES : période, regroupement, zoom (glisser), déplacement — les graphes bougent ensemble -->
+            <div class="carte p-3 flex flex-wrap items-center gap-2 text-xs sticky top-14 z-20" data-outils-courbes>
+                <div v-if="periodePilotage === 'perso'" class="flex items-center gap-1" data-periode-perso>
+                    <label class="font-bold">du <input type="date" v-model="periodePerso.du" :max="periodePerso.au || aujourdhui()" class="border rounded px-1 py-0.5"></label>
+                    <label class="font-bold">au <input type="date" v-model="periodePerso.au" :min="periodePerso.du" :max="aujourdhui()" class="border rounded px-1 py-0.5"></label>
+                </div>
+                <span class="font-bold text-slate-500">Grouper :</span>
+                <div class="inline-flex rounded-full border border-slate-200 p-0.5 font-black" data-groupe>
+                    <button v-for="[g, lib] in GROUPES_PILOTAGE" :key="g" type="button" :data-groupe-choix="g" @click="groupePilotage = g" class="px-2 py-0.5 rounded-full" :class="groupePilotage === g ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
+                </div>
+                <span class="mx-1 h-4 w-px bg-slate-200"></span>
+                <button type="button" data-zoom-moins @click="zoomer(2)" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50" title="Dézoomer">−</button>
+                <button type="button" data-zoom-plus @click="zoomer(0.5)" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50" title="Zoomer">+</button>
+                <button type="button" data-zoom-gauche @click="deplacer(-1)" :disabled="!zoomActif" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50 disabled:opacity-30" title="Plus ancien">◀</button>
+                <button type="button" data-zoom-droite @click="deplacer(1)" :disabled="!zoomActif" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50 disabled:opacity-30" title="Plus récent">▶</button>
+                <button v-if="zoomActif" type="button" data-zoom-reset @click="reinitZoom" class="px-2 py-0.5 rounded bg-emerald-600 text-white font-black">⟲ Toute la période</button>
+                <span class="text-slate-500 tabnum" data-fenetre>{{ fenetrePilotage.texte }}</span>
+                <span class="ml-auto text-slate-400 hidden xl:inline" title="Glissez sur un graphique pour zoomer · double-clic = toute la période">↔ glisser = zoom · double-clic = tout</span>
+            </div>
+            <div class="grid lg:grid-cols-2 gap-4" data-courbes>
+                <div v-for="g in GRAPHES_PILOTAGE" :key="g.id" class="carte p-4">
+                    <div class="flex items-baseline justify-between gap-2 mb-1"><h3 class="font-black text-emerald-900 text-sm">{{ g.titre }}</h3><span class="text-[11px] text-slate-500 tabnum" :data-resume-graphe="g.id">{{ resumesGraphes[g.id] || '' }}</span></div>
+                    <div class="relative select-none" style="height: 16rem"><canvas :id="g.id" style="touch-action: pan-y"></canvas><div class="absolute top-0 bottom-6 bg-emerald-500/15 border-x-2 border-emerald-500 pointer-events-none hidden" :data-selection="g.id"></div></div>
+                </div>
+            </div>
+            <!-- l'explorateur : n'importe quelles mesures, sur la même période -->
+            <div class="carte p-4 space-y-2" data-explorateur>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-black text-emerald-900 text-sm mr-auto">🔬 Explorateur — comparez n’importe quelles mesures</h3>
+                    <span class="text-[11px] text-slate-500">jusqu’à 3 courbes</span>
+                </div>
+                <div class="flex flex-wrap gap-1 text-[11px]">
+                    <button v-for="m in MESURES_EXPLO" :key="m.id" type="button" :data-explo="m.id" @click="basculerExplo(m.id)" class="px-2 py-0.5 rounded-full border font-bold" :class="explo.mesures.includes(m.id) ? 'text-white border-transparent' : 'text-slate-600 border-slate-200 hover:bg-slate-50'" :style="explo.mesures.includes(m.id) ? { background: m.couleur } : {}">{{ m.nom }}</button>
+                </div>
+                <div class="relative select-none" style="height: 18rem"><canvas id="graphExplo" style="touch-action: pan-y"></canvas><div class="absolute top-0 bottom-6 bg-emerald-500/15 border-x-2 border-emerald-500 pointer-events-none hidden" data-selection="graphExplo"></div></div>
             </div>
 
             <!-- la journée : le plan (borné en hauteur), la saisie, le bilan, les mesures -->
@@ -1093,7 +1123,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.37';
+        const VERSION = '1.38';
         const ONGLETS = [
             { id: 'pilotage', icone: '🎯', nom: 'Pilotage' }, { id: 'analyses', icone: '🩸', nom: 'Analyses' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
             { id: 'plans', icone: '📋', nom: 'Plans' }, { id: 'poids', icone: '📱', nom: 'Samsung & Poids' }, { id: 'cmo', icone: '🧠', nom: 'Médecin-Chef IA' },
@@ -1907,8 +1937,15 @@ createApp({
         const groupesProto = computed(() => parMoment(suiviProto.value.du_jour));
 
         // ── v1.16 — PILOTAGE : les indicateurs clés et les courbes d'abord (même esprit que le cockpit de Finance) ──
-        const periodePilotage = ref((() => { try { const p = Number(localStorage.getItem('sante_periode_pilotage')); return [7, 30, 90].includes(p) ? p : 30; } catch (_) { return 30; } })());
+        //  v1.38 — périodes jusqu'à tout l'historique, ou des dates choisies ; regroupement jour / semaine / mois ; zoom synchronisé
+        const PERIODES_PILOTAGE = [[7, '7 j'], [30, '30 j'], [90, '3 mois'], [182, '6 mois'], [365, '1 an'], ['tout', 'Tout']];
+        const GROUPES_PILOTAGE = [['auto', 'Auto'], ['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois']];
+        const periodePilotage = ref((() => { try { const v = localStorage.getItem('sante_periode_pilotage'), p = /^\d+$/.test(v || '') ? Number(v) : v; return PERIODES_PILOTAGE.some(([x]) => x === p) || p === 'perso' ? p : 30; } catch (_) { return 30; } })());
         watch(periodePilotage, (p) => { try { localStorage.setItem('sante_periode_pilotage', String(p)); } catch (_) { /* stockage bloqué */ } });
+        const periodePerso = reactive({ du: '', au: '' });
+        const ouvrirPeriodePerso = () => { if (!periodePerso.au) periodePerso.au = dateJour.value; if (!periodePerso.du) periodePerso.du = Cref.value.decaler(periodePerso.au, -59); periodePilotage.value = 'perso'; };
+        const groupePilotage = ref('auto');
+        const zoom = reactive({ a: null, b: null });
         const valeur = (x) => (x === null || x === undefined || x === '' || Number.isNaN(Number(x))) ? null : Number(x);
         const moyenne = (l) => { const v = l.filter(x => x !== null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
         const pasDuJour = (j) => { if (!j) return null; const a = valeur((j.activite || {}).pas), b = valeur((j.samsung || {}).pas); return a === null && b === null ? null : Math.max(a || 0, b || 0); };
@@ -1921,16 +1958,59 @@ createApp({
         const netDuJour = (d) => { const j = etat.journal[d]; if (!j) return null; const k = (j.repas || []).reduce((s, r) => s + Number((r.totaux || {}).kcal || 0), 0); return k ? C.bilanEnergie(k, bmr.value, mesure(d, 'kcal_actives')).net : null; };
         const joursAvant = (fin, n) => { const l = []; for (let k = n - 1; k >= 0; k--) l.push(Cref.value.decaler(fin, -k)); return l; };
         //  les séries de la période (une valeur par jour, null quand rien n'est connu)
+        const premierJour = computed(() => { const d = Object.keys(etat.journal || {}).filter(k => /^\d{4}-/.test(k)).concat((pesees.value || []).map(p => p.date)).sort()[0]; return d || dateJour.value; });
+        const joursDePeriode = () => {
+            const P = periodePilotage.value;
+            if (P === 'perso' && periodePerso.du && periodePerso.au && periodePerso.du <= periodePerso.au) { const l = []; for (let d = periodePerso.du; d <= periodePerso.au && l.length < 4000; d = Cref.value.decaler(d, 1)) l.push(d); return l; }
+            if (P === 'tout') { const n = Math.round((Date.parse(dateJour.value) - Date.parse(premierJour.value)) / 864e5) + 1; return joursAvant(dateJour.value, Math.max(7, Math.min(4000, n))); }
+            return joursAvant(dateJour.value, typeof P === 'number' ? P : 30);
+        };
         const seriesPilotage = computed(() => {
-            const jours = joursAvant(dateJour.value, periodePilotage.value), poidsPar = {};
+            const jours = joursDePeriode(), poidsPar = {};
             pesees.value.forEach(p => { poidsPar[p.date] = p.kg; });
             const S = (k) => jours.map(d => mesure(d, k));
             return { jours, pas: jours.map(d => pasDuJour(etat.journal[d])), poids: jours.map(d => poidsPar[d] ?? null), net: jours.map(netDuJour), taux: jours.map(tauxDuJour),
                      kcal: S('kcal_actives'), sommeil: S('sommeil_min'), fc_repos: jours.map(d => mesure(d, 'fc_repos') ?? mesure(d, 'fc_repos_est')), fc_moy: S('fc_moy'), distance: S('distance_km'), exercice: S('exercice_min'),
                      spo2: S('spo2'), tension_sys: S('tension_sys'), tension_dia: S('tension_dia'), eau: S('hydratation_ml'), vfc: S('vfc_ms'), graisse: S('graisse_pct'),
                      vo2max: S('vo2max'), glycemie: S('glycemie'), tour_taille: S('tour_taille'),
-                     zone2: jours.map(d => valeur(((etat.journal[d] || {}).activite || {}).zone2_min)) };
+                     zone2: jours.map(d => valeur(((etat.journal[d] || {}).activite || {}).zone2_min)),
+                     profond: S('sommeil_profond_min'), rem: S('sommeil_rem_min'), mange: S('kcal_mangees'), kcal_totales: S('kcal_totales') };
         });
+        //  regroupement : la moyenne par jour de chaque semaine / mois (les jours sans mesure ne comptent pas)
+        const groupeEffectif = computed(() => groupePilotage.value !== 'auto' ? groupePilotage.value : seriesPilotage.value.jours.length > 540 ? 'mois' : seriesPilotage.value.jours.length > 120 ? 'semaine' : 'jour');
+        const MOIS_C = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+        const seriesGroupees = computed(() => {
+            const s = seriesPilotage.value, g = groupeEffectif.value;
+            const cle = (d) => g === 'jour' ? d : g === 'mois' ? d.slice(0, 7) : (() => { const t = new Date(d + 'T12:00:00Z'), w = (t.getUTCDay() + 6) % 7; return Cref.value.decaler(d, -w); })();
+            const cles = [], idx = {};
+            s.jours.forEach((d, i) => { const k = cle(d); if (!(k in idx)) { idx[k] = cles.length; cles.push({ k, jours: [] }); } cles[idx[k]].jours.push(i); });
+            const out = { cles: cles.map(c => c.k), debut: cles.map(c => s.jours[c.jours[0]]), fin: cles.map(c => s.jours[c.jours[c.jours.length - 1]]),
+                          labels: cles.map(c => g === 'jour' ? c.k.slice(8, 10) + '/' + c.k.slice(5, 7) : g === 'mois' ? MOIS_C[+c.k.slice(5, 7) - 1] + ' ' + c.k.slice(2, 4) : 'sem. ' + c.k.slice(8, 10) + '/' + c.k.slice(5, 7)) };
+            Object.keys(s).forEach(k => { if (k === 'jours' || !Array.isArray(s[k])) return; out[k] = cles.map(c => { const v = c.jours.map(i => s[k][i]).filter(x => x !== null && x !== undefined); return v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length * 10) / 10 : null; }); });
+            return out;
+        });
+        watch([periodePilotage, groupeEffectif, () => periodePerso.du, () => periodePerso.au, () => dateJour.value], () => { zoom.a = null; zoom.b = null; });
+        const fenetrePilotage = computed(() => {
+            const G = seriesGroupees.value, n = G.cles.length, a = zoom.a ?? 0, b = Math.min(n - 1, zoom.b ?? n - 1);
+            return { a, b, texte: n ? 'du ' + dateCourte(G.debut[a]) + ' au ' + dateCourte(G.fin[b]) + ' · ' + (b - a + 1) + ' ' + ({ jour: 'jour', semaine: 'semaine', mois: 'mois' })[groupeEffectif.value] + (b - a + 1 > 1 && groupeEffectif.value !== 'mois' ? 's' : '') + (groupeEffectif.value !== 'jour' ? ' (moyenne par jour)' : '') : '' };
+        });
+        const zoomActif = computed(() => zoom.a !== null);
+        const fixerZoom = (a, b) => { const n = seriesGroupees.value.cles.length; a = Math.max(0, Math.round(a)); b = Math.min(n - 1, Math.round(b)); if (b - a < 1) return; if (a === 0 && b === n - 1) { zoom.a = null; zoom.b = null; } else { zoom.a = a; zoom.b = b; } };
+        const zoomer = (f) => { const { a, b } = fenetrePilotage.value, c = (a + b) / 2, l = Math.max(2, (b - a + 1) * f); fixerZoom(c - l / 2, c + l / 2 - 1); };
+        const deplacer = (sens) => { const { a, b } = fenetrePilotage.value, n = seriesGroupees.value.cles.length, l = b - a, pas = Math.max(1, Math.round((l + 1) / 2)) * sens; const a2 = Math.max(0, Math.min(n - 1 - l, a + pas)); fixerZoom(a2, a2 + l); };
+        const reinitZoom = () => { zoom.a = null; zoom.b = null; };
+        //  l'explorateur
+        const MESURES_EXPLO = [
+            { id: 'pas', nom: 'Pas', couleur: '#10b981' }, { id: 'distance', nom: 'Distance (km)', couleur: '#14b8a6' }, { id: 'kcal', nom: 'Calories actives', couleur: '#f97316' },
+            { id: 'kcal_totales', nom: 'Calories totales', couleur: '#ea580c' }, { id: 'mange', nom: 'Calories mangées', couleur: '#d946ef' }, { id: 'net', nom: 'Bilan net', couleur: '#fb7185' },
+            { id: 'exercice', nom: 'Séances (min)', couleur: '#0ea5e9' }, { id: 'sommeil', nom: 'Sommeil (min)', couleur: '#818cf8' }, { id: 'profond', nom: 'Sommeil profond (min)', couleur: '#4338ca' },
+            { id: 'rem', nom: 'Sommeil paradoxal (min)', couleur: '#a855f7' }, { id: 'fc_repos', nom: 'FC au repos', couleur: '#e11d48' }, { id: 'fc_moy', nom: 'FC moyenne', couleur: '#f43f5e' },
+            { id: 'vfc', nom: 'VFC (ms)', couleur: '#be123c' }, { id: 'spo2', nom: 'SpO2 (%)', couleur: '#0891b2' }, { id: 'poids', nom: 'Poids (kg)', couleur: '#0d9488' },
+            { id: 'graisse', nom: 'Masse grasse (%)', couleur: '#ca8a04' }, { id: 'taux', nom: 'Protocole suivi (%)', couleur: '#7c3aed' }, { id: 'tension_sys', nom: 'Tension (sys.)', couleur: '#64748b' },
+            { id: 'vo2max', nom: 'VO₂ max', couleur: '#b45309' }, { id: 'eau', nom: 'Eau (ml)', couleur: '#3b82f6' }];
+        const explo = reactive((() => { try { const m = JSON.parse(localStorage.getItem('sante_explo') || 'null'); if (Array.isArray(m) && m.length) return { mesures: m.slice(0, 3) }; } catch (_) { /* rien */ } return { mesures: ['pas', 'sommeil'] }; })());
+        const basculerExplo = (id) => { const i = explo.mesures.indexOf(id); if (i >= 0) explo.mesures.splice(i, 1); else { explo.mesures.push(id); if (explo.mesures.length > 3) explo.mesures.shift(); } try { localStorage.setItem('sante_explo', JSON.stringify(explo.mesures)); } catch (_) { /* rien */ } };
+        const resumesGraphes = reactive({});
         //  la moyenne des 7 jours AVANT le jour affiché (pour les tendances)
         const moyennes7 = computed(() => {
             const j7 = joursAvant(Cref.value.decaler(dateJour.value, -1), 7), M = (f) => moyenne(j7.map(f));
@@ -2129,13 +2209,30 @@ createApp({
             if (onglet.value !== 'pilotage' || typeof Chart === 'undefined') return;
             Chart.defaults.locale = 'fr-FR';
             await nextTick();
-            const s = seriesPilotage.value, labels = s.jours.map(d => d.slice(8, 10) + '/' + d.slice(5, 7)), obj = etat.profil.pas_objectif || 10000, cible = C.num(etat.objectifs.poids_kg);
+            const G = seriesGroupees.value, { a: za, b: zb } = fenetrePilotage.value, cut = (l) => (l || []).slice(za, zb + 1);
+            const s = {}; Object.keys(G).forEach(k => { s[k] = Array.isArray(G[k]) ? cut(G[k]) : G[k]; }); s.jours = s.cles;
+            const labels = s.labels, obj = etat.profil.pas_objectif || 10000, cible = C.num(etat.objectifs.poids_kg);
+            const moy = (l) => { const v = l.filter(x => x !== null && x !== undefined); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
+            const M = (l, f) => { const m = moy(l); return m === null ? '—' : f(m); };
+            Object.assign(resumesGraphes, { graphActivite: 'moyenne ' + M(s.pas, v => fmt(v)) + ' pas/j', graphPoidsPilotage: (() => { const v = s.poids.filter(x => x !== null); return v.length > 1 ? fmt1(v[0]) + ' → ' + fmt1(v[v.length - 1]) + ' kg (' + (v[v.length - 1] - v[0] >= 0 ? '+' : '') + fmt1(v[v.length - 1] - v[0]) + ')' : v.length ? fmt1(v[0]) + ' kg' : ''; })(),
+                                            graphSommeil: 'moyenne ' + M(s.sommeil, v => duree(v)) + ' · FC repos ' + M(s.fc_repos, v => fmt(v)), graphEnergie: 'bilan moyen ' + M(s.net, v => fmt(v)) + ' kcal/j' });
+            //  glisser sur un graphe = zoomer (tous les graphes suivent) ; double-clic = toute la période
+            const brancher = (cv, ch) => {
+                const sel = document.querySelector('[data-selection="' + cv.id + '"]'); let x0 = null;
+                const idx = (x) => Math.max(0, Math.min(labels.length - 1, Math.round(ch.scales.x.getValueForPixel(x))));
+                cv.onpointerdown = (e) => { if (e.button !== 0) return; x0 = e.offsetX; if (sel) { sel.style.left = x0 + 'px'; sel.style.width = '0px'; sel.classList.remove('hidden'); } };
+                cv.onpointermove = (e) => { if (x0 === null || !sel) return; sel.style.left = Math.min(x0, e.offsetX) + 'px'; sel.style.width = Math.abs(e.offsetX - x0) + 'px'; };
+                const fin = (e) => { if (x0 === null) return; const x1 = e.offsetX, i0 = idx(Math.min(x0, x1)), i1 = idx(Math.max(x0, x1)); x0 = null; if (sel) sel.classList.add('hidden'); if (Math.abs(x1 - (e.offsetX)) >= 0 && i1 - i0 >= 1) fixerZoom(za + i0, za + i1); };
+                cv.onpointerup = fin; cv.onpointerleave = (e) => { if (x0 !== null) fin(e); };
+                cv.ondblclick = reinitZoom;
+            };
             const base = { animation: false, responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
                            plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } } }, scales: { x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } } } };
             const faire = (id, data, scales) => {
                 const cv = document.getElementById(id); if (!cv) return;
                 if (graphsPilotage[id]) graphsPilotage[id].destroy();
                 graphsPilotage[id] = new Chart(cv, { type: 'bar', data: { labels, datasets: data }, options: { ...base, scales: { ...base.scales, ...scales } } });
+                brancher(cv, graphsPilotage[id]);
             };
             const J = journeeHeures.value, cvJ = document.getElementById('graphJournee');
             if (graphsPilotage.graphJournee) { graphsPilotage.graphJournee.destroy(); delete graphsPilotage.graphJournee; }
@@ -2160,8 +2257,14 @@ createApp({
                 { type: 'bar', label: 'Bilan net (kcal)', data: s.net, backgroundColor: s.net.map(v => v !== null && v > 0 ? '#fda4af' : '#6ee7b7'), borderRadius: 3, yAxisID: 'y', order: 2 },
                 { type: 'line', label: (protocole.value ? 'Protocole' : 'Checklist') + ' suivi (%)', data: s.taux, borderColor: '#7c3aed', backgroundColor: '#7c3aed', spanGaps: true, tension: 0.25, pointRadius: 2, yAxisID: 'y1', order: 1 }],
                 { y: { ticks: { font: { size: 10 } } }, y1: { position: 'right', min: 0, max: 100, grid: { display: false }, ticks: { font: { size: 10 } } } });
+            //  l'explorateur : un axe par mesure (échelles différentes), à gauche puis à droite
+            const ex = explo.mesures.map(id => MESURES_EXPLO.find(m => m.id === id)).filter(Boolean);
+            const echelles = {}; ex.forEach((m, i) => { echelles['y' + i] = { position: i % 2 ? 'right' : 'left', display: true, grid: { display: i === 0 }, ticks: { font: { size: 10 }, color: m.couleur }, beginAtZero: !['poids', 'fc_repos', 'fc_moy', 'spo2', 'graisse', 'vo2max', 'tension_sys'].includes(m.id) }; });
+            faire('graphExplo', ex.map((m, i) => ({ type: ex.length === 1 || i > 0 ? 'line' : 'bar', label: m.nom, data: s[m.id] || [], borderColor: m.couleur, backgroundColor: i === 0 && ex.length > 1 ? m.couleur + '99' : m.couleur, spanGaps: true, tension: 0.25, pointRadius: labels.length > 60 ? 0 : 2, borderWidth: 2, yAxisID: 'y' + i, borderRadius: 3 })), echelles);
         };
-        watch([onglet, seriesPilotage, journeeHeures, () => etat.objectifs.poids_kg, () => etat.profil.pas_objectif], dessinerPilotage);
+        watch([onglet, seriesGroupees, fenetrePilotage, journeeHeures, () => etat.objectifs.poids_kg, () => etat.profil.pas_objectif, () => explo.mesures.join()], dessinerPilotage);
+        //  les 4 graphes du Pilotage (le gabarit les répète)
+        const GRAPHES_PILOTAGE = [{ id: 'graphActivite', titre: '🚶 Activité — pas' }, { id: 'graphPoidsPilotage', titre: '⚖️ Poids' }, { id: 'graphSommeil', titre: '😴 Sommeil et ❤️ FC au repos' }, { id: 'graphEnergie', titre: '🔥 Bilan énergétique et ✅ protocole' }];
         const detailsOuverts = reactive({});
         //  v1.19 — les détails (menu d'un repas, prises, consignes) sont affichés d'office ; un bouton les masque (retenu)
         const afficherDetails = ref((() => { try { return localStorage.getItem('sante_details') !== 'non'; } catch (_) { return true; } })());
@@ -2436,7 +2539,7 @@ createApp({
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,
                  valeursSuspectes, docsOuverts, basculerDocs, nbValeursTotal, verifierBilanIA, accepterBilanIA, refuserBilanIA, toutAccepterBilanIA, texteBilan, apercus, apercusPrets, lectureEnCours, messageBilan, survolDepot, ICONES, lireFichiersBilan, analyserBilan, retirerApercu, retirerValeurApercu, lireApercu, ajouterApercu, ajouterTous,
                  editionTable, docSurligne, sourceValeur, groupesBilan, bilansRecents, nbDocuments, lignesOuvertes, bornesTexte, aConfirmer, confirmer, supprimerValeur, supprimerDocument, supprimerBilan, nettoyage, messageNettoyage, toutEffacer,
-                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, duree, courbeFc, courbeSerie, NOMS_APPLIS, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
+                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, PERIODES_PILOTAGE, GROUPES_PILOTAGE, groupePilotage, periodePerso, ouvrirPeriodePerso, fenetrePilotage, zoomActif, zoomer, deplacer, reinitZoom, MESURES_EXPLO, explo, basculerExplo, resumesGraphes, GRAPHES_PILOTAGE, kpis, mesuresJour, duree, courbeFc, courbeSerie, NOMS_APPLIS, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
                  triPar, basculerJour, supprimerTri, estCorrige, triCorrections, enregistrerProtocole, oublierLecon, reglesParSection, supprimerProtocole, verif, verifierAvecIA, accepterIA, refuserIA, toutAccepterIA, groupesDuJour, semaineGrille, cocherPlan, editeurPlan, ouvrirEditeurPlan, importerPlan, lireTextePlan, ajouterElementPlan, enregistrerPlan, supprimerPlan,
                  repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, typesAliments, cuisinesAliments, tousAliments, rechAliment, resultatsAliments, ajouterAuRepas, noterEnUnClic, off, chercherOff, garderProduit, ajouterProduit, oublierProduit, platForm, platItems, platTotaux, platPoids, enregistrerPlat, modifierPlat, supprimerPlat, resumePlat, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
                  cmoUrl, sauverCmoUrl, LIB_HC, cmoMessages, cmoQuestion, cmoAttente, demanderCmo, envoyerCmo, nouvelleConversationCmo, copierCmo, cmoFil, cmoChamp, cmoCopie, estMobile, CMO_SUGGESTIONS,

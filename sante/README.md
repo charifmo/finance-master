@@ -311,3 +311,10 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
 - Serveur : FC moyenne / min / max et vitesse max déduites des courbes quand elles manquent.
 - Détail : vitesse max, kcal/h, cadence, longueur de pas, double courbe FC + vitesse avec axes, « FC non mesurée »
   pour une séance sans montre, source.
+
+## v1.38 — Les courbes interactives du Pilotage
+
+- Périodes : 7 j, 30 j, 3 mois, 6 mois, 1 an, tout l'historique, ou des dates choisies.
+- Regroupement jour / semaine / mois (auto : semaine au-delà de 120 jours, mois au-delà de 540) — moyenne par jour.
+- Zoom : glisser sur un graphique (tous les graphiques suivent), +, −, ◀ ▶, double-clic ou « Toute la période ».
+- Résumé de chaque graphique sur la fenêtre affichée ; explorateur : jusqu'à 3 mesures au choix (20 disponibles), un axe chacune.
