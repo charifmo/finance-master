@@ -121,7 +121,8 @@ class MainActivity : ComponentActivity() {
         val histoOk = Lecteur.PERMISSION_HISTORIQUE in accordes
         droits.text = (if (manquants.isEmpty()) "✓ Toutes les lectures autorisées (y compris en arrière-plan)"
                       else "À autoriser : " + manquants.joinToString(", ") { it.substringAfterLast('.').removePrefix("READ_").lowercase() }) +
-            (if (histoOk) "\n✓ Accès à tout l'historique" else "\n⚠ « Accès à l'historique » non accordé : seulement 30 jours avant l'installation")
+            (if (histoOk) "\n✓ Accès à tout l'historique" else "\n⚠ « Accès à l'historique » non accordé : seulement 30 jours avant l'installation") +
+            (if (Lecteur.PERMISSION_PARCOURS in accordes) "\n✓ Parcours GPS des séances" else "\n⚠ « Itinéraires d'exercice » non accordé : pas de parcours GPS (choisir « Toujours autoriser »)")
     }
 
     @SuppressLint("BatteryLife")
