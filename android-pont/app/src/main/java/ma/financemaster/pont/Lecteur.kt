@@ -84,6 +84,9 @@ object Lecteur {
     val seances = mutableListOf<Seance>()
     /** v1.6 — ce que Health Connect contient vraiment pour la dernière séance lue (affiché dans le Pont) */
     var diagnostic: String = ""
+    /** v1.9 — la séance la plus récente dont Health Connect demande l'accord pour le parcours (pour ouvrir sa fenêtre d'accord) */
+    var seanceSansParcours: String? = null
+    var seanceSansParcoursDebut: Instant = Instant.EPOCH
 
     /**
      * v1.6 — LECTURE FINE : les enregistrements CONTENUS dans la séance (pas la part d'un total de la journée, que renvoie
@@ -263,7 +266,7 @@ object Lecteur {
                             x.parcours = pts.filterIndexed { i, _ -> i % pas == 0 || i == pts.size - 1 }.map { p ->
                                 doubleArrayOf(p.latitude, p.longitude, p.altitude?.inMeters ?: Double.NaN, Duration.between(s.startTime, p.time).seconds.toDouble()) }
                         }
-                        is ExerciseRouteResult.ConsentRequired -> x.parcoursConsentement = true
+                        is ExerciseRouteResult.ConsentRequired -> { x.parcoursConsentement = true; if (seanceSansParcours == null || s.startTime > seanceSansParcoursDebut) { seanceSansParcours = s.metadata.id; seanceSansParcoursDebut = s.startTime } }
                         else -> {}
                     }
                 } catch (e: Exception) { }

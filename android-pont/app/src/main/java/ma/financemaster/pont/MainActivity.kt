@@ -37,6 +37,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var diag: TextView
 
     private val demande = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { lifecycleScope.launch { rafraichir() } }
+    //  v1.9 — la fenêtre d'accord de Health Connect pour le PARCOURS d'une séance (souvent avec « Toujours autoriser » : vaut pour toutes)
+    private val accordParcours = registerForActivityResult(androidx.health.connect.client.contracts.ExerciseRouteRequestContract()) { route ->
+        etat.text = if (route != null) "✓ Parcours autorisé. Si vous avez choisi « Toujours autoriser », appuyez sur « Recommencer l'historique depuis le début » pour récupérer tous les parcours."
+                    else "Parcours non autorisé (ou séance sans parcours GPS)."
+        lifecycleScope.launch { rafraichir() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +79,13 @@ class MainActivity : ComponentActivity() {
         droits = aide("")
         col.addView(droits)
         col.addView(bouton("Autoriser la lecture (Health Connect)") { demande.launch(Lecteur.PERMISSIONS_DEMANDEES) })
+        col.addView(aide("Parcours GPS : Health Connect les accorde souvent séance par séance. Le bouton ci-dessous ouvre sa fenêtre pour votre dernière séance : choisissez « Toujours autoriser » s'il est proposé."))
+        col.addView(bouton("Autoriser les parcours GPS") {
+            val id = r.seanceSansParcours
+            if (id.isEmpty()) etat.text = "Aucune séance en attente d'accord : appuyez d'abord sur « Synchroniser maintenant » (une séance avec GPS doit exister)."
+            else try { accordParcours.launch(id) } catch (e: Exception) { etat.text = "Fenêtre d'accord indisponible sur ce téléphone : utilisez « Ouvrir les réglages Health Connect du Pont »." }
+        })
+        col.addView(bouton("Ouvrir les réglages Health Connect du Pont") { reglagesHealthConnect() })
 
         col.addView(titre("3. Synchro"))
         auto = aide("")
@@ -123,6 +136,17 @@ class MainActivity : ComponentActivity() {
                       else "À autoriser : " + manquants.joinToString(", ") { it.substringAfterLast('.').removePrefix("READ_").lowercase() }) +
             (if (histoOk) "\n✓ Accès à tout l'historique" else "\n⚠ « Accès à l'historique » non accordé : seulement 30 jours avant l'installation") +
             (if (Lecteur.PERMISSION_PARCOURS in accordes) "\n✓ Parcours GPS des séances" else "\n⚠ « Itinéraires d'exercice » non accordé : pas de parcours GPS (choisir « Toujours autoriser »)")
+    }
+
+    /** v1.9 — la page des autorisations du Pont dans Health Connect (« Itinéraires d'exercice » → « Toujours autoriser ») */
+    private fun reglagesHealthConnect() {
+        val essais = listOf(
+            Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(Intent.EXTRA_PACKAGE_NAME, packageName),
+            Intent("androidx.health.ACTION_MANAGE_HEALTH_PERMISSIONS").putExtra(Intent.EXTRA_PACKAGE_NAME, packageName),
+            HealthConnectClient.getHealthConnectManageDataIntent(this),
+        )
+        for (i in essais) { try { startActivity(i); return } catch (e: Exception) { } }
+        etat.text = "Ouvrez Health Connect → Autorisations des applis → Pont Santé → Itinéraires d'exercice → Toujours autoriser."
     }
 
     @SuppressLint("BatteryLife")
