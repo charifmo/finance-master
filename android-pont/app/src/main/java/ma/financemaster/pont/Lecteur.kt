@@ -70,7 +70,7 @@ object Lecteur {
         var vitesseMaxKmh: Double? = null, var deniveleM: Double? = null, var fcCourbe: List<Int> = emptyList(), var pasSec: Int = 60,
         var vitesseCourbe: List<Double> = emptyList(), var source: String = "",
         //  v1.6 — « totales » ou « actives » : quelles calories de la séance ont été lues ; detailGrossier = Samsung n'a écrit que des totaux par journée
-        var kcalType: String = "", var detailGrossier: Boolean = false,
+        var kcalType: String = "", var detailGrossier: Boolean = false, var pasSeance: Boolean = false,
     )
     /** les séances lues par le dernier lire() (envoyées avec les jours) */
     val seances = mutableListOf<Seance>()
@@ -92,7 +92,9 @@ object Lecteur {
         else Fin(meilleur.value.sumOf(valeur), meilleur.value.sumOf { val (a, b) = bornes(it); Duration.between(a, b).seconds } / total,
                  meilleur.key, meilleur.value.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet())
     } catch (e: Exception) { null }
-    private fun appli(p: String) = when (p) { "com.sec.android.app.shealth" -> "Samsung Health"; "com.google.android.apps.fitness" -> "Google Fit"; "" -> "—"; else -> p.substringAfterLast('.') }
+    //  un identifiant sans point (« j4fe4b7… ») : l'appareil qui a mesuré (montre ou téléphone Samsung), pas une appli
+    private fun appli(p: String) = when { p == "com.sec.android.app.shealth" -> "Samsung Health"; p == "com.google.android.apps.fitness" -> "Google Fit"; p.isEmpty() -> "—"
+        !p.contains('.') -> "l'appareil Samsung (montre ou téléphone, ${p.take(6)}…)"; else -> p.substringAfterLast('.') }
     private fun decrire(nom: String, f: Fin?): String = when {
         f == null -> "$nom : non lisible (autorisation ?)"
         f.n == 0 -> "$nom : aucun enregistrement DANS la séance" + (if (f.nAutour > 0) " (${f.nAutour} autour, de ${f.origines.joinToString { appli(it) }} : des totaux plus longs)" else "")
@@ -219,8 +221,11 @@ object Lecteur {
                 val fPas = fin(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
                 val fAct = fin(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
                 val fTot = fin(client, TotalCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
-                if (fPas != null && fPas.couverture >= 0.5) x.pas = Math.round(fPas.valeur)
+                if (fPas != null && fPas.couverture >= 0.5) { x.pas = Math.round(fPas.valeur); x.pasSeance = true }
+                //  v1.7 — priorité au chiffre de l'ENTITÉ séance de Samsung Health : un enregistrement de calories totales qui couvre
+                //  toute la séance (c'est « Calories entraînement » dans Samsung Health) ; sinon les calories actives, sinon les totales
                 when {
+                    fTot != null && fTot.origine == "com.sec.android.app.shealth" && fTot.n <= 2 && fTot.couverture >= 0.9 -> { x.kcal = fTot.valeur; x.kcalType = "seance" }
                     fAct != null && fAct.couverture >= 0.5 -> { x.kcal = fAct.valeur; x.kcalType = "actives" }
                     fTot != null && fTot.couverture >= 0.5 -> { x.kcal = fTot.valeur; x.kcalType = "totales" }
                 }

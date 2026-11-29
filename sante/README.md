@@ -356,3 +356,11 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
 - **Export Samsung (.zip) prioritaire** : c'est l'entité séance complète (vraies calories, vrais pas, temps par km,
   zones). Importée, elle REMPLACE la même séance reçue par le Pont (même jour, début et durée à 2 min près) et garde les
   courbes de FC et de vitesse du Pont ; côté serveur, une séance du .zip complétée par le pont garde ses vraies valeurs.
+
+## v1.42 — Pont 1.7 : les calories de l'entité séance Samsung
+
+- Diagnostic sur le téléphone : Samsung écrit pour chaque séance les pas (minute par minute) et UN enregistrement de
+  calories totales couvrant toute la séance (« Calories entraînement »). Le Pont 1.7 prend ce chiffre en priorité
+  (`kcal_type` = seance), puis les calories actives, puis les totales ; `pas_seance` pour des pas lus dans la séance.
+- Serveur : une valeur lue pour la séance n'est jamais remplacée par une estimation.
+- L'identifiant d'appareil (« j4fe4b7… ») est affiché comme « l'appareil Samsung (montre ou téléphone) ».
