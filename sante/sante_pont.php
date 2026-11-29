@@ -152,7 +152,12 @@ function sante_pont_seances(array &$etat, array $liste): int {
             && abs($min($y) - $min($s)) <= 2 && abs($y['duree_s'] - $s['duree_s']) <= 120) { $double = $id; break; }
         if ($double !== null) {
             $base = $se[$double];
-            foreach ($s as $k => $v) if (!isset($base[$k]) || in_array($k, ['fc_courbe', 'fc_pas_s'], true)) $base[$k] = $v;
+            //  la séance du .zip garde SES vraies valeurs : jamais les estimations du pont (calories / pas « estimés »)
+            $estim = ['kcal_estime', 'kcal_recu', 'kcal_methode', 'pas_estime', 'pas_recu'];
+            foreach ($s as $k => $v) {
+                if (in_array($k, $estim, true) || ($k === 'kcal' && !empty($s['kcal_estime'])) || ($k === 'pas' && !empty($s['pas_estime']))) continue;
+                if (!isset($base[$k]) || in_array($k, ['fc_courbe', 'fc_pas_s', 'vitesse_courbe'], true)) $base[$k] = $v;
+            }
             $base['id'] = $double; $se[$double] = $base;
         } else $se[$s['id']] = $s;
         $n++;
@@ -195,9 +200,9 @@ function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille, array
             $s['kcal'] = (int)round($attendu); $s['kcal_estime'] = true; $s['kcal_methode'] = $methode;
         }
     }
-    if ($taille && $taille > 100 && $taille < 250 && (isset($s['pas']) || isset($s['pas_recu']))) {
-        $recu = array_key_exists('pas_recu', $s) ? (float)$s['pas_recu'] : (float)$s['pas'];
+    if ($taille && $taille > 100 && $taille < 250 && (isset($s['pas']) || isset($s['pas_recu']) || !empty($s['detail_grossier']))) {
+        $recu = array_key_exists('pas_recu', $s) ? (float)$s['pas_recu'] : (isset($s['pas']) ? (float)$s['pas'] : null);
         $attendu = $d / ($taille / 100 * ($course ? 0.65 : 0.415));
-        if (!empty($s['pas_estime']) || $recu < 0.4 * $attendu || $prorata($recu, $jour['pas'] ?? null)) { $s['pas_recu'] = (int)round($recu); $s['pas'] = (int)round($attendu); $s['pas_estime'] = true; }
+        if ($recu === null || !empty($s['pas_estime']) || $recu < 0.4 * $attendu || $prorata($recu, $jour['pas'] ?? null)) { if ($recu !== null) $s['pas_recu'] = (int)round($recu); $s['pas'] = (int)round($attendu); $s['pas_estime'] = true; }
     }
 }

@@ -28,6 +28,7 @@ class Reglages(context: Context) {
     var histoDebut: String get() = p.getString("histo_debut", "") ?: ""; set(v) = p.edit().putString("histo_debut", v).apply()
     /** v1.5 — le numéro de la dernière récupération lancée : une tâche plus ancienne (annulée) n'écrit plus par-dessus l'état de la nouvelle */
     var histoJeton: String get() = p.getString("histo_jeton", "") ?: ""; set(v) = p.edit().putString("histo_jeton", v).apply()
+    var diagnostic: String get() = p.getString("diag", "") ?: ""; set(v) = p.edit().putString("diag", v).apply()
     var histoEtat: String get() = p.getString("histo_etat", "") ?: ""; set(v) = p.edit().putString("histo_etat", v).apply()
     val pret: Boolean get() = adresse.startsWith("https://") || adresse.startsWith("http://")
 }
@@ -69,6 +70,8 @@ object Envoi {
                         if (x.fcCourbe.isNotEmpty()) put("fc_courbe", JSONArray(x.fcCourbe))
                         if (x.vitesseCourbe.isNotEmpty()) put("vitesse_courbe", JSONArray(x.vitesseCourbe))
                         if (x.source.isNotEmpty()) put("appli", x.source)
+                        if (x.kcalType.isNotEmpty()) put("kcal_type", x.kcalType)
+                        if (x.detailGrossier) put("detail_grossier", true)
                     })
             } }).toString()
     }
@@ -111,4 +114,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.5" }
+object BuildConfigVersion { const val NOM = "1.6" }

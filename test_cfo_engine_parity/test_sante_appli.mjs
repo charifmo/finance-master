@@ -770,6 +770,9 @@ z.close()`, src, zip]);
                  [dC1 + ' 17:00:00.000', dC1 + ' 17:30:00.000', 'UTC+0100', '1002', '1800000', '4000', '300', '140', '165', '2.2', '', '', '', '', 'old-1', '']])],
             [R + 'jsons/com.samsung.shealth.exercise/a/abc-123.com.samsung.health.exercise.live_data.json', JSON.stringify(live)],
         ];
+        //  v1.41 — la même marche déjà reçue par le Pont (calories ESTIMÉES, courbes de FC et de vitesse) : le .zip doit la remplacer
+        await pu.evaluate(({ ST, dS }) => { eval(ST).etat.seances.push({ id: 'hc_dup', date: dS, heure: '07:22', nom: 'Marche', duree_s: 2660, distance_m: 3500, kcal: 300, kcal_estime: true, kcal_recu: 33, kcal_methode: 'fc', pas: 4800, pas_estime: true,
+            fc_courbe: [90, 95, 100], vitesse_courbe: [4.1, 4.9, 4.4], fc_pas_s: 900, source: 'pont', appli: 'com.sec.android.app.shealth' }); }, { ST, dS });
         await pu.evaluate(async ({ ST, fichiers }) => {
             const l = fichiers.map(([chemin, texte]) => { const f = new File([texte], chemin.split('/').pop(), { type: chemin.endsWith('.csv') ? 'text/csv' : 'application/json' }); f._chemin = chemin; return f; });
             await eval(ST).importerSamsung(l);
@@ -783,6 +786,8 @@ z.close()`, src, zip]);
           (f.compo || []).length === 3 && f.compo[0].date === dC1 && f.compo[2].muscle_kg === 39.6 && (f.seances || []).length === 2, { compo: f.compo, n: (f.seances || []).length });
         v('  → la marche : 3,51 km, 351 kcal, FC 110 / 125, zones de FC (FC max = 220 − âge du profil) et 4 temps par km', m.distance_m === 3510 && m.kcal === 351 && m.fc_max === 125
           && Array.isArray(m.zones_s) && m.zones_s.length === 5 && m.fc_max_ref >= 150 && (m.par_km || []).length === 4, m);
+        v('  → v1.41 : la même marche reçue par le Pont est REMPLACÉE (pas de doublon) : vraies calories Samsung (351, plus « estimé »), courbes du Pont gardées',
+          !(f.seances || []).some(s => s.id === 'hc_dup') && m.kcal === 351 && !m.kcal_estime && !m.pas_estime && JSON.stringify(m.vitesse_courbe) === '[4.1,4.9,4.4]' && m.appli === 'com.sec.android.app.shealth', m);
         await pu.click('[data-onglet="poids"]'); await pu.waitForTimeout(300);
         await pu.click('[data-compo-periode="jours"]'); await pu.click('[data-compo-mesure="muscle_kg"]'); await pu.waitForTimeout(250);
         const st = (await pu.textContent('[data-compo-stats]')).replace(/\s+/g, ' ');

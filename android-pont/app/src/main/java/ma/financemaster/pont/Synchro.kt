@@ -38,6 +38,7 @@ object Synchro {
         val client = HealthConnectClient.getOrCreate(context)
         val jours = if (test) emptyList() else Lecteur.lire(client, 30)
         jours.lastOrNull { it.date == LocalDate.now() }?.pas?.let { r.pasAujourdhui = it }
+        if (Lecteur.diagnostic.isNotEmpty()) r.diagnostic = Lecteur.diagnostic
         //  v1.0.1 : le réseau ne peut JAMAIS se faire sur le fil principal (le bouton appelle depuis l'écran) → NetworkOnMainThreadException
         val seances = if (test) emptyList() else Lecteur.seances.toList()
         val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours, test, seances)) }
