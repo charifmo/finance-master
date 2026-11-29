@@ -25,7 +25,8 @@ const jours = {};
 for (let i = 0; i < 75; i++) { const d = new Date(Date.UTC(2026, 10, 28) - i * 86400000).toISOString().slice(0, 10); jours[d] = { samsung: { pas: 5000 + i } }; }
 jours['2026-11-28'] = { samsung: { pas: 9876, sommeil_min: 401, sommeil_profond_min: 72, sommeil_leger_min: 228, sommeil_rem_min: 101, sommeil_eveil_min: 24, coucher_min: 1395, reveil_min: 420, kcal_mangees: 950, prot_g: 63, glu_g: 40, lip_g: 55 },
     nutrition_hc: [{ h: '08:10', moment: 'petit-dejeuner', nom: 'Omelette', kcal: 310 }, { h: '13:05', moment: 'dejeuner', nom: 'Tajine poulet', kcal: 640 }] };
-fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' }, journal: jours, seances: [{ id: 'hc_1', date: '2026-11-28', heure: '08:39', nom: 'Marche', duree_s: 1974, distance_m: 2580, fc_moy: 91, fc_max: 103, fc_courbe: [85, 88, 92, 95, 103, 99, 90], vitesse_courbe: [4.2, 4.6, 4.8, 5.1, 4.9, 4.7, 4.4], vitesse_max_kmh: 5.1, pas: 3367, kcal: 265, fc_pas_s: 300, source: 'pont', appli: 'com.sec.android.app.shealth' }, { id: 'hc_2', date: '2026-11-27', heure: '18:00', nom: 'Marche', duree_s: 1200, distance_m: 1400, source: 'pont' }], sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
+fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' }, journal: jours, seances: [{ id: 'hc_1', date: '2026-11-28', heure: '08:39', nom: 'Marche', duree_s: 1974, distance_m: 2580, fc_moy: 91, fc_max: 103, fc_courbe: [85, 88, 92, 95, 103, 99, 90], vitesse_courbe: [4.2, 4.6, 4.8, 5.1, 4.9, 4.7, 4.4], vitesse_max_kmh: 5.1, pas: 3367, kcal: 265, fc_pas_s: 300, source: 'pont', appli: 'com.sec.android.app.shealth', parcours_n: 5, alt_min: 20, alt_max: 32, denivele_m: 12, denivele_neg: 12, appareil: 'montre' }, { id: 'hc_2', date: '2026-11-27', heure: '18:00', nom: 'Marche', duree_s: 1200, distance_m: 1400, source: 'pont' }], sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
+fs.mkdirSync(path.join(tmp, 'sante_parcours')); fs.writeFileSync(path.join(tmp, 'sante_parcours', 'hc_1.json'), JSON.stringify([[33.57, -7.59, 20, 0], [33.571, -7.589, 25, 400], [33.572, -7.587, 32, 900], [33.571, -7.586, 26, 1400], [33.57, -7.588, 21, 1974]]));
 const port = 25000 + Math.floor(Math.random() * 3000);
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_SAMSUNG_TOKEN: 'jeton-test' }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/sante/`;
@@ -40,6 +41,7 @@ try {
     await page.route('https://cdn.jsdelivr.net/npm/chart.js', r => r.fulfill({ body: fs.readFileSync(chartJs), contentType: 'text/javascript' }));
     await page.route('https://cdn.tailwindcss.com/**', r => r.fulfill({ body: '', contentType: 'text/javascript' }));
     //  le mot de passe du site (Caddy) n'existe pas ici : le navigateur l'envoie tout seul en production, on l'ajoute ici
+    await page.route('**/sante_parcours.php*', r => r.continue({ headers: { ...r.request().headers(), authorization: 'Basic ' + Buffer.from('testeur:x').toString('base64') } }));
     await page.route('**/sante_pont_commande.php', r => r.continue({ headers: { ...r.request().headers(), authorization: 'Basic ' + Buffer.from('testeur:x').toString('base64') } }));
     await page.goto(U, { waitUntil: 'load' });
     await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && !document.querySelector('[data-statut-sauvegarde]').textContent.includes('chargement'); }, null, { timeout: 20000 });
@@ -74,6 +76,9 @@ try {
     v('E. une séance du pont : détail et courbe de FC (85 à 103 bpm)', await page.isVisible('[data-seance-courbe] polyline') && /85 à 103 bpm/.test(await page.textContent('[data-seance-courbe]')));
     const det = await page.textContent('[data-seance][data-id="hc_1"] [data-seance-detail]');
     v('  → vitesse max, kcal/h, cadence (pas/min), longueur de pas, courbes FC + vitesse, source « Samsung Health »', /Vitesse max/.test(det) && /pas\/min/.test(det) && /Longueur de pas/.test(det) && /kcal\/h/.test(det) && (await page.$$('[data-seance][data-id="hc_1"] [data-seance-courbe] polyline')).length === 2 && /Samsung Health/.test(det), det.slice(0, 300));
+    await page.waitForSelector('[data-seance][data-id="hc_1"] [data-trace] polyline', { timeout: 8000 });
+    const tr = await page.textContent('[data-seance][data-id="hc_1"] [data-seance-detail]');
+    v('  → v1.43 : parcours GPS tracé (départ, arrivée), profil d’altitude 20 à 32 m (+12 / −12), « ⌚ la montre »', (await page.$$('[data-seance][data-id="hc_1"] [data-trace] circle')).length === 2 && await page.isVisible('[data-seance][data-id="hc_1"] [data-profil-altitude] polyline') && /20 à 32 m/.test(tr) && /la montre/.test(tr), tr.slice(0, 200));
     await page.click('[data-seance][data-id="hc_2"] button');
     v('  → une séance sans montre : « FC non mesurée » dit clairement', await page.isVisible('[data-seance][data-id="hc_2"] [data-seance-sans-fc]'));
     await page.fill('[data-seances-recherche]', '27 nov');

@@ -73,6 +73,12 @@ object Envoi {
                         if (x.kcalType.isNotEmpty()) put("kcal_type", x.kcalType)
                         if (x.detailGrossier) put("detail_grossier", true)
                         if (x.pasSeance) put("pas_seance", true)
+                        if (x.appareil.isNotEmpty()) put("appareil", x.appareil)
+                        x.dureeActiveS?.let { put("duree_active_s", it) }
+                        if (x.tours.isNotEmpty()) put("tours", JSONArray().apply { x.tours.forEach { (m, d, t0) -> put(JSONArray().put(Math.round(m)).put(d).put(t0)) } })
+                        if (x.parcoursConsentement) put("parcours_consentement", true)
+                        if (x.parcours.isNotEmpty()) put("parcours", JSONArray().apply { x.parcours.forEach { p ->
+                            put(JSONArray().put(Math.round(p[0] * 1e5) / 1e5).put(Math.round(p[1] * 1e5) / 1e5).put(if (p[2].isNaN()) JSONObject.NULL else Math.round(p[2] * 10) / 10.0).put(Math.round(p[3]))) } })
                     })
             } }).toString()
     }
@@ -115,4 +121,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.7" }
+object BuildConfigVersion { const val NOM = "1.8" }

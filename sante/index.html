@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.42"></script>
-    <script src="sante_import.js?v=1.42"></script>
-    <script src="sante_samsung.js?v=1.42"></script>
-    <script src="sante_protocole.js?v=1.42"></script>
+    <script src="sante_calculs.js?v=1.43"></script>
+    <script src="sante_import.js?v=1.43"></script>
+    <script src="sante_samsung.js?v=1.43"></script>
+    <script src="sante_protocole.js?v=1.43"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -913,10 +913,35 @@
                                 <p v-if="s.kcal" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dépense</span><br><b class="text-sm tabnum">{{ fmt(s.kcal / s.duree_s * 3600) }}</b> kcal/h</p>
                                 <p v-if="s.pas" class="rounded-lg p-2" :class="s.pas_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-pas><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ s.pas_estime ? '≈ ' : '' }}{{ fmt(s.pas) }}</b><span v-if="s.pas_estime" class="block text-[10px] text-amber-800">estimés d’après la distance et votre taille{{ s.pas_recu != null ? ' — reçu : ' + fmt(s.pas_recu) + ' (part du total de la journée)' : ' — Samsung n’a pas écrit les pas de la séance' }}</span><span class="text-slate-400"> · {{ fmt(s.pas / s.duree_s * 60) }} pas/min</span></p>
                                 <p v-if="s.pas && s.distance_m && !s.pas_estime" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Longueur de pas</span><br><b class="text-sm tabnum">{{ fmt(s.distance_m / s.pas * 100) }}</b> cm</p>
-                                <p v-if="s.denivele_m != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dénivelé</span><br><b class="text-sm tabnum">{{ s.denivele_m }}</b> m</p>
+                                <p v-if="s.denivele_m != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dénivelé</span><br><b class="text-sm tabnum">+{{ s.denivele_m }}</b> m<span v-if="s.denivele_neg != null" class="tabnum"> / −{{ s.denivele_neg }} m</span></p>
+                                <p v-if="s.alt_min != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Altitude</span><br><b class="text-sm tabnum">{{ s.alt_min }} – {{ s.alt_max }}</b> m</p>
+                                <p v-if="s.duree_active_s && s.duree_active_s < s.duree_s - 30" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Temps actif</span><br><b class="text-sm tabnum">{{ dureeLisible(s.duree_active_s) }}</b><span class="text-slate-400"> · pauses {{ dureeLisible(s.duree_s - s.duree_active_s, true) }}</span></p>
+                                <p v-if="s.appareil" class="rounded-lg bg-slate-50 p-2" data-seance-appareil><span class="text-slate-500">Enregistrée par</span><br><b class="text-sm">{{ s.appareil === 'montre' ? '⌚ la montre' : s.appareil === 'telephone' ? '📱 le téléphone' : 'un autre appareil' }}</b></p>
                                 <p v-if="s.vo2max" class="rounded-lg bg-amber-50 p-2"><span class="text-slate-500">VO₂ max</span><br><b class="text-sm tabnum">{{ fmt1(s.vo2max) }}</b> · {{ niveauVo2(s.vo2max) }}</p>
                             </div>
                             <p class="text-[11px] text-slate-400" data-seance-source>Source : {{ s.source === 'pont' ? 'Health Connect (Pont Santé)' : 'export Samsung Health' }}{{ s.appli ? ' · ' + (NOMS_APPLIS[s.appli] || s.appli) : '' }}<span v-if="!s.distance_m && !s.pas && !s.kcal"> — distance, pas et calories absents : autorisez « Distance », « Pas », « Calories » dans Health Connect puis « Récupérer tout l’historique »</span></p>
+                            <!-- v1.43 — le parcours GPS (rangé à part sur le serveur, chargé à l'ouverture) et le profil d'altitude -->
+                            <div v-if="s.parcours_n" class="grid md:grid-cols-2 gap-3" data-seance-parcours>
+                                <div class="rounded-xl border border-slate-100 p-2">
+                                    <div class="flex items-center justify-between text-[10px] font-black uppercase text-slate-400 mb-1"><span>🗺️ Parcours</span>
+                                        <button v-if="parcours[s.id] && parcours[s.id].points" type="button" @click="ouvrirCarte(s)" class="normal-case text-emerald-700 underline" data-ouvrir-carte>afficher sur la carte (OpenStreetMap)</button></div>
+                                    <p v-if="!parcours[s.id] || parcours[s.id].chargement" class="text-xs text-slate-400 py-6 text-center">chargement du parcours…</p>
+                                    <p v-else-if="parcours[s.id].erreur" class="text-xs text-rose-700 py-6 text-center">{{ parcours[s.id].erreur }}</p>
+                                    <div v-else-if="carte.id === s.id" :id="'carte-' + s.id" class="h-64 rounded-lg" data-carte></div>
+                                    <svg v-else viewBox="0 0 300 200" class="w-full h-56" data-trace>
+                                        <polyline :points="parcours[s.id].trace" fill="none" stroke="#0ea5e9" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+                                        <circle :cx="parcours[s.id].depart[0]" :cy="parcours[s.id].depart[1]" r="5" fill="#10b981" stroke="#fff" stroke-width="1.5"/>
+                                        <circle :cx="parcours[s.id].arrivee[0]" :cy="parcours[s.id].arrivee[1]" r="5" fill="#e11d48" stroke="#fff" stroke-width="1.5"/>
+                                    </svg>
+                                    <p class="text-[10px] text-slate-400">● départ <span class="text-rose-500">● arrivée</span> · {{ s.parcours_n }} points GPS</p>
+                                </div>
+                                <div v-if="parcours[s.id] && parcours[s.id].profil" class="rounded-xl border border-slate-100 p-2" data-profil-altitude>
+                                    <p class="text-[10px] font-black uppercase text-slate-400 mb-1">⛰️ Profil d’altitude <span class="normal-case font-bold">({{ s.alt_min }} à {{ s.alt_max }} m<span v-if="s.denivele_m != null"> · +{{ s.denivele_m }} / −{{ s.denivele_neg ?? 0 }} m</span>)</span></p>
+                                    <svg viewBox="0 0 300 100" preserveAspectRatio="none" class="w-full h-48"><polygon :points="parcours[s.id].profil + ' 300,100 0,100'" fill="#a3e635" fill-opacity="0.35"/><polyline :points="parcours[s.id].profil" fill="none" stroke="#65a30d" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>
+                                    <div class="flex justify-between text-[10px] text-slate-400 tabnum"><span>0 km</span><span>{{ fmt2((s.distance_m || 0) / 1000) }} km</span></div>
+                                </div>
+                            </div>
+                            <p v-else-if="s.parcours_consentement" class="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2 py-1">🗺️ Parcours GPS non transmis : dans Health Connect → Pont Santé → « Itinéraires d’exercice », choisissez « Toujours autoriser », puis resynchronisez.</p>
                             <div v-if="s.fc_courbe || s.vitesse_courbe" data-seance-courbe>
                                 <p class="text-[10px] font-black uppercase text-slate-400"><span v-if="s.fc_courbe" class="text-rose-600">● Fréquence cardiaque ({{ Math.min(...s.fc_courbe) }} à {{ Math.max(...s.fc_courbe) }} bpm)</span><span v-if="s.fc_courbe && s.vitesse_courbe"> · </span><span v-if="s.vitesse_courbe" class="text-cyan-600">● Vitesse (max {{ fmt1(Math.max(...s.vitesse_courbe)) }} km/h)</span></p>
                                 <div class="flex gap-1 text-[10px] text-slate-400 tabnum">
@@ -1193,7 +1218,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.42';
+        const VERSION = '1.43';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -1878,7 +1903,7 @@ createApp({
                     const pont = Object.values(se).find(p => p.source === 'pont' && p.date === s.date && minutes(p) !== null && minutes(s) !== null && Math.abs(minutes(p) - minutes(s)) <= 2 && Math.abs(p.duree_s - s.duree_s) <= 120);
                     const fusion = { ...s, source: 'samsung' };
                     if (pont) {
-                        ['fc_courbe', 'vitesse_courbe', 'fc_pas_s', 'appli'].forEach(k => { if (pont[k] !== undefined && fusion[k] === undefined) fusion[k] = pont[k]; });
+                        ['fc_courbe', 'vitesse_courbe', 'fc_pas_s', 'appli', 'parcours_n', 'parcours_id', 'parcours_consentement', 'alt_min', 'alt_max', 'denivele_neg', 'duree_active_s', 'appareil', 'tours'].forEach(k => { if (pont[k] !== undefined && fusion[k] === undefined) fusion[k] = pont[k]; });
                         ['fc_moy', 'fc_min', 'fc_max', 'vitesse_max_kmh', 'denivele_m', 'distance_m', 'pas', 'kcal', 'zones_s', 'fc_max_ref'].forEach(k => { if (fusion[k] === undefined && pont[k] !== undefined && !(k === 'kcal' && pont.kcal_estime) && !(k === 'pas' && pont.pas_estime)) fusion[k] = pont[k]; });
                         delete se[pont.id];
                     }
@@ -2006,6 +2031,40 @@ createApp({
         //  une série → points SVG (0-300 × 0-100) ; marge en unités (bpm) au-dessus et au-dessous ; vitesse : depuis 0
         const courbeSerie = (c, marge) => { const lo = marge ? Math.min(...c) - marge : 0, hi = Math.max(...c) + (marge || 0.3); return c.map((v, i) => (i / Math.max(1, c.length - 1) * 300).toFixed(1) + ',' + (100 - (v - lo) / Math.max(0.1, hi - lo) * 100).toFixed(1)).join(' '); };
         const NOMS_APPLIS = { 'com.sec.android.app.shealth': 'Samsung Health', 'com.google.android.apps.fitness': 'Google Fit', 'com.strava': 'Strava', 'com.garmin.android.apps.connectmobile': 'Garmin Connect' };
+        //  v1.43 — le parcours d'une séance : chargé une fois (sante_parcours.php), projeté en SVG (sans fond de carte : rien ne
+        //  part ailleurs) ; la carte OpenStreetMap n'est chargée que si on la demande
+        const parcours = reactive({}), carte = reactive({ id: null });
+        const chargerParcours = async (s) => {
+            if (!s || !s.parcours_n || parcours[s.id]) return;
+            parcours[s.id] = { chargement: true };
+            try {
+                const r = await fetch('sante_parcours.php?id=' + encodeURIComponent(s.parcours_id || s.id)); const j = await r.json().catch(() => ({}));
+                if (!r.ok || !j.ok) throw new Error(j.erreur || ('erreur ' + r.status));
+                const P = j.points.filter(p => Array.isArray(p) && p.length >= 2), lat0 = P.reduce((t, p) => t + p[0], 0) / P.length, k = Math.cos(lat0 * Math.PI / 180);
+                const xs = P.map(p => p[1] * k), ys = P.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+                const ech = Math.min(280 / Math.max(1e-9, x1 - x0), 180 / Math.max(1e-9, y1 - y0)), dx = (300 - (x1 - x0) * ech) / 2, dy = (200 - (y1 - y0) * ech) / 2;
+                const pt = (i) => [(dx + (xs[i] - x0) * ech).toFixed(1), (200 - dy - (ys[i] - y0) * ech).toFixed(1)];
+                const alts = P.map(p => p[2]).filter(a => a !== null && a !== undefined);
+                let profil = null;
+                if (alts.length >= 2) { const lo = Math.min(...alts) - 2, hi = Math.max(...alts) + 2, A = P.filter(p => p[2] !== null && p[2] !== undefined); profil = A.map((p, i) => (i / Math.max(1, A.length - 1) * 300).toFixed(1) + ',' + (100 - (p[2] - lo) / Math.max(1, hi - lo) * 100).toFixed(1)).join(' '); }
+                parcours[s.id] = { points: P, trace: P.map((_, i) => pt(i).join(',')).join(' '), depart: pt(0), arrivee: pt(P.length - 1), profil };
+            } catch (e) { parcours[s.id] = { erreur: 'Parcours indisponible : ' + (e.message || e) }; }
+        };
+        watch(() => seancesVue.ouverte, (id) => { const s = (etat.seances || []).find(x => x.id === id); if (s) chargerParcours(s); });
+        const chargerScript = (url) => new Promise((ok, ko) => { const e = document.createElement('script'); e.src = url; e.onload = ok; e.onerror = ko; document.head.appendChild(e); });
+        const ouvrirCarte = async (s) => {
+            try {
+                if (!window.L) {
+                    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+                    await chargerScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js');
+                }
+                carte.id = s.id; await nextTick();
+                const el = document.getElementById('carte-' + s.id); if (!el || !window.L) return;
+                const m = window.L.map(el), ligne = window.L.polyline(parcours[s.id].points.map(p => [p[0], p[1]]), { color: '#0ea5e9', weight: 4 }).addTo(m);
+                window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+                m.fitBounds(ligne.getBounds(), { padding: [16, 16] });
+            } catch (e) { carte.id = null; parcours[s.id] = { ...parcours[s.id], erreur: 'Carte indisponible (pas de connexion à OpenStreetMap) — le tracé reste affiché' }; }
+        };
         const courbeFc = (s) => { const c = s.fc_courbe || [], lo = Math.min(...c) - 3, hi = Math.max(...c) + 3; return c.map((v, i) => (i / Math.max(1, c.length - 1) * 300).toFixed(1) + ',' + (70 - (v - lo) / Math.max(1, hi - lo) * 70).toFixed(1)).join(' '); };
         const pctZone = (s, i) => { const t = (s.zones_s || []).reduce((a, x) => a + x, 0); return t ? Math.round(s.zones_s[i] / t * 100) : 0; };
         const bornesZone = (s, i) => { const z = ZONES_FC[i], f = s.fc_max_ref; if (!f) return ''; return i === 0 ? '< ' + Math.round(f * z.b) + ' bpm' : Math.round(f * z.a) + '-' + (i === 4 ? f : Math.round(f * z.b) - 1) + ' bpm'; };
@@ -2756,7 +2815,7 @@ createApp({
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,
                  valeursSuspectes, docsOuverts, basculerDocs, nbValeursTotal, verifierBilanIA, accepterBilanIA, refuserBilanIA, toutAccepterBilanIA, texteBilan, apercus, apercusPrets, lectureEnCours, messageBilan, survolDepot, ICONES, lireFichiersBilan, analyserBilan, retirerApercu, retirerValeurApercu, lireApercu, ajouterApercu, ajouterTous,
                  editionTable, docSurligne, sourceValeur, groupesBilan, bilansRecents, nbDocuments, lignesOuvertes, bornesTexte, aConfirmer, confirmer, supprimerValeur, supprimerDocument, supprimerBilan, nettoyage, messageNettoyage, toutEffacer,
-                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, domaines, domainesAffiches, dateLongue, persoTableau, deplacerPanneau, basculerPanneau, explorerDomaine, changerJour, PERIODES_SEANCES, styleSeance, bilanSeances, seancesParSemaine, periodePilotage, PERIODES_PILOTAGE, GROUPES_PILOTAGE, groupePilotage, periodePerso, ouvrirPeriodePerso, fenetrePilotage, zoomActif, zoomer, deplacer, reinitZoom, MESURES_EXPLO, explo, basculerExplo, resumesGraphes, GRAPHES_PILOTAGE, kpis, mesuresJour, duree, courbeFc, courbeSerie, NOMS_APPLIS, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
+                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, domaines, domainesAffiches, dateLongue, persoTableau, deplacerPanneau, basculerPanneau, explorerDomaine, changerJour, PERIODES_SEANCES, styleSeance, bilanSeances, seancesParSemaine, periodePilotage, PERIODES_PILOTAGE, GROUPES_PILOTAGE, groupePilotage, periodePerso, ouvrirPeriodePerso, fenetrePilotage, zoomActif, zoomer, deplacer, reinitZoom, MESURES_EXPLO, explo, basculerExplo, resumesGraphes, GRAPHES_PILOTAGE, kpis, mesuresJour, duree, parcours, carte, ouvrirCarte, courbeFc, courbeSerie, NOMS_APPLIS, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
                  triPar, basculerJour, supprimerTri, estCorrige, triCorrections, enregistrerProtocole, oublierLecon, reglesParSection, supprimerProtocole, verif, verifierAvecIA, accepterIA, refuserIA, toutAccepterIA, groupesDuJour, semaineGrille, cocherPlan, editeurPlan, ouvrirEditeurPlan, importerPlan, lireTextePlan, ajouterElementPlan, enregistrerPlan, supprimerPlan,
                  repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, typesAliments, cuisinesAliments, tousAliments, rechAliment, resultatsAliments, ajouterAuRepas, noterEnUnClic, off, chercherOff, garderProduit, ajouterProduit, oublierProduit, platForm, platItems, platTotaux, platPoids, enregistrerPlat, modifierPlat, supprimerPlat, resumePlat, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
                  cmoUrl, sauverCmoUrl, LIB_HC, cmoMessages, cmoQuestion, cmoAttente, demanderCmo, envoyerCmo, nouvelleConversationCmo, copierCmo, cmoFil, cmoChamp, cmoCopie, estMobile, CMO_SUGGESTIONS,

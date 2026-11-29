@@ -8,6 +8,9 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.ExerciseRouteResult
+import androidx.health.connect.client.records.ExerciseSegment
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.request.AggregateRequest
@@ -45,7 +48,9 @@ object Lecteur {
     /** v1.1 — lire AU-DELÀ des 30 jours d'avant la première autorisation (tout l'historique). Facultative : demandée, pas exigée. */
     const val PERMISSION_HISTORIQUE = "android.permission.health.READ_HEALTH_DATA_HISTORY"
     val PERMISSIONS: Set<String> = TYPES.map { HealthPermission.getReadPermission(it) }.toSet() + PERMISSION_ARRIERE_PLAN
-    val PERMISSIONS_DEMANDEES: Set<String> = PERMISSIONS + PERMISSION_HISTORIQUE
+    /** v1.8 — le parcours GPS des séances : facultative (Health Connect peut demander « toujours autoriser » ou séance par séance) */
+    const val PERMISSION_PARCOURS = "android.permission.health.READ_EXERCISE_ROUTES"
+    val PERMISSIONS_DEMANDEES: Set<String> = PERMISSIONS + PERMISSION_HISTORIQUE + PERMISSION_PARCOURS
 
     /** Un jour lu. null = rien reçu ce jour-là pour ce champ (le serveur ne touche pas à la valeur stockée). */
     data class Jour(
@@ -71,6 +76,9 @@ object Lecteur {
         var vitesseCourbe: List<Double> = emptyList(), var source: String = "",
         //  v1.6 — « totales » ou « actives » : quelles calories de la séance ont été lues ; detailGrossier = Samsung n'a écrit que des totaux par journée
         var kcalType: String = "", var detailGrossier: Boolean = false, var pasSeance: Boolean = false,
+        //  v1.8 — parcours (lat, lon, altitude ou NaN, secondes depuis le début), tours, temps actif, appareil
+        var parcours: List<DoubleArray> = emptyList(), var parcoursConsentement: Boolean = false,
+        var tours: List<Triple<Double, Long, Long>> = emptyList(), var dureeActiveS: Long? = null, var appareil: String = "",
     )
     /** les séances lues par le dernier lire() (envoyées avec les jours) */
     val seances = mutableListOf<Seance>()
@@ -239,6 +247,26 @@ object Lecteur {
                 x.fcMoy = un(HeartRateRecord.BPM_AVG); x.fcMin = un(HeartRateRecord.BPM_MIN); x.fcMax = un(HeartRateRecord.BPM_MAX)
                 x.vitesseMaxKmh = un(SpeedRecord.SPEED_MAX)?.inKilometersPerHour; x.deniveleM = un(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters
                 x.source = s.metadata.dataOrigin.packageName
+                //  v1.8 — l'appareil qui a enregistré (montre ou téléphone)
+                x.appareil = when (s.metadata.device?.type) { Device.TYPE_WATCH -> "montre"; Device.TYPE_PHONE -> "telephone"; null -> ""; else -> "autre" }
+                //  v1.8 — temps actif (sans les pauses) et tours (longueur, durée, début en s)
+                val pauses = s.segments.filter { it.segmentType == ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE }.sumOf { Duration.between(it.startTime, it.endTime).seconds }
+                if (s.segments.isNotEmpty()) x.dureeActiveS = Duration.between(s.startTime, s.endTime).seconds - pauses
+                x.tours = s.laps.mapNotNull { l -> l.length?.inMeters?.let { m -> Triple(m, Duration.between(l.startTime, l.endTime).seconds, Duration.between(s.startTime, l.startTime).seconds) } }
+                //  v1.8 — le parcours GPS : lu séance par séance (readRecord), allégé à 400 points au plus
+                try {
+                    val complet = client.readRecord(ExerciseSessionRecord::class, s.metadata.id).record
+                    when (val rr = complet.exerciseRouteResult) {
+                        is ExerciseRouteResult.Data -> {
+                            val pts = rr.exerciseRoute.route
+                            val pas = maxOf(1, (pts.size + 399) / 400)
+                            x.parcours = pts.filterIndexed { i, _ -> i % pas == 0 || i == pts.size - 1 }.map { p ->
+                                doubleArrayOf(p.latitude, p.longitude, p.altitude?.inMeters ?: Double.NaN, Duration.between(s.startTime, p.time).seconds.toDouble()) }
+                        }
+                        is ExerciseRouteResult.ConsentRequired -> x.parcoursConsentement = true
+                        else -> {}
+                    }
+                } catch (e: Exception) { }
                 x.pasSec = maxOf(60L, (Duration.between(s.startTime, s.endTime).seconds + 299) / 300).toInt()
                 //  la FC minute par minute (au plus 300 points : au-delà de 5 h, par tranches plus longues)
                 try {
