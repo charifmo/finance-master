@@ -42,7 +42,6 @@ android {
 dependencies {
     implementation("androidx.health.connect:connect-client:1.1.0-alpha07")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
-    implementation("com.google.guava:listenablefuture:1.0")   // v1.5 — lire l'état de la tâche (WorkInfo)
     implementation("androidx.activity:activity-ktx:1.8.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
     implementation("androidx.core:core-ktx:1.12.0")

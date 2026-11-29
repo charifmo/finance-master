@@ -20,6 +20,7 @@ import androidx.work.ForegroundInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -111,8 +112,8 @@ object Synchro {
     }
 
     /** v1.5 — ce qu'Android dit de la tâche d'historique (en cours, en attente, arrêtée…), pour l'écran. */
-    fun etatTacheHistorique(context: Context): String = try {
-        val w = WorkManager.getInstance(context).getWorkInfosForUniqueWork("pont_historique").get().lastOrNull()
+    suspend fun etatTacheHistorique(context: Context): String = try {
+        val w = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow("pont_historique").first().lastOrNull()
         when (w?.state) {
             null -> ""
             androidx.work.WorkInfo.State.RUNNING -> "▶ Android : en cours"
