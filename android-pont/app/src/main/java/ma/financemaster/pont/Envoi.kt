@@ -72,6 +72,7 @@ object Envoi {
                         if (x.source.isNotEmpty()) put("appli", x.source)
                         if (x.kcalType.isNotEmpty()) put("kcal_type", x.kcalType)
                         if (x.detailGrossier) put("detail_grossier", true)
+                        if (x.pasSeance) put("pas_seance", true)
                     })
             } }).toString()
     }
@@ -114,4 +115,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "1.6" }
+object BuildConfigVersion { const val NOM = "1.7" }
