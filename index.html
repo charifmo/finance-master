@@ -1554,6 +1554,19 @@
                                 </optgroup>
                             </select>
                         </div>
+                        <!-- v37.164 — le jour habituel des dépenses « / sem », ici aussi (le même réglage que la frise) -->
+                        <div data-cv-reglage-semaine class="mb-5 p-3 rounded-xl border text-[11px] space-y-1.5" :class="modeJourHebdo() ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-[10px] font-black text-slate-700 uppercase tracking-widest">📅 Bouts de semaine coupés par la paie :</span>
+                                <div class="inline-flex rounded-full border border-slate-200 bg-white p-0.5 font-black">
+                                    <button type="button" data-cv-mode-semaine="jour" @click="basculerModeSemaine('jour')" class="px-2.5 py-1 rounded-full" :class="modeJourHebdo() ? 'bg-emerald-600 text-white' : 'text-slate-600'">au jour habituel</button>
+                                    <button type="button" data-cv-mode-semaine="prorata" @click="basculerModeSemaine('prorata')" class="px-2.5 py-1 rounded-full" :class="!modeJourHebdo() ? 'bg-slate-800 text-white' : 'text-slate-600'">au prorata des jours</button>
+                                </div>
+                                <span v-if="modeJourHebdo()" class="flex items-center gap-1 font-bold text-slate-600">jour par défaut
+                                    <select data-cv-jour-hebdo-defaut :value="jourHebdoDefaut()" @change="choisirJourHebdoDefaut(Number($event.target.value))" class="border rounded px-1 py-1 bg-white font-black"><option v-for="(j, i) in JOURS_HEBDO" :key="'jd' + i" :value="i">{{ j }}</option></select></span>
+                            </div>
+                            <p class="text-slate-600 font-semibold">{{ modeJourHebdo() ? 'Une dépense « / sem » tombe un jour, entière : le bout de semaine qui contient ce jour prend tout, l’autre rien ; un cycle compte le nombre réel de ces jours (4 ou 5). Chaque catégorie / ligne « / sem » peut avoir son jour (📅 à côté de son rythme).' : 'Au prorata : 3 jours de semaine = 3/7 du prévu. Un jour posé sur une catégorie ou une ligne (📅) s’applique quand même.' }}</p>
+                        </div>
                         <div v-for="(item, key) in donneesAnnuelles[anneeAffichage].chargesVariables" :key="key" :data-cv-cle="key" class="mb-6 border-b border-gray-100 pb-5 last:border-0">
                             <div class="flex justify-between items-start md:items-center mb-2 flex-col md:flex-row gap-3">
                                 <div>
@@ -1585,6 +1598,11 @@
                                         <option value="semaine">/ sem</option>
                                         <option value="mois">/ mois</option>
                                     </select>
+                                    <select v-if="item.periode === 'semaine' && !(item.details && item.details.length)" data-cv-jour :data-cv="key" :value="jourValide(item.jour) ? item.jour : ''" @change="choisirJourCv(item, $event.target.value)"
+                                            :title="'Le jour où tombe cette dépense chaque semaine (' + libJourDefaut(null) + ' si rien n’est choisi)'" :aria-label="'Jour habituel de ' + item.label"
+                                            class="p-3 border border-gray-200 rounded-xl text-xs font-bold text-gray-600 bg-gray-100 outline-none cursor-pointer">
+                                        <option value="">📅 {{ libJourDefaut(null) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'cj' + i" :value="i">📅 {{ j }}</option>
+                                    </select>
                                 </div>
                             </div>
                             <div v-if="dependDesSemaines(item) || item.categorieId !== 'cat_cv_factures'" data-cv-semaines class="text-[9px] text-red-500 font-black uppercase tracking-widest text-right mb-2 space-x-2">
@@ -1610,7 +1628,7 @@
                             </div>
 
                             <div v-if="uiOuvert('budget.variables.' + key + '.details', item.showDetails)" class="mt-4 bg-gray-50 rounded-xl p-5 border border-gray-200 shadow-inner">
-                                <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-4 text-center border-b border-gray-200 pb-2">Détail des dépenses — chaque ligne a son rythme : /sem, /15j ou /cycle</p>
+                                <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-4 text-center border-b border-gray-200 pb-2">Détail des dépenses — chaque ligne a son rythme : /sem (et son jour 📅), /15j ou /cycle</p>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                                     <div v-for="(detail, idx) in (item.details || [])" :key="detail.id" :data-cv-detail="key + '::' + detail.id" class="flex items-center gap-2 bg-white p-2 rounded-lg border border-gray-200 shadow-sm focus-within:border-red-300 transition-colors">
                                         <input type="text" v-model="detail.nom" @input="handleDataChange" placeholder="Nom..." class="flex-1 p-1.5 text-xs font-bold text-gray-700 outline-none bg-transparent"/>
@@ -1618,6 +1636,11 @@
                                         <select :value="periodeDetail(detail, item)" @change="detail.periode = $event.target.value; handleDataChange()" data-cv-detail-periode :aria-label="'Rythme de ' + (detail.nom || 'cette ligne')"
                                                 class="shrink-0 py-1.5 pl-1 pr-0.5 text-[10px] font-black text-gray-600 bg-gray-100 rounded border border-transparent focus:border-red-200 outline-none cursor-pointer">
                                             <option value="semaine">/sem</option><option value="quinzaine">/15j</option><option value="cycle">/cycle</option>
+                                        </select>
+                                        <select v-if="periodeDetail(detail, item) === 'semaine'" data-cv-detail-jour :data-cv-detail-cle="key + '::' + detail.id" :value="jourValide(detail.jour) ? detail.jour : ''" @change="choisirJourCv(detail, $event.target.value)"
+                                                :title="'Le jour où tombe cette dépense chaque semaine (' + libJourDefaut(item) + ' si rien n’est choisi)'" :aria-label="'Jour habituel de ' + (detail.nom || 'cette ligne')"
+                                                class="shrink-0 py-1.5 pl-1 pr-0.5 text-[10px] font-black text-gray-600 bg-gray-100 rounded border border-transparent focus:border-red-200 outline-none cursor-pointer">
+                                            <option value="">📅 {{ libJourDefaut(item) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'dj' + i" :value="i">📅 {{ j }}</option>
                                         </select>
                                         <button title="Supprimer" aria-label="Supprimer" @click="(item.details || []).splice(idx, 1); handleDataChange()" class="text-red-400 hover:text-red-600 px-1 font-bold">✕</button>
                                     </div>
@@ -4987,6 +5010,19 @@
                                     </optgroup>
                                 </select>
                             </div>
+                            <!-- v37.164 — le jour habituel des dépenses « / sem », ici aussi (le même réglage que la frise) -->
+                            <div data-cv-reglage-semaine-mobile class="p-3 rounded-xl border text-[11px] space-y-1.5" :class="modeJourHebdo() ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-[10px] font-black text-slate-700 uppercase tracking-widest">📅 Bouts de semaine coupés par la paie :</span>
+                                    <div class="inline-flex rounded-full border border-slate-200 bg-white p-0.5 font-black">
+                                        <button type="button" data-cv-mode-semaine="jour" @click="basculerModeSemaine('jour')" class="px-2.5 py-1 rounded-full" :class="modeJourHebdo() ? 'bg-emerald-600 text-white' : 'text-slate-600'">au jour habituel</button>
+                                        <button type="button" data-cv-mode-semaine="prorata" @click="basculerModeSemaine('prorata')" class="px-2.5 py-1 rounded-full" :class="!modeJourHebdo() ? 'bg-slate-800 text-white' : 'text-slate-600'">au prorata des jours</button>
+                                    </div>
+                                    <span v-if="modeJourHebdo()" class="flex items-center gap-1 font-bold text-slate-600">jour par défaut
+                                        <select data-cv-jour-hebdo-defaut :value="jourHebdoDefaut()" @change="choisirJourHebdoDefaut(Number($event.target.value))" class="border rounded px-1 py-1 bg-white font-black"><option v-for="(j, i) in JOURS_HEBDO" :key="'mjd' + i" :value="i">{{ j }}</option></select></span>
+                                </div>
+                                <p class="text-slate-600 font-semibold">{{ modeJourHebdo() ? 'Une dépense « / sem » tombe un jour, entière : le bout de semaine qui contient ce jour prend tout, l’autre rien ; un cycle compte le nombre réel de ces jours (4 ou 5). Chaque catégorie / ligne « / sem » peut avoir son jour (📅 à côté de son rythme).' : 'Au prorata : 3 jours de semaine = 3/7 du prévu. Un jour posé sur une catégorie ou une ligne (📅) s’applique quand même.' }}</p>
+                            </div>
                             <div v-for="(item, key) in donneesAnnuelles[anneeAffichage].chargesVariables" :key="key" :data-cv-cle="key" class="pb-4 border-b border-gray-100 last:border-0 last:pb-0">
                                 <div class="flex items-center justify-between gap-2 mb-2">
                                     <input v-if="estEnEdition('chargesVariables:' + key)" data-nom-edition type="text" v-model="item.label" @keydown.enter.prevent="finRenommer(false)" @keydown.esc.prevent="finRenommer(true)" @blur="finRenommer(false)" class="flex-1 text-sm font-bold text-gray-700 bg-gray-50 border border-gray-300 rounded px-2 py-2 outline-none" />
@@ -4997,6 +5033,11 @@
                                     <select v-model="item.periode" @change="handleDataChange" class="p-3 border border-gray-200 rounded-xl text-xs font-black text-gray-700 bg-gray-100 outline-none min-w-[80px]">
                                         <option value="semaine">/ sem</option>
                                         <option value="mois">/ mois</option>
+                                    </select>
+                                    <select v-if="item.periode === 'semaine' && !(item.details && item.details.length)" data-cv-jour :data-cv="key" :value="jourValide(item.jour) ? item.jour : ''" @change="choisirJourCv(item, $event.target.value)"
+                                            :title="'Le jour où tombe cette dépense chaque semaine (' + libJourDefaut(null) + ' si rien n’est choisi)'" :aria-label="'Jour habituel de ' + item.label"
+                                            class="p-3 border border-gray-200 rounded-xl text-xs font-black text-gray-700 bg-gray-100 outline-none cursor-pointer">
+                                        <option value="">📅 {{ libJourDefaut(null) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'mcj' + i" :value="i">📅 {{ j }}</option>
                                     </select>
                                 </div>
                                 <p v-if="dependDesSemaines(item) || item.categorieId !== 'cat_cv_factures'" data-cv-semaines class="text-[9px] text-red-500 font-black uppercase tracking-widest text-right mt-1 space-x-2">
@@ -5074,6 +5115,10 @@
                                             <select :value="periodeDetail(detail, item)" @change="detail.periode = $event.target.value; handleDataChange()" data-cv-detail-periode :aria-label="'Rythme de ' + (detail.nom || 'cette ligne')"
                                                     class="shrink-0 px-1 text-xs font-black text-gray-700 bg-gray-100 rounded border border-gray-200 outline-none">
                                                 <option value="semaine">/sem</option><option value="quinzaine">/15j</option><option value="cycle">/cycle</option>
+                                            </select>
+                                            <select v-if="periodeDetail(detail, item) === 'semaine'" data-cv-detail-jour :data-cv-detail-cle="key + '::' + detail.id" :value="jourValide(detail.jour) ? detail.jour : ''" @change="choisirJourCv(detail, $event.target.value)"
+                                                    :aria-label="'Jour habituel de ' + (detail.nom || 'cette ligne')" class="shrink-0 px-1 text-xs font-black text-gray-700 bg-gray-100 rounded border border-gray-200 outline-none">
+                                                <option value="">📅 {{ libJourDefaut(item) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'mdj' + i" :value="i">📅 {{ j }}</option>
                                             </select>
                                             <button title="Supprimer" aria-label="Supprimer" @click="(item.details || []).splice(idx, 1); handleDataChange()" class="px-3 text-red-500 hover:text-red-700 font-black text-lg bg-red-50 rounded border border-red-200">✕</button>
                                         </div>
@@ -7988,7 +8033,7 @@
                             <span v-if="modeJourHebdo()" class="flex items-center gap-1 font-bold text-slate-600">jour par défaut
                                 <select data-jour-hebdo-defaut :value="jourHebdoDefaut()" @change="choisirJourHebdoDefaut(Number($event.target.value))" class="border rounded px-1 py-0.5 bg-white"><option v-for="(j, i) in JOURS_HEBDO" :key="i" :value="i">{{ j }}</option></select></span>
                         </div>
-                        <p class="text-slate-600">{{ modeJourHebdo() ? 'Une dépense « / sem » tombe un jour, entière : le bout de semaine qui contient ce jour prend tout, l’autre rien. Un cycle compte le nombre réel de ces jours (4 ou 5). Le jour se règle ligne par ligne (double-clic sur un nom).' : 'Au prorata : 3 jours de semaine = 3/7 du prévu (ex. 171 sur 400). Passez « au jour habituel » pour qu’une course ou un psy tombe entier.' }}</p>
+                        <p class="text-slate-600">{{ modeJourHebdo() ? 'Une dépense « / sem » tombe un jour, entière : le bout de semaine qui contient ce jour prend tout, l’autre rien. Un cycle compte le nombre réel de ces jours (4 ou 5). Le jour se règle ligne par ligne (double-clic sur un nom, ou 📅 dans la configuration des charges).' : 'Au prorata : 3 jours de semaine = 3/7 du prévu (ex. 171 sur 400). Passez « au jour habituel » pour qu’une course ou un psy tombe entier.' }}</p>
                     </div>
                     <div v-if="friseCycle.alertes.length" data-frise-alertes class="rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 space-y-0.5">
                         <p class="text-[10px] font-black uppercase tracking-widest text-rose-700">À surveiller</p>
@@ -9811,8 +9856,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.163 Reporter une case au cycle prochain";
+                    const CURRENT_VERSION = "37.164 Le jour habituel dans la configuration des charges";
                     const CHANGELOG = [
+        { version: "37.164 Le jour habituel dans la configuration des charges", date: "2026-11-29", changes: [
+            "📅 « POURQUOI LA CONFIG DU JOUR PRÉVU EST SEULEMENT SUR LA FRISE ? ELLE DOIT ÊTRE AUSSI SUR LA CONFIG DES CHARGES » — dans Paramètres › Consommation variable (PC et téléphone) : le réglage « Bouts de semaine coupés par la paie : au jour habituel / au prorata » et le jour par défaut ; un 📅 à côté du rythme de chaque catégorie « / sem » sans ligne et de chaque ligne « / sem » (vide = le jour de la catégorie, sinon le jour par défaut, sinon le prorata). C'est le même réglage que la frise : changé ici, la frise, le coût du cycle et la Météo suivent.",
+            "PREUVE — test_semaines_jour.mjs, section G : le réglage visible dans la configuration ; Marjane (lundi) et Khdra (mardi) lus sur leur 📅 ; Marjane remise par défaut → 400, 400, 400, 400, 0 dans la frise ; Sorties au mardi → 300 dans chaque morceau, 1 500 au cycle ; « au prorata » retire le réglage.",
+        ] },
         { version: "37.163 Reporter une case au cycle prochain", date: "2026-11-29", changes: [
             "↪ « JE PEUX SOIT METTRE CHAQUE CASE DU RÉALISÉ / PRÉVU COMME CLOSE, JE PEUX AUSSI LA REPORTER AU CYCLE PROCHAIN » — à côté du 🔒, un ↪ : dans la fenêtre d'une case de la frise (« Reporter le reste (80 DH) au cycle de Décembre ») et sur chaque case de la Météo. La case est close ici (son reste est libéré, comme le 🔒) et ce reste — prévu moins ce qui est compté, figé au moment du report — devient une dépense exceptionnelle du cycle suivant : « ↪ Khdra (reste de la semaine du 2 nov.) », à régler comme les autres. Toucher de nouveau ↪ (ou rouvrir la case au 🔒) annule le report et retire la dépense : jamais compté deux fois.",
             "PREUVE — test_report_case.mjs (vrai navigateur, 10 contrôles) : Khdra 120 / 200 → reste 80 proposé, reporté (80 DH en décembre, case close, cellule de la frise close), annulé (rien en décembre, case rouverte) ; Pharmacie 300 / cycle reportée puis rouverte au 🔒 (le report part avec) ; le ↪ de la Météo sur Sorties (catégorie sans ligne).",
@@ -24741,6 +24790,15 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (mode === 'jour') soldesInitiaux.value.semaineMode = 'jour'; else delete soldesInitiaux.value.semaineMode;
                         calculationTick.value++; handleDataChange();
                     };
+                    //  v37.164 — le jour d'une catégorie ou d'une ligne, depuis la configuration des charges ('' = celui par défaut)
+                    const choisirJourCv = (obj, v) => {
+                        if (!obj) return;
+                        if (v === '' || v === null || v === undefined || !_jourValide(v)) delete obj.jour; else obj.jour = Number(v);
+                        calculationTick.value++; handleDataChange();
+                    };
+                    //  ce que suit une ligne sans jour : celui de sa catégorie, sinon le jour par défaut (mode « jour habituel »), sinon le prorata
+                    const libJourDefaut = (cv) => _jourValide(cv && cv.jour) ? JOURS_HEBDO[Number(cv.jour)] + ' (catégorie)'
+                        : (modeJourHebdo() ? JOURS_HEBDO[jourHebdoDefaut()] + ' (défaut)' : 'prorata');
                     const choisirJourHebdoDefaut = (j) => { if (!soldesInitiaux.value || !_jourValide(j)) return; soldesInitiaux.value.jourHebdo = Number(j); calculationTick.value++; handleDataChange(); };
                     const ouvrirPrevuFrise = (c, l) => {
                         if (!c || !l) return false;
@@ -29756,7 +29814,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire

@@ -132,6 +132,26 @@ try {
         v('D. Marjane réglée au lundi : « 4 lundis », puis 0, 400, 400, 400, 400 (le 1ᵉʳ morceau commence un mardi)', /4 lundis/.test(apercu) && JSON.stringify(E.marjane) === '[0,400,400,400,400]', apercu + ' ' + JSON.stringify(E.marjane));
         v('  → enregistré sur la ligne (jour = 0)', await page.evaluate((ST) => eval(ST).donneesAnnuelles[2026].chargesVariables.alimentation.details.find(x => x.id === 1).jour, ST) === 0);
     });
+    //  G. v37.164 — le même réglage dans la configuration des charges (Paramètres) : mode, jour d'une catégorie, jour d'une ligne
+    await section('G', async () => {
+        await page.evaluate(async (ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026].chargesVariables; st.friseOuverte = false; st.anneeAffichage = 2026;
+            d.alimentation.showDetails = true; await new Promise(r => setTimeout(r, 200)); st.activeTab = 'parametres'; }, ST);
+        await page.waitForTimeout(600);
+        const etatF = async () => { await page.evaluate((ST) => { eval(ST).friseOuverte = true; }, ST); await page.waitForTimeout(300); const E = await etat(); await page.evaluate((ST) => { eval(ST).friseOuverte = false; }, ST); await page.waitForTimeout(200); return E; };
+        const vis = async (sel) => page.locator(sel).first().isVisible().catch(() => false);
+        v('G. configuration des charges : le réglage « bouts de semaine » (au jour habituel actif)', await vis('[data-cv-reglage-semaine]') && /bg-emerald-600/.test(await page.getAttribute('[data-cv-reglage-semaine] [data-cv-mode-semaine="jour"]', 'class')));
+        const det = '[data-cv-detail-jour][data-cv-detail-cle="alimentation::1"]';
+        v('  → un 📅 sur chaque ligne « / sem » : Marjane au lundi (réglé dans la frise), Khdra au mardi ; pas sur Sorties (sans ligne → 📅 de la catégorie)',
+          await page.inputValue(det) === '0' && await page.inputValue('[data-cv-detail-jour][data-cv-detail-cle="alimentation::2"]') === '1' && await vis('[data-cv-jour][data-cv="sorties"]'), await page.inputValue(det));
+        await page.selectOption(det, ''); await page.waitForTimeout(300);
+        let E = await etatF();
+        v('  → Marjane remise « par défaut » (samedi) depuis la configuration : 400, 400, 400, 400, 0 dans la frise', JSON.stringify(E.marjane) === '[400,400,400,400,0]' && await page.evaluate((ST) => eval(ST).donneesAnnuelles[2026].chargesVariables.alimentation.details.find(x => x.id === 1).jour, ST) === undefined, JSON.stringify(E.marjane));
+        await page.selectOption('[data-cv-jour][data-cv="sorties"]', '1'); await page.waitForTimeout(300);
+        E = await etatF();
+        v('  → Sorties (sans ligne) au mardi : 5 mardis → 300 dans chaque morceau, 1 500 au cycle', JSON.stringify(E.sorties) === '[300,300,300,300,300]' && E.coutSorties === 1500, JSON.stringify(E));
+        await page.click('[data-cv-reglage-semaine] [data-cv-mode-semaine="prorata"]'); await page.waitForTimeout(300);
+        v('  → « au prorata » depuis la configuration : le réglage est retiré des données', await page.evaluate((ST) => eval(ST).soldesInitiaux.semaineMode, ST) === undefined);
+    });
     v('F. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | ').slice(0, 300));
 } finally { await browser.close(); srv.close(); }
 console.log('  ' + '─'.repeat(92));
