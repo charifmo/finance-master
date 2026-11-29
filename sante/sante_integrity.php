@@ -279,6 +279,10 @@ function sante_normaliser($e): array {
         //  v1.24 — chaque type déjà reçu : quand pour la dernière fois, et de quelles applis
         + (!empty($e['sync_auto']['vus']) && ($vus = sante_hc_vus_fusionner((array)$e['sync_auto']['vus'], [], '')) ? ['vus' => (object)$vus] : [])
         + (is_array($e['sync_auto']['recu'] ?? null) ? ['recu' => (object)array_slice(array_filter(array_map(fn($n) => is_numeric($n) ? (int)$n : null, $e['sync_auto']['recu']), fn($n, $k) => $n !== null && is_string($k) && preg_match('/^[a-z0-9_]{1,40}$/', $k), ARRAY_FILTER_USE_BOTH), 0, 30, true)] : []);
+    //  v1.32 — le mini-pont Android : sa dernière synchro (tant qu'elle a moins de 48 h, HC Webhook est ignoré)
+    if (is_array($e['sync_pont'] ?? null) && is_string($e['sync_pont']['derniere'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}T[\d:]{8}/', $e['sync_pont']['derniere']))
+        $o['sync_pont'] = ['derniere' => substr($e['sync_pont']['derniere'], 0, 30), 'version' => mb_substr((string)($e['sync_pont']['version'] ?? ''), 0, 20),
+                           'appareil' => mb_substr((string)($e['sync_pont']['appareil'] ?? ''), 0, 40), 'jours' => (int)($e['sync_pont']['jours'] ?? 0)];
     $pl = is_array($e['plans'] ?? null) ? $e['plans'] : [];
     $o['plans'] = new stdClass();
     foreach (['nutrition', 'exercice', 'protocole'] as $t) if (($n = sante_norm_plan($pl[$t] ?? null, $t)) !== null) { $o['plans'] = (array)$o['plans']; $o['plans'][$t] = $n; }
