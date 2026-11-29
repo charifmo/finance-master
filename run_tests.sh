@@ -189,6 +189,7 @@ suite "Santé Master : la synchro ne perd plus de pas (règle des 20 h)"  php te
 suite "Santé Master : le mini-pont Android (totaux Health Connect, un jour remplace le jour)"  php test_cfo_engine_parity/test_sante_pont.php
 suite "Santé Master : la page et le pont (historique, sommeil détaillé, aliments, demandes du PC)"  node test_cfo_engine_parity/test_sante_pont_page.mjs
 suite "Santé Master : la base d'aliments marocaine, les unités, mes plats, Open Food Facts"  node test_cfo_engine_parity/test_sante_aliments.mjs
+suite "Santé Master : les courbes interactives (période, regroupement, zoom, explorateur)"  node test_cfo_engine_parity/test_sante_courbes.mjs
 suite "Santé Master : la v1.20 rétablie après le retour d'une ancienne version"  php test_cfo_engine_parity/test_sante_reparation.php
 suite "Santé Master : l'agent Telegram (Médecin-Chef IA) réécrit et publié"  php test_cfo_engine_parity/test_sante_agent.php
 suite "Santé Master : l'appli, le stockage, l'API du CMO, le webhook Samsung"  node test_cfo_engine_parity/test_sante_appli.mjs
