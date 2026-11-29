@@ -50,9 +50,9 @@ class MainActivity : ComponentActivity() {
         col.addView(etat)
 
         col.addView(titre("1. Serveur"))
-        col.addView(aide("Recopiez de l'appli Santé (onglet Samsung, « synchro automatique ») : l'adresse, et la valeur de l'en-tête (« Basic … »)."))
+        col.addView(aide("Adresse : celle de l'appli Santé (onglet Samsung, « synchro automatique »). Deuxième champ : soit la valeur « Basic … » copiée de l'appli Santé, soit simplement  identifiant:motdepasse  (celui de la fenêtre de connexion du site)."))
         val adresse = champ(r.adresse, "https://…/sante/sync_samsung.php")
-        val auth = champ(r.autorisation, "Basic … (valeur de l'en-tête Authorization)", secret = true)
+        val auth = champ(r.autorisation, "identifiant:motdepasse  (ou Basic …)", secret = true)
         val jeton = champ(r.jeton, "Jeton (facultatif)", secret = true)
         col.addView(adresse); col.addView(auth); col.addView(jeton)
         col.addView(bouton("Enregistrer et tester la connexion") {
