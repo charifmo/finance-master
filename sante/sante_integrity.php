@@ -69,6 +69,13 @@ function sante_norm_seance($x): ?array {
         foreach (array_slice(array_values($x['fc_courbe']), 0, 400) as $v) if (is_numeric($v) && $v >= 30 && $v <= 240) $c[] = (int)round((float)$v);
         if (count($c) >= 2) { $o['fc_courbe'] = $c; $o['fc_pas_s'] = max(10, min(3600, (int)($x['fc_pas_s'] ?? 60))); }
     }
+    //  v1.37 — la vitesse pendant la séance (km/h, même pas de temps), et l'appli qui l'a enregistrée
+    if (is_array($x['vitesse_courbe'] ?? null)) {
+        $c = [];
+        foreach (array_slice(array_values($x['vitesse_courbe']), 0, 400) as $v) if (is_numeric($v) && $v >= 0 && $v <= 120) $c[] = round((float)$v, 1);
+        if (count($c) >= 2) { $o['vitesse_courbe'] = $c; $o['fc_pas_s'] = $o['fc_pas_s'] ?? max(10, min(3600, (int)($x['fc_pas_s'] ?? 60))); }
+    }
+    if (isset($x['appli']) && is_string($x['appli']) && preg_match('/^[A-Za-z0-9_.]{1,80}$/', $x['appli'])) $o['appli'] = $x['appli'];
     $o['source'] = mb_substr((string)($x['source'] ?? 'samsung'), 0, 30);
     return $o;
 }

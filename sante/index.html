@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.36"></script>
-    <script src="sante_import.js?v=1.36"></script>
-    <script src="sante_samsung.js?v=1.36"></script>
-    <script src="sante_protocole.js?v=1.36"></script>
+    <script src="sante_calculs.js?v=1.37"></script>
+    <script src="sante_import.js?v=1.37"></script>
+    <script src="sante_samsung.js?v=1.37"></script>
+    <script src="sante_protocole.js?v=1.37"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
@@ -820,16 +820,30 @@
                                 <p class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Durée</span><br><b class="text-sm tabnum">{{ dureeLisible(s.duree_s) }}</b></p>
                                 <p v-if="s.distance_m" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Distance</span><br><b class="text-sm tabnum">{{ fmt2(s.distance_m / 1000) }}</b> km</p>
                                 <p v-if="s.vitesse_kmh" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Vitesse moyenne</span><br><b class="text-sm tabnum">{{ fmt1(s.vitesse_kmh) }}</b> km/h<span v-if="s.distance_m" class="text-slate-400"> · {{ allure(s) }}/km</span></p>
-                                <p v-if="s.fc_moy" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">FC moyenne / max</span><br><b class="text-sm tabnum">{{ s.fc_moy }}</b>{{ s.fc_max ? ' / ' + s.fc_max : '' }} bpm</p>
+                                <p v-if="s.vitesse_max_kmh" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Vitesse max</span><br><b class="text-sm tabnum">{{ fmt1(s.vitesse_max_kmh) }}</b> km/h</p>
+                                <p v-if="s.fc_moy" class="rounded-lg bg-rose-50 p-2"><span class="text-slate-500">FC moyenne / max</span><br><b class="text-sm tabnum">{{ s.fc_moy }}</b>{{ s.fc_max ? ' / ' + s.fc_max : '' }} bpm<span v-if="s.fc_min" class="text-slate-400"> · min {{ s.fc_min }}</span></p>
+                                <p v-else class="rounded-lg bg-slate-50 p-2 text-slate-500" data-seance-sans-fc>❤️ FC non mesurée<br><span class="text-[11px]">séance sans montre (ou montre non portée)</span></p>
                                 <p v-if="s.kcal" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Calories</span><br><b class="text-sm tabnum">{{ s.kcal }}</b> kcal</p>
-                                <p v-if="s.pas" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ fmt(s.pas) }}</b></p>
+                                <p v-if="s.kcal" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dépense</span><br><b class="text-sm tabnum">{{ fmt(s.kcal / s.duree_s * 3600) }}</b> kcal/h</p>
+                                <p v-if="s.pas" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ fmt(s.pas) }}</b><span class="text-slate-400"> · {{ fmt(s.pas / s.duree_s * 60) }} pas/min</span></p>
+                                <p v-if="s.pas && s.distance_m" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Longueur de pas</span><br><b class="text-sm tabnum">{{ fmt(s.distance_m / s.pas * 100) }}</b> cm</p>
                                 <p v-if="s.denivele_m != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dénivelé</span><br><b class="text-sm tabnum">{{ s.denivele_m }}</b> m</p>
                                 <p v-if="s.vo2max" class="rounded-lg bg-amber-50 p-2"><span class="text-slate-500">VO₂ max</span><br><b class="text-sm tabnum">{{ fmt1(s.vo2max) }}</b> · {{ niveauVo2(s.vo2max) }}</p>
                             </div>
-                            <div v-if="s.fc_courbe" data-seance-courbe>
-                                <p class="text-[10px] font-black uppercase text-slate-400">Fréquence cardiaque pendant la séance <span class="normal-case font-bold">({{ Math.min(...s.fc_courbe) }} à {{ Math.max(...s.fc_courbe) }} bpm)</span></p>
-                                <svg viewBox="0 0 300 70" class="w-full h-24" preserveAspectRatio="none"><polyline :points="courbeFc(s)" fill="none" stroke="#e11d48" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-                                <div class="flex justify-between text-[10px] text-slate-400 tabnum"><span>0:00</span><span>{{ dureeLisible(s.duree_s, true) }}</span></div>
+                            <p class="text-[11px] text-slate-400" data-seance-source>Source : {{ s.source === 'pont' ? 'Health Connect (Pont Santé)' : 'export Samsung Health' }}{{ s.appli ? ' · ' + (NOMS_APPLIS[s.appli] || s.appli) : '' }}<span v-if="!s.distance_m && !s.pas && !s.kcal"> — distance, pas et calories absents : autorisez « Distance », « Pas », « Calories » dans Health Connect puis « Récupérer tout l’historique »</span></p>
+                            <div v-if="s.fc_courbe || s.vitesse_courbe" data-seance-courbe>
+                                <p class="text-[10px] font-black uppercase text-slate-400"><span v-if="s.fc_courbe" class="text-rose-600">● Fréquence cardiaque ({{ Math.min(...s.fc_courbe) }} à {{ Math.max(...s.fc_courbe) }} bpm)</span><span v-if="s.fc_courbe && s.vitesse_courbe"> · </span><span v-if="s.vitesse_courbe" class="text-cyan-600">● Vitesse (max {{ fmt1(Math.max(...s.vitesse_courbe)) }} km/h)</span></p>
+                                <div class="flex gap-1 text-[10px] text-slate-400 tabnum">
+                                    <div v-if="s.fc_courbe" class="flex flex-col justify-between text-rose-500 text-right w-8"><span>{{ Math.max(...s.fc_courbe) }}</span><span>{{ Math.round((Math.max(...s.fc_courbe) + Math.min(...s.fc_courbe)) / 2) }}</span><span>{{ Math.min(...s.fc_courbe) }}</span></div>
+                                    <svg viewBox="0 0 300 100" class="flex-1 h-36 border-l border-b border-slate-200" preserveAspectRatio="none">
+                                        <line v-for="y in [25, 50, 75]" :key="y" x1="0" x2="300" :y1="y" :y2="y" stroke="#e2e8f0" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+                                        <polygon v-if="s.vitesse_courbe" :points="courbeSerie(s.vitesse_courbe, 0) + ' 300,100 0,100'" fill="#06b6d4" fill-opacity="0.12"/>
+                                        <polyline v-if="s.vitesse_courbe" :points="courbeSerie(s.vitesse_courbe, 0)" fill="none" stroke="#06b6d4" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+                                        <polyline v-if="s.fc_courbe" :points="courbeSerie(s.fc_courbe, 3)" fill="none" stroke="#e11d48" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+                                    </svg>
+                                    <div v-if="s.vitesse_courbe" class="flex flex-col justify-between text-cyan-600 w-8"><span>{{ fmt1(Math.max(...s.vitesse_courbe)) }}</span><span>{{ fmt1(Math.max(...s.vitesse_courbe) / 2) }}</span><span>0</span></div>
+                                </div>
+                                <div class="flex justify-between text-[10px] text-slate-400 tabnum" :class="s.fc_courbe ? 'pl-9' : ''"><span v-for="t in [0, 0.25, 0.5, 0.75, 1]" :key="t">{{ dureeLisible(s.duree_s * t, true) }}</span></div>
                             </div>
                             <div v-if="s.zones_s" data-seance-zones>
                                 <p class="text-[10px] font-black uppercase text-slate-400">Zones de fréquence cardiaque <span class="normal-case font-bold">(calculées en % de la FC max {{ s.fc_max_ref }} bpm)</span></p>
@@ -1079,7 +1093,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.36';
+        const VERSION = '1.37';
         const ONGLETS = [
             { id: 'pilotage', icone: '🎯', nom: 'Pilotage' }, { id: 'analyses', icone: '🩸', nom: 'Analyses' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
             { id: 'plans', icone: '📋', nom: 'Plans' }, { id: 'poids', icone: '📱', nom: 'Samsung & Poids' }, { id: 'cmo', icone: '🧠', nom: 'Médecin-Chef IA' },
@@ -1827,6 +1841,9 @@ createApp({
         const niveauVo2 = (v) => v >= 45 ? 'excellent' : v >= 39 ? 'bon' : v >= 34 ? 'passable' : v >= 30 ? 'faible' : 'très faible';
         const ZONES_FC = [{ n: 1, nom: 'Récupération (< 60 %)', couleur: '#94a3b8', a: 0, b: 0.6 }, { n: 2, nom: 'Contrôle du poids (60-70 %)', couleur: '#22c55e', a: 0.6, b: 0.7 },
                           { n: 3, nom: 'Aérobie (70-80 %)', couleur: '#eab308', a: 0.7, b: 0.8 }, { n: 4, nom: 'Anaérobie (80-90 %)', couleur: '#f97316', a: 0.8, b: 0.9 }, { n: 5, nom: 'Maximum (≥ 90 %)', couleur: '#ef4444', a: 0.9, b: 1 }];
+        //  une série → points SVG (0-300 × 0-100) ; marge en unités (bpm) au-dessus et au-dessous ; vitesse : depuis 0
+        const courbeSerie = (c, marge) => { const lo = marge ? Math.min(...c) - marge : 0, hi = Math.max(...c) + (marge || 0.3); return c.map((v, i) => (i / Math.max(1, c.length - 1) * 300).toFixed(1) + ',' + (100 - (v - lo) / Math.max(0.1, hi - lo) * 100).toFixed(1)).join(' '); };
+        const NOMS_APPLIS = { 'com.sec.android.app.shealth': 'Samsung Health', 'com.google.android.apps.fitness': 'Google Fit', 'com.strava': 'Strava', 'com.garmin.android.apps.connectmobile': 'Garmin Connect' };
         const courbeFc = (s) => { const c = s.fc_courbe || [], lo = Math.min(...c) - 3, hi = Math.max(...c) + 3; return c.map((v, i) => (i / Math.max(1, c.length - 1) * 300).toFixed(1) + ',' + (70 - (v - lo) / Math.max(1, hi - lo) * 70).toFixed(1)).join(' '); };
         const pctZone = (s, i) => { const t = (s.zones_s || []).reduce((a, x) => a + x, 0); return t ? Math.round(s.zones_s[i] / t * 100) : 0; };
         const bornesZone = (s, i) => { const z = ZONES_FC[i], f = s.fc_max_ref; if (!f) return ''; return i === 0 ? '< ' + Math.round(f * z.b) + ' bpm' : Math.round(f * z.a) + '-' + (i === 4 ? f : Math.round(f * z.b) - 1) + ' bpm'; };
@@ -2419,7 +2436,7 @@ createApp({
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,
                  valeursSuspectes, docsOuverts, basculerDocs, nbValeursTotal, verifierBilanIA, accepterBilanIA, refuserBilanIA, toutAccepterBilanIA, texteBilan, apercus, apercusPrets, lectureEnCours, messageBilan, survolDepot, ICONES, lireFichiersBilan, analyserBilan, retirerApercu, retirerValeurApercu, lireApercu, ajouterApercu, ajouterTous,
                  editionTable, docSurligne, sourceValeur, groupesBilan, bilansRecents, nbDocuments, lignesOuvertes, bornesTexte, aConfirmer, confirmer, supprimerValeur, supprimerDocument, supprimerBilan, nettoyage, messageNettoyage, toutEffacer,
-                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, duree, courbeFc, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
+                 TYPES_PLAN, JOURS_PLAN, MOMENTS_PLAN, suivis, MOMENTS_P, LIB_MOMENT, JOURS7, BUCKETS, protocole, suiviProto, groupesProto, parMoment, journeeHeures, aujourdhui, afficherDetails, detailOuvert, horsActions, rangerHorsActions, plansSepares, fusionnerPlans, periodePilotage, kpis, mesuresJour, duree, courbeFc, courbeSerie, NOMS_APPLIS, heureMin, LIB_MOMENT_HC, historiqueVue, historiqueHc, INTERVALLES_PONT, pont, commanderPont, etatDemandePont, prochainesEtapes, fraicheurSync, manquesPilotage, diagnosticSynchro, tauxJournee, detailsOuverts, tauxJourProto, tri, ouvrirTri, importerProtocole, lireTexteProtocole,
                  triPar, basculerJour, supprimerTri, estCorrige, triCorrections, enregistrerProtocole, oublierLecon, reglesParSection, supprimerProtocole, verif, verifierAvecIA, accepterIA, refuserIA, toutAccepterIA, groupesDuJour, semaineGrille, cocherPlan, editeurPlan, ouvrirEditeurPlan, importerPlan, lireTextePlan, ajouterElementPlan, enregistrerPlan, supprimerPlan,
                  repas, repasItems, repasScore, repasTotaux, ajouterRepas, retirerRepas, typesAliments, cuisinesAliments, tousAliments, rechAliment, resultatsAliments, ajouterAuRepas, noterEnUnClic, off, chercherOff, garderProduit, ajouterProduit, oublierProduit, platForm, platItems, platTotaux, platPoids, enregistrerPlat, modifierPlat, supprimerPlat, resumePlat, pesee, ajouterPesee, projection, urlWebhook, messageCsv, importerCsv, importerSamsung, configAuto, preparerSynchro, enTetesAuto, urlAvecJeton, valeurAuth, copier, depuisQuand, rechargerEtat, deposerSamsung, survolSamsung, enCours,
                  cmoUrl, sauverCmoUrl, LIB_HC, cmoMessages, cmoQuestion, cmoAttente, demanderCmo, envoyerCmo, nouvelleConversationCmo, copierCmo, cmoFil, cmoChamp, cmoCopie, estMobile, CMO_SUGGESTIONS,
