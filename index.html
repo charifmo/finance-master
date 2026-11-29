@@ -815,7 +815,7 @@
                         <span class="text-[10px] font-black uppercase tracking-widest text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-200">Vue Prévi · Lecture seule</span>
                     </div>
 
-                    <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" lien="Pointer le réalisé"
+                    <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @reporter="basculerReportConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" lien="Pointer le réalisé"
                                       @aller="appMode = 'reel'; activeTab = 'pilotage'"
                                       @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
 
@@ -3745,7 +3745,7 @@
                 <!-- v37.17 : sur téléphone, le Prévisionnel n'a pas d'onglet « Théorique » :
                      la météo se pose donc ici, en tête de chaque écran. -->
                 <div class="mb-4">
-                    <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" lien="Pointer le réalisé"
+                    <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @reporter="basculerReportConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" lien="Pointer le réalisé"
                                       @aller="appMode = 'reel'; activeTab = 'pilotage'"
                                       @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
                 </div>
@@ -5267,7 +5267,7 @@
                     </div>
 
                     <!-- v37.17 : la même météo que dans le Prévisionnel -->
-                    <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" :chips="false"
+                    <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @reporter="basculerReportConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" :chips="false"
                                       :lien="isMobile ? null : 'Voir le budget prévu'"
                                       @aller="appMode = 'previsionnel'; activeTab = 'pilotageTheo'"
                                       @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
@@ -8143,6 +8143,18 @@
                         <span class="text-base leading-none">{{ apercuClos ? '🔒' : '🔓' }}</span>
                         <span class="flex-1 min-w-0">{{ apercuClos ? 'Clôturé ' + (apercuFrise.semaine ? 'pour ' + apercuFrise.periode : 'pour ce cycle') + ' — plus rien n’est attendu. Toucher pour rouvrir.' : 'Clôturer ' + (apercuFrise.semaine ? 'pour ' + apercuFrise.periode : 'pour ce cycle') + ' : plus rien n’est attendu, le reste du prévu est libéré' }}</span>
                     </button>
+                    <!-- v37.163 : ↪ reporter le reste au cycle prochain (la case est close ici) -->
+                    <button v-if="apercuReportable" type="button" data-frise-apercu-reporter :aria-pressed="apercuReport ? 'true' : 'false'"
+                            :disabled="!apercuReport && (apercuReste < 1 || !cycleSuivantReport.existe)"
+                            @click="basculerReportConso(apercuFrise.semaine || null, apercuFrise.cle, apercuFrise.semaine ? 'semaine' : apercuFrise.unite, apercuFrise.nom)"
+                            :class="['w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-black text-left disabled:opacity-50 disabled:cursor-not-allowed', apercuReport ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200 hover:bg-indigo-100']">
+                        <span class="text-base leading-none">↪</span>
+                        <span class="flex-1 min-w-0" data-frise-apercu-reporter-texte>{{ apercuReport
+                            ? 'Reporté : ' + formatMAD(apercuReport.montant) + ' au cycle de ' + cycleSuivantReport.nom + ' (dépense exceptionnelle « ' + apercuReport.nom + ' »). Toucher pour annuler le report.'
+                            : (!cycleSuivantReport.existe ? 'Reporter au cycle prochain : l’année ' + cycleSuivantReport.an + ' n’existe pas encore'
+                               : (apercuReste < 1 ? 'Reporter au cycle prochain : rien ne reste sur cette case'
+                                  : 'Reporter le reste (' + formatMAD(apercuReste) + ') au cycle de ' + cycleSuivantReport.nom + ' : la case est close ici, le reste devient une dépense du cycle suivant')) }}</span>
+                    </button>
                     <!-- v37.131 : le montant tapé pour CE morceau, corrigé ici -->
                     <label v-if="apercuFrise.semaine" data-frise-apercu-saisi class="flex items-center gap-2 rounded-lg bg-sky-50 ring-1 ring-sky-200 px-2.5 py-1.5 text-[11px] font-bold text-sky-900">
                         <span class="flex-1 min-w-0">✍️ Tapé pour {{ apercuFrise.periode }} (sans ticket)</span>
@@ -8997,7 +9009,7 @@
         const MeteoFinanciere = {
             props: { meteo: { type: Object, required: true }, formatMad: { type: Function, required: true },
                      lien: { type: String, default: null }, chips: { type: Boolean, default: true } },
-            emits: ['aller', 'revenir', 'effacer', 'semaine', 'saisie', 'retirer', 'cloturer', 'retirer-virement', 'frise', 'releve', 'operation', 'trier'],
+            emits: ['aller', 'revenir', 'effacer', 'semaine', 'saisie', 'retirer', 'cloturer', 'retirer-virement', 'frise', 'releve', 'operation', 'trier', 'reporter'],
             components: { 'mono-compte': MonoCompte },
             data() { return { rx: null, rxEpingle: false, rxStyle: {}, rxTousPostes: false, ouvertes: { ...(etatUI['meteo.postes'] || {}) }, caseActive: null }; },
             computed: {
@@ -9110,6 +9122,11 @@
                 //  v37.127 : les postes « / 15 j » et « / cycle » d'une catégorie (affichés sous elle)
                 cyclePostes(p, cat) { return (p && Array.isArray(p.postesCycle) ? p.postesCycle : []).filter(d => d.cat === cat); },
                 //  v37.51 : le 🔒 d'une case — / sem : la semaine affichée ; / 15 j et / cycle : le cycle
+                //  v37.163 : le ↪ d'une case — reporter son reste au cycle prochain (la case est close ici)
+                titreReport(nom, unite, rep) {
+                    if (rep) return '↪ ' + this.formatMad(rep.montant) + ' reporté(s) au cycle prochain — toucher pour annuler le report (la case est rouverte)';
+                    return 'Reporter le reste de ' + nom + (unite === 'semaine' ? ' (cette semaine)' : ' (ce cycle)') + ' au cycle prochain : la case est close ici, le reste devient une dépense du cycle suivant';
+                },
                 titreCloture(nom, unite, clos) {
                     if (clos) return 'Rouvrir ' + nom + ' : sa case attend de nouveau des dépenses';
                     return 'Clôturer ' + nom + (unite === 'semaine' ? ' pour cette semaine' : ' pour ce cycle') + ' : plus rien n’est attendu, le reste de son prévu est libéré';
@@ -9477,6 +9494,9 @@
                         <button v-if="!c.sem.postes.length" type="button" data-pulse-cloturer :data-poste="c.key" :aria-pressed="c.sem.clos ? 'true' : 'false'" :title="titreCloture(c.label, 'semaine', c.sem.clos)"
                                 @click="$emit('cloturer', sm.debut, c.key, 'semaine'); fermer()"
                                 :class="['shrink-0 w-6 h-6 grid place-items-center rounded-md text-[10px] transition', c.sem.clos ? 'bg-white/25 ring-1 ring-white/60' : 'opacity-35 hover:opacity-100 hover:bg-white/10']">🔒</button>
+                        <button v-if="!c.sem.postes.length" type="button" data-pulse-reporter :data-poste="c.key" :aria-pressed="c.sem.reporte ? 'true' : 'false'" :title="titreReport(c.label, 'semaine', c.sem.reporte)"
+                                @click="$emit('reporter', sm.debut, c.key, 'semaine', c.label); fermer()"
+                                :class="['shrink-0 w-6 h-6 grid place-items-center rounded-md text-[11px] font-black transition', c.sem.reporte ? 'bg-indigo-400/40 ring-1 ring-white/60' : 'opacity-35 hover:opacity-100 hover:bg-white/10']">↪</button>
                     </div>
                     <!-- 📦 Des saisies d'avant la saisie par semaine, toujours comptées -->
                     <p v-if="c.sem.cycleAvant > 0" data-pulse-cycle-avant class="mt-1 ml-1 md:ml-2 text-[10px] font-semibold text-white/55 leading-snug">
@@ -9504,6 +9524,9 @@
                             <button type="button" data-pulse-cloturer :data-poste="d.cle" :aria-pressed="d.clos ? 'true' : 'false'" :title="titreCloture(d.nom, d.unite, d.clos)"
                                     @click="$emit('cloturer', sm.debut, d.cle, d.unite); fermer()"
                                     :class="['shrink-0 w-6 h-6 grid place-items-center rounded-md text-[10px] transition', d.clos ? 'bg-white/25 ring-1 ring-white/60' : 'opacity-35 hover:opacity-100 hover:bg-white/10']">🔒</button>
+                            <button type="button" data-pulse-reporter :data-poste="d.cle" :aria-pressed="d.reporte ? 'true' : 'false'" :title="titreReport(d.nom, d.unite, d.reporte)"
+                                    @click="$emit('reporter', sm.debut, d.cle, d.unite, d.nom); fermer()"
+                                    :class="['shrink-0 w-6 h-6 grid place-items-center rounded-md text-[11px] font-black transition', d.reporte ? 'bg-indigo-400/40 ring-1 ring-white/60' : 'opacity-35 hover:opacity-100 hover:bg-white/10']">↪</button>
                         </div>
                         <div data-pulse-poste data-poste="libre" class="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/[0.06] transition-colors">
                             <span aria-hidden="true" class="shrink-0 w-5 text-center text-base leading-none">🏷️</span>
@@ -9561,6 +9584,9 @@
                                 <button type="button" data-pulse-cloturer :data-poste="d.cle" :aria-pressed="d.clos ? 'true' : 'false'" :title="titreCloture(d.nom, d.unite, d.clos)"
                                         @click="$emit('cloturer', sm.debut, d.cle, d.unite); fermer()"
                                         :class="['shrink-0 w-6 h-6 grid place-items-center rounded-md text-[10px] transition', d.clos ? 'bg-white/25 ring-1 ring-white/60' : 'opacity-35 hover:opacity-100 hover:bg-white/10']">🔒</button>
+                                <button type="button" data-pulse-reporter :data-poste="d.cle" :aria-pressed="d.reporte ? 'true' : 'false'" :title="titreReport(d.nom, d.unite, d.reporte)"
+                                        @click="$emit('reporter', sm.debut, d.cle, d.unite, d.nom); fermer()"
+                                        :class="['shrink-0 w-6 h-6 grid place-items-center rounded-md text-[11px] font-black transition', d.reporte ? 'bg-indigo-400/40 ring-1 ring-white/60' : 'opacity-35 hover:opacity-100 hover:bg-white/10']">↪</button>
                             </div>
                         </details>
                     </div>
@@ -9785,8 +9811,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.162 Les bouts de semaine au jour habituel";
+                    const CURRENT_VERSION = "37.163 Reporter une case au cycle prochain";
                     const CHANGELOG = [
+        { version: "37.163 Reporter une case au cycle prochain", date: "2026-11-29", changes: [
+            "↪ « JE PEUX SOIT METTRE CHAQUE CASE DU RÉALISÉ / PRÉVU COMME CLOSE, JE PEUX AUSSI LA REPORTER AU CYCLE PROCHAIN » — à côté du 🔒, un ↪ : dans la fenêtre d'une case de la frise (« Reporter le reste (80 DH) au cycle de Décembre ») et sur chaque case de la Météo. La case est close ici (son reste est libéré, comme le 🔒) et ce reste — prévu moins ce qui est compté, figé au moment du report — devient une dépense exceptionnelle du cycle suivant : « ↪ Khdra (reste de la semaine du 2 nov.) », à régler comme les autres. Toucher de nouveau ↪ (ou rouvrir la case au 🔒) annule le report et retire la dépense : jamais compté deux fois.",
+            "PREUVE — test_report_case.mjs (vrai navigateur, 10 contrôles) : Khdra 120 / 200 → reste 80 proposé, reporté (80 DH en décembre, case close, cellule de la frise close), annulé (rien en décembre, case rouverte) ; Pharmacie 300 / cycle reportée puis rouverte au 🔒 (le report part avec) ; le ↪ de la Météo sur Sorties (catégorie sans ligne).",
+        ] },
         { version: "37.162 Les bouts de semaine au jour habituel", date: "2026-11-29", changes: [
             "📅 « LE PRÉVU D'UNE FIN DE CYCLE QUI N'EST PAS UNE SEMAINE ENTIÈRE EST CATASTROPHIQUE : JE NE VAIS PAS ACHETER 170 DH DE LÉGUMES AU LIEU DE 200 SUR 3 JOURS, NI PAYER 350 À UN PSY » — nouveau réglage dans la frise du cycle : « Bouts de semaine coupés par la paie : au jour habituel / au prorata des jours ». Au jour habituel (dimanche par défaut, réglable), une ligne « / sem » tombe UN jour, entière : le bout de semaine qui contient ce jour prend tout, l'autre rien ; le cycle coûte le nombre réel de ces jours (4 ou 5) au lieu de jours ÷ 7. Le jour se règle aussi ligne par ligne (double-clic sur un nom dans la frise : lun. … dim., ou « au prorata ») ; un jour posé sur une ligne s'applique toujours.",
             "UN SEUL CALCUL — le coût du cycle (coutVariableDuCycle, et son miroir serveur cfo_cout_variable_cycle), les parts de chaque morceau (prevuHebdoLignes : frise, défauts des semaines écoulées, alertes « À surveiller ») et la Météo de la semaine suivent la même règle. Sans le réglage, rien ne change (les 118 suites Finance passent telles quelles). PREUVE — test_semaines_jour.mjs : cycle du 27 oct. au 26 nov. (6+7+7+7+4) — prorata 343 / 400 ; au jour habituel 400, 400, 400, 400, 0 et 4 × 400 au cycle ; samedi par défaut ; une ligne au lundi 0, 400, 400, 400, 400 ; le serveur calcule les mêmes coûts.",
@@ -17890,7 +17920,7 @@
                             if (!D[a]) {   // l'année n'existe pas : créée vide de flux, puis remplie comme les autres
                                 const base = JSON.parse(JSON.stringify(src));
                                 ['depensesIrregulieres', 'virementsInternes', 'transactionsReelles'].forEach(k => { base[k] = []; });
-                                ['consoRealiseeT0', 'consoClotureT0', 'banqueOperations'].forEach(k => { base[k] = {}; });
+                                ['consoRealiseeT0', 'consoClotureT0', 'consoReportsT0', 'banqueOperations'].forEach(k => { base[k] = {}; });
                                 ['alimentationJusteBesoin', 'recalibrage', 'doublonsRetires', 'copieAnnee'].forEach(k => { delete base[k]; });
                                 //  la structure (lignes de remplissage vides) est gardée ; les vraies lignes ne viennent que si elles sont cochées
                                 COLL_BUDGET.forEach(coll => {
@@ -18537,7 +18567,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
                         const estPaie = (d) => [0, -1].some(k => new Date(d.getFullYear(), d.getMonth() + k, jdp).getTime() === d.getTime());
                         let n = 0;
-                        Object.values(data.donneesAnnuelles || {}).forEach(a => ['consoRealiseeT0', 'consoClotureT0'].forEach(champ => {
+                        Object.values(data.donneesAnnuelles || {}).forEach(a => ['consoRealiseeT0', 'consoClotureT0', 'consoReportsT0'].forEach(champ => {
                             const r = a && a[champ];
                             if (!r || typeof r !== 'object') return;
                             Object.keys(r).forEach(k => {
@@ -24244,6 +24274,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const defsSem = defautsSemaine(debutSel);                        // v37.31 : {} si pas écoulée
                         //  v37.51 : les cases closes — du morceau affiché (/ sem) et du cycle (/ 15 j, / cycle)
                         const closS = _cloturesConso.value['S' + debutSel] || {}, closC = _cloturesConso.value['C' + consoT0CycleKey.value] || {};
+                        const repS = _reportsConso.value['S' + debutSel] || {}, repC = _reportsConso.value['C' + consoT0CycleKey.value] || {};   // v37.163
                         //  v37.48 : le morceau EN COURS — ce que ses lignes encore vides compteront à sa clôture
                         const defsAVenir = decal === 0 && _semaineDansCycle(debutSel) ? defautsSemaine(debutSel, true) : {};
                         const categories = consoCategoriesT0.value.map(c => {
@@ -24316,7 +24347,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 if (p.unite === 'semaine') {
                                     const bud = pj && p.jour !== null ? Math.round(Number(pj[p.cle] || 0)) : partSem(p.partBrute, p.partCycle);
                                     const clos = !!closS[p.cle];
-                                    return { ...base, budget: bud, prevu: bud, planifie: 0,
+                                    return { ...base, budget: bud, prevu: bud, planifie: 0, reporte: (repS[p.cle] || null),
                                              pct: bud > 0 ? Math.min(100, Math.round(eng / bud * 100)) : (eng > 0 ? 100 : 0), depasse: eng > bud,
                                              clos, eco: clos ? Math.max(0, bud - eng) : 0, exces: Math.max(0, eng - bud) };
                                 }
@@ -24324,7 +24355,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 //  semaine, elle compte comme PRÉVUE dans la limite de son enveloppe restante.
                                 const ailleurs = Math.max(0, p.engage - eng);
                                 const closP = !!closC[p.cle];
-                                return { ...base, budget: 0, prevu: p.montant, cyclePrevu: p.partCycle, cycleEngage: p.engage,
+                                return { ...base, budget: 0, prevu: p.montant, cyclePrevu: p.partCycle, cycleEngage: p.engage, reporte: (repC[p.cle] || null),
                                          planifie: Math.min(eng, Math.max(0, p.partCycle - ailleurs)),
                                          pct: p.pctEngage, depasse: p.engage > p.partCycle,
                                          clos: closP, eco: closP ? Math.max(0, p.partCycle - p.engage) : 0, exces: Math.max(0, p.engage - p.partCycle) };
@@ -24352,7 +24383,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const ecoS = ecoCat + postesSem.reduce((s, p) => s + (p.unite === 'semaine' ? (p.eco || 0) : 0), 0);
                             const sem = {
                                 budget: semBudget, prevuSemaine, prevuCycle: prevuCycleLignes, engage: engS, saisi: saisiS, libre: libreS, tickets: ticketsS, declare: declS, defaut: defautS,
-                                clos: closCat, eco: ecoCat, ecoS, exces: Math.max(0, engS - semBudget),
+                                clos: closCat, eco: ecoCat, ecoS, exces: Math.max(0, engS - semBudget), reporte: !postesSem.length ? (repS[c.key] || null) : null,
                                 reste: semBudget - engS - ecoS, pct: semBudget > 0 ? Math.min(100, Math.round(engS / semBudget * 100)) : (engS > 0 ? 100 : 0),
                                 source: declS ? (saisiS === 0 && ticketsS === 0 && defautS > 0 ? 'defaut' : (ticketsS > saisiS ? 'tickets' : 'compteur')) : 'vide',
                                 postes: postesSem, nb: gS.tx.length,
@@ -24817,6 +24848,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         else cloturerItem(l.ref, cle);
                         calculationTick.value++;
                     };
+                    //  v37.163 : une case de la Météo (pas une facture ni un flux exceptionnel) se reporte au cycle prochain
+                    const apercuReportable = computed(() => { const a = apercuFrise.value; return !!(a && a.verrouillable && !(a.ref && !a.semaine)); });
+                    const apercuReport = computed(() => { const a = apercuFrise.value; return apercuReportable.value ? reportCaseConso(a.semaine || null, a.cle, a.semaine ? 'semaine' : a.unite) : null; });
+                    const apercuReste = computed(() => { const a = apercuFrise.value; return apercuReportable.value ? resteCaseConso(a.semaine || null, a.cle, a.semaine ? 'semaine' : a.unite) : 0; });
                     const apercuClos = computed(() => {
                         const a = apercuFrise.value; if (!a || !a.verrouillable) return false;
                         if (a.ref && !a.semaine) { calculationTick.value; const mb = moisBudgetaire.value; return estClotureItem(a.ref, _cleCycle(mb.mois, mb.an)); }
@@ -25927,6 +25962,127 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         }
                         return out;
                     });
+                    /*  v37.163 — REPORTER UNE CASE AU CYCLE PROCHAIN. « Je peux soit mettre chaque case du réalisé / prévu comme close,
+                        je peux aussi la reporter au cycle prochain. » ↪ Reporter = la case est close ICI (son reste est libéré, comme
+                        le 🔒) ET ce reste (prévu − compté, figé au moment du report) devient un flux exceptionnel du cycle suivant :
+                        « ↪ Khdra (reste de la semaine du 9 nov.) », sans jour, à régler comme les autres. Le lien est gardé dans
+                        consoReportsT0[ 'S' + morceau | 'C' + cycle ][ clé ] = { id, montant, vers, nom } : jamais compté deux fois,
+                        et rouvrir la case (🔒) ou « annuler le report » retire le flux. Même mécanisme que « ↪ Reporter » des restes
+                        du cycle d'avant (v37.152). */
+                    const _cleCaseConso = (lundiISO, unite) => unite && unite !== 'semaine' ? 'C' + consoT0CycleKey.value : 'S' + lundiISO;
+                    const _reportConso = (k, cle) => {
+                        for (const a of Object.values(donneesAnnuelles.value || {})) {
+                            const r = a && a.consoReportsT0 && a.consoReportsT0[k];
+                            if (r && typeof r === 'object' && r[cle]) return { a, r, e: r[cle] };
+                        }
+                        return null;
+                    };
+                    const _reportsConso = computed(() => {
+                        calculationTick.value;
+                        const out = {};
+                        Object.values(donneesAnnuelles.value || {}).forEach(a => {
+                            const r = a && a.consoReportsT0;
+                            if (!r || typeof r !== 'object') return;
+                            Object.entries(r).forEach(([k, v]) => { if (v && typeof v === 'object') out[k] = Object.assign(out[k] || {}, v); });
+                        });
+                        return out;
+                    });
+                    const reportCaseConso = (lundiISO, cle, unite) => { const R = _reportsConso.value[_cleCaseConso(lundiISO, unite)]; return (R && R[cle]) || null; };
+                    const cycleSuivantReport = computed(() => {
+                        const mb = moisBudgetaire.value, m = mb.mois === 12 ? 1 : mb.mois + 1, a = mb.mois === 12 ? mb.an + 1 : mb.an;
+                        return { mois: m, an: a, cle: _cleCycle(m, a), nom: nomDuMois(m) + ' ' + a, existe: !!donneesAnnuelles.value[a] };
+                    });
+                    //  Ce qui reste d'une case : son prévu − ce qui est compté (tapé ou tickets), ≥ 0 — le même calcul que la libération d'une case close
+                    const resteCaseConso = (lundiISO, cle, unite) => {
+                        calculationTick.value;
+                        const d = donneesAnnuelles.value[consoT0Annee.value];
+                        if (!d || !cle) return 0;
+                        const key = String(cle).split('::')[0], cv = (d.chargesVariables || {})[key];
+                        if (!cv || cv.categorieId === 'cat_cv_factures') return 0;
+                        const budget = Math.round(budgetCategorieRevise(cv));
+                        if (!(budget > 0)) return 0;
+                        const mb = moisBudgetaire.value, n = semainesDuCycle(mb.mois, mb.an), idDe = {};
+                        (cv.details || []).forEach(x => { if (x) idDe[cleDetailT0(key, x)] = x.categorieId; });
+                        if (!(unite && unite !== 'semaine')) {
+                            const { debut, fin } = consoT0Fenetre.value;
+                            const mo = morceauxEntre(debut, fin).find(m => _ymd(m.debut) === lundiISO);
+                            if (!mo) return 0;
+                            const v = Number(prevuHebdoLignes(key, cv, budget, n, mo)[cle]);
+                            if (!Number.isFinite(v)) return 0;
+                            const vals = _valeursSemaine(lundiISO), g = _lireTickets(lundiISO, _ymd(mo.fin)).parCle[key] || { total: 0, parPoste: {} };
+                            const sai = Math.max(0, Math.round(Number(vals[cle] || 0)));
+                            const tk = Math.round(cle === key ? g.total : (idDe[cle] ? (g.parPoste[idDe[cle]] || 0) : 0));
+                            return Math.max(0, Math.round(v - Math.max(sai, tk)));
+                        }
+                        const p = _partsCycleLignes(cv, budget, n).find(q => cleDetailT0(key, q.x) === cle);
+                        if (!p) return 0;
+                        const g = _ticketsCycle.value.parCle[key] || { total: 0, parPoste: {} };
+                        const sai = Math.max(0, Math.round(Number(consoT0Saisies.value[cle] || 0)));
+                        const tk = Math.round(p.x.categorieId ? (g.parPoste[p.x.categorieId] || 0) : 0);
+                        return Math.max(0, Math.round(p.part - Math.max(sai, tk)));
+                    };
+                    //  Retire le flux du report (où qu'il soit rangé) et le lien ; la case reste close si rouvrir = false
+                    const _retirerReportConso = (k, cle) => {
+                        const x = _reportConso(k, cle);
+                        if (!x) return false;
+                        const id = x.e && x.e.id;
+                        Object.values(donneesAnnuelles.value || {}).forEach(a => {
+                            if (!a || !Array.isArray(a.depensesIrregulieres)) return;
+                            const i = a.depensesIrregulieres.findIndex(f => f && String(f.id) === String(id));
+                            if (i >= 0) a.depensesIrregulieres.splice(i, 1);
+                        });
+                        delete x.r[cle];
+                        if (!Object.keys(x.r).length) delete x.a.consoReportsT0[k];
+                        return true;
+                    };
+                    const reporterCaseConso = (lundiISO, cle, unite, nom) => {
+                        const d = donneesAnnuelles.value[consoT0Annee.value];
+                        if (!d || !cle) return null;
+                        const k = _cleCaseConso(lundiISO, unite);
+                        if (_reportConso(k, cle)) return null;
+                        const cible = cycleSuivantReport.value, dc = donneesAnnuelles.value[cible.an];
+                        if (!dc) { addLog('↪ Impossible de reporter : l’année ' + cible.an + ' n’existe pas encore (créez-la d’abord).'); return null; }
+                        const reste = resteCaseConso(lundiISO, cle, unite);
+                        if (!(reste >= 1)) { addLog('↪ Rien à reporter : ' + (nom || 'cette case') + ' n’a plus de reste.'); return null; }
+                        const mb = moisBudgetaire.value;
+                        const quand = k[0] === 'S' ? 'de la semaine du ' + _libJourFrise(lundiISO) : 'du cycle de ' + nomDuMois(mb.mois) + ' ' + mb.an;
+                        const key = String(cle).split('::')[0], cv = (d.chargesVariables || {})[key] || {};
+                        const det = (cv.details || []).find(x => x && cleDetailT0(key, x) === cle);
+                        const libelle = nom || (det && det.nom) || cv.label || 'Reste';
+                        if (!Array.isArray(dc.depensesIrregulieres)) dc.depensesIrregulieres = [];
+                        const flux = { id: Date.now() + Math.floor(Math.random() * 1000), mois: cible.mois, annee: cible.an, nom: '↪ ' + libelle + ' (reste ' + quand + ')',
+                                       montant: reste, paye: false, montantPaye: 0, sourceCompte: (soldesInitiaux.value || {}).compteChargesVariables || 'courant',
+                                       categorieId: 'cat_irr_depense_exceptionnelle', reportDe: { conso: k, cle, cycle: consoT0CycleKey.value, libelle } };
+                        dc.depensesIrregulieres.push(flux);
+                        //  la case est close ici (si elle ne l'était pas déjà)
+                        const close = Object.values(donneesAnnuelles.value || {}).some(a => a && a.consoClotureT0 && a.consoClotureT0[k] && a.consoClotureT0[k][cle]);
+                        if (!close) {
+                            if (!d.consoClotureT0 || typeof d.consoClotureT0 !== 'object') d.consoClotureT0 = {};
+                            if (!d.consoClotureT0[k] || typeof d.consoClotureT0[k] !== 'object') d.consoClotureT0[k] = {};
+                            d.consoClotureT0[k][cle] = true;
+                        }
+                        if (!d.consoReportsT0 || typeof d.consoReportsT0 !== 'object') d.consoReportsT0 = {};
+                        if (!d.consoReportsT0[k] || typeof d.consoReportsT0[k] !== 'object') d.consoReportsT0[k] = {};
+                        d.consoReportsT0[k][cle] = { id: flux.id, montant: reste, vers: cible.cle, nom: flux.nom };
+                        calculationTick.value++;
+                        handleDataChange();
+                        addLog('↪ ' + libelle + ' : ' + formatMAD(reste) + ' reporté(s) au cycle de ' + cible.nom + ' (case close ' + (k[0] === 'S' ? 'pour cette semaine' : 'pour ce cycle') + ').');
+                        return flux.id;
+                    };
+                    //  Annuler le report : le flux du cycle prochain disparaît ; la case est rouverte (ou reste close : rouvrir = false)
+                    const annulerReportConso = (lundiISO, cle, unite, rouvrir = true) => {
+                        const k = _cleCaseConso(lundiISO, unite);
+                        if (!_retirerReportConso(k, cle)) return false;
+                        if (rouvrir) Object.values(donneesAnnuelles.value || {}).forEach(a => {
+                            const c = a && a.consoClotureT0 && a.consoClotureT0[k];
+                            if (c && c[cle]) { delete c[cle]; if (!Object.keys(c).length) delete a.consoClotureT0[k]; }
+                        });
+                        calculationTick.value++;
+                        handleDataChange();
+                        addLog('↪ Report annulé' + (rouvrir ? ' : la case est rouverte.' : '.'));
+                        return true;
+                    };
+                    const basculerReportConso = (lundiISO, cle, unite, nom) => reportCaseConso(lundiISO, cle, unite) ? annulerReportConso(lundiISO, cle, unite) : reporterCaseConso(lundiISO, cle, unite, nom);
                     //  Clôturer / rouvrir une case de la Météo (le 🔒 d'un poste ou d'une catégorie sans poste)
                     const basculerClotureConso = (lundiISO, cle, unite) => {
                         const d = donneesAnnuelles.value[consoT0Annee.value];
@@ -25935,6 +26091,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const porteur = Object.values(donneesAnnuelles.value || {})
                             .find(a => a && a.consoClotureT0 && a.consoClotureT0[k] && a.consoClotureT0[k][cle]);
                         if (porteur) {
+                            _retirerReportConso(k, cle);   // v37.163 : rouvrir une case reportée retire son report
                             delete porteur.consoClotureT0[k][cle];
                             if (!Object.keys(porteur.consoClotureT0[k]).length) delete porteur.consoClotureT0[k];
                         } else {
@@ -26235,6 +26392,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const c = a && a.consoClotureT0;
                             if (!c) return;
                             Object.keys(c).forEach(k => { if ((_RE_SEMAINE.test(k) && _semaineDansCycle(k.slice(1))) || k === 'C' + consoT0CycleKey.value) delete c[k]; });
+                        });
+                        //  v37.163 : … et ses reports (le flux du cycle prochain avec)
+                        Object.entries(_reportsConso.value).forEach(([k, R]) => {
+                            if ((_RE_SEMAINE.test(k) && _semaineDansCycle(k.slice(1))) || k === 'C' + consoT0CycleKey.value) Object.keys(R || {}).forEach(cle => _retirerReportConso(k, cle));
                         });
                         const d = donneesAnnuelles.value[consoT0Annee.value];
                         if (!d || !d.consoRealiseeT0) { calculationTick.value++; handleDataChange(); return; }
@@ -29575,7 +29736,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         canUndo, canRedo, undoCount, redoCount, undo, redo, autoBackupToast,
                         // v37.12 — suivi d'exécution par cycle
                         cycleRealiseActif, cyclePilotage, montantPayeCycle, setMontantPayeCycle, valeurSaisie, saisirMontant, finSaisieMontant, dateReelleCycle,
-                        estClotureItem, cloturerItem, ajouterAuRegle, basculerClotureConso, consoEcoT0, entreesPilotageToutes,
+                        reporterCaseConso, annulerReportConso, basculerReportConso, reportCaseConso, resteCaseConso, cycleSuivantReport, apercuReportable, apercuReport, apercuReste, estClotureItem, cloturerItem, ajouterAuRegle, basculerClotureConso, consoEcoT0, entreesPilotageToutes,
                         // v37.53 — calibrage bancaire & import
                         BANQUES_SELECT, nomBanque, idLisible, signatureLisible, importBanque, calibrageBanque, ouvrirImportBanque, fermerImportBanque,
                         ajouterFichiersBanque, retirerFichierBanque, deposerBanque, analyserImportBanque, repondreCompteCapture, changerCompteCapture,
