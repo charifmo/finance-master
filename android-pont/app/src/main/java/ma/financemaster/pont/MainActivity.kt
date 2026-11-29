@@ -17,7 +17,10 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -28,6 +31,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var r: Reglages
     private lateinit var etat: TextView
     private lateinit var droits: TextView
+    private lateinit var auto: TextView
+    private lateinit var histo: TextView
 
     private val demande = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { lifecycleScope.launch { rafraichir() } }
 
@@ -65,31 +70,44 @@ class MainActivity : ComponentActivity() {
         col.addView(titre("2. Health Connect"))
         droits = aide("")
         col.addView(droits)
-        col.addView(bouton("Autoriser la lecture (Health Connect)") { demande.launch(Lecteur.PERMISSIONS) })
+        col.addView(bouton("Autoriser la lecture (Health Connect)") { demande.launch(Lecteur.PERMISSIONS_DEMANDEES) })
 
         col.addView(titre("3. Synchro"))
-        col.addView(aide("Automatique toutes les heures. Les 30 derniers jours sont renvoyés à chaque fois : un jour reçu remplace le jour."))
+        auto = aide("")
+        col.addView(auto)
         col.addView(bouton("Synchroniser maintenant") {
             etat.text = "Synchro en cours…"
             lifecycleScope.launch { Synchro.lancer(this@MainActivity); rafraichir() }
         })
         col.addView(bouton("Ne pas restreindre la batterie (synchro fiable)") { batterie() })
 
+        col.addView(titre("4. Tout l'historique"))
+        col.addView(aide("Pas, sommeil détaillé, alimentation, poids… depuis la plus ancienne donnée de Health Connect (tranches de 30 jours, peut prendre plusieurs minutes, continue appli fermée). Aussi déclenchable depuis l'appli Santé sur le PC."))
+        histo = aide("")
+        col.addView(histo)
+        col.addView(bouton("Récupérer tout l'historique") { Synchro.relancerHistorique(this); lifecycleScope.launch { rafraichir() } })
+
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(248, 250, 252)); addView(col) })
         Synchro.planifier(this)
+        //  l'écran se met à jour tout seul (synchro de fond, historique en cours)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { rafraichir(); delay(3000) } } }
     }
-
-    override fun onResume() { super.onResume(); lifecycleScope.launch { rafraichir() } }
 
     private suspend fun rafraichir() {
         val pas = if (r.pasAujourdhui >= 0) "\nPas aujourd'hui (Health Connect) : ${r.pasAujourdhui} — comparez avec Samsung Health" else ""
         etat.text = (r.dernierEtat.ifEmpty { "Pas encore de synchro" }) + pas
+        val iv = r.intervalleMin
+        auto.text = "Automatique toutes les " + (if (iv % 60 == 0) "${iv / 60} h" else "$iv min") + " (réglable dans l'appli Santé, onglet Samsung). " +
+            "Le téléphone vérifie toutes les 15 min si le PC demande une synchro. Les 30 derniers jours sont renvoyés à chaque fois : un jour reçu remplace le jour."
+        histo.text = r.histoEtat.ifEmpty { "Pas encore récupéré." }
         val dispo = HealthConnectClient.getSdkStatus(this)
         if (dispo != HealthConnectClient.SDK_AVAILABLE) { droits.text = "Health Connect n'est pas disponible (installez ou mettez à jour Health Connect)."; return }
         val accordes = HealthConnectClient.getOrCreate(this).permissionController.getGrantedPermissions()
         val manquants = Lecteur.PERMISSIONS - accordes
-        droits.text = if (manquants.isEmpty()) "✓ Toutes les lectures autorisées (y compris en arrière-plan)"
-                      else "À autoriser : " + manquants.joinToString(", ") { it.substringAfterLast('.').removePrefix("READ_").lowercase() }
+        val histoOk = Lecteur.PERMISSION_HISTORIQUE in accordes
+        droits.text = (if (manquants.isEmpty()) "✓ Toutes les lectures autorisées (y compris en arrière-plan)"
+                      else "À autoriser : " + manquants.joinToString(", ") { it.substringAfterLast('.').removePrefix("READ_").lowercase() }) +
+            (if (histoOk) "\n✓ Accès à tout l'historique" else "\n⚠ « Accès à l'historique » non accordé : seulement 30 jours avant l'installation")
     }
 
     @SuppressLint("BatteryLife")
