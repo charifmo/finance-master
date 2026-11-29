@@ -141,6 +141,7 @@ suite "Revenu arrivé ailleurs : pourquoi ce découvert, le virement déjà fait
 suite "Semaines coupées par la paie : chaque morceau dans son cycle"  node test_cfo_engine_parity/test_semaines_coupees.mjs
 suite "Sur tout le cycle, séances à la quinzaine, frise du cycle"      node test_cfo_engine_parity/test_frise_cycle.mjs
 suite "Bouts de semaine au jour habituel (frise, coût du cycle, serveur)"  node test_cfo_engine_parity/test_semaines_jour.mjs
+suite "Reporter une case au cycle prochain (frise, Météo)"  node test_cfo_engine_parity/test_report_case.mjs
 suite "La frise s’ouvre sur le journal : voir, modifier, supprimer les saisies d’une case"  node test_cfo_engine_parity/test_frise_apercu.mjs
 suite "Le CFO lit le moteur (comptes, exceptions, virement vers le Courant), Annuler 50 pas"  node test_cfo_engine_parity/test_cfo_lit_le_moteur.mjs
 suite "En-têtes de compte ignorés à l’import, corrections approuvées (schéma 23)"  node test_cfo_engine_parity/test_corrections_approuvees.mjs
