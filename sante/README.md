@@ -41,6 +41,23 @@ initial (profil, bilans, protocole) se charge par **« 📂 Importer mon dossier
 - **🧹 Tout effacer** : les analyses seules, ou toute l'appli ; confirmé en tapant `EFFACER`. Le serveur garde ses
   30 sauvegardes tournantes.
 
+## La synchro ne perd plus de pas (v1.31)
+
+L'audit de « 1 000 pas affichés pour 10 000 comptés » a trouvé la cause côté serveur (`sante_hc.php`) :
+
+- **La règle des 20 h** : un enregistrement d'au moins 20 h (un « total de journée », souvent celui du téléphone seul) **vidait**
+  tous les morceaux déjà reçus du jour (la montre, les envois précédents) ; à l'inverse, une tranche supprimait le total du jour.
+  Les envois étant incrémentaux, rien ne revenait. Désormais le total de journée est rangé **à côté** (`jour|<source>`, un par
+  source, un renvoi le remplace) et le total retenu est **le plus grand** des deux : les tranches comparées minute par minute, ou
+  le plus grand total de journée.
+- **Deux appareils** (montre, téléphone) passés par Samsung Health : quand l'envoi indique l'appareil, ce sont deux sources,
+  comparées minute par minute (jamais additionnées, jamais l'une qui écrase l'autre).
+- Reste connu : comparer les sources minute par minute peut **surcompter** quand elles sont décalées (une montre qui pousse par
+  blocs d'une heure, un téléphone minute par minute). C'est le mini-pont Android (Health Connect `aggregate()`, totaux déjà
+  dédoublonnés par Android) qui le règle.
+
+Preuve : `test_cfo_engine_parity/test_sante_hc_correctif.php`.
+
 ## Pourquoi des pas ou des mesures manquent : le diagnostic (v1.24)
 La chaîne est Samsung Health (et la montre) → **Health Connect** → l'appli webhook du téléphone → `sync_samsung.php`. Chaque maillon
 peut perdre des mesures :

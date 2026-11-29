@@ -42,7 +42,13 @@ function sante_hc_convertir_b(array $p): array {
     //  v1.17 — la clé porte aussi la FIN de la mesure : les pas de plusieurs sources se comparent minute par minute
     $chiffres = fn($t) => preg_replace('/[^0-9TZ]/', '', substr((string)$t, 0, 23));
     $cle = function ($r) use ($chiffres, &$out) {
-        $src = (string)($r['source'] ?? ''); $h = 's' . substr(md5($src), 0, 6);
+        $src = (string)($r['source'] ?? '');
+        //  v1.31 — l'APPAREIL, quand l'envoi le dit (montre / téléphone passés tous deux par Samsung Health) : une source à part.
+        //  Les deux comptent souvent la même marche : comparés minute par minute (le plus grand de la minute), jamais additionnés,
+        //  et plus jamais l'un qui écrase l'autre sur tout l'intervalle.
+        $app = $r['device'] ?? ($r['device_type'] ?? ($r['device_model'] ?? ''));
+        if (is_array($app)) $app = implode(' ', array_map('strval', array_filter($app, 'is_scalar')));
+        $h = 's' . substr(md5($src . ((string)$app !== '' ? '|' . (string)$app : '')), 0, 6);
         if (!isset($out['_sources'][$h]) && count($out['_sources'] ?? []) < 12) $out['_sources'][$h] = sante_hc_nom_source($src);
         $deb = $r['start_time'] ?? ($r['time'] ?? ''); $fin = $r['end_time'] ?? null;
         return $h . '|' . $chiffres($deb) . ($fin !== null && $fin !== $deb ? '|' . $chiffres($fin) : '');
@@ -151,8 +157,17 @@ function sante_hc_integrer(array $p, array &$etat): array {
             $b = sante_hc_local($r['end_time'] ?? null, $r['metadata'] ?? [], 'end_zone_offset_seconds', $zone);
             if (!$a) { $ignores++; continue; }
             $v = (float)$r[$champ];
-            if ($b && $b[2] - $a[2] >= 20 * 3600) { $etat['journal'][$a[0]]['hc'][$nom] = []; $morceau($a[0], $nom, 'jour', $v); }
-            else { if (isset($etat['journal'][$a[0]]['hc'][$nom]['jour'])) unset($etat['journal'][$a[0]]['hc'][$nom]['jour']); $morceau($a[0], $nom, $cle($r, 't:' . $a[1]), $v); }
+            //  v1.31 — LE CORRECTIF DES 20 H (audit) : un enregistrement d'au moins 20 h VIDAIT tous les morceaux du jour (toutes sources,
+            //  tous les envois d'avant) pour ne garder que lui — « 1 000 pas du téléphone » effaçait les 10 000 de la montre, et les
+            //  envois étant incrémentaux, rien ne revenait. Et une tranche, à l'inverse, supprimait le total du jour. Désormais un total
+            //  de journée est rangé À CÔTÉ (« jour|<source> », un par source, un renvoi remplace) et le total retenu est le plus grand
+            //  des deux : les tranches comparées minute par minute, ou le plus grand total de journée. On ne perd plus rien.
+            if ($b && $b[2] - $a[2] >= 20 * 3600) {
+                $srcJ = preg_match('/^(?:id:)?(s[0-9a-f]{6})\|/', $cle($r, ''), $mj) ? $mj[1] : '_';
+                if (isset($etat['journal'][$a[0]]['hc'][$nom]['jour'])) unset($etat['journal'][$a[0]]['hc'][$nom]['jour']);   // l'ancienne clé (avant v1.31), remplacée
+                $morceau($a[0], $nom, 'jour|' . $srcJ, $v);
+            }
+            else $morceau($a[0], $nom, $cle($r, 't:' . $a[1]), $v);
         }
     }
     //  fréquence cardiaque : chaque tranche (moyenne) ou mesure, rangée par heure de début
@@ -315,10 +330,11 @@ function sante_hc_est_demo($p): bool {
  * regroupées comme avant.
  */
 function sante_hc_somme_sources(array $morceaux): float {
-    $min = []; $autres = [];                            // [minute][source] => pas ; [groupe][source] => pas
+    $min = []; $autres = []; $jour = null;              // [minute][source] => pas ; [groupe][source] => pas ; v1.31 : le plus grand total de journée
     $ts = function (string $c): ?int { if (!preg_match('/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/', $c, $m)) return null; return gmmktime((int)$m[4], (int)$m[5], (int)$m[6], (int)$m[2], (int)$m[3], (int)$m[1]); };
     foreach ($morceaux as $k => $v) {
         $k = (string)$k; $v = (float)$v;
+        if ($k === 'jour' || str_starts_with($k, 'jour|')) { $jour = max($jour ?? 0.0, $v); continue; }   // v1.31 : à part, jamais additionné
         if (preg_match('/^(?:id:)?(s[0-9a-f]{6})\|([0-9TZ]+)(?:\|([0-9TZ]+))?$/', $k, $m) && ($a = $ts($m[2])) !== null) {
             $src = $m[1]; $b = isset($m[3]) ? $ts($m[3]) : null;
             if ($b === null || $b <= $a || $b - $a > 86400) { $q = intdiv($a, 60); $min[$q][$src] = ($min[$q][$src] ?? 0) + $v; continue; }
@@ -335,7 +351,7 @@ function sante_hc_somme_sources(array $morceaux): float {
     $total = 0.0;
     foreach ($min as $s) $total += max($s);
     foreach ($autres as $s) $total += max($s);
-    return $total;
+    return $jour !== null ? max($total, $jour) : $total;
 }
 
 /**
