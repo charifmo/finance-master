@@ -84,7 +84,7 @@ try {
         v('C. un toucher sur Santé : on arrive dans Santé Master', /Santé Master/.test(await page.title()), await page.title());
         //  Santé : le même habillage que Finance — le menu (tiroir sur le téléphone), la rangée d'applis
         const horsEcran = async () => { const b = await page.locator('[data-barre-sante]').boundingBox(); return !!b && b.x + b.width <= 1; };
-        if (twCss) v('  → Santé sur le téléphone : menu replié (hors de l\u2019écran), un bouton ☰ ; la barre du haut dit l\u2019onglet', await horsEcran() && await page.isVisible('[data-menu-sante]') && /Pilotage/.test(await page.textContent('[data-titre-onglet]')), '');
+        if (twCss) v('  → Santé sur le téléphone : menu replié (hors de l\u2019écran), un bouton ☰ ; la barre du haut dit l\u2019onglet', await horsEcran() && await page.isVisible('[data-menu-sante]') && /Tableau de bord/.test(await page.textContent('[data-titre-onglet]')), '');
         await page.click('[data-menu-sante]'); await page.waitForTimeout(400);
         const R = await page.$$eval('[data-barre-sante] [data-lanceur-barre] [data-lanceur-appli]', l => l.map(x => x.getAttribute('data-lanceur-appli') + (x.hasAttribute('data-lanceur-ici') ? '*' : '') + (x.hasAttribute('data-lanceur-bientot') ? '~' : '')));
         v('  → ☰ ouvre le menu sombre : la rangée « Mes applis » (Santé entourée) et les 5 onglets', await page.isVisible('[data-barre-sante] [data-onglet="analyses"]') && JSON.stringify(R) === JSON.stringify(['finance', 'sante*', 'psy~', 'voyage~']), JSON.stringify(R));

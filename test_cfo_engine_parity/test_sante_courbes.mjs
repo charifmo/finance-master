@@ -64,6 +64,7 @@ try {
     await page.click('[data-groupe-choix="auto"]'); await page.click('[data-periode-choix="90"]'); await page.waitForTimeout(200);
 
     //  C. glisser pour zoomer
+    await page.evaluate(() => document.getElementById('graphActivite').scrollIntoView({ block: 'center' })); await page.waitForTimeout(100);
     const box = await page.locator('#graphActivite').boundingBox();
     await page.mouse.move(box.x + box.width * 0.30, box.y + box.height / 2); await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(300);
@@ -77,7 +78,7 @@ try {
     v('  → ◀ : plus ancien (même largeur, commence plus tôt)', g.length === z.length && g[0] !== avant, [avant, g[0]]);
     await page.click('[data-zoom-plus]'); await page.waitForTimeout(200);
     v('  → + : zoom plus serré', (await labels()).length < g.length);
-    await page.dblclick('#graphActivite'); await page.waitForTimeout(200);
+    await page.evaluate(() => document.getElementById('graphActivite').scrollIntoView({ block: 'center' })); await page.dblclick('#graphActivite'); await page.waitForTimeout(200);
     v('  → double-clic : toute la période (90 jours)', (await labels()).length === 90 && !(await page.isVisible('[data-zoom-reset]')));
 
     //  D. dates choisies
@@ -93,6 +94,14 @@ try {
     v('E. explorateur : 3 courbes au plus (la plus ancienne choisie part), chacune son axe', ds.length === 3 && ds.includes('FC au repos') && ds.includes('Calories mangées') && !ds.includes('Pas'), ds);
     v('  → résumé du graphe des pas : « moyenne … pas/j »', /moyenne [\d\s  ]+ pas\/j/.test(await page.textContent('[data-resume-graphe="graphActivite"]')), await page.textContent('[data-resume-graphe="graphActivite"]'));
     await page.screenshot({ path: path.join(process.env.CAPTURES || tmp, 'pilotage_courbes.png'), fullPage: false });
+    //  G. v1.39 — personnaliser le tableau de bord : masquer un panneau, changer l'ordre (retenu après rechargement)
+    await page.evaluate(() => document.querySelector('main').scrollTo(0, 0));
+    await page.click('[data-personnaliser]'); await page.click('[data-masquer="corps"]'); await page.click('[data-edition="coeur"] button >> nth=0'); await page.click('[data-personnaliser]'); await page.waitForTimeout(150);
+    const ord = await page.$$eval('[data-domaine]', l => l.map(x => x.dataset.domaine));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#app') && document.querySelector('#app').__vue_app__ && !document.querySelector('[data-statut-sauvegarde]').textContent.includes('chargement'), null, { timeout: 20000 });
+    await page.evaluate(() => { document.querySelector('#app').__vue_app__._instance.setupState.onglet = 'pilotage'; }); await page.waitForTimeout(200);
+    const ord2 = await page.$$eval('[data-domaine]', l => l.map(x => x.dataset.domaine));
+    v('G. personnaliser : « Corps » masqué, « Cœur » avant « Sommeil », retenu après rechargement', !ord.includes('corps') && ord.indexOf('coeur') < ord.indexOf('sommeil') && JSON.stringify(ord) === JSON.stringify(ord2), [ord, ord2]);
     v('F. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
 finally {

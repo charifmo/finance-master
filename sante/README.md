@@ -318,3 +318,19 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
 - Regroupement jour / semaine / mois (auto : semaine au-delà de 120 jours, mois au-delà de 540) — moyenne par jour.
 - Zoom : glisser sur un graphique (tous les graphiques suivent), +, −, ◀ ▶, double-clic ou « Toute la période ».
 - Résumé de chaque graphique sur la fenêtre affichée ; explorateur : jusqu'à 3 mesures au choix (20 disponibles), un axe chacune.
+
+## v1.39 — Refonte : tableau de bord par thèmes, onglets clairs, séances lisibles ; Pont 1.4
+
+- **Tableau de bord** : 6 panneaux (Activité, Sommeil, Cœur, Nutrition, Corps, Protocole) qui regroupent tout le détail
+  du jour (phases du sommeil, macros, FC min–max, IMC, reste à perdre…), tendance sur 7 jours, mini-courbe, 📈 ouvre
+  l'explorateur sur ce thème ; « ⚙️ Personnaliser » : ordre et panneaux masqués (retenus sur l'appareil). Période,
+  regroupement et zoom dans une seule barre collée aux graphiques. ◀ ▶ pour changer de jour, « Aujourd'hui ».
+- **Onglets** : « Samsung & Poids » séparé en Activité (séances), Corps (poids, composition), Synchro & imports.
+  Téléphone : barre d'onglets en bas. Contenu élargi sur PC.
+- **Séances** : bilan de la période (séances, durée, distance, calories, pas, FC), graphique des minutes, séances
+  groupées par semaine (comme Samsung Health), recherche, filtres période / type, lignes alignées avec mini-courbe de FC.
+- **Vraisemblance** (`sante_seance_vraisemblance`) : calories ou pas reçus sous 40 % de l'attendu (ACSM, foulée) →
+  estimation marquée « ≈ … estimé », valeur reçue gardée.
+- **Pont 1.4** : historique jusqu'à la plus ancienne donnée de Health Connect (plus d'arrêt sur les trous), tâche
+  longue au premier plan avec notification (plus de coupure à 10 min / JobCancellationException), reprise propre ;
+  FC au repos estimée sur le téléphone (10 % des mesures les plus basses du jour). Serveur : jours jusqu'à 20 ans.

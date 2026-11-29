@@ -49,7 +49,7 @@ try {
     v('A. mesures du jour : sommeil 6 h 41 (23:15 → 7:00), phases profond 1 h 12 / paradoxal 1 h 41 / éveil 24 min', /6 h 41 \(23:15 → 7:00\)/.test(mes) && /profond 1 h 12/.test(mes) && /paradoxal 1 h 41/.test(mes) && /éveil 24 min/.test(mes), mes);
     v('  → mangé 950 kcal (P 63 · G 40 · L 55) et la liste des aliments : omelette 8:10, tajine 13:05', /950 kcal · P 63 g · G 40 g · L 55 g/.test(mes) && /08:10\s*Omelette/.test(await page.textContent('[data-aliments-hc]')) && /Tajine poulet/.test(mes), mes);
 
-    await page.click('[data-onglet="poids"]');
+    await page.click('[data-onglet="synchro"]');
     const pontTxt = await page.textContent('[data-pont]');
     v('B. onglet Samsung : le bloc « Pont Santé » (v1.1, SM-TEST), HC Webhook replié dessous', /Pont Santé/.test(pontTxt) && /v1\.1 · SM-TEST/.test(pontTxt) && !(await page.$eval('[data-hc-webhook]', d => d.open)), pontTxt.slice(0, 200));
     await page.click('[data-pont-synchro]');
@@ -69,12 +69,15 @@ try {
     v('  → « voir 60 jours de plus » : les 75', (await page.$$('[data-histo-jour]')).length === 75);
     await page.click('[data-histo-jour="2026-11-20"]');
     v('  → un clic sur un jour l’ouvre', await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.dateJour) === '2026-11-20');
+    await page.click('[data-onglet="activite"]');
     await page.click('[data-seance][data-id="hc_1"] button');
     v('E. une séance du pont : détail et courbe de FC (85 à 103 bpm)', await page.isVisible('[data-seance-courbe] polyline') && /85 à 103 bpm/.test(await page.textContent('[data-seance-courbe]')));
     const det = await page.textContent('[data-seance][data-id="hc_1"] [data-seance-detail]');
     v('  → vitesse max, kcal/h, cadence (pas/min), longueur de pas, courbes FC + vitesse, source « Samsung Health »', /Vitesse max/.test(det) && /pas\/min/.test(det) && /Longueur de pas/.test(det) && /kcal\/h/.test(det) && (await page.$$('[data-seance][data-id="hc_1"] [data-seance-courbe] polyline')).length === 2 && /Samsung Health/.test(det), det.slice(0, 300));
     await page.click('[data-seance][data-id="hc_2"] button');
     v('  → une séance sans montre : « FC non mesurée » dit clairement', await page.isVisible('[data-seance][data-id="hc_2"] [data-seance-sans-fc]'));
+    await page.fill('[data-seances-recherche]', '27 nov');
+    v('  → recherche dans les séances (« 27 nov ») : seule la marche du 27/11', JSON.stringify(await page.$$eval('[data-seance]', l => l.map(x => x.dataset.id))) === '["hc_2"]');
     v('D. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
 finally {

@@ -21,21 +21,21 @@ const SANTE_PONT_FORMAT = 'fm_pont_1';
 //  nom dans l'envoi => [champ du moteur (sync_samsung_health), diviseur, décimales]
 const SANTE_PONT_CHAMPS = [
     'pas' => ['pas', 1, 0], 'distance_m' => ['distance_km', 1000, 2], 'kcal_actives' => ['kcal_actives', 1, 0], 'kcal_totales' => ['kcal_totales', 1, 0],
-    'fc_moy' => ['fc_moy', 1, 0], 'fc_min' => ['fc_min', 1, 0], 'fc_max' => ['fc_max', 1, 0], 'fc_repos' => ['fc_repos', 1, 0],
+    'fc_moy' => ['fc_moy', 1, 0], 'fc_min' => ['fc_min', 1, 0], 'fc_max' => ['fc_max', 1, 0], 'fc_repos' => ['fc_repos', 1, 0], 'fc_repos_est' => ['fc_repos_est', 1, 0],
     'exercice_min' => ['exercice_min', 1, 0], 'sommeil_min' => ['sommeil_min', 1, 0], 'poids_kg' => ['poids', 1, 1], 'vfc_ms' => ['vfc_ms', 1, 0], 'spo2' => ['spo2', 1, 1],
     //  v1.33 — phases du sommeil, heures de coucher / réveil (minutes depuis minuit), ce qui a été mangé (totaux du jour)
     'sommeil_profond_min' => ['sommeil_profond_min', 1, 0], 'sommeil_leger_min' => ['sommeil_leger_min', 1, 0], 'sommeil_rem_min' => ['sommeil_rem_min', 1, 0],
     'sommeil_eveil_min' => ['sommeil_eveil_min', 1, 0], 'coucher_min' => ['coucher_min', 1, 0], 'reveil_min' => ['reveil_min', 1, 0],
     'kcal_mangees' => ['kcal_mangees', 1, 0], 'prot_g' => ['prot_g', 1, 1], 'glu_g' => ['glu_g', 1, 1], 'lip_g' => ['lip_g', 1, 1], 'fib_g' => ['fib_g', 1, 1], 'sucre_g' => ['sucre_g', 1, 1],
 ];
-//  v1.33 — tout l'historique de Health Connect (des années) : un jour de plus de 10 ans est refusé
-const SANTE_PONT_JOURS_MAX = 3700;
+//  v1.33 — tout l'historique de Health Connect (des années) : un jour de plus de 20 ans est refusé
+const SANTE_PONT_JOURS_MAX = 7400;
 
 function sante_pont_est($p): bool { return is_array($p) && ($p['format'] ?? '') === SANTE_PONT_FORMAT && is_array($p['jours'] ?? null); }
 
 /**
  * L'envoi du pont → les appels du moteur, jour par jour. Une valeur hors bornes est écartée (le reste du jour passe) ;
- * un jour invalide (date illisible, dans le futur, plus de 10 ans) est écarté. → ['calls', 'ignores', 'dates']
+ * un jour invalide (date illisible, dans le futur, plus de 20 ans) est écarté. → ['calls', 'ignores', 'dates']
  */
 function sante_pont_calls(array $p, ?int $maintenant = null): array {
     $now = $maintenant ?? time();
@@ -126,7 +126,9 @@ function sante_pont_seances(array &$etat, array $liste): int {
         $age = (int)gmdate('Y') - (int)$m[1] - ((gmdate('md') < $m[2] . $m[3]) ? 1 : 0);
         if ($age >= 10 && $age <= 100) $fmax = 220 - $age;
     }
-    $se = []; foreach ((array)($etat['seances'] ?? []) as $x) if (is_array($x) && isset($x['id'])) $se[$x['id']] = $x;
+    $kg = null; foreach ((array)($etat['poids'] ?? []) as $p) if (is_array($p) && isset($p['kg'])) $kg = (float)$p['kg'];
+    $taille = isset($etat['profil']['taille_cm']) && is_numeric($etat['profil']['taille_cm']) ? (float)$etat['profil']['taille_cm'] : null;
+    $se = []; foreach ((array)($etat['seances'] ?? []) as $x) if (is_array($x) && isset($x['id'])) { if (($x['source'] ?? '') === 'pont') sante_seance_vraisemblance($x, $kg, $taille); $se[$x['id']] = $x; }
     $min = fn($s) => !empty($s['heure']) ? intdiv((int)strtotime($s['date'] . ' ' . $s['heure'] . ':00 UTC'), 60) : null;
     $n = 0;
     foreach (array_slice($liste, 0, 300) as $x) {
@@ -139,6 +141,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
             $s['fc_min'] = $s['fc_min'] ?? min($s['fc_courbe']); $s['fc_max'] = $s['fc_max'] ?? max($s['fc_courbe']);
         }
         if (!empty($s['vitesse_courbe']) && empty($s['vitesse_max_kmh'])) $s['vitesse_max_kmh'] = max($s['vitesse_courbe']);
+        sante_seance_vraisemblance($s, $kg, $taille);
         if ($fmax && !empty($s['fc_courbe'])) {
             $z = [0, 0, 0, 0, 0];
             foreach ($s['fc_courbe'] as $b) { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
@@ -156,4 +159,28 @@ function sante_pont_seances(array &$etat, array $liste): int {
     }
     $etat['seances'] = array_values($se);
     return $n;
+}
+
+/**
+ * v1.39 — VRAISEMBLANCE d'une séance de marche ou de course (Health Connect découpe parfois mal : « 7 kcal, 151 pas pour
+ * 42 min et 3 km »). Calories attendues : équation de l'ACSM (marche : VO2 = 3,5 + 0,1 × vitesse en m/min ; course :
+ * 3,5 + 0,2 ×), 5 kcal par litre d'O2, poids de la dernière pesée. Pas attendus : distance ÷ foulée (taille × 0,415 en
+ * marche, × 0,65 en course). Une valeur reçue sous 40 % de l'attendu est remplacée par l'estimation, marquée « estimé »,
+ * la valeur reçue gardée à côté. Rien n'est estimé sans distance, durée, poids (et taille pour les pas).
+ */
+function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille): void {
+    $d = (float)($s['distance_m'] ?? 0); $t = (float)($s['duree_s'] ?? 0);
+    if ($d <= 0 || $t < 60) return;
+    $v = $d / $t * 60;                                                            // m/min
+    if ($v < 25 || $v > 600) return;                                              // < 1,5 km/h ou > 36 km/h : pas une marche ni une course
+    $course = $v > 134 || preg_match('/course|run|jog/i', (string)($s['nom'] ?? ''));    // > 8 km/h
+    if ($kg && $kg > 30 && $kg < 300 && empty($s['kcal_estime'])) {
+        $attendu = (3.5 + ($course ? 0.2 : 0.1) * $v) * $kg / 1000 * 5 * $t / 60;
+        $recu = isset($s['kcal']) ? (float)$s['kcal'] : null;
+        if ($recu === null || $recu < 0.4 * $attendu) { if ($recu !== null) $s['kcal_recu'] = (int)round($recu); $s['kcal'] = (int)round($attendu); $s['kcal_estime'] = true; }
+    }
+    if ($taille && $taille > 100 && $taille < 250 && isset($s['pas']) && empty($s['pas_estime'])) {
+        $attendu = $d / ($taille / 100 * ($course ? 0.65 : 0.415));
+        if ((float)$s['pas'] < 0.4 * $attendu) { $s['pas_recu'] = (int)$s['pas']; $s['pas'] = (int)round($attendu); $s['pas_estime'] = true; }
+    }
 }

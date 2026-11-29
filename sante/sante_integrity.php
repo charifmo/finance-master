@@ -75,6 +75,9 @@ function sante_norm_seance($x): ?array {
         foreach (array_slice(array_values($x['vitesse_courbe']), 0, 400) as $v) if (is_numeric($v) && $v >= 0 && $v <= 120) $c[] = round((float)$v, 1);
         if (count($c) >= 2) { $o['vitesse_courbe'] = $c; $o['fc_pas_s'] = $o['fc_pas_s'] ?? max(10, min(3600, (int)($x['fc_pas_s'] ?? 60))); }
     }
+    //  v1.39 — valeurs reçues jugées invraisemblables, remplacées par une estimation (dite comme telle)
+    foreach (['kcal_recu' => [0, 10000], 'pas_recu' => [0, 200000]] as $k => [$a, $b]) { $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = (int)round($v); }
+    foreach (['kcal_estime', 'pas_estime'] as $k) if (!empty($x[$k])) $o[$k] = true;
     if (isset($x['appli']) && is_string($x['appli']) && preg_match('/^[A-Za-z0-9_.]{1,80}$/', $x['appli'])) $o['appli'] = $x['appli'];
     $o['source'] = mb_substr((string)($x['source'] ?? 'samsung'), 0, 30);
     return $o;

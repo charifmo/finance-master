@@ -57,7 +57,7 @@ try {
         const f = lireFichier();
         v('  → démo chargée et ENREGISTRÉE par save_sante.php (fichier), profil fictif', f.bilans.length === 2 && /TESTEUR/.test(f.profil.nom) && !(await page.isVisible('[data-accueil]')), f.profil);
         const onglets = await page.$$eval('[data-onglet]', l => l.map(x => x.textContent.trim()));
-        v('  → les 6 onglets (v1.4 : + Plans, après Nutrition)', onglets.length === 6 && /Pilotage/.test(onglets[0]) && /Analyses/.test(onglets[1]) && /Nutrition/.test(onglets[2]) && /Plans/.test(onglets[3]) && /Samsung/.test(onglets[4]) && /Médecin-Chef/.test(onglets[5]), onglets);
+        v('  → les 8 onglets (v1.39 : « Samsung & Poids » séparé en Activité, Corps, Synchro & imports)', onglets.length === 8 && /Tableau de bord/.test(onglets[0]) && /Activité/.test(onglets[1]) && /Nutrition/.test(onglets[2]) && /Corps/.test(onglets[3]) && /Analyses/.test(onglets[4]) && /Plans/.test(onglets[5]) && /Médecin-Chef/.test(onglets[6]) && /Synchro/.test(onglets[7]), onglets);
     });
     await section('B', async () => {
         await page.click('[data-onglet="analyses"]'); await page.waitForTimeout(300);
@@ -276,7 +276,7 @@ z.close()`, docx, para]);
         const ms = (d) => String(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)));
         fs.writeFileSync(c1, `com.samsung.shealth.tracker.pedometer_day_summary,6313005,3\nstep_count,calorie,day_time,deviceuuid\n6200,250.5,${ms('2026-10-20')},tel\n9100,380.2,${ms('2026-10-20')},montre\n7000,300,${ms('2026-10-21')},tel\n`);
         fs.writeFileSync(c2, 'com.samsung.health.weight,6312004,5\ncom.samsung.health.weight.start_time,com.samsung.health.weight.weight,com.samsung.health.weight.height\n2026-10-21 07:12:00.000,96.8,178\n');
-        await p4.click('[data-onglet="poids"]');
+        await p4.click('[data-onglet="synchro"]');
         await p4.setInputFiles('[data-import-csv]', [c1, c2]);
         //  v1.27 : l'import est progressif (il laisse la main entre deux fichiers) — on attend son message final, pas 300 ms fixes
         await p4.waitForFunction(() => /importé|❌/.test((document.querySelector('[data-message-csv]') || {}).textContent || ''), null, { timeout: 20000 }); await attendreEnregistre(p4);
@@ -334,7 +334,7 @@ d=json.load(open(sys.argv[1],encoding='utf-8'))
 z=zipfile.ZipFile(sys.argv[2],'w',zipfile.ZIP_DEFLATED)
 for k,t in d.items(): z.writestr(k,t)
 z.close()`, src, zip]);
-        await p6.click('[data-onglet="poids"]');
+        await p6.click('[data-onglet="synchro"]');
         await p6.setInputFiles('[data-import-csv]', zip);
         await p6.waitForFunction(() => /importé/.test(document.querySelector('[data-message-csv]')?.textContent || ''), null, { timeout: 8000 });
         await attendreEnregistre(p6);
@@ -351,7 +351,7 @@ z.close()`, src, zip]);
         const p7 = await ouvrir();
         const basic = 'Basic ' + Buffer.from('testeur:secret-du-site').toString('base64');
         await p7.route('**/sante_jeton.php', r => r.continue({ headers: { ...r.request().headers(), authorization: basic } }));   // ce que fait Caddy
-        await p7.click('[data-onglet="poids"]');
+        await p7.click('[data-onglet="synchro"]');
         await p7.click('[data-preparer-synchro]');
         await p7.waitForSelector('[data-config-synchro]', { timeout: 5000 });
         const url = await p7.inputValue('[data-url-webhook]');
@@ -600,7 +600,7 @@ z.close()`, src, zip]);
         //  v1.16 — Pilotage sur téléphone : les indicateurs sur 2 colonnes, rien ne déborde
         await tel.evaluate((ST) => { eval(ST).onglet = 'pilotage'; }, ST); await tel.waitForTimeout(300);
         const pil = await tel.evaluate(() => { const t = [...document.querySelectorAll('[data-kpi]')].map(e => e.getBoundingClientRect()); return { n: t.length, cols: new Set(t.map(r => Math.round(r.left))).size, deborde: document.documentElement.scrollWidth > innerWidth }; });
-        v('  → téléphone : Pilotage, indicateurs sur 2 colonnes, pas de débordement horizontal', pil.n >= 8 && (!MISE_EN_PAGE || (pil.cols === 2 && !pil.deborde)), pil);
+        v('  → téléphone : Pilotage, les 6 panneaux par thème l’un sous l’autre, pas de débordement horizontal', pil.n === 6 && (!MISE_EN_PAGE || (pil.cols === 1 && !pil.deborde)), pil);
         await tel.close();
     });
     await section('R', async () => {
@@ -634,25 +634,26 @@ z.close()`, src, zip]);
         const gj = await pr.evaluate(() => { const c = Chart.getChart(document.getElementById('graphJournee')); return c ? { pas: c.data.datasets[0].data, fc: c.data.datasets[1].data } : null; });
         v('  → « heure par heure » : pas par heure (8 h : 1 900 = minute par minute, la plus haute à 8:00 (1 200) + 8:30 (700), comme le total du serveur ; 14 h : 2 000), FC min–max par heure, dernière mesure 23:40', gj && gj.pas[8] === 1900 && gj.pas[14] === 2000 && JSON.stringify(gj.fc[8]) === '[105,118]' && gj.pas[3] === null
           && /23:40/.test(await pr.textContent('[data-derniere-mesure]')), gj);
-        const tCoeur = (await pr.textContent('[data-kpi="coeur"]')).replace(/\s+/g, ' '), tPasH = (await pr.textContent('[data-kpi="pas"]')).replace(/\s+/g, ' ');
+        const tCoeur = (await pr.textContent('[data-kpi="coeur"]')).replace(/\s+/g, ' '), tPasH = (await pr.textContent('[data-kpi="activite"]')).replace(/\s+/g, ' ');
         v('  → FC au repos estimée affichée (57, « estimée ») ; la tuile des pas rappelle hier et l’heure de la dernière mesure', /57/.test(tCoeur) && /estimée/.test(tCoeur) && /hier 7\s200/.test(tPasH) && /dernière mesure 23:40/.test(tPasH), [tCoeur, tPasH]);
-        v('  → indicateurs : pas, calories, bilan net, poids, sommeil, FC repos, protocole, exercice ; + SpO2 et tension reçues', ['pas', 'kcal', 'energie', 'poids', 'sommeil', 'coeur', 'protocole', 'exercice', 'spo2', 'tension'].every(i => ids.includes(i)), ids);
+        v('  → v1.39 : 6 panneaux par thème (activité, sommeil, cœur, nutrition, corps, protocole)', JSON.stringify(ids) === JSON.stringify(['activite', 'sommeil', 'coeur', 'nutrition', 'corps', 'protocole']), ids);
         const t = async (id) => (await pr.textContent(`[data-kpi="${id}"]`)).replace(/\s+/g, ' ');
-        const [tPas, tPoids, tTension, tKcal] = [await t('pas'), await t('poids'), await t('tension'), await t('kcal')];
-        v('  → pas 7 300 avec moyenne 7 j et tendance ; poids 110,7, Δ 30 j −2,5 ; tension 128/82 ; 5,2 km', /7\s300/.test(tPas) && /moy\. 7 j/.test(tPas) && /%/.test(tPas) && /110,7/.test(tPoids) && /2,5 kg/.test(tPoids) && /128\/82/.test(tTension) && /5,2 km/.test(tKcal), [tPas, tPoids, tTension, tKcal]);
+        const [tPas, tPoids, tC] = [await t('activite'), await t('corps'), await t('coeur')];
+        v('  → activité : 7 300 pas, moyenne 7 j, tendance, 5,2 km, calories totales ; corps : 110,7 kg, Δ 30 j −2,5 ; cœur : tension 128/82, SpO2 97, FC 55 – 131', /7\s300/.test(tPas) && /moy\. 7 j/.test(tPas) && /%/.test(tPas) && /5,2 km/.test(tPas) && /Calories totales/.test(tPas)
+          && /110,7/.test(tPoids) && /2,5 kg/.test(tPoids) && /128\/82/.test(tC) && /SpO2\s*97/.test(tC) && /55 – 131/.test(tC), [tPas, tPoids, tC]);
         const dessins = [(await pr.$$('[data-kpi] svg polyline')).length, await pr.evaluate(() => ['graphActivite', 'graphPoidsPilotage', 'graphSommeil', 'graphEnergie'].filter(id => !Chart.getChart(document.getElementById(id))))];
-        v('  → petites courbes dans les tuiles ; les 4 graphiques sont dessinés (Chart.js)', dessins[0] >= 6 && dessins[1].length === 0, dessins);
+        v('  → petites courbes dans les panneaux ; les 4 graphiques sont dessinés (Chart.js)', dessins[0] >= 4 && dessins[1].length === 0, dessins);
         const nbLabels = () => pr.evaluate(() => Chart.getChart(document.getElementById('graphActivite')).data.labels.length);
         const n30 = await nbLabels(); await pr.click('[data-periode-choix="7"]'); await pr.waitForTimeout(200); const n7 = await nbLabels(); await pr.click('[data-periode-choix="90"]'); await pr.waitForTimeout(200); const n90 = await nbLabels();
         v('  → période 7 / 30 / 90 jours (30 par défaut)', n30 === 30 && n7 === 7 && n90 === 90, [n30, n7, n90]);
         const mes = await pr.$$eval('[data-mesure]', l => l.map(e => e.dataset.mesure));
         v('  → « Mesures du jour » : tout le détail reçu (distance, calories totales, FC 55–131, SpO2, tension…)', ['pas', 'distance', 'kcal_totales', 'fc_moy', 'fc_repos', 'spo2', 'tension', 'sommeil'].every(i => mes.includes(i)) && /55–131/.test(await pr.textContent('[data-mesure="fc_moy"]')), mes);
-        v('  → VO2 max et glycémie reçues : tuiles et lignes ; pas par source (montre, téléphone → retenus)', ids.includes('vo2max') && ids.includes('glycemie') && mes.includes('vo2max') && /montre 6\s100.*téléphone 4\s200.*7\s300 retenus/.test(await pr.textContent('[data-pas-sources]')));
+        v('  → VO2 max (cœur) et glycémie (corps) reçues : dans les panneaux et les lignes ; pas par source (montre, téléphone → retenus)', /VO₂ max\s*38,5/.test(tC) && /Glycémie\s*99/.test(tPoids) && mes.includes('vo2max') && /montre 6\s100.*téléphone 4\s200.*7\s300 retenus/.test(await pr.textContent('[data-pas-sources]')));
         v('  → ce qui manque est signalé : la taille (métabolisme de base), la pesée de plus de 7 jours', await pr.isVisible('[data-manque="taille"]') && /12 jours/.test(await pr.textContent('[data-manque="pesee"]')));
         await pr.click('[data-manque="taille"] button'); await pr.waitForTimeout(500);
         v('  → « Renseigner ma taille » amène au champ Taille du profil', await pr.evaluate(() => !!document.activeElement && document.activeElement.hasAttribute('data-profil-taille')));
         await pr.fill('[data-profil-taille]', '177'); await pr.press('[data-profil-taille]', 'Tab'); await pr.waitForTimeout(200);
-        v('  → taille saisie : l’alerte disparaît, le bilan net n’attend plus que les repas', !(await pr.$('[data-manque="taille"]')) && !/il manque la taille/.test(await t('energie')));
+        v('  → taille saisie : l’alerte disparaît, le métabolisme de base apparaît dans le panneau Nutrition', !(await pr.$('[data-manque="taille"]')) && /Métabolisme de base/.test(await t('nutrition')));
         //  v1.18 — un plan enregistré avant le garde-fou, avec des lignes qui ne sont pas des actions : rangées d'un clic
         await pr.evaluate((ST) => { const st = eval(ST); st.etat.plans.protocole.items.push({ id: 'zc', jour: 'tous', moment: 'journee', texte: 'Coût : 350 DH les 60 gélules' }, { id: 'zs', jour: 'tous', moment: 'journee', texte: 'Semaines 1-2 : viser 35 % en Zone 2' });
             st.etat.lecons_plan = [{ cle: SanteProtocole.cle('Coût : 350 DH les 60 gélules'), bucket: 'action' }]; st.onglet = 'plans'; }, ST);
@@ -670,8 +671,8 @@ z.close()`, src, zip]);
         await pr.click('[data-manque="hc_samsung"] button');
         await pr.waitForSelector('[data-diagnostic-synchro]', { state: 'visible' });
         const diagSamsung = await pr.$$eval('[data-diagnostic-synchro] [data-diag]', l => l.map(e => e.dataset.diag));
-        v('  → « Comment régler » ouvre la synchro (onglet Samsung & poids) : le même diagnostic et les réglages (batterie non restreinte)',
-          JSON.stringify(diagSamsung) === JSON.stringify(['hc_samsung', 'hc_types', 'hc_veille']) && /Non restreinte/.test(await pr.textContent('[data-diagnostic-synchro]')) && await pr.evaluate((ST) => eval(ST).onglet === 'poids', ST), diagSamsung);
+        v('  → « Comment régler » ouvre la synchro (onglet Synchro & imports) : le même diagnostic et les réglages (batterie non restreinte)',
+          JSON.stringify(diagSamsung) === JSON.stringify(['hc_samsung', 'hc_types', 'hc_veille']) && /Non restreinte/.test(await pr.textContent('[data-diagnostic-synchro]')) && await pr.evaluate((ST) => eval(ST).onglet === 'synchro', ST), diagSamsung);
         await pr.close();
     });
     await section('S', async () => {
@@ -790,9 +791,10 @@ z.close()`, src, zip]);
         await pu.click('[data-compo-periode="mois"]'); await pu.click('[data-compo-mesure="graisse_pct"]'); await pu.waitForTimeout(250);
         v('  → Mois › Graisse : « 12 derniers mois (moyenne de chaque mois) », en %', /12 derniers mois/.test(await pu.textContent('[data-compo-stats]')) && /%/.test(await pu.textContent('[data-compo-stats]')));
         v('  → la dernière mesure complète : muscle, masse grasse, eau, métabolisme de base', /Muscle squelettique\s*39,6 kg/.test((await pu.textContent('[data-compo-derniere]')).replace(/\s+/g, ' ')) && /Métabolisme de base/.test(await pu.textContent('[data-compo-derniere]')));
+        await pu.click('[data-onglet="activite"]'); await pu.waitForTimeout(200);
         const li = (await pu.textContent('[data-seance][data-id="abc-123"]')).replace(/\s+/g, ' ');
         v('  → Séances : la plus récente en tête, son résumé (44 min, 3,51 km, 4,8 km/h, 110 bpm, 351 kcal) ; badge VO₂ max 35,4 « passable »',
-          (await pu.$$eval('[data-seance]', l => l.map(x => x.dataset.id)))[0] === 'abc-123' && /44 min 09 s · 3,51 km · 4,8 km\/h · ❤️ 110 bpm · 🔥 351 kcal/.test(li) && /VO₂ max 35,4 · passable/.test(await pu.textContent('[data-vo2]')), li);
+          (await pu.$$eval('[data-seance]', l => l.map(x => x.dataset.id)))[0] === 'abc-123' && /44 min 09 s\s*3,51 km\s*4,8 km\/h\s*❤️ 110 bpm\s*🔥 351 kcal/.test(li) && /VO₂ max 35,4 · passable/.test(await pu.textContent('[data-vo2]')), li);
         await pu.click('[data-seance][data-id="abc-123"] button'); await pu.waitForTimeout(200);
         const z = (await pu.textContent('[data-seance][data-id="abc-123"] [data-seance-zones]')).replace(/\s+/g, ' ');
         v('  → détail : zones de FC (Maximum → Récupération, durée et %, bornes en bpm) et le tableau des temps par km (4 lignes)',
@@ -818,7 +820,7 @@ z.close()`, src, zip]);
         v('  → v1.27 : un import réussi efface sa marque (aucun faux avertissement)', await pu.evaluate(() => localStorage.getItem('sante_import_samsung')) === null && !(await pu.$('[data-import-interrompu]')));
         await pu.evaluate(() => localStorage.setItem('sante_import_samsung', JSON.stringify({ etape: 'choix', t: Date.now() })));
         await pu.reload({ waitUntil: 'load' }); await pu.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__; });
-        await pu.click('[data-onglet="poids"]'); await pu.evaluate(() => { const d = document.querySelector('[data-sans-appli]'); if (d) d.open = true; });
+        await pu.click('[data-onglet="synchro"]'); await pu.evaluate(() => { const d = document.querySelector('[data-sans-appli]'); if (d) d.open = true; });
         const intr = await pu.textContent('[data-import-interrompu]').catch(() => '');
         v('  → la page rechargée après une fermeture pendant le choix du dossier : « le navigateur a fermé la page… importez plutôt le .zip », marque effacée',
           /fermé la page/.test(intr) && /\.zip/.test(intr) && await pu.evaluate(() => localStorage.getItem('sante_import_samsung')) === null, intr);
