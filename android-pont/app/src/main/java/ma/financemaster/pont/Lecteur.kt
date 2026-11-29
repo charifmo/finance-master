@@ -8,6 +8,9 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -35,6 +38,7 @@ object Lecteur {
         StepsRecord::class, DistanceRecord::class, ActiveCaloriesBurnedRecord::class, TotalCaloriesBurnedRecord::class,
         HeartRateRecord::class, RestingHeartRateRecord::class, ExerciseSessionRecord::class, SleepSessionRecord::class,
         WeightRecord::class, HeartRateVariabilityRmssdRecord::class, OxygenSaturationRecord::class, NutritionRecord::class,
+        SpeedRecord::class, ElevationGainedRecord::class,
     )
     const val PERMISSION_ARRIERE_PLAN = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     /** v1.1 — lire AU-DELÀ des 30 jours d'avant la première autorisation (tout l'historique). Facultative : demandée, pas exigée. */
@@ -56,6 +60,28 @@ object Lecteur {
     ) {
         val vide: Boolean get() = pas == null && sommeilMin == null && poidsKg == null && fcMoy == null && kcalActives == null && repas.isNullOrEmpty()
     }
+    /** v1.2 — une séance (marche, course, vélo…) : totaux sur sa durée, et la fréquence cardiaque minute par minute. */
+    data class Seance(
+        val id: String, val debut: Instant, val fin: Instant, val type: Int, val nom: String,
+        var distanceM: Double? = null, var pas: Long? = null, var kcal: Double? = null, var fcMoy: Long? = null, var fcMin: Long? = null, var fcMax: Long? = null,
+        var vitesseMaxKmh: Double? = null, var deniveleM: Double? = null, var fcCourbe: List<Int> = emptyList(), var pasSec: Int = 60,
+    )
+    /** les séances lues par le dernier lire() (envoyées avec les jours) */
+    val seances = mutableListOf<Seance>()
+
+    private val NOMS_SEANCE = mapOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "Marche", ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to "Course",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to "Course sur tapis", ExerciseSessionRecord.EXERCISE_TYPE_BIKING to "Vélo",
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY to "Vélo d'appartement", ExerciseSessionRecord.EXERCISE_TYPE_HIKING to "Randonnée",
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL to "Natation (piscine)", ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER to "Natation",
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to "Musculation", ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING to "Haltérophilie",
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA to "Yoga", ExerciseSessionRecord.EXERCISE_TYPE_PILATES to "Pilates",
+        ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL to "Vélo elliptique", ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE to "Rameur",
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to "HIIT", ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING to "Escaliers",
+        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS to "Poids du corps", ExerciseSessionRecord.EXERCISE_TYPE_DANCING to "Danse",
+        ExerciseSessionRecord.EXERCISE_TYPE_SOCCER to "Football", ExerciseSessionRecord.EXERCISE_TYPE_TENNIS to "Tennis",
+    )
+
     data class Repas(val h: String, val moment: String, val nom: String, val kcal: Double?, val prot: Double?, val glu: Double?, val lip: Double?, val fib: Double?)
 
     /** Ce qui n'a pas pu être lu (autorisation refusée…) : dit à l'écran, jamais caché. */
@@ -147,6 +173,36 @@ object Lecteur {
                 fun plus(v: Double?, x: Double?) = if (x == null) v else (v ?: 0.0) + x
                 j.kcalMangees = plus(j.kcalMangees, r.kcal); j.protG = plus(j.protG, r.prot); j.gluG = plus(j.gluG, r.glu)
                 j.lipG = plus(j.lipG, r.lip); j.fibG = plus(j.fibG, r.fib); j.sucreG = plus(j.sucreG, n.sugar?.inGrams)
+            }
+        }
+        parJour("séances") {
+            seances.clear()
+            lireTout(client, ExerciseSessionRecord::class, debut.atStartOfDay(zone).toInstant(), a).forEach { s ->
+                if (Duration.between(s.startTime, s.endTime).seconds < 60) return@forEach
+                val nom = s.title?.takeIf { it.isNotBlank() } ?: NOMS_SEANCE[s.exerciseType] ?: "Séance"
+                val x = Seance(s.metadata.id, s.startTime, s.endTime, s.exerciseType, nom.take(40))
+                val f = TimeRangeFilter.between(s.startTime, s.endTime)
+                try {
+                    val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL, DistanceRecord.DISTANCE_TOTAL, ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
+                        TotalCaloriesBurnedRecord.ENERGY_TOTAL, HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX, SpeedRecord.SPEED_MAX,
+                        ElevationGainedRecord.ELEVATION_GAINED_TOTAL), f))
+                    x.pas = r[StepsRecord.COUNT_TOTAL]; x.distanceM = r[DistanceRecord.DISTANCE_TOTAL]?.inMeters
+                    x.kcal = r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: r[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories
+                    x.fcMoy = r[HeartRateRecord.BPM_AVG]; x.fcMin = r[HeartRateRecord.BPM_MIN]; x.fcMax = r[HeartRateRecord.BPM_MAX]
+                    x.vitesseMaxKmh = r[SpeedRecord.SPEED_MAX]?.inKilometersPerHour; x.deniveleM = r[ElevationGainedRecord.ELEVATION_GAINED_TOTAL]?.inMeters
+                } catch (e: Exception) { if (manques.none { it.startsWith("détail des séances") }) manques += "détail des séances (${e.javaClass.simpleName})" }
+                //  la FC minute par minute (au plus 300 points : au-delà de 5 h, par tranches plus longues)
+                try {
+                    val points = lireTout(client, HeartRateRecord::class, s.startTime, s.endTime).flatMap { it.samples }
+                        .filter { it.time >= s.startTime && it.time <= s.endTime }.sortedBy { it.time }
+                    if (points.isNotEmpty()) {
+                        val duree = Duration.between(s.startTime, s.endTime).seconds
+                        val pas = maxOf(60L, (duree + 299) / 300)
+                        x.pasSec = pas.toInt()
+                        x.fcCourbe = points.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> l.map { it.beatsPerMinute }.average().toInt() }
+                    }
+                } catch (e: Exception) { }
+                seances += x
             }
         }
         parJour("poids") {
