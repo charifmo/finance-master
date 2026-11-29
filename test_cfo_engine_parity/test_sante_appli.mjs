@@ -413,7 +413,8 @@ z.close()`, src, zip]);
           && tVide.code === 200 && !tVide.recu?.steps && tMauvais.code === 403 && tMauvais.auth === 'jeton invalide' && /jeton invalide/.test(tMauvais.message || ''), JSON.stringify(tent.slice(-3)));
         await p7.evaluate((ST) => eval(ST).rechargerEtat(), ST);          // revenir sur la page (visibilitychange)
         await p7.waitForSelector('[data-derniere-synchro]', { timeout: 5000 });
-        v('  → de retour sur la page : « ✓ dernière synchro à l\'instant », les pas du jour affichés', /dernière synchro à l’instant/.test(await p7.textContent('[data-derniere-synchro]')) && (await p7.textContent('[data-samsung-jour]')).replace(/\D/g, '').startsWith('8'), await p7.textContent('[data-samsung-jour]'));
+        //  v1.31 : la tranche de 8 pas (00:00 → 10:40) n'efface plus le total du jour reçu avant (6 543) — avant, l'écran montrait « 8 »
+        v('  → de retour sur la page : « ✓ dernière synchro à l\'instant », les pas du jour affichés (6 543 : la tranche de 8 pas reçue ensuite ne l\'efface plus)', /dernière synchro à l’instant/.test(await p7.textContent('[data-derniere-synchro]')) && (await p7.textContent('[data-samsung-jour]')).replace(/\D/g, '').startsWith('6543'), await p7.textContent('[data-samsung-jour]'));
         await p7.close();
     });
     await section('O', async () => {

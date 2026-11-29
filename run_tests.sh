@@ -185,6 +185,7 @@ suite "Santé Master : parité JS ↔ PHP, lecture des comptes rendus"  node tes
 suite "Santé Master : ranger un protocole par règles (cases, suppléments, règles, objectifs, leçons)"  node test_cfo_engine_parity/test_sante_protocole.mjs
 suite "Santé Master : l'export Samsung Health tel quel (.zip, dossier)"  node test_cfo_engine_parity/test_sante_samsung.mjs
 suite "Santé Master : synchro automatique HC Webhook (Health Connect)"  php test_cfo_engine_parity/test_sante_hc.php
+suite "Santé Master : la synchro ne perd plus de pas (règle des 20 h)"  php test_cfo_engine_parity/test_sante_hc_correctif.php
 suite "Santé Master : la v1.20 rétablie après le retour d'une ancienne version"  php test_cfo_engine_parity/test_sante_reparation.php
 suite "Santé Master : l'agent Telegram (Médecin-Chef IA) réécrit et publié"  php test_cfo_engine_parity/test_sante_agent.php
 suite "Santé Master : l'appli, le stockage, l'API du CMO, le webhook Samsung"  node test_cfo_engine_parity/test_sante_appli.mjs
