@@ -49,7 +49,8 @@ object Envoi {
             fun d1(v: Double?) = v?.let { Math.round(it * 10) / 10.0 }
             mettre("vo2max", d1(j.vo2max)); mettre("graisse_pct", d1(j.graissePct)); mettre("masse_maigre_kg", d1(j.masseMaigreKg)); mettre("masse_osseuse_kg", d1(j.masseOsseuseKg))
             mettre("eau_corporelle_kg", d1(j.eauCorporelleKg)); mettre("kcal_repos", j.kcalRepos?.let { Math.round(it) }); mettre("tension_sys", j.tensionSys?.let { Math.round(it) }); mettre("tension_dia", j.tensionDia?.let { Math.round(it) })
-            mettre("glycemie", j.glycemie?.let { Math.round(it) }); mettre("hydratation_ml", j.hydratationMl?.let { Math.round(it) }); mettre("freq_resp", d1(j.freqResp)); mettre("temperature", d1(j.temperature)); mettre("etages", j.etages?.let { Math.round(it) }) mettre("exercice_min", j.exerciceMin); mettre("sommeil_min", j.sommeilMin)
+            mettre("glycemie", j.glycemie?.let { Math.round(it) }); mettre("hydratation_ml", j.hydratationMl?.let { Math.round(it) }); mettre("freq_resp", d1(j.freqResp)); mettre("temperature", d1(j.temperature)); mettre("etages", j.etages?.let { Math.round(it) })
+            mettre("exercice_min", j.exerciceMin); mettre("sommeil_min", j.sommeilMin)
             mettre("poids_kg", j.poidsKg?.let { Math.round(it * 10) / 10.0 }); mettre("vfc_ms", j.vfcMs?.let { Math.round(it) }); mettre("spo2", j.spo2?.let { Math.round(it * 10) / 10.0 })
             mettre("sommeil_profond_min", j.profondMin); mettre("sommeil_leger_min", j.legerMin); mettre("sommeil_rem_min", j.remMin); mettre("sommeil_eveil_min", j.eveilMin)
             mettre("coucher_min", j.coucherMin); mettre("reveil_min", j.reveilMin)
