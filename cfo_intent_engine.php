@@ -331,8 +331,8 @@ function cfo_exception_du_mois($item, int $m) {
 const CFO_JOUR_HEBDO_DEFAUT = 6;
 function cfo_jour_valide($j): bool { return $j !== null && $j !== '' && is_numeric($j) && (int)$j == $j && $j >= 0 && $j <= 6; }
 function cfo_jour_hebdo($d, $cv): ?int {
-    $j = $d !== null ? oget($d, 'jour') : null; if (cfo_jour_valide($j)) return (int)$j;
-    $k = oget($cv, 'jour'); if (cfo_jour_valide($k)) return (int)$k;
+    $j = $d !== null ? oget($d, 'jour') : null; if ($j === 'p') return null; if (cfo_jour_valide($j)) return (int)$j;   // v37.165 : 'p' = au prorata
+    $k = oget($cv, 'jour'); if ($k === 'p') return null; if (cfo_jour_valide($k)) return (int)$k;
     $r = $GLOBALS['cfo_semaine'] ?? ['mode' => false];
     return !empty($r['mode']) ? (int)$r['defaut'] : null;      // sans le réglage « jour habituel » : au prorata (null)
 }
@@ -345,7 +345,12 @@ function cfo_occurrences_cycle(int $jour, int $m, int $an, int $jdp): int {
 }
 function cfo_facteur_ligne($d, $cv, int $m, int $an, int $jdp): float {
     $p = cfo_periode_detail($d, $cv);
-    if ($p !== 'semaine') return $p === 'quinzaine' ? cfo_semaines_cycle($m, $an, $jdp) / 2 : 1.0;
+    if ($p === 'quinzaine') {   // v37.165 : entière une fois par quinzaine ('e', ou le réglage « jour habituel »), sinon prorata
+        $j = oget($d, 'jour'); $r = $GLOBALS['cfo_semaine'] ?? ['mode' => false];
+        $entiere = $j === 'p' ? false : ($j === 'e' || cfo_jour_valide($j) ? true : !empty($r['mode']));
+        return $entiere ? (float)max(1, (int)round(cfo_jours_cycle($m, $an, $jdp) / 14)) : cfo_semaines_cycle($m, $an, $jdp) / 2;
+    }
+    if ($p !== 'semaine') return 1.0;
     $j = cfo_jour_hebdo($d, $cv);
     return $j === null ? cfo_semaines_cycle($m, $an, $jdp) : (float)cfo_occurrences_cycle($j, $m, $an, $jdp);
 }
