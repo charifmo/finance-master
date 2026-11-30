@@ -92,7 +92,7 @@ suite "Semaines du cycle = ses jours ÷ 7 (plus × 4,3, plus de jeudi)" node tes
 suite "Semaines du cycle = ses jours ÷ 7 — serveur (PHP)"        php test_cfo_engine_parity/test_semaines_cycle.php
 suite "Un rythme par ligne de détail (/sem, /15j, /cycle)"     node test_cfo_engine_parity/test_rythmes.mjs
 suite "Un rythme par ligne — serveur (PHP)"                    php test_cfo_engine_parity/test_rythmes.php
-suite "Semaine écoulée sans saisie = son prévu"               node test_cfo_engine_parity/test_prevu_par_defaut.mjs
+suite "Semaines écoulées sans saisie : à renseigner"       node test_cfo_engine_parity/test_semaines_a_renseigner.mjs
 suite "L'interface se souvient · le découvert d'abord"          node test_cfo_engine_parity/test_memoire_alerte.mjs
 suite "La Météo montre où finit chaque compte"                 node test_cfo_engine_parity/test_atterrissage_comptes.mjs
 suite "Un flux pointé n'est plus projeté · tiroirs"         node test_cfo_engine_parity/test_pointage_tiroirs.mjs
