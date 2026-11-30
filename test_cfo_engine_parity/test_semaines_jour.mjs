@@ -39,6 +39,12 @@ const eJour = php(`${cvPhp} cfo_jour_de_paie(json_decode('{"soldesInitiaux":{"jo
 v('E. serveur, prorata : Marjane 400 × 31/7 + Khdra (mardi) 200 × 5 = 2 771,43', Number(ePro) === 2771.43, ePro);
 v('  → serveur, « jour habituel » : 400 × 4 dimanches + 200 × 5 mardis = 2 600 ; 4 dimanches, 5 mardis', ePro && JSON.stringify(JSON.parse(eJour)) === '[2600,4,5]', eJour);
 
+//  H (serveur). v37.165 — 'p' = au prorata explicite ; « / 15 j » entière ('e', ou réglage « jour habituel ») = 2 quinzaines × montant
+const eQ = php(`$cv = json_decode('{"periode":"mois","details":[{"id":9,"nom":"Psy","montant":350,"periode":"quinzaine"}]}'); $cvE = json_decode('{"periode":"mois","details":[{"id":9,"nom":"Psy","montant":350,"periode":"quinzaine","jour":"e"}]}'); $cvP = json_decode('{"periode":"mois","details":[{"id":9,"nom":"Psy","montant":350,"periode":"quinzaine","jour":"p"}]}'); $cvS = json_decode('{"periode":"semaine","details":[{"id":1,"nom":"Marjane","montant":400,"periode":"semaine","jour":"p"}]}');
+  cfo_jour_de_paie(json_decode('{"soldesInitiaux":{"jourDePaie":27}}')); $a = [round(cfo_cout_variable_cycle($cv, 11, 2026, 27), 2), cfo_cout_variable_cycle($cvE, 11, 2026, 27)];
+  cfo_jour_de_paie(json_decode('{"soldesInitiaux":{"jourDePaie":27,"semaineMode":"jour"}}')); $a[] = cfo_cout_variable_cycle($cv, 11, 2026, 27); $a[] = round(cfo_cout_variable_cycle($cvP, 11, 2026, 27), 2); $a[] = round(cfo_cout_variable_cycle($cvS, 11, 2026, 27), 2); echo json_encode($a);`);
+v('H. serveur : Psy 350 / 15 j — prorata 775 (31 j ÷ 14), entière 700 ; au jour habituel 700 ; « p » 775 ; Marjane « p » 1 771,43', JSON.stringify(JSON.parse(eQ)) === '[775,700,700,775,1771.43]', eQ);
+
 const require = createRequire(import.meta.url);
 const essai = (f) => { try { return f(); } catch { return null; } };
 const pw = essai(() => require('playwright-core')), vueJs = essai(() => require.resolve('vue/dist/vue.global.js'));
@@ -65,6 +71,7 @@ const fixture = () => {
             alimentation: { ...neutre, label: 'Courses', valeur: 0, periode: 'semaine', categorieId: 'cat_cv_alimentation',
                             details: [{ id: 1, nom: 'Marjane', montant: 400, periode: 'semaine' }, { id: 2, nom: 'Khdra', montant: 200, periode: 'semaine', jour: 1 }] },
             sorties: { ...neutre, label: 'Sorties', valeur: 300, periode: 'semaine', categorieId: 'cat_cv_sorties', details: [] },
+            sante: { ...neutre, label: 'Santé', valeur: 0, periode: 'mois', categorieId: 'cat_cv_sante', details: [{ id: 9, nom: 'Psy', montant: 350, periode: 'quinzaine' }] },
             factures: { ...neutre, label: 'Factures', valeur: 0, periode: 'mois', details: [], categorieId: 'cat_cv_factures' },
         };
         d.epargne = []; d.depensesIrregulieres = []; d.virementsInternes = []; d.banqueOperations = {}; d.transactionsReelles = []; d.consoRealiseeT0 = {}; d.consoClotureT0 = {};
@@ -101,6 +108,7 @@ const etat = () => page.evaluate((ST) => {
     return { morceaux: F.morceaux.map(m => m.jours).join('+'), marjane: ligne('Marjane'), khdra: ligne('Khdra'), sorties: ligne('Sorties'),
              coutAlim: Math.round(st.coutVariableDuCycle ? st.coutVariableDuCycle(d.alimentation, 11, 2026) : -1), coutSorties: Math.round(st.coutVariableDuCycle ? st.coutVariableDuCycle(d.sorties, 11, 2026) : -1) };
 }, ST);
+const etatF = async () => { await page.evaluate((ST) => { eval(ST).friseOuverte = true; }, ST); await page.waitForTimeout(300); const E = await etat(); await page.evaluate((ST) => { eval(ST).friseOuverte = false; }, ST); await page.waitForTimeout(200); return E; };
 try {
     await section('A', async () => {
         await page.click('[data-ouvrir-frise]'); await page.waitForSelector('[data-frise]', { timeout: 5000 }); await page.waitForTimeout(300);
@@ -137,7 +145,6 @@ try {
         await page.evaluate(async (ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026].chargesVariables; st.friseOuverte = false; st.anneeAffichage = 2026;
             d.alimentation.showDetails = true; await new Promise(r => setTimeout(r, 200)); st.activeTab = 'parametres'; }, ST);
         await page.waitForTimeout(600);
-        const etatF = async () => { await page.evaluate((ST) => { eval(ST).friseOuverte = true; }, ST); await page.waitForTimeout(300); const E = await etat(); await page.evaluate((ST) => { eval(ST).friseOuverte = false; }, ST); await page.waitForTimeout(200); return E; };
         const vis = async (sel) => page.locator(sel).first().isVisible().catch(() => false);
         v('G. configuration des charges : le réglage « bouts de semaine » (au jour habituel actif)', await vis('[data-cv-reglage-semaine]') && /bg-emerald-600/.test(await page.getAttribute('[data-cv-reglage-semaine] [data-cv-mode-semaine="jour"]', 'class')));
         const det = '[data-cv-detail-jour][data-cv-detail-cle="alimentation::1"]';
@@ -151,6 +158,42 @@ try {
         v('  → Sorties (sans ligne) au mardi : 5 mardis → 300 dans chaque morceau, 1 500 au cycle', JSON.stringify(E.sorties) === '[300,300,300,300,300]' && E.coutSorties === 1500, JSON.stringify(E));
         await page.click('[data-cv-reglage-semaine] [data-cv-mode-semaine="prorata"]'); await page.waitForTimeout(300);
         v('  → « au prorata » depuis la configuration : le réglage est retiré des données', await page.evaluate((ST) => eval(ST).soldesInitiaux.semaineMode, ST) === undefined);
+    });
+    //  H. v37.165 — chaque ligne au prorata OU à un jour ; et les « / 15 j » : au prorata ou entières
+    await section('H', async () => {
+        const det = '[data-cv-detail-jour][data-cv-detail-cle="alimentation::1"]';
+        await page.click('[data-cv-reglage-semaine] [data-cv-mode-semaine="jour"]'); await page.waitForTimeout(300);
+        await page.selectOption(det, 'p'); await page.waitForTimeout(300);
+        let E = await etatF();
+        v('H. au jour habituel, Marjane choisie « 📅 prorata » : 343, 400, 400, 400, 228 (ses jours, 1 771 au cycle), Khdra reste au mardi', JSON.stringify(E.marjane) === '[343,400,400,400,228]' && JSON.stringify(E.khdra) === '[200,200,200,200,200]' && await page.evaluate((ST) => eval(ST).donneesAnnuelles[2026].chargesVariables.alimentation.details.find(x => x.id === 1).jour, ST) === 'p', JSON.stringify(E));
+        await page.evaluate((ST) => { eval(ST).donneesAnnuelles[2026].chargesVariables.sante.showDetails = true; }, ST); await page.waitForTimeout(300);
+        const q = '[data-cv-detail-jour][data-cv-detail-cle="sante::9"]';
+        const cout = () => page.evaluate((ST) => { const st = eval(ST); return Math.round(st.coutVariableDuCycle(st.donneesAnnuelles[2026].chargesVariables.sante, 11, 2026)); }, ST);
+        const opts = await page.$$eval(q + ' option', o => o.map(x => x.value).join(','));
+        const c0 = await cout();
+        await page.selectOption(q, 'p'); await page.waitForTimeout(300);
+        const c1 = await cout();
+        await page.selectOption(q, 'e'); await page.waitForTimeout(300);
+        const c2 = await cout();
+        await page.evaluate((ST) => { eval(ST).friseOuverte = true; }, ST); await page.waitForTimeout(400);
+        const qz = await page.evaluate((ST) => { for (const c of eval(ST).friseCycle.categories) for (const l of c.lignes) if (l.nom === 'Psy') return (l.quinzaines || []).map(x => x.prevu); return null; }, ST);
+        await page.evaluate((ST) => { eval(ST).friseOuverte = false; }, ST); await page.waitForTimeout(200);
+        v('  → Psy « / 15 j » a aussi son 📅 : par défaut / prorata / entière ; défaut (jour habituel) 700, prorata 775, entière 700', opts === ',p,e' && c0 === 700 && c1 === 775 && c2 === 700, [opts, c0, c1, c2].join(' '));
+        if (process.env.CAPTURE) { await page.evaluate((ST) => { const st = eval(ST); st.donneesAnnuelles[2026].chargesVariables.alimentation.showDetails = true; }, ST); await page.waitForTimeout(300);
+            if (process.env.CAPTURE_CSS) await page.addStyleTag({ path: process.env.CAPTURE_CSS }); await page.waitForTimeout(300);
+            await page.locator('[data-cv-cle="alimentation"]').first().screenshot({ path: process.env.CAPTURE }); }
+        v('  → entière : chaque case de quinzaine de la frise = 350 (plus de 387)', JSON.stringify(qz) === '[350,350]', JSON.stringify(qz));
+    });
+    //  I. v37.165 — au téléphone, une colonne de frise garde une largeur minimale (le bout de 4 jours n'est plus un trait)
+    await section('I', async () => {
+        const parts = (mob) => page.evaluate(async ([ST, mob]) => { const st = eval(ST); st.isMobile = mob; st.friseOuverte = true; st.forceUpdateCalculations && st.forceUpdateCalculations(); await new Promise(r => setTimeout(r, 300));
+            const F = st.friseCycle, l = F.categories[0].lignes[0]; const r = { m: F.morceaux.map(m => Math.round(m.part * 10) / 10), c: l.cellules.map(x => Math.round(x.part * 10) / 10), auj: Math.round(F.aujPct) };
+            st.friseOuverte = false; return r; }, [ST, mob]);
+        const pc = await parts(false), mo = await parts(true);
+        const somme = mo.m.reduce((a, b) => a + b, 0);
+        v('I. PC : largeurs = jours (6+7+7+7+4 → dernier 12,9 %) ; téléphone : dernier ≥ 15 %, total 100 %, cases alignées sur les colonnes',
+          pc.m[4] === 12.9 && mo.m[4] >= 15 && Math.abs(somme - 100) < 0.5 && JSON.stringify(mo.c) === JSON.stringify(mo.m), JSON.stringify([pc, mo]));
+        await page.evaluate((ST) => { eval(ST).isMobile = false; }, ST);
     });
     v('F. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | ').slice(0, 300));
 } finally { await browser.close(); srv.close(); }

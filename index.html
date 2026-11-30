@@ -1598,10 +1598,10 @@
                                         <option value="semaine">/ sem</option>
                                         <option value="mois">/ mois</option>
                                     </select>
-                                    <select v-if="item.periode === 'semaine' && !(item.details && item.details.length)" data-cv-jour :data-cv="key" :value="jourValide(item.jour) ? item.jour : ''" @change="choisirJourCv(item, $event.target.value)"
+                                    <select v-if="item.periode === 'semaine' && !(item.details && item.details.length)" data-cv-jour :data-cv="key" :value="valJour(item)" @change="choisirJourCv(item, $event.target.value)"
                                             :title="'Le jour où tombe cette dépense chaque semaine (' + libJourDefaut(null) + ' si rien n’est choisi)'" :aria-label="'Jour habituel de ' + item.label"
                                             class="p-3 border border-gray-200 rounded-xl text-xs font-bold text-gray-600 bg-gray-100 outline-none cursor-pointer">
-                                        <option value="">📅 {{ libJourDefaut(null) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'cj' + i" :value="i">📅 {{ j }}</option>
+                                        <option value="">📅 {{ libJourDefaut(null) }}</option><option value="p">📅 prorata</option><option v-for="(j, i) in JOURS_HEBDO" :key="'cj' + i" :value="i">📅 {{ j }}</option>
                                     </select>
                                 </div>
                             </div>
@@ -1628,19 +1628,20 @@
                             </div>
 
                             <div v-if="uiOuvert('budget.variables.' + key + '.details', item.showDetails)" class="mt-4 bg-gray-50 rounded-xl p-5 border border-gray-200 shadow-inner">
-                                <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-4 text-center border-b border-gray-200 pb-2">Détail des dépenses — chaque ligne a son rythme : /sem (et son jour 📅), /15j ou /cycle</p>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                                <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-4 text-center border-b border-gray-200 pb-2">Détail des dépenses — chaque ligne a son rythme : /sem (📅 un jour ou au prorata), /15j (📅 entière ou au prorata) ou /cycle</p>
+                                <div class="grid grid-cols-1 2xl:grid-cols-2 gap-2 mb-4" data-cv-details-grille>
                                     <div v-for="(detail, idx) in (item.details || [])" :key="detail.id" :data-cv-detail="key + '::' + detail.id" class="flex items-center gap-2 bg-white p-2 rounded-lg border border-gray-200 shadow-sm focus-within:border-red-300 transition-colors">
-                                        <input type="text" v-model="detail.nom" @input="handleDataChange" placeholder="Nom..." class="flex-1 p-1.5 text-xs font-bold text-gray-700 outline-none bg-transparent"/>
+                                        <input type="text" v-model="detail.nom" @input="handleDataChange" placeholder="Nom..." class="flex-1 min-w-[6rem] p-1.5 text-xs font-bold text-gray-700 outline-none bg-transparent"/>
                                         <input type="number" v-model.number="detail.montant" @input="handleDataChange" class="w-20 p-1.5 text-sm font-black text-red-600 text-right outline-none bg-gray-50 rounded border border-transparent focus:border-red-200"/>
                                         <select :value="periodeDetail(detail, item)" @change="detail.periode = $event.target.value; handleDataChange()" data-cv-detail-periode :aria-label="'Rythme de ' + (detail.nom || 'cette ligne')"
                                                 class="shrink-0 py-1.5 pl-1 pr-0.5 text-[10px] font-black text-gray-600 bg-gray-100 rounded border border-transparent focus:border-red-200 outline-none cursor-pointer">
                                             <option value="semaine">/sem</option><option value="quinzaine">/15j</option><option value="cycle">/cycle</option>
                                         </select>
-                                        <select v-if="periodeDetail(detail, item) === 'semaine'" data-cv-detail-jour :data-cv-detail-cle="key + '::' + detail.id" :value="jourValide(detail.jour) ? detail.jour : ''" @change="choisirJourCv(detail, $event.target.value)"
-                                                :title="'Le jour où tombe cette dépense chaque semaine (' + libJourDefaut(item) + ' si rien n’est choisi)'" :aria-label="'Jour habituel de ' + (detail.nom || 'cette ligne')"
-                                                class="shrink-0 py-1.5 pl-1 pr-0.5 text-[10px] font-black text-gray-600 bg-gray-100 rounded border border-transparent focus:border-red-200 outline-none cursor-pointer">
-                                            <option value="">📅 {{ libJourDefaut(item) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'dj' + i" :value="i">📅 {{ j }}</option>
+                                        <select v-if="periodeDetail(detail, item) === 'semaine' || periodeDetail(detail, item) === 'quinzaine'" data-cv-detail-jour :data-cv-detail-cle="key + '::' + detail.id" :value="valJour(detail, periodeDetail(detail, item))" @change="choisirJourCv(detail, $event.target.value, periodeDetail(detail, item))"
+                                                :title="periodeDetail(detail, item) === 'quinzaine' ? 'Au prorata (≈ semaines ÷ 2 fois) ou entière, une fois par quinzaine' : 'Le jour où tombe cette dépense chaque semaine, ou au prorata des jours'" :aria-label="'Jour habituel de ' + (detail.nom || 'cette ligne')"
+                                                class="shrink-0 w-[9.5rem] py-1.5 pl-1 pr-0.5 text-[10px] font-black text-gray-600 bg-gray-100 rounded border border-transparent focus:border-red-200 outline-none cursor-pointer">
+                                            <template v-if="periodeDetail(detail, item) === 'quinzaine'"><option value="">📅 {{ libQuinzDefaut() }}</option><option value="p">📅 prorata (≈ sem. ÷ 2)</option><option value="e">📅 entière, 1×/quinzaine</option></template>
+                                            <template v-else><option value="">📅 {{ libJourDefaut(item) }}</option><option value="p">📅 prorata</option><option v-for="(j, i) in JOURS_HEBDO" :key="'dj' + i" :value="i">📅 {{ j }}</option></template>
                                         </select>
                                         <button title="Supprimer" aria-label="Supprimer" @click="(item.details || []).splice(idx, 1); handleDataChange()" class="text-red-400 hover:text-red-600 px-1 font-bold">✕</button>
                                     </div>
@@ -5034,10 +5035,10 @@
                                         <option value="semaine">/ sem</option>
                                         <option value="mois">/ mois</option>
                                     </select>
-                                    <select v-if="item.periode === 'semaine' && !(item.details && item.details.length)" data-cv-jour :data-cv="key" :value="jourValide(item.jour) ? item.jour : ''" @change="choisirJourCv(item, $event.target.value)"
+                                    <select v-if="item.periode === 'semaine' && !(item.details && item.details.length)" data-cv-jour :data-cv="key" :value="valJour(item)" @change="choisirJourCv(item, $event.target.value)"
                                             :title="'Le jour où tombe cette dépense chaque semaine (' + libJourDefaut(null) + ' si rien n’est choisi)'" :aria-label="'Jour habituel de ' + item.label"
                                             class="p-3 border border-gray-200 rounded-xl text-xs font-black text-gray-700 bg-gray-100 outline-none cursor-pointer">
-                                        <option value="">📅 {{ libJourDefaut(null) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'mcj' + i" :value="i">📅 {{ j }}</option>
+                                        <option value="">📅 {{ libJourDefaut(null) }}</option><option value="p">📅 prorata</option><option v-for="(j, i) in JOURS_HEBDO" :key="'mcj' + i" :value="i">📅 {{ j }}</option>
                                     </select>
                                 </div>
                                 <p v-if="dependDesSemaines(item) || item.categorieId !== 'cat_cv_factures'" data-cv-semaines class="text-[9px] text-red-500 font-black uppercase tracking-widest text-right mt-1 space-x-2">
@@ -5116,9 +5117,10 @@
                                                     class="shrink-0 px-1 text-xs font-black text-gray-700 bg-gray-100 rounded border border-gray-200 outline-none">
                                                 <option value="semaine">/sem</option><option value="quinzaine">/15j</option><option value="cycle">/cycle</option>
                                             </select>
-                                            <select v-if="periodeDetail(detail, item) === 'semaine'" data-cv-detail-jour :data-cv-detail-cle="key + '::' + detail.id" :value="jourValide(detail.jour) ? detail.jour : ''" @change="choisirJourCv(detail, $event.target.value)"
-                                                    :aria-label="'Jour habituel de ' + (detail.nom || 'cette ligne')" class="shrink-0 px-1 text-xs font-black text-gray-700 bg-gray-100 rounded border border-gray-200 outline-none">
-                                                <option value="">📅 {{ libJourDefaut(item) }}</option><option v-for="(j, i) in JOURS_HEBDO" :key="'mdj' + i" :value="i">📅 {{ j }}</option>
+                                            <select v-if="periodeDetail(detail, item) === 'semaine' || periodeDetail(detail, item) === 'quinzaine'" data-cv-detail-jour :data-cv-detail-cle="key + '::' + detail.id" :value="valJour(detail, periodeDetail(detail, item))" @change="choisirJourCv(detail, $event.target.value, periodeDetail(detail, item))"
+                                                    :aria-label="'Jour habituel de ' + (detail.nom || 'cette ligne')" class="basis-full p-2 text-xs font-black text-gray-700 bg-gray-100 rounded border border-gray-200 outline-none">
+                                                <template v-if="periodeDetail(detail, item) === 'quinzaine'"><option value="">📅 {{ libQuinzDefaut() }}</option><option value="p">📅 prorata (≈ sem. ÷ 2)</option><option value="e">📅 entière, 1×/quinzaine</option></template>
+                                                <template v-else><option value="">📅 {{ libJourDefaut(item) }}</option><option value="p">📅 prorata</option><option v-for="(j, i) in JOURS_HEBDO" :key="'mdj' + i" :value="i">📅 {{ j }}</option></template>
                                             </select>
                                             <button title="Supprimer" aria-label="Supprimer" @click="(item.details || []).splice(idx, 1); handleDataChange()" class="px-3 text-red-500 hover:text-red-700 font-black text-lg bg-red-50 rounded border border-red-200">✕</button>
                                         </div>
@@ -8152,10 +8154,15 @@
                                     :class="['py-2 rounded-lg text-[11px] font-black', prevuFrise.periode === r[0] ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">{{ r[1] }}</button>
                         </div>
                         <!-- v37.162 — le jour habituel d'une ligne / sem : le bout de semaine qui le contient prend le montant entier -->
-                        <div v-if="prevuFrise.periode === 'semaine'" class="mt-2" data-prevu-frise-jours>Jour habituel <button type="button" data-prevu-frise-prorata @click="prevuFrise.jour = null" class="ml-1 underline font-semibold" :class="prevuFrise.jour === null || prevuFrise.jour === undefined ? 'text-emerald-700' : 'text-slate-400'">au prorata des jours</button>
+                        <div v-if="prevuFrise.periode === 'semaine' || prevuFrise.periode === 'quinzaine'" class="mt-2 flex flex-wrap gap-1" data-prevu-frise-mode>
+                            <button type="button" data-prevu-frise-defaut @click="prevuFrise.jour = ''" :class="['px-2 py-1 rounded-lg text-[11px] font-black', prevuFrise.jour === '' ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">par défaut · {{ prevuFrise.periode === 'quinzaine' ? libQuinzDefaut() : prevuFrise.libDefaut }}</button>
+                            <button type="button" data-prevu-frise-prorata @click="prevuFrise.jour = 'p'" :class="['px-2 py-1 rounded-lg text-[11px] font-black', prevuFrise.jour === 'p' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">au prorata des jours</button>
+                            <button v-if="prevuFrise.periode === 'quinzaine'" type="button" data-prevu-frise-entiere @click="prevuFrise.jour = 'e'" :class="['px-2 py-1 rounded-lg text-[11px] font-black', prevuFrise.jour === 'e' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">entière, 1 fois par quinzaine</button>
+                        </div>
+                        <div v-if="prevuFrise.periode === 'semaine'" class="mt-2" data-prevu-frise-jours>ou un jour précis
                             <div class="mt-1 grid grid-cols-7 gap-1">
                                 <button v-for="(j, i) in JOURS_HEBDO" :key="i" type="button" :data-prevu-frise-jour="i" @click="prevuFrise.jour = i"
-                                        :class="['py-1.5 rounded-lg text-[11px] font-black', Number(prevuFrise.jour) === i ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">{{ j }}</button>
+                                        :class="['py-1.5 rounded-lg text-[11px] font-black', prevuFrise.jour !== '' && prevuFrise.jour !== 'p' && prevuFrise.jour !== 'e' && Number(prevuFrise.jour) === i ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']">{{ j }}</button>
                             </div>
                         </div>
                     </div>
@@ -9856,8 +9863,14 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.164 Le jour habituel dans la configuration des charges";
+                    const CURRENT_VERSION = "37.165 Chaque ligne au prorata ou à son jour, les 15 j aussi";
                     const CHANGELOG = [
+        { version: "37.165 Chaque ligne au prorata ou à son jour, les 15 j aussi", date: "2026-11-30", changes: [
+            "📅 « JE VEUX QUE CHAQUE CASE PUISSE ÊTRE SOIT AU PRORATA SOIT PAR JOUR » — le 📅 de chaque ligne « / sem » (et de chaque catégorie « / sem » sans ligne) propose : par défaut (ce que dit le réglage), 📅 prorata, ou un jour précis. Une ligne au prorata le reste même quand le réglage général est « au jour habituel » (et inversement, un jour posé s'applique toujours). Même choix dans l'éditeur de la frise (double-clic sur un nom).",
+            "⏱️ « POURQUOI TU AS ÉCARTÉ LES CYCLES DE 15 J ?! » — une ligne « / 15 j » a maintenant son 📅 : au prorata (≈ semaines ÷ 2 fois, ex. 2,2 → 775 pour 350 sur 31 jours) ou ENTIÈRE, une fois par quinzaine (2 × 350 = 700, chaque case de quinzaine = 350). Sans choix : entière avec le réglage « jour habituel », prorata sinon. Le coût du cycle, la frise, la Météo et le serveur suivent.",
+            "📱 « CORRIGE L'AFFICHAGE DE LA FRISE QUAND LE CYCLE EST PETIT, ÇA DEVIENT ILLISIBLE SUR MOBILE » — au téléphone, chaque colonne de la frise garde une largeur minimale (un bout de 1 à 4 jours coupé par la paie n'est plus un trait illisible) ; les autres se partagent le reste au prorata de leurs jours, la semaine en cours et le trait « aujourd'hui » suivent. Sur PC, rien ne change. PREUVE — test_semaines_jour.mjs, section I.",
+            "🖥️ Affichage : les lignes de calcul passent sur une colonne (deux seulement sur très grand écran) — le 📅 n'est plus coupé. PREUVE — test_semaines_jour.mjs, sections H : Marjane « prorata » au jour habituel → 343, 400, 400, 400, 228 ; Psy / 15 j : défaut 700, prorata 775, entière 700, cases 350 / 350 ; serveur identique.",
+        ] },
         { version: "37.164 Le jour habituel dans la configuration des charges", date: "2026-11-29", changes: [
             "📅 « POURQUOI LA CONFIG DU JOUR PRÉVU EST SEULEMENT SUR LA FRISE ? ELLE DOIT ÊTRE AUSSI SUR LA CONFIG DES CHARGES » — dans Paramètres › Consommation variable (PC et téléphone) : le réglage « Bouts de semaine coupés par la paie : au jour habituel / au prorata » et le jour par défaut ; un 📅 à côté du rythme de chaque catégorie « / sem » sans ligne et de chaque ligne « / sem » (vide = le jour de la catégorie, sinon le jour par défaut, sinon le prorata). C'est le même réglage que la frise : changé ici, la frise, le coût du cycle et la Météo suivent.",
             "PREUVE — test_semaines_jour.mjs, section G : le réglage visible dans la configuration ; Marjane (lundi) et Khdra (mardi) lus sur leur 📅 ; Marjane remise par défaut → 400, 400, 400, 400, 0 dans la frise ; Sorties au mardi → 300 dans chaque morceau, 1 500 au cycle ; « au prorata » retire le réglage.",
@@ -20212,7 +20225,18 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  sans ce réglage, seules les lignes à qui l'on a donné un jour le suivent, les autres restent au prorata (null)
                     const modeJourHebdo = () => ((soldesInitiaux.value || {}).semaineMode === 'jour');
                     const jourHebdoDefaut = () => _jourValide((soldesInitiaux.value || {}).jourHebdo) ? Number(soldesInitiaux.value.jourHebdo) : JOUR_HEBDO_DEFAUT;
-                    const jourHebdo = (d, cv) => _jourValide(d && d.jour) ? Number(d.jour) : (_jourValide(cv && cv.jour) ? Number(cv.jour) : (modeJourHebdo() ? jourHebdoDefaut() : null));
+                    //  v37.165 — chaque ligne (ou catégorie) peut aussi être « au prorata » explicitement : jour = 'p'
+                    const jourHebdo = (d, cv) => {
+                        const jd = d && d.jour; if (jd === 'p') return null; if (_jourValide(jd)) return Number(jd);
+                        const jc = cv && cv.jour; if (jc === 'p') return null; if (_jourValide(jc)) return Number(jc);
+                        return modeJourHebdo() ? jourHebdoDefaut() : null;
+                    };
+                    /*  v37.165 — « POURQUOI TU AS ÉCARTÉ LES CYCLES DE 15 J ?! » : une ligne « / 15 j » choisit aussi — au prorata
+                        (≈ semaines ÷ 2 fois, ex. 2,2 : la 3ᵉ fois coupée en morceau) ou ENTIÈRE, une fois par quinzaine (le cycle coupé en
+                        tranches d'≈ 14 jours : 2 fois le montant, chaque case de quinzaine = le montant). jour = 'e' (entière) / 'p' (prorata) ;
+                        sans choix : le réglage « jour habituel » → entière, sinon prorata. */
+                    const quinzaineEntiere = (d) => { const jd = d && d.jour; if (jd === 'p') return false; if (jd === 'e' || _jourValide(jd)) return true; return modeJourHebdo(); };
+                    const quinzainesDuCycle = (mois, an) => { const b = _bornesCycle(mois, an); return Math.max(1, Math.round((Math.round((b.fin - b.debut) / 864e5) + 1) / 14)); };
                     const joursHebdoEntre = (jour, debut, fin) => {
                         const n = Math.round((Date.UTC(fin.getFullYear(), fin.getMonth(), fin.getDate()) - Date.UTC(debut.getFullYear(), debut.getMonth(), debut.getDate())) / 864e5) + 1;
                         if (!(n > 0)) return 0;
@@ -20223,7 +20247,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  combien de fois une ligne tombe dans le cycle (mois, an) : ses jours habituels (/ sem), N/2 (/ 15 j), 1 (/ cycle)
                     const facteurLigne = (d, cv, mois, an) => {
                         const p = periodeDetail(d, cv);
-                        if (p !== 'semaine') return p === 'quinzaine' ? semainesDuCycle(mois, an) / 2 : 1;
+                        if (p !== 'semaine') return p === 'quinzaine' ? (quinzaineEntiere(d) ? quinzainesDuCycle(mois, an) : semainesDuCycle(mois, an) / 2) : 1;
                         const j = jourHebdo(d, cv);
                         return j === null ? semainesDuCycle(mois, an) : occurrencesDuCycle(j, mois, an);
                     };
@@ -24245,7 +24269,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (p.unite !== 'quinzaine' || !(p.prevu > 0)) return { paiements, prochaine: null, alerte: null };
                         const reste = p.cyclePrevu - p.cycleEngage;
                         if (!paiements.length) {
-                            const fois = nSem / 2, n = Math.floor(fois + 1e-9);
+                            const fois = p.cyclePrevu > 0 ? p.cyclePrevu / p.prevu : nSem / 2, n = Math.floor(fois + 1e-9);
                             if (fois - n < 0.05) return { paiements, prochaine: null, alerte: null };
                             const depasse = Math.round((n + 1) * p.prevu - p.cyclePrevu);
                             return { paiements, prochaine: null, alerte: { niveau: 'info', texte: '≈ ' + String(Math.round(fois * 10) / 10).replace('.', ',') + ' séances ce cycle : une ' + (n + 1) + 'ᵉ avant le ' + lib(d1) + ' dépasserait l\u2019enveloppe de ' + depasse + ' DH' } };
@@ -24499,7 +24523,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             categories,
                             //  v37.66 : les postes du CYCLE (/ 15 j, / cycle), toutes catégories — une enveloppe chacun
                             postesCycle: categories.flatMap(c => c.sem.postes.filter(p => p.unite !== 'semaine')
-                                .map(p => ({ ...p, cat: c.key, catLabel: c.label, fois: p.unite === 'quinzaine' ? String(Math.round(nSem / 2 * 10) / 10).replace('.', ',') : '1',
+                                .map(p => ({ ...p, cat: c.key, catLabel: c.label, fois: p.unite === 'quinzaine' ? String(Math.round((p.prevu > 0 && p.cyclePrevu > 0 ? p.cyclePrevu / p.prevu : nSem / 2) * 10) / 10).replace('.', ',') : '1',
                                              resteCycle: Math.max(0, p.cyclePrevu - p.cycleEngage), categorieId: ((c.prevu || []).find(x => x.cle === p.cle) || {}).categorieId || null,
                                              ...quinzaineDuPoste(c.key, { ...p, categorieId: ((c.prevu || []).find(x => x.cle === p.cle) || {}).categorieId || null }, nSem),
                                              quinzaines: quinzainesDuPoste(c.key, { ...p, categorieId: ((c.prevu || []).find(x => x.cle === p.cle) || {}).categorieId || null }, debutSel) }))),
@@ -24750,13 +24774,32 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             });
                         });
                         //  Une seule note pour les postes « toutes les 2 semaines » (au lieu d'une par poste)
-                        const nQ = (L.postesCycle || []).filter(p => p.unite === 'quinzaine').length, fois = nSem / 2;
+                        //  v37.165 : seulement les postes « / 15 j » au prorata (les entiers tombent pile : une fois par quinzaine)
+                        const nQ = (L.postesCycle || []).filter(p => p.unite === 'quinzaine' && !(p.prevu > 0 && p.cyclePrevu > 0 && Math.abs(p.cyclePrevu / p.prevu - Math.round(p.cyclePrevu / p.prevu)) < 0.05)).length, fois = nSem / 2;
                         const quinzaine = !nQ ? null : '⏱️ ' + nQ + ' poste' + (nQ > 1 ? 's' : '') + ' « toutes les 2 semaines » : ce cycle de ' + J + ' jours en couvre ≈ ' + String(Math.round(fois * 10) / 10).replace('.', ',') + ' fois'
                             + (fois - Math.floor(fois + 1e-9) >= 0.05 ? ' — une ' + (Math.floor(fois + 1e-9) + 1) + 'ᵉ fois avant le ' + lib(fin) + ' dépasserait leur enveloppe ; après le ' + lib(fin) + ', elle compte au cycle suivant.' : '.');
                         //  v37.126 : la semaine en cours, surlignée sur toute la hauteur de sa colonne (début et largeur en % des cases)
+                        //  v37.165 — « QUAND LE CYCLE EST PETIT ÇA DEVIENT ILLISIBLE SUR MOBILE » : au téléphone, chaque colonne garde une largeur
+                        //  minimale (un bout de 1 à 4 jours n'est plus un trait) ; les autres se partagent le reste au prorata de leurs jours.
+                        //  Sur PC, rien ne change (largeur = jours).
+                        let aujPct = aujJ / J * 100;
+                        if (isMobile.value && morceaux.length > 1) {
+                            const n = morceaux.length, mini = Math.min(100 / n, n <= 4 ? 20 : 15), brut = morceaux.map(m => m.part);
+                            let fixes = brut.map(p => p < mini), parts = brut.slice();
+                            for (let k = 0; k < n; k++) {
+                                const libre = 100 - fixes.filter(Boolean).length * mini, reste = brut.reduce((t, p, i) => t + (fixes[i] ? 0 : p), 0);
+                                parts = brut.map((p, i) => fixes[i] ? mini : (reste > 0 ? p / reste * libre : mini));
+                                const encore = parts.map((p, i) => !fixes[i] && p < mini);
+                                if (!encore.some(Boolean)) break;
+                                fixes = fixes.map((f, i) => f || encore[i]);
+                            }
+                            let cj = 0, cp = 0;
+                            morceaux.forEach((m, i) => { if (aujJ > cj && aujJ <= cj + m.jours) aujPct = cp + (aujJ - cj) / m.jours * parts[i]; cj += m.jours; cp += parts[i]; m.part = parts[i]; });
+                            categories.forEach(c => (c.lignes || []).forEach(l => (l.cellules || []).forEach((x, i) => { if (parts[i] !== undefined) x.part = parts[i]; })));
+                        }
                         let cumul = 0, semCourante = null;
                         morceaux.forEach(m => { if (m.etat === 'encours' && !semCourante) semCourante = { debut: cumul, part: m.part, label: m.label }; cumul += m.part; });
-                        return { du: lib(debut), au: lib(fin), jours: J, aujJ, aujPct: aujJ / J * 100, morceaux: morceaux.map(({ vals, T, defs, m, ...x }) => x), categories, alertes, quinzaine, semCourante };
+                        return { du: lib(debut), au: lib(fin), jours: J, aujJ, aujPct, morceaux: morceaux.map(({ vals, T, defs, m, ...x }) => x), categories, alertes, quinzaine, semCourante };
                     });
                     const friseCycle = computed(() => friseOuverte.value ? _friseCalc.value : null);
 
@@ -24791,14 +24834,25 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         calculationTick.value++; handleDataChange();
                     };
                     //  v37.164 — le jour d'une catégorie ou d'une ligne, depuis la configuration des charges ('' = celui par défaut)
-                    const choisirJourCv = (obj, v) => {
+                    //  v37.165 : la valeur gardée pour un rythme — / sem : 'p' ou un jour ; / 15 j : 'p' ou 'e' ; sinon rien (undefined)
+                    const _jourPourRythme = (v, periode) => {
+                        if (v === 'p' && (periode === 'semaine' || periode === 'quinzaine')) return 'p';
+                        if (periode === 'quinzaine') return v === 'e' ? 'e' : undefined;
+                        if (periode === 'semaine' && v !== '' && v !== 'e' && _jourValide(v)) return Number(v);
+                        return undefined;
+                    };
+                    const choisirJourCv = (obj, v, periode = 'semaine') => {
                         if (!obj) return;
-                        if (v === '' || v === null || v === undefined || !_jourValide(v)) delete obj.jour; else obj.jour = Number(v);
+                        const jv = _jourPourRythme(v, periode);
+                        if (jv === undefined) delete obj.jour; else obj.jour = jv;
                         calculationTick.value++; handleDataChange();
                     };
-                    //  ce que suit une ligne sans jour : celui de sa catégorie, sinon le jour par défaut (mode « jour habituel »), sinon le prorata
-                    const libJourDefaut = (cv) => _jourValide(cv && cv.jour) ? JOURS_HEBDO[Number(cv.jour)] + ' (catégorie)'
-                        : (modeJourHebdo() ? JOURS_HEBDO[jourHebdoDefaut()] + ' (défaut)' : 'prorata');
+                    //  la valeur d'un sélecteur 📅 ('' = par défaut)
+                    const valJour = (obj, periode = 'semaine') => { const jv = _jourPourRythme(obj && obj.jour, periode); return jv === undefined ? '' : jv; };
+                    //  ce que suit une ligne sans choix : sa catégorie, sinon le jour par défaut (mode « jour habituel »), sinon le prorata
+                    const libJourDefaut = (cv) => (cv && cv.jour === 'p') ? 'prorata (catégorie)' : (_jourValide(cv && cv.jour) ? JOURS_HEBDO[Number(cv.jour)] + ' (catégorie)'
+                        : (modeJourHebdo() ? JOURS_HEBDO[jourHebdoDefaut()] + ' (défaut)' : 'prorata (défaut)'));
+                    const libQuinzDefaut = () => modeJourHebdo() ? 'entière (défaut)' : 'prorata (défaut)';
                     const choisirJourHebdoDefaut = (j) => { if (!soldesInitiaux.value || !_jourValide(j)) return; soldesInitiaux.value.jourHebdo = Number(j); calculationTick.value++; handleDataChange(); };
                     const ouvrirPrevuFrise = (c, l) => {
                         if (!c || !l) return false;
@@ -24817,16 +24871,18 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (!det) return allerAuPrevuFrise(c, l);
                         const suivantes = Object.keys(donneesAnnuelles.value || {}).map(Number).filter(a => a > an && (((donneesAnnuelles.value[a] || {}).chargesVariables || {})[key] || {}).details?.some(x => x && String(x.id) === id)).sort();
                         prevuFrise.value = { c, l, an, key, id, catLabel: c.label || cv.label || key, nomInitial: det.nom || l.nom || '—', nom: det.nom || '', montant: String(Number(det.montant) || 0),
-                                             periode: periodeDetail(det, cv), jour: jourHebdo(det, cv), anneesSuivantes: suivantes, aussiSuivantes: suivantes.length > 0, erreur: '' };
+                                             periode: periodeDetail(det, cv), jour: (det.jour === 'p' || det.jour === 'e') ? det.jour : (_jourValide(det.jour) ? Number(det.jour) : ''), libDefaut: libJourDefaut(cv), catJour: cv.jour, anneesSuivantes: suivantes, aussiSuivantes: suivantes.length > 0, erreur: '' };
                         return true;
                     };
                     const apercuPrevuFrise = computed(() => {
                         const x = prevuFrise.value; if (!x) return '';
                         const v = Number(String(x.montant).replace(/\s/g, '').replace(',', '.'));
                         if (!Number.isFinite(v) || v < 0) return '';
-                        const n = semainesDuCycle(moisBudgetaire.value.mois, moisBudgetaire.value.an), f = x.periode === 'semaine' && _jourValide(x.jour) ? occurrencesDuCycle(Number(x.jour), moisBudgetaire.value.mois, moisBudgetaire.value.an) : facteurPeriode(x.periode, n);
+                        const mb = moisBudgetaire.value, tmp = { periode: x.periode, jour: x.jour === '' ? undefined : x.jour }, cvT = { jour: x.catJour };
+                        const f = x.sansRythme ? 1 : facteurLigne(tmp, cvT, mb.mois, mb.an), j = x.periode === 'semaine' ? jourHebdo(tmp, cvT) : null;
                         if (x.sansRythme) return 'Le montant prévu chaque mois (une exception sur un mois, s\'il y en a une, reste prioritaire).';
-                        if (x.periode === 'semaine' && _jourValide(x.jour)) return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : ' + f + ' ' + ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'][Number(x.jour)] + ' (le bout de semaine qui contient ce jour prend le montant entier).';
+                        if (x.periode === 'semaine' && j !== null) return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : ' + f + ' ' + ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'][j] + ' (le bout de semaine qui contient ce jour prend le montant entier).';
+                        if (x.periode === 'quinzaine' && quinzaineEntiere(tmp)) return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : une fois par quinzaine (' + f + ' quinzaines), le montant entier dans chaque case.';
                         return x.periode === 'cycle' ? 'Soit ' + formatMAD(v) + ' sur le cycle.' : 'Soit ≈ ' + formatMAD(Math.round(v * f)) + ' sur ce cycle (' + String(Math.round(f * 10) / 10).replace('.', ',') + ' fois).';
                     });
                     const enregistrerPrevuFrise = () => {
@@ -24842,7 +24898,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const annees = [x.an, ...(x.aussiSuivantes ? x.anneesSuivantes : [])];
                         let n = 0;
                         annees.forEach(a => { const det = ((((donneesAnnuelles.value[a] || {}).chargesVariables || {})[x.key] || {}).details || []).find(y => y && String(y.id) === x.id);
-                                              if (det) { det.nom = nom; det.montant = Math.round(v * 100) / 100; det.periode = x.periode; if (x.periode === 'semaine' && _jourValide(x.jour)) det.jour = Number(x.jour); else delete det.jour; n++; } });
+                                              if (det) { det.nom = nom; det.montant = Math.round(v * 100) / 100; det.periode = x.periode; const jv = _jourPourRythme(x.jour, x.periode); if (jv === undefined) delete det.jour; else det.jour = jv; n++; } });
                         if (!n) { x.erreur = 'Ligne introuvable dans le budget.'; return false; }
                         prevuFrise.value = null;
                         calculationTick.value++;
@@ -29814,7 +29870,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        choisirJourCv, libJourDefaut, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire
