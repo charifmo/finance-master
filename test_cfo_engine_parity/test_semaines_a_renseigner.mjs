@@ -61,6 +61,8 @@ const JDP = 8;
 const SCENARIOS = [
     { nom: 'mercredi 21 oct.', maintenant: new Date(2026, 9, 21, 10, 0, 0), mois: 11, an: 2026 },
     { nom: 'dimanche 18 oct., 23 h', maintenant: new Date(2026, 9, 18, 23, 0, 0), mois: 11, an: 2026 },
+    //  v37.167 : mercredi 11 nov. — le cycle d'octobre-novembre (8 oct. → 7 nov.) est TERMINÉ : ses semaines vides vont dans « Restés sans suite »
+    { nom: 'mercredi 11 nov.', maintenant: new Date(2026, 10, 11, 10, 0, 0), mois: 12, an: 2026 },
 ];
 const fixture = (sc) => {
     const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
@@ -206,6 +208,18 @@ try {
       && g.rep['S' + S8] && g.rep['S' + S8].voiture && g.rep['S' + S8].voiture.montant === 111 && g.rep['S' + S8].voiture.versSemaine === S19, JSON.stringify([e.lignes.length, e.engage, e.eco, e.env, g]));
     v('  → la semaine du 19 porte le reste : ESSENCE prévue 194 + 111 = 305 ; le budget du cycle ne bouge pas',
       g.prevuSem === 305 && e.budget === budget0, JSON.stringify([g.prevuSem, g.lundi, e.budget, budget0]));
+    const frise = await page.evaluate(async (ST) => {
+        const st = eval(ST); st.friseOuverte = true; await new Promise(r => setTimeout(r, 300));
+        const F = st.friseCycle, cat = F && F.categories.find(c => c.key === 'voiture'), l = cat && cat.lignes.find(x => x.cle === 'voiture');
+        const ali = F && F.categories.find(c => c.key === 'alimentation'), mar = ali && ali.lignes.find(x => x.cle === 'alimentation::1');
+        const dom = [...document.querySelectorAll('[data-frise-ligne][data-poste="voiture"] [data-frise-case]')].map(e => [e.dataset.etat, e.dataset.reporte || '', e.dataset.recu || '', e.textContent.replace(/\s/g, '')]);
+        return { cases: l ? l.cellules.map(x => [x.du, x.prevu, !!x.trou, x.reporte ? x.reporte.montant : 0, x.recu]) : null, marjane8: mar ? !!mar.cellules[0].trou : null, dom };
+    }, ST);
+    v('  → la frise le montre : ESSENCE du 8 au 11 « ↪ » (111 reportés, plus à renseigner), semaine du 19 prévue 305 « +111 »',
+      !!frise.cases && JSON.stringify(frise.cases[0]) === JSON.stringify([S8, 0, false, 111, 0]) && JSON.stringify(frise.cases[2]) === JSON.stringify([S19, 305, false, 0, 111])
+      && frise.dom.length === 5 && frise.dom[0][1] === 'oui' && frise.dom[2][2] === '111' && frise.dom[2][3].includes('+111'), JSON.stringify(frise));
+    v('  → … et les cases vides écoulées : Marjane du 8 au 11 « ⚠️ à renseigner » (orange)', frise.marjane8 === true, JSON.stringify(frise.marjane8));
+    await page.evaluate(async (ST) => { eval(ST).friseOuverte = false; await new Promise(r => setTimeout(r, 100)); }, ST);
     await page.evaluate((ST) => eval(ST).basculerReportConso('2026-10-08', 'voiture', 'semaine', 'ESSENCE'), ST);
     await attendre(page);
     e = await etat(page);
@@ -231,7 +245,42 @@ try {
     const e2 = await etat(p2);
     v('I. dimanche 23 h : seul le morceau du 8 au 11 est à renseigner (4 cases, 911)', JSON.stringify(Object.keys(e2.T)) === JSON.stringify([S8]) && e2.lignes.length === 4 && e2.total === 911,
       JSON.stringify([e2.T, e2.lignes.length]));
-    v('aucune erreur JavaScript', erreurs.length === 0 && err2.length === 0, JSON.stringify(erreurs.concat(err2)).slice(0, 400));
+
+    /* ── J. v37.167 : le cycle TERMINÉ — ses semaines vides dans « Restés sans suite » ─ */
+    const { page: p3, erreurs: err3 } = await ouvrir(SCENARIOS[2]);
+    const tp = () => p3.evaluate((ST) => { const st = eval(ST), P = st.trousCyclePrecedent;
+        return { nom: P.nom, total: P.total, lignes: P.lignes.map(l => [l.lundi, l.cle, l.prevu]), parS: JSON.parse(JSON.stringify(P.parSemaine)),
+                 dom: document.querySelectorAll('[data-restes-precedent] [data-reste-trou]').length, resume: (document.querySelector('[data-restes-trous-total]') || {}).textContent || '',
+                 env: st.enveloppeConsoRestante, eco: st.consoEcoT0, engage: st.consoEngageeT0, dep: (st.donneesAnnuelles[2026].depensesIrregulieres || []).map(f => [f.mois, f.montant, f.nom]) }; }, ST);
+    let j = await tp();
+    const sem = (iso) => Object.values(j.parS[iso] || {}).reduce((a, b) => a + b, 0);
+    v('J. 11 nov. : le cycle de Novembre 2026 (8 oct. → 7 nov.) est clos — 5 morceaux × 4 cases vides, sur SON budget : 2 657 + 1 772 + 1 771 + 860 = 7 060',
+      j.nom === 'Novembre 2026' && j.lignes.length === 20 && j.total === 7060 && Object.keys(j.parS).length === 5, JSON.stringify([j.nom, j.lignes.length, j.total, Object.keys(j.parS)]));
+    v('  → morceau par morceau : du 8 au 11 911 (comme dans le cycle), les semaines entières 1 594',
+      sem(S8) === 911 && sem(S12) === 1594 && sem(S19) === 1594 && sem('2026-10-26') === 1594 && j.parS[S8][M] === 343 && j.parS[S8].voiture === 111, JSON.stringify(j.parS));
+    v('  → dans « ⏮️ Restés sans suite », en haut : 20 cases, « 20 cases d\'enveloppe vides (7 060 DH prévus) »',
+      j.dom === 20 && /20casesd'enveloppevides\(7060DHprévus\)/.test(sansEsp(j.resume)), JSON.stringify([j.dom, j.resume]));
+    const env0 = j.env, eco0 = j.eco, eng0 = j.engage;
+    await p3.fill(`[data-reste-trou][data-lundi="${S12}"][data-cle="${M}"] [data-trou-montant]`, '450');
+    await p3.click(`[data-reste-trou][data-lundi="${S12}"][data-cle="${M}"] [data-trou-depense]`);
+    await attendre(p3);
+    await p3.click(`[data-reste-trou][data-lundi="${S8}"][data-cle="sorties"] [data-trou-clore]`);
+    await attendre(p3);
+    j = await tp();
+    const sai3 = await p3.evaluate((ST) => JSON.parse(JSON.stringify(eval(ST).donneesAnnuelles[2026].consoRealiseeT0 || {}))['S2026-10-12'], ST);
+    v('  → ✓ Dépensé 450 (Marjane, 12 oct.) et 🔒 SORTIES (8 oct.) : saisi / clos dans LEUR semaine, 18 cases restent ; le cycle en cours ne bouge pas',
+      sai3 && sai3[M] === 450 && j.lignes.length === 18 && j.env === env0 && j.eco === eco0 && j.engage === eng0, JSON.stringify([sai3, j.lignes.length, j.env, env0, j.eco, j.engage]));
+    await p3.selectOption(`[data-reste-trou][data-lundi="2026-11-02"][data-cle="voiture"] [data-trou-cible]`, '2026-12');
+    await p3.click(`[data-reste-trou][data-lundi="2026-11-02"][data-cle="voiture"] [data-trou-reporter]`);
+    await attendre(p3);
+    j = await tp();
+    const ess = (j.parS['2026-11-02'] || {}).voiture;
+    v('  → ↪ ESSENCE du 2 au 7 nov. (167 : 860 − 111 − 3 × 194) au cycle en cours : une dépense exceptionnelle de 167 en décembre, la case quitte la liste',
+      ess === undefined && j.lignes.length === 17 && j.dep.some(f => f[0] === 12 && f[1] === 167 && /ESSENCE/.test(f[2])), JSON.stringify([j.lignes.length, j.dep]));
+    await p3.evaluate(async (ST) => { const st = eval(ST); st.changerSemaine(-2); await new Promise(r => setTimeout(r, 300)); }, ST);
+    const m3 = await p3.evaluate((ST) => ({ debut: eval(ST).liberteCycle.semaine.debut, trou: eval(ST).liberteCycle.semaine.trou, note: !!document.querySelector('[data-semaine-trou]') }), ST);
+    v('  → la Météo, sur la semaine du 2 nov. (cycle terminé), surligne ses cases vides', m3.debut === '2026-11-02' && m3.trou > 0 && m3.note, JSON.stringify(m3));
+    v('aucune erreur JavaScript', erreurs.length === 0 && err2.length === 0 && err3.length === 0, JSON.stringify(erreurs.concat(err2, err3)).slice(0, 400));
 } catch (err) {
     v('exécution sans exception', false, String(err && err.stack || err).slice(0, 500));
 }
