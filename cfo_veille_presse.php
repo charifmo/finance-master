@@ -68,7 +68,8 @@ if (!$t['lieux'] && !$t['sujets']) vp_sortie(['status' => 'error', 'error' => 'T
 $brave = function_exists('cfo_vp_brave_config') ? cfo_vp_brave_config() : null;
 $braveInfo = ['actif' => false, 'appels' => 0, 'raison' => $brave ? '' : 'pas de clé'];
 if ($brave) {
-    $cfgB = $cfg; $cfgB['moteurs'] = array_values(array_filter($cfg['moteurs'] ?? [], fn($m) => ($m['format'] ?? '') !== 'html_ddg'));
+    //  v37.166 : Bing (web) ne rend rien depuis le serveur — avec Brave, il n'est plus interrogé (comme DuckDuckGo)
+    $cfgB = $cfg; $cfgB['moteurs'] = array_values(array_filter($cfg['moteurs'] ?? [], fn($m) => ($m['format'] ?? '') !== 'html_ddg' && ($m['id'] ?? '') !== 'bing_web'));
     $cfgB['moteurs'][] = cfo_vp_moteur_brave();
     $reqB = cfo_vp_requetes($cfgB, $t['lieux'], $t['sujets']);
     $nB = count(array_filter($reqB, fn($r) => ($r['format'] ?? '') === 'brave_json'));

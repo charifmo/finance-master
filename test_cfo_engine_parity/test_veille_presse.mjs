@@ -257,8 +257,8 @@ try {
     v('v37.125 : 2ᵉ passage sur le même bien — la mémoire de la veille garde ses candidats (« articles déjà trouvés »), et ils reviennent',
       r.d?.memoire?.articles === 0 && rM.d?.memoire?.articles === urlsA.size && urlsA.size > 0 && (rM.d?.candidats || []).filter(a => urlsA.has(a.url)).length === urlsA.size, JSON.stringify([r.d?.memoire, rM.d?.memoire, urlsA.size]));
     for (const dom of ['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.com'])
-        v(`requête STRICTE pour ${dom} : site:${dom} ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim") — v37.139 : les deux orthographes`,
-          recues.some(x => x.chemin === '/gnews' && x.q === `site:${dom} ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim")`), JSON.stringify(recues.filter(x => x.q.startsWith('site:')).map(x => x.q)));
+        v(`requête STRICTE pour ${dom} : site:${dom} ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR graphies FR) — v37.139 : les deux orthographes, v37.166 : Wahat / Ibrahim`,
+          recues.some(x => x.chemin === '/gnews' && x.q === `site:${dom} ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR "Wahat Sidi Brahim" OR "Ouahat Sidi Ibrahim")`), JSON.stringify(recues.filter(x => x.q.startsWith('site:')).map(x => x.q)));
     v('… et la presse nationale (site:ledesk.ma…)', recues.some(x => x.q.includes('site:ledesk.ma')));
     v('le lieu en arabe, sur Google Actualités en arabe', recues.some(x => x.chemin === '/gnews' && x.hl === 'ar' && x.q.includes('"واحة سيدي ابراهيم"')));
     const SITES = ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com'];
@@ -267,7 +267,7 @@ try {
     v('v37.42 : leurs pages d\'accueil sont lues aussi', SITES.every(h => recues.some(x => x.hote === h && x.chemin === '/' && x.s === null)));
     v('v37.42 : AUCUN journal n\'est interrogé en RSS — pas même l\'ancien réglage « &feed=rss2 » d\'Al Marrakchia', !recues.some(x => x.feed) && recues.some(x => x.hote === 'www.almarrakchia.net'));
     v('v37.42 : Bing Actualités, une requête stricte par média local',
-      ['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.com'].every(d => recues.some(x => x.chemin === '/bing' && x.q === `site:${d} ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim")`)));
+      ['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.com'].every(d => recues.some(x => x.chemin === '/bing' && x.q === `site:${d} ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR "Wahat Sidi Brahim" OR "Ouahat Sidi Ibrahim")`)));
     v('Al Marrakchia : l\'article sur la bande RN9, titre nettoyé', titres.includes("Ouahat Sidi Brahim : l'Agence urbaine ouvre la bande RN9 à la logistique"), JSON.stringify(titres));
     v('  → une seule fois, même repris par Médias24', titres.filter(t => t.startsWith("Ouahat Sidi Brahim : l'Agence urbaine")).length === 1);
     v('Le Desk, Hespress (arabe) et la page de recherche d\'Al Marrakchia sont lus', titres.some(t => t.startsWith('Grand contournement')) && titres.some(t => t.startsWith('واحة سيدي إبراهيم: الطريق المداري'))

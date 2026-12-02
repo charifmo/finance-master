@@ -89,7 +89,7 @@ function cfo_vp_variantes(string $sujet): array {
     foreach (CFO_VP_SYNONYMES as $k => $l) if (cfo_vp_norm($k) === $n) $v = array_merge($v, $l);
     return array_values(array_unique($v));
 }
-const CFO_VP_MAX_REQUETES = 60;   // v37.125 : + une requête par grand projet (récente)   // v37.42 : quatre portes par média local ; v37.111 : + réseaux sociaux, forums, annonces
+const CFO_VP_MAX_REQUETES = 72;   // v37.166 : + le lieu seul (toute la presse), le lieu par Brave (web, actualités)   // v37.125 : + une requête par grand projet (récente)   // v37.42 : quatre portes par média local ; v37.111 : + réseaux sociaux, forums, annonces
 //  v37.111 — au-delà de la presse : pages et groupes publics (Facebook, Instagram, YouTube…), forums, portails d'annonces.
 //  Ils n'ont ni Google Actualités ni page d'accueil lisible : ils sont cherchés par les moteurs du WEB (rôle « web »),
 //  restreints à leur site — ou à une page / un groupe précis (« chemin » : facebook.com/groups/123).
@@ -185,8 +185,9 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
     //  « ابراهيم » (sans hamza) ; une recherche de site ou une phrase exacte ne confond pas les deux. Chaque lieu arabe est cherché
     //  aussi dans son autre orthographe, juste après lui.
     //  (chaque lieu garde sa place : ses orthographes s'ajoutent À CÔTÉ de lui, elles ne poussent pas dehors un autre lieu)
-    $ortho = fn(string $l): array => array_values(array_unique(array_merge([$l], cfo_vp_orthographes_ar($l))));
-    $tousLieux = array_values(array_unique(array_merge(...array_map($ortho, array_slice($parLangue['ar'], 0, 2)), ...[array_slice($parLangue['fr'], 0, 2)])));
+    //  v37.166 : le lieu français aussi dans ses autres graphies (« Wahat Sidi Brahim », « Ouahat Sidi Ibrahim ») — 2 au plus
+    $ortho = fn(string $l): array => array_values(array_unique(array_merge([$l], cfo_vp_arabe($l) ? cfo_vp_orthographes_ar($l) : array_slice(cfo_vp_orthographes_fr($l), 0, 2))));
+    $tousLieux = array_values(array_unique(array_merge(...array_map($ortho, array_slice($parLangue['ar'], 0, 2)), ...array_map($ortho, array_slice($parLangue['fr'], 0, 1)), ...[array_slice($parLangue['fr'], 1, 1)])));
     $langue = fn(array $s) => ($s['langue'] ?? 'fr') === 'ar' ? 'ar' : 'fr';
     $media = fn(array $s) => ['domaine' => $s['domaine'], 'media' => $s['nom']] + (!empty($s['frequence']) ? ['frequence' => $s['frequence']] : []);   // v37.142 : la fréquence suit la requête
     $moteur = function (string $lg, string $q, bool $specifique, string $libelle, array $plus = []) use ($moteurs): ?array {
@@ -230,6 +231,9 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
     }
     foreach (['fr', 'ar'] as $lg) foreach (array_slice($parLangue[$lg], 0, 2) as $i => $l) {
         $g = cfo_vp_ou($ortho($l));   // v37.139 : « (ابراهيم OR إبراهيم) » pour un lieu arabe à deux orthographes
+        //  v37.166 — « LA RECHERCHE NE RESSORT PRESQUE PAS DE NOUVEAUX RÉSULTATS » : le lieu n'était jamais cherché SEUL dans toute la presse
+        //  (toujours « lieu + PA / LGV… ») — un article qui nomme la commune sans ces mots n'était même pas demandé. Le lieu seul d'abord.
+        if ($suj[$lg]) $theme[] = $moteur($lg, $g, true, 'lieu seul (toute la presse)');
         $theme[] = $moteur($lg, trim($g . ' ' . cfo_vp_ou($suj[$lg])), true, $suj[$lg] ? 'lieu + urbanisme' : 'lieu');
         if ($i === 0) foreach ($paquetsNat($lg) as $paquet) $theme[] = $moteur($lg, $g . ' ' . $paquet, true, 'presse nationale');
     }
@@ -249,11 +253,22 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
                 $q = '(' . implode(' OR ', array_map(fn($d) => 'site:' . $d, $paquet)) . ') ' . $ou;
                 foreach ($webs as $m) $webGroupes[] = $web($m, $q, CFO_VP_NOMS_PORTEES[$pt], ['groupe' => $pt, 'media' => ucfirst(CFO_VP_NOMS_PORTEES[$pt]) . ' (' . implode(', ', $paquet) . ')', 'domaine' => 'groupe:' . $pt . ':' . $paquet[0]]);
             }
+            //  v37.166 — une page ou un groupe PRÉCIS (la page Facebook de la commune) : ses publications ne répètent pas le nom de la commune —
+            //  exiger le lieu en écartait presque tout (6 trouvées, 0 gardée). La page seule ; ses publications comptent comme nommant le lieu.
             foreach ($fam as $s) if (!empty($s['chemin'])) {
-                $q = 'site:' . cfo_vp_cle($s) . ' ' . $ou;
-                foreach ($webs as $m) $webPages[] = $web($m, $q, 'site:' . cfo_vp_cle($s), ['domaine' => cfo_vp_cle($s), 'media' => $s['nom']] + (!empty($s['frequence']) ? ['frequence' => $s['frequence']] : []));   // v37.142
+                $q = 'site:' . cfo_vp_cle($s);
+                foreach ($webs as $m) $webPages[] = $web($m, $q, 'site:' . cfo_vp_cle($s), ['domaine' => cfo_vp_cle($s), 'media' => $s['nom'], 'page_du_lieu' => true] + (!empty($s['frequence']) ? ['frequence' => $s['frequence']] : []));   // v37.142
             }
         }
+    }
+    //  v37.166 — BRAVE (le moteur qui répond) AUSSI POUR LE LIEU : il ne servait qu'aux réseaux sociaux, forums et annonces ; Bing ne rend rien.
+    //  Le lieu dans toutes ses graphies, recherche web et recherche d'actualités — deux appels de plus (dans le plafond du mois).
+    $braveLieu = [];
+    foreach ($webs as $m) if (($m['format'] ?? '') === 'brave_json' && $tousLieux) {
+        $q = cfo_vp_ou($tousLieux);
+        foreach (['web' => (string)$m['gabarit'], 'actualités' => str_replace('/web/search', '/news/search', (string)$m['gabarit'])] as $k => $gab)
+            $braveLieu[] = ['type' => 'moteur', 'canal' => 'brave_lieu' . ($k === 'web' ? '' : '_actu'), 'nom' => 'Brave Search', 'libelle' => 'lieu (Brave ' . $k . ')', 'q' => $q,
+                            'langue' => '*', 'specifique' => true, 'url' => cfo_vp_url($gab, $q), 'format' => 'brave_json'];
     }
     if ($suj['fr']) $zone[] = $moteur('fr', 'Marrakech ' . cfo_vp_ou($suj['fr']) . ($sitesLocaux ? ' ' . $sitesLocaux : ''), false, 'zone (Marrakech)');
     //  v37.121 — LES CATALYSEURS DE LA ZONE, DANS TOUTE LA PRESSE : la zone n'était cherchée que dans la presse marrakchie ;
@@ -303,7 +318,7 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
             'libelle' => 'zone · grands projets (Bing)', 'q' => $q, 'langue' => 'fr', 'specifique' => false, 'url' => cfo_vp_url($m['gabarit'], $q)];
     }
     if ($suj['ar']) $zone[] = $moteur('ar', 'مراكش ' . cfo_vp_ou($suj['ar']), false, 'zone (مراكش)');
-    return array_slice(array_values(array_filter(array_merge($strict, $theme, $vid, $projets, $catal, $webGroupes, $pages, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
+    return array_slice(array_values(array_filter(array_merge($strict, $theme, $braveLieu, $vid, $projets, $catal, $webGroupes, $pages, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
 }
 
 /** v37.42 : l'adresse de recherche d'un site, sans demande de flux (« &feed=rss2 », « /feed/ », « format=rss ») — on lit la PAGE. */
@@ -502,6 +517,26 @@ function cfo_vp_orthographes_ar(string $l): array {
     return array_values(array_unique(array_filter($out, fn($v) => $v !== $l)));
 }
 
+/**
+ * v37.166 — LES AUTRES GRAPHIES FRANÇAISES d'un lieu marocain (transcriptions de l'arabe) : « Ouahat » / « Wahat », « Brahim » / « Ibrahim »,
+ * « Oulad » / « Ouled », « Ait » / « Aït »… Une substitution à la fois (la plus courante d'abord). → les variantes (sans l'original)
+ */
+function cfo_vp_orthographes_fr(string $l): array {
+    static $paires = [['ouahat', 'wahat'], ['brahim', 'ibrahim'], ['oulad', 'ouled'], ['ait', 'aït'], ['tamansourt', 'tamensourt'], ['loudaya', 'loudaia']];
+    $out = [];
+    foreach ($paires as [$a, $b]) {
+        if ($a === $b) continue;
+        foreach ([[$a, $b], [$b, $a]] as [$de, $vers]) {
+            $re = '/(?<![\p{L}])' . preg_quote($de, '/') . '(?![\p{L}])/iu';
+            if (!preg_match($re, $l, $m)) continue;
+            $rempl = preg_match('/^\p{Lu}/u', $m[0]) ? mb_strtoupper(mb_substr($vers, 0, 1)) . mb_substr($vers, 1) : $vers;
+            $out[] = (string)preg_replace($re, $rempl, $l, 1);
+            break;
+        }
+    }
+    return array_values(array_unique(array_filter($out, fn($v) => cfo_vp_norm($v) !== cfo_vp_norm($l))));
+}
+
 /** v37.138 — les portées qui ne sont pas des actualités : chacune son circuit. */
 const CFO_VP_HORS_ACTUALITES = ['annonces', 'reseau', 'forum'];
 
@@ -668,6 +703,7 @@ function cfo_vp_signaux(array $articles, array $lieux, ?int $maintenant = null, 
         if (!empty($a['ts']) && $now - (int)$a['ts'] > $fenetreJours * 86400) continue;
         $txt = cfo_vp_norm(($a['titre'] ?? '') . ' ' . ($a['extrait'] ?? ''));
         $lieu = null; foreach ($lieux as $i => $l) if (isset($L[$i]) && $L[$i] !== '' && mb_strpos($txt, $L[$i]) !== false) { $lieu = $l; break; }
+        if ($lieu === null && !empty($a['page_du_lieu'])) $lieu = $lieux[0] ?? null;   // v37.166 : publiée par la page du lieu (la commune)
         if ($lieu === null) continue;
         $k1 = (string)$a['url']; $k2 = mb_substr(cfo_vp_norm((string)($a['titre'] ?? '')), 0, 60);
         if (isset($vus[$k1]) || ($k2 !== '' && isset($vus[$k2]))) continue;
@@ -1092,6 +1128,8 @@ function cfo_vp_bilan(array $r, array $x, array $cfg): array {
            : (($lu['raison'] ?? '') === 'flux' ? "le site a renvoyé un flux au lieu de sa page" : 'page illisible (pas du HTML)');
         return ['statut' => 'illisible', 'erreur' => $e, 'articles' => []];
     }
+    if (!empty($r['page_du_lieu'])) foreach ($lu['articles'] as &$a) $a['page_du_lieu'] = true;   // v37.166
+    unset($a);
     return ['statut' => $lu['articles'] ? 'ok' : 'vide', 'n' => count($lu['articles']), 'mode' => $lu['mode'], 'articles' => $lu['articles']];
 }
 

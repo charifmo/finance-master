@@ -144,7 +144,7 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
             ['title' => 'Plan de mobilité du Grand Marrakech : les axes prioritaires', 'url' => 'https://ledesk.ma/encontinu/plan-mobilite-grand-marrakech/', 'description' => 'Le plan…', 'page_age' => '2026-11-05T10:00:00'],
             ['title' => 'Sans date', 'url' => 'https://exemple-brave.ma/x', 'description' => '']]]])];
     };
-    $b2 = vc_collecter($pdo, $cfg, ['lot' => 50, 'maintenant' => $T0 + 86400 + 4000, 'telecharger' => $faux, 'brave' => ['cle' => 'CLE-TEST', 'max_mois' => 2], 'brave_http' => $braveFaux]);
+    $b2 = vc_collecter($pdo, $cfg, ['lot' => 200, 'maintenant' => $T0 + 86400 + 4000, 'telecharger' => $faux, 'brave' => ['cle' => 'CLE-TEST', 'max_mois' => 2], 'brave_http' => $braveFaux]);
     $desk = $pdo->query("SELECT ts FROM veille_articles WHERE url = 'https://ledesk.ma/encontinu/plan-mobilite-grand-marrakech/'")->fetchColumn();
     $sansDate = $pdo->query("SELECT ts FROM veille_articles WHERE url = 'https://exemple-brave.ma/x'")->fetchColumn();
     $budget = (int)$pdo->query("SELECT appels FROM veille_budget WHERE mois = '" . gmdate('Y-m', $T0 + 86400) . "'")->fetchColumn();
