@@ -9880,8 +9880,11 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.167 L'IA trie les sources proposées";
+                    const CURRENT_VERSION = "37.168 Le tri par l'IA ne s'étouffe plus";
                     const CHANGELOG = [
+        { version: "37.168 Le tri par l'IA ne s'étouffe plus", date: "2026-12-02", changes: [
+            "🎯 « Sélection par pertinence indisponible (Failed to fetch) — tri habituel » : le tri des actualités par l'IA réutilisait TOUJOURS la même conversation de l'agent, qui recharge ses 8 derniers messages. Chaque tri emportait donc les listes de 50 articles des tris précédents : la demande grossissait à chaque recherche jusqu'à casser. Chaque tri (actualités et sources proposées) part maintenant dans une conversation neuve, sans historique, et une coupure réseau est retentée une fois avant de se rabattre sur le tri habituel.",
+        ] },
         { version: "37.167 L'IA trie les sources proposées", date: "2026-12-02", changes: [
             "🤖 « POURQUOI JE DOIS DÉCIDER MANUELLEMENT SUR TOUTES CES SOURCES ALORS QU'UN CHECK AVEC L'IA PEUT DÉCIDER ? » — à l'ouverture de « 🧭 Sources proposées », l'agent (le même qui trie déjà les articles) lit chaque proposition : son site, son type, ses titres d'exemple, et le bien. Il ACCEPTE celles qui couvrent la commune ou la zone (presse locale, page de la commune, organisme public, annonces de la zone), ÉCARTE les autres (homonyme, autre ville, site généraliste, annuaire…) et ne vous laisse que les cas douteux, avec son avis. Chaque choix garde sa raison (« 🤖 acceptée par l'IA : … ») et reste réversible : « Retirer » pour une acceptée, « Accepter quand même » dans « Écartées par l'IA ». Un bouton « 🤖 Faire trier par l'IA » relance le tri. L'IA ne touche jamais une source que vous avez déjà décidée.",
             "⛔ « Passage impossible : accepted → accepted » : un double appui sur Accepter envoyait deux décisions. Les boutons se figent pendant l'envoi, et une source déjà dans l'état voulu n'est plus une erreur.",
@@ -15630,17 +15633,32 @@
                         }
                         return out;
                     };
+                    //  v37.168 — « Sélection par pertinence indisponible (Failed to fetch) » : le tri réutilisait TOUJOURS la même session de l'agent,
+                    //  qui recharge ses 8 derniers messages (Load Sane History) → chaque tri portait les listes de 50 articles des tris précédents, la
+                    //  demande enflait jusqu'à casser. Chaque tri a maintenant sa session neuve (aucun historique) ; une coupure réseau est retentée une fois.
+                    const _appelTriIA = async (question, prefixe) => {
+                        let derniere = null;
+                        for (let essai = 0; essai < 2; essai++) {
+                            const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                            const minut = ac ? setTimeout(() => ac.abort(), 120000) : null;
+                            try {
+                                const res = await fetch(MARKET_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac ? ac.signal : undefined,
+                                    body: JSON.stringify({ session_id: (prefixe || 'veille_tri') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), source: 'veille_tri', question }) });
+                                if (!res.ok) throw new Error('HTTP ' + res.status);
+                                return _lireReponseCFO(await res.text()).html;
+                            } catch (e) {
+                                derniere = e;
+                                if (e && e.name === 'AbortError') throw e;   // 2 min sans réponse : inutile d'attendre 2 min de plus
+                                if (essai === 0) await new Promise(r => setTimeout(r, 2500));
+                            } finally { if (minut) clearTimeout(minut); }
+                        }
+                        throw derniere;
+                    };
                     const verifierPresseIA = async (asset, fiches, p, session) => {
                         const cands = (p && p.ok && Array.isArray(p.candidats)) ? p.candidats.slice(0, 50) : [];
                         if (!cands.length) return p;
                         try {
-                            const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                            const minut = ac ? setTimeout(() => ac.abort(), 120000) : null;
-                            const res = await fetch(MARKET_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac ? ac.signal : undefined,
-                                body: JSON.stringify({ session_id: session || 'veille_tri', source: 'veille_tri', question: _questionTriPresse(asset, fiches, cands, p.lieux) }) });
-                            if (minut) clearTimeout(minut);
-                            if (!res.ok) throw new Error('HTTP ' + res.status);
-                            const notes = _lireNotesTri(_lireReponseCFO(await res.text()).html, cands.length);
+                            const notes = _lireNotesTri(await _appelTriIA(_questionTriPresse(asset, fiches, cands, p.lieux), session || 'veille_tri'), cands.length);
                             const nb = Object.keys(notes).length;
                             if (nb < Math.min(3, cands.length)) throw new Error('réponse sans notes lisibles');
                             const gardes = cands.map((x, i) => ({ ...x, pertinence: notes[i + 1] ? notes[i + 1].p : null, raisonIA: notes[i + 1] ? notes[i + 1].r : '', _i: i }))
@@ -16145,13 +16163,7 @@
                         if (!props.length) { srcProp.ia = { encours: false, message: '🤖 Rien de nouveau à trier.', erreur: '' }; return; }
                         srcProp.ia = { encours: true, message: '', erreur: '' };
                         try {
-                            const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                            const minut = ac ? setTimeout(() => ac.abort(), 120000) : null;
-                            const res = await fetch(MARKET_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac ? ac.signal : undefined,
-                                body: JSON.stringify({ session_id: 'veille_tri_sources', source: 'veille_tri', question: _questionTriSources(srcProp.asset, srcProp.fiches, props, srcProp.lieux) }) });
-                            if (minut) clearTimeout(minut);
-                            if (!res.ok) throw new Error('HTTP ' + res.status);
-                            const v = _lireVerdictsSources(_lireReponseCFO(await res.text()).html, props.length);
+                            const v = _lireVerdictsSources(await _appelTriIA(_questionTriSources(srcProp.asset, srcProp.fiches, props, srcProp.lieux), 'veille_tri_sources'), props.length);
                             if (Object.keys(v).length < Math.min(2, props.length)) throw new Error('réponse sans verdicts lisibles');
                             const verdicts = Object.entries(v).map(([k, x]) => ({ cle: props[Number(k) - 1].cle, verdict: x.v === 'A' ? 'accepter' : (x.v === 'I' ? 'ignorer' : 'doute'), raison: x.r }));
                             const d = await _spAppel({ action: 'decider_ia', verdicts });
