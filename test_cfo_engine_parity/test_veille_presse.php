@@ -44,13 +44,17 @@ $qs = array_column($R, 'q');
 $locales = '(site:almarrakchia.net OR site:marrakechalaan.com OR site:kech24.com OR site:marrakech7.com)';
 // v37.41 : une requête STRICTE par média local, avec les lieux des deux langues
 //  v37.139 : le lieu arabe dans ses DEUX orthographes (« ابراهيم » / « إبراهيم »)
-$strict = fn($dom) => 'site:' . $dom . ' ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR "Oulad Belaagid")';
+//  v37.166 : le lieu français aussi dans ses autres graphies (« Wahat Sidi Brahim », « Ouahat Sidi Ibrahim »)
+$strict = fn($dom) => 'site:' . $dom . ' ("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR "Wahat Sidi Brahim" OR "Ouahat Sidi Ibrahim" OR "Oulad Belaagid")';
+$FR = '("Ouahat Sidi Brahim" OR "Wahat Sidi Brahim" OR "Ouahat Sidi Ibrahim")';
 foreach (['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.com'] as $dom)
     v("requête stricte pour $dom : site:$dom (lieux AR OR FR), Google en arabe",
       (bool)array_filter($R, fn($r) => $r['q'] === $strict($dom) && str_contains($r['url'], 'hl=ar') && $r['domaine'] === $dom && $r['specifique']), $j($qs));
 v('plus de OR groupé des sites locaux pour un lieu (les petits médias y étaient noyés)', !in_array('"Ouahat Sidi Brahim" ' . $locales, $qs, true) && !in_array('("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم") ' . $locales, $qs, true));
-v('le lieu avec les sujets fonciers (RN9, SDAU, plan d\'aménagement…)', in_array('"Ouahat Sidi Brahim" (RN9 OR SDAU OR "plan d\'aménagement" OR "Grand Stade")', $qs, true));
-v('la presse nationale (Le Desk, Médias24, Hespress…)', (bool)array_filter($qs, fn($q) => str_starts_with($q, '"Ouahat Sidi Brahim" (site:ledesk.ma OR site:medias24.com')));
+v('le lieu avec les sujets fonciers (RN9, SDAU, plan d\'aménagement…)', in_array($FR . ' (RN9 OR SDAU OR "plan d\'aménagement" OR "Grand Stade")', $qs, true));
+v('v37.166 — le lieu SEUL, dans toute la presse (FR dans ses graphies, AR dans ses orthographes), juste avant « lieu + sujets »',
+  in_array($FR, $qs, true) && in_array('("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم")', $qs, true) && $R[4]['libelle'] === 'lieu seul (toute la presse)', $j(array_slice($qs, 4, 3)));
+v('la presse nationale (Le Desk, Médias24, Hespress…)', (bool)array_filter($qs, fn($q) => str_starts_with($q, $FR . ' (site:ledesk.ma OR site:medias24.com')));
 v('le lieu en ARABE, sur Google Actualités en arabe', (bool)array_filter($R, fn($r) => str_starts_with($r['q'], '("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم")') && str_contains($r['url'], 'hl=ar')));
 v('les sujets en arabe vont avec le lieu en arabe', in_array('("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم") ("الطريق الوطنية رقم 9" OR "المخطط المديري" OR "تصميم التهيئة")', $qs, true));
 v('la recherche des sites locaux reçoit le lieu dans LEUR langue (arabe), lue comme une PAGE',
@@ -88,8 +92,17 @@ foreach ([['https://x.ma/?s={q}&feed=rss2', 'https://x.ma/?s={q}'], ['https://x.
     v("sans flux : $avant → $apres", cfo_vp_sans_flux($avant) === $apres, cfo_vp_sans_flux($avant));
 $ordre = array_column($R, 'canal');
 v('ordre d\'importance : Google site: d\'abord, puis lieu/presse nationale, pages de recherche, Bing, accueils, zone en dernier',
-  array_slice($ordre, 0, 4) === ['moteur', 'moteur', 'moteur', 'moteur'] && $R[4]['libelle'] === 'lieu + urbanisme' && max(array_keys($ordre, 'recherche')) < min(array_keys($ordre, 'bing'))
+  array_slice($ordre, 0, 4) === ['moteur', 'moteur', 'moteur', 'moteur'] && $R[5]['libelle'] === 'lieu + urbanisme' && max(array_keys($ordre, 'recherche')) < min(array_keys($ordre, 'bing'))
   && max(array_keys($ordre, 'bing')) < min(array_keys($ordre, 'accueil')) && str_starts_with(end($R)['libelle'], 'zone'), $j(array_column($R, 'libelle')));
+//  v37.166 — Brave (le moteur qui répond) aussi pour le lieu : recherche web ET actualités, toutes graphies ; et les graphies françaises
+$cfgBr = $cfg; $cfgBr['moteurs'][] = ['id' => 'brave_web', 'nom' => 'Brave Search', 'langue' => '*', 'role' => 'web', 'format' => 'brave_json', 'gabarit' => 'https://api.search.brave.com/res/v1/web/search?count=20&q={q}'];   // = cfo_vp_moteur_brave() (cfo_veille_serveur.php)
+$RB = array_values(array_filter(cfo_vp_requetes($cfgBr, $lieux, $sujets), fn($r) => str_starts_with($r['canal'], 'brave_lieu')));
+v('v37.166 — Brave pour le lieu : web + actualités (/news/search), lieu dans toutes ses graphies, dans le plafond des requêtes',
+  count($RB) === 2 && str_contains($RB[0]['url'], '/web/search') && str_contains($RB[1]['url'], '/news/search') && $RB[0]['format'] === 'brave_json' && $RB[0]['specifique']
+  && str_contains($RB[0]['q'], '"Wahat Sidi Brahim"') && str_contains($RB[0]['q'], '"واحة سيدي إبراهيم"'), $j($RB));
+v('  → graphies françaises : Ouahat ↔ Wahat, Brahim ↔ Ibrahim, Oulad ↔ Ouled (une substitution à la fois)',
+  cfo_vp_orthographes_fr('Ouahat Sidi Brahim') === ['Wahat Sidi Brahim', 'Ouahat Sidi Ibrahim'] && cfo_vp_orthographes_fr('Oulad Belaagid') === ['Ouled Belaagid'] && cfo_vp_orthographes_fr('Tameslouht') === [],
+  $j([cfo_vp_orthographes_fr('Ouahat Sidi Brahim'), cfo_vp_orthographes_fr('Oulad Belaagid')]));
 $cfg8 = $cfg;
 //  v37.111 : plafond porté à 48 (réseaux sociaux, forums, annonces) — 12 médias locaux pour le dépasser
 foreach (range(1, 8) as $k) $cfg8['sources'][] = ['nom' => "Local $k", 'domaine' => "local$k.ma", 'portee' => 'locale', 'langue' => 'ar', 'flux' => "https://local$k.ma/?s={q}"];
@@ -367,7 +380,7 @@ v('  → six échos « Grand Stade » (titres variés) ne prennent plus toutes l
 v('plafond max_articles respecté', count(cfo_vp_selection(array_map(fn($i) => $art("Ouahat Sidi Brahim $i", $i), range(1, 40)), ['Ouahat Sidi Brahim'], [], $cfg, $now)) === (int)$cfg['max_articles']);
 
 /* ── 5. v37.111 : réseaux sociaux, forums, annonces — les moteurs du web ── */
-$ouL = '("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR "Oulad Belaagid")';
+$ouL = '("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR "Wahat Sidi Brahim" OR "Ouahat Sidi Ibrahim" OR "Oulad Belaagid")';   // v37.166 : + graphies FR
 $web = array_values(array_filter($R, fn($r) => !empty($r['groupe'])));
 $parGroupe = []; foreach ($web as $r) $parGroupe[$r['groupe']][] = $r['canal'];
 v('réseaux sociaux, forums, annonces : chacun cherché par Bing (web) ET DuckDuckGo',
@@ -389,7 +402,11 @@ v('chaque source nationale est interrogée (aucune perdue par les paquets)', cou
 $cfgG = $cfg; $cfgG['sources'][] = ['nom' => 'Groupe Ouahat', 'domaine' => 'facebook.com', 'chemin' => 'groups/123456', 'portee' => 'reseau', 'langue' => 'ar'];
 $RG = cfo_vp_requetes($cfgG, $lieux, $sujets);
 $grp = array_values(array_filter($RG, fn($r) => ($r['domaine'] ?? '') === 'facebook.com/groups/123456'));
-v('un groupe Facebook précis : site:facebook.com/groups/123456 + lieux, par les deux moteurs du web', count($grp) === 2 && $grp[0]['q'] === 'site:facebook.com/groups/123456 ' . $ouL && $grp[0]['media'] === 'Groupe Ouahat', $j($grp));
+//  v37.166 : une page / un groupe précis est cherché SEUL (ses publications ne répètent pas le nom du lieu) ; elles comptent comme nommant le lieu
+v('un groupe Facebook précis : site:facebook.com/groups/123456 seul (sans exiger le lieu), par les deux moteurs du web, marqué « page du lieu »', count($grp) === 2 && $grp[0]['q'] === 'site:facebook.com/groups/123456' && $grp[0]['media'] === 'Groupe Ouahat' && !empty($grp[0]['page_du_lieu']), $j($grp));
+$sigP = cfo_vp_signaux([['titre' => 'دورة استثنائية للمجلس الجماعي', 'extrait' => 'المصادقة على مشاريع الطرق', 'url' => 'https://www.facebook.com/groups/123456/posts/987', 'portee' => 'reseau', 'domaine' => 'facebook.com', 'page_du_lieu' => true, 'ts' => time() - 86400],
+                         ['titre' => 'دورة أخرى', 'extrait' => 'بدون اسم المكان', 'url' => 'https://www.facebook.com/autre/posts/1', 'portee' => 'reseau', 'domaine' => 'facebook.com', 'ts' => time() - 86400]], $lieux);
+v('  → une publication du groupe sans le nom du lieu est gardée comme signal (lieu = le bien) ; une autre page, non', count($sigP) === 1 && $sigP[0]['lieu'] === 'Ouahat Sidi Brahim', $j($sigP));
 v('  → le groupe précis ne retire pas Facebook de la recherche large', (bool)array_filter($RG, fn($r) => ($r['groupe'] ?? '') === 'reseau' && str_contains($r['q'], 'site:facebook.com')));
 //  la saisie depuis l'écran
 $vg = cfo_vp_valider_source(['nom' => 'Groupe Ouahat', 'domaine' => 'https://www.facebook.com/groups/123456/?ref=share', 'portee' => 'reseau', 'langue' => 'ar']);
