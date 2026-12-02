@@ -319,11 +319,13 @@ try {
       body: JSON.stringify({ status: 'ok', rag: { regles: [{ id: 'u-nord', texte: FICHE_NORD }, { id: 'u-est', texte: FICHE_EST }] } }) }));
   const questions = [], revues = [];
   let triSources = () => 'D';   // v37.167 : le verdict de l'IA pour chaque source proposée (A / I / D)
+  let coupuresTri = 0; const sessionsTri = [];   // v37.168 : coupures réseau simulées sur le tri ; les sessions vues
   let modeTri = false;   // v37.123 : l'IA de tri répond par des notes (sinon : réponse d'analyse → repli, le tri habituel)
   await ctx.route('https://n8n.beau.ink/**', async (route) => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST' } });
-      const q = JSON.parse(req.postData() || '{}').question || '';
+      const corpsQ = JSON.parse(req.postData() || '{}'), q = corpsQ.question || '';
+      if (q.startsWith('TÂCHE — ')) { sessionsTri.push(corpsQ.session_id); if (coupuresTri > 0) { coupuresTri--; return route.abort('failed'); } }
       questions.push(q);
       if (q.startsWith("TÂCHE — trier des SOURCES")) {
           const d = q.split('\n').filter(l => /^\[\d+\] /.test(l)).map(l => { const n = Number(l.match(/^\[(\d+)\]/)[1]); const v = triSources(l); return { n, v, r: v === 'A' ? 'presse locale de la zone' : (v === 'I' ? 'sans rapport' : 'titres trop vagues') }; });
@@ -615,6 +617,13 @@ try {
       bt.some(t => new RegExp('Sélectionnés pour leur pertinence : ' + cands.length + ' actualités candidates → ' + final.length + ' retenues pour CE bien').test(t)) && !bt.some(t => /Vérifiés par l’IA/.test(t)), JSON.stringify(bt));
     v('  → chaque article de la liste montre ses étoiles et la raison de l\'IA', await page.$$eval('tr [data-mi-article] [data-mi-pertinence]', els => els.length > 0 && els.every(e => /★★/.test(e.textContent))));
     //  l'IA muette : le tri habituel, et c'est dit
+    //  v37.168 — « Sélection par pertinence indisponible (Failed to fetch) » : une session NEUVE par tri (plus d'historique qui enfle), une coupure retentée
+    coupuresTri = 1; sessionsTri.length = 0; questions.length = 0;
+    await page.evaluate((ST) => { eval(ST).marketIntel = {}; }, ST);
+    await intel('ma_5');
+    const bt3 = await page.$$eval('tr [data-mi-tri-ia]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    v('v37.168 : une coupure réseau sur le tri est retentée (la sélection par pertinence a bien lieu), chaque appel avec sa propre session « veille_tri_… »',
+      bt3.some(t => /Sélectionnés pour leur pertinence/.test(t)) && sessionsTri.length === 2 && new Set(sessionsTri).size === 2 && sessionsTri.every(x => /^veille_tri_ma_5_[a-z0-9]+$/.test(x)), JSON.stringify([bt3, sessionsTri]));
     modeTri = false; questions.length = 0;
     await page.evaluate((ST) => { eval(ST).marketIntel = {}; }, ST);
     const qR = await intel('ma_5');
