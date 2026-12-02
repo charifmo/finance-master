@@ -316,8 +316,24 @@ try {
     v('H3. lister pour UN bien (ses lieux → sa clé)', $li['code'] === 200 && $li['d']['bien'] === $bienH && count($li['d']['propositions']) === 1, $li['t']);
     $ex = $appel(['action' => 'exemples', 'cle' => 'journal-h.ma']);
     v('H4. exemples et historique', $ex['code'] === 200 && count($ex['d']['exemples']) === 2 && $ex['d']['historique'][0]['nouveau'] === 'proposed', $ex['t']);
+    $ia1 = $appel(['action' => 'decider_ia', 'verdicts' => [['cle' => 'journal-h.ma', 'verdict' => 'doute', 'raison' => 'titres trop vagues'], ['cle' => 'inconnue.ma', 'verdict' => 'accepter'], ['cle' => 'journal-h.ma', 'verdict' => 'detruire']]]);
+    $rh = vd_relire(new PDO('sqlite:' . $base), 'journal-h.ma'); $ch = json_decode((string)$rh['config'], true) ?: [];
+    v('H4b. tri IA « doute » : la source reste proposée, avec l\'avis de l\'IA ; source inconnue ou verdict inconnu ignorés',
+      $ia1['code'] === 200 && ($ia1['d']['bilan'] ?? null) === ['acceptees' => 0, 'ignorees' => 0, 'doutes' => 1, 'ignores' => 2] && $rh['statut'] === 'proposed'
+      && ($ch['ia']['verdict'] ?? '') === 'doute' && ($ch['ia']['raison'] ?? '') === 'titres trop vagues', $ia1['t']);
+    $ia2 = $appel(['action' => 'decider_ia', 'verdicts' => [['cle' => 'journal-h.ma', 'verdict' => 'accepter', 'raison' => 'presse locale <b>de</b> la zone']]]);
+    $rh = vd_relire(new PDO('sqlite:' . $base), 'journal-h.ma'); $ch = json_decode((string)$rh['config'], true) ?: [];
+    $hh = vd_historique(new PDO('sqlite:' . $base), 'journal-h.ma');
+    v('H4c. tri IA « accepter » : accepted, historisé origine « ia » et sa raison, configuration par défaut posée, verdict gardé',
+      ($ia2['d']['bilan']['acceptees'] ?? 0) === 1 && $rh['statut'] === 'accepted' && $hh[0]['origine'] === 'ia' && $hh[0]['raison'] === 'IA : presse locale de la zone'
+      && ($ch['ia']['verdict'] ?? '') === 'accepter' && !empty($ch['nom']) && ($ch['mode'] ?? '') === 'moteur', $ia2['t'] . ' ' . json_encode($hh));
+    $ia3 = $appel(['action' => 'decider_ia', 'verdicts' => [['cle' => 'journal-h.ma', 'verdict' => 'ignorer']]]);
+    v('H4d. l\'IA ne revient jamais sur une source déjà décidée (accepted reste accepted)', ($ia3['d']['bilan']['ignores'] ?? 0) === 1
+      && vd_relire(new PDO('sqlite:' . $base), 'journal-h.ma')['statut'] === 'accepted', $ia3['t']);
     $ac = $appel(['action' => 'accepter', 'cle' => 'journal-h.ma', 'raison' => 'ok']);
-    v('H5. accepter → 200 accepted ; refaire → 409 (transition)', $ac['code'] === 200 && $ac['d']['source']['statut'] === 'accepted' && $appel(['action' => 'accepter', 'cle' => 'journal-h.ma'])['code'] === 409, $ac['t']);
+    v('H5. accepter une source déjà acceptée (double appui) → 200, aucune erreur « accepted → accepted », rien de plus dans l\'historique',
+      $ac['code'] === 200 && $ac['d']['source']['statut'] === 'accepted' && $appel(['action' => 'accepter', 'cle' => 'journal-h.ma'])['code'] === 200
+      && count(vd_historique(new PDO('sqlite:' . $base), 'journal-h.ma')) === count($hh), $ac['t']);
     v('H6. source inconnue → 404 ; action inconnue → 400 ; clé manquante → 400', $appel(['action' => 'ignorer', 'cle' => 'inconnue.ma'])['code'] === 404
       && $appel(['action' => 'detruire', 'cle' => 'x'])['code'] === 400 && $appel(['action' => 'accepter'])['code'] === 400);
     $aj = $appel(['action' => 'ajouter', 'url' => 'https://www.nouvelle-h.ma/a', 'nom' => 'Nouvelle H', 'type' => 'presse', 'langue' => 'fr', 'lieux' => $lieuxH]);

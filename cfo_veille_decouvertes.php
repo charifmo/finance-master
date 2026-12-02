@@ -8,6 +8,7 @@ declare(strict_types=1);
  *  POST {action:"lister", lieux:[…]}        → celles d'UN bien (ses lieux → sa clé), 50 propositions au plus
  *  POST {action:"exemples", cle}            → les exemples d'une source (10 au plus) et son historique
  *  POST {action:"accepter"|"ignorer"|"une_fois"|"pause"|"reprendre", cle, raison?}
+ *  POST {action:"decider_ia", verdicts:[{cle, verdict:accepter|ignorer|doute, raison}]} → le tri par l'IA (v37.167), sources « proposées » seulement
  *  POST {action:"modifier", cle, type, langue, frequence, mode, flux?, requetes, biens, confiance, note, nom, locale, accepter?}
  *  POST {action:"ajouter", url, nom, type, langue, frequence, note, confiance, biens|lieux, confirmer?}
  *       → l'ajout manuel amélioré : normalisé, doublon SIGNALÉ (jamais écrasé)
@@ -75,6 +76,10 @@ try {
                                             $r['code'] === 'DOUBLON' ? 409 : ($r['code'] === 'A_CONFIRMER' ? 409 : 400));
         vdx_sortie(['status' => 'ok', 'source' => $r['source'], 'message' => 'Source ajoutée : elle sera interrogée au prochain cycle de collecte.']);
     }
+    if ($action === 'decider_ia') {   // v37.167 : les verdicts de l'IA, appliqués aux seules sources « proposées »
+        $b = vd_decider_ia($pdo, is_array($corps['verdicts'] ?? null) ? $corps['verdicts'] : []);
+        vdx_sortie(['status' => 'ok', 'bilan' => $b]);
+    }
     if (in_array($action, ['accepter', 'ignorer', 'une_fois', 'pause', 'reprendre', 'modifier'], true)) {
         if ($cle === '') vdx_sortie(['status' => 'error', 'error' => 'CLE_MANQUANTE', 'message' => 'Source attendue.'], 400);
         $in = $corps;
@@ -83,7 +88,7 @@ try {
         if (isset($r['erreur'])) vdx_sortie(['status' => 'error', 'error' => $r['code'], 'message' => $r['erreur']], $r['code'] === 'INCONNUE' ? 404 : ($r['code'] === 'TRANSITION' || $r['code'] === 'EXCLUE' ? 409 : 400));
         vdx_sortie(['status' => 'ok', 'source' => $r['source']]);
     }
-    vdx_sortie(['status' => 'error', 'error' => 'ACTION_INCONNUE', 'message' => 'Actions : lister, exemples, accepter, ignorer, une_fois, pause, reprendre, modifier, ajouter.'], 400);
+    vdx_sortie(['status' => 'error', 'error' => 'ACTION_INCONNUE', 'message' => 'Actions : lister, exemples, decider_ia, accepter, ignorer, une_fois, pause, reprendre, modifier, ajouter.'], 400);
 } catch (Throwable $e) {
     vdx_sortie(['status' => 'error', 'error' => 'ERREUR', 'message' => mb_substr($e->getMessage(), 0, 300)], 500);
 }

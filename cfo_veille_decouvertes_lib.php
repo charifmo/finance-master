@@ -14,13 +14,14 @@ declare(strict_types=1);
  *  • Les occurrences sont AGRÉGÉES par source : apparitions, apparitions
  *    pertinentes (le titre nomme un lieu du bien), requêtes distinctes, jours
  *    distincts, biens, première / dernière vue, pertinence moyenne, exemples.
- *  • Un SCORE déterministe, avec ses raisons (barème ci-dessous). Aucune IA.
+ *  • Un SCORE déterministe, avec ses raisons (barème ci-dessous), calculé sans IA.
  *  • Une source devient « proposée » : 2 résultats distincts au moins, ou
  *    1 seul venant d'une source officielle, ou un ajout manuel — et jamais si
  *    elle est exclue (moteur, adresse invalide, imitation, paramètre sensible,
  *    hors sujet seulement). 10 nouvelles propositions par jour et par bien au
  *    plus ; 50 visibles par bien.
- *  • JAMAIS d'activation automatique : seule votre décision (Accepter,
+ *  • Le tri par l'IA (v37.167, vd_decider_ia) peut accepter ou écarter une source PROPOSÉE, raison gardée ;
+ *    sinon seule votre décision (Accepter,
  *    Surveiller une fois) fait entrer une source dans la collecte, au cycle
  *    suivant. Chaque décision est historisée (ancien, nouveau, date, origine, raison).
  *  • Une source sociale reste « signal public indexé, non vérifié » : jamais
@@ -388,7 +389,7 @@ function vd_valider_config(array $in, array $d): array {
  * UNE DÉCISION (vous) : accepter, ignorer, une_fois, pause, reprendre, modifier (avec « accepter » éventuel). Jamais pour une source exclue.
  * → ['ok' => true, 'source' => ligne] ou ['erreur' => message, 'code' => …]
  */
-function vd_decider(PDO $pdo, string $cle, string $action, array $in = [], ?int $maintenant = null): array {
+function vd_decider(PDO $pdo, string $cle, string $action, array $in = [], ?int $maintenant = null, string $origine = 'utilisateur'): array {
     $now = $maintenant ?? time();
     vd_schema($pdo);
     $s = $pdo->prepare('SELECT * FROM veille_sources_decouvertes WHERE normalized_key = ?'); $s->execute([$cle]);
@@ -408,15 +409,50 @@ function vd_decider(PDO $pdo, string $cle, string $action, array $in = [], ?int 
     if (!isset(VD_TRANSITIONS[$action])) return ['erreur' => 'Action inconnue : ' . $action, 'code' => 'ACTION_INCONNUE'];
     if ($d['exclusion'] !== null && in_array($action, ['accepter', 'une_fois', 'reprendre'], true) && $d['origine'] !== 'manuel')
         return ['erreur' => 'Source exclue (' . $d['exclusion'] . ') : elle ne peut pas être activée depuis les propositions.', 'code' => 'EXCLUE'];
+    //  v37.167 — un double appui (ou une liste pas encore relue) : la source est DÉJÀ dans l'état voulu → rien à faire, pas d'erreur
+    if (in_array($action, ['accepter', 'ignorer'], true) && $d['statut'] === VD_CIBLES[$action]) return ['ok' => true, 'source' => vd_ligne($d), 'deja' => true];
     if (!in_array($d['statut'], VD_TRANSITIONS[$action], true))
         return ['erreur' => 'Passage impossible : « ' . $d['statut'] . ' » → « ' . VD_CIBLES[$action] . ' ».', 'code' => 'TRANSITION'];
-    if (in_array($action, ['accepter', 'une_fois'], true) && $d['config'] === '{}') {
+    $cfgAvant = json_decode((string)$d['config'], true) ?: [];
+    if (in_array($action, ['accepter', 'une_fois'], true) && empty($cfgAvant['nom'])) {   // aucune configuration saisie (un avis de l'IA seul ne compte pas)
         $v = vd_valider_config([], $d);   // la configuration par défaut, contrôlée comme une saisie
         if (isset($v['config'])) $pdo->prepare('UPDATE veille_sources_decouvertes SET config = ? WHERE normalized_key = ?')
-                                     ->execute([json_encode(['type_choisi' => false] + $v['config'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cle]);
+                                     ->execute([json_encode(['type_choisi' => false] + $v['config'] + $cfgAvant, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cle]);
     }
-    vd_changer_statut($pdo, $cle, (string)$d['statut'], VD_CIBLES[$action], 'utilisateur', $raison ?: $action, $now, $d['bien_principal']);
+    vd_changer_statut($pdo, $cle, (string)$d['statut'], VD_CIBLES[$action], $origine, $raison ?: $action, $now, $d['bien_principal']);
     return ['ok' => true, 'source' => vd_ligne(vd_relire($pdo, $cle))];
+}
+
+/**
+ * v37.167 — LE TRI PAR L'IA : « pourquoi je dois décider manuellement sur toutes ces sources ? ». L'écran envoie les propositions à l'agent
+ * (le même que le tri des articles) et rapporte ses verdicts : accepter, ignorer, ou doute (la source reste à votre décision, avec l'avis).
+ * L'IA ne touche QUE les sources « proposées » : jamais une décision à vous, jamais une source exclue. Chaque verdict est historisé (origine « ia »)
+ * et gardé dans la configuration (config.ia) ; tout reste réversible depuis l'écran.
+ * $verdicts : [['cle' => …, 'verdict' => 'accepter'|'ignorer'|'doute', 'raison' => …], …] (50 au plus) → ['acceptees' => n, 'ignorees' => n, 'doutes' => n, 'ignores' => n]
+ */
+function vd_decider_ia(PDO $pdo, array $verdicts, ?int $maintenant = null): array {
+    $now = $maintenant ?? time();
+    vd_schema($pdo);
+    $bilan = ['acceptees' => 0, 'ignorees' => 0, 'doutes' => 0, 'ignores' => 0];
+    $vus = [];
+    foreach (array_slice($verdicts, 0, VD_MAX_VISIBLES) as $v) {
+        $cle = trim((string)($v['cle'] ?? '')); $verdict = (string)($v['verdict'] ?? '');
+        if ($cle === '' || isset($vus[$cle]) || !in_array($verdict, ['accepter', 'ignorer', 'doute'], true)) { $bilan['ignores']++; continue; }
+        $vus[$cle] = true;
+        $d = vd_relire($pdo, $cle);
+        if (!$d || $d['statut'] !== 'proposed' || $d['exclusion'] !== null) { $bilan['ignores']++; continue; }
+        $raison = mb_substr(trim((string)preg_replace('/\s+/u', ' ', strip_tags((string)($v['raison'] ?? '')))), 0, 160);
+        if ($verdict !== 'doute') {
+            $r = vd_decider($pdo, $cle, $verdict, ['raison' => 'IA : ' . ($raison ?: $verdict)], $now, 'ia');
+            if (isset($r['erreur'])) { $bilan['ignores']++; continue; }
+        }
+        $cfg = json_decode((string)vd_relire($pdo, $cle)['config'], true) ?: [];
+        $cfg['ia'] = ['verdict' => $verdict, 'raison' => $raison, 'le' => gmdate('Y-m-d\TH:i:s\Z', $now)];
+        $pdo->prepare('UPDATE veille_sources_decouvertes SET config = ?, maj = ? WHERE normalized_key = ?')
+            ->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $now, $cle]);
+        $bilan[$verdict === 'accepter' ? 'acceptees' : ($verdict === 'ignorer' ? 'ignorees' : 'doutes')]++;
+    }
+    return $bilan;
 }
 function vd_relire(PDO $pdo, string $cle): array { $s = $pdo->prepare('SELECT * FROM veille_sources_decouvertes WHERE normalized_key = ?'); $s->execute([$cle]); return $s->fetch(PDO::FETCH_ASSOC) ?: []; }
 

@@ -318,12 +318,17 @@ try {
   await ctx.route('**/get_ai_memory.php*', (route) => route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'ok', rag: { regles: [{ id: 'u-nord', texte: FICHE_NORD }, { id: 'u-est', texte: FICHE_EST }] } }) }));
   const questions = [], revues = [];
+  let triSources = () => 'D';   // v37.167 : le verdict de l'IA pour chaque source proposée (A / I / D)
   let modeTri = false;   // v37.123 : l'IA de tri répond par des notes (sinon : réponse d'analyse → repli, le tri habituel)
   await ctx.route('https://n8n.beau.ink/**', async (route) => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST' } });
       const q = JSON.parse(req.postData() || '{}').question || '';
       questions.push(q);
+      if (q.startsWith("TÂCHE — trier des SOURCES")) {
+          const d = q.split('\n').filter(l => /^\[\d+\] /.test(l)).map(l => { const n = Number(l.match(/^\[(\d+)\]/)[1]); const v = triSources(l); return { n, v, r: v === 'A' ? 'presse locale de la zone' : (v === 'I' ? 'sans rapport' : 'titres trop vagues') }; });
+          return route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ html: '<p>' + JSON.stringify({ d }) + '</p>' }) });
+      }
       if (modeTri && q.startsWith('TÂCHE — filtre de pertinence')) {
           const notes = q.split('\n').filter(l => /^\[\d+\] /.test(l)).map(l => { const n = Number(l.match(/^\[(\d+)\]/)[1]);
               const p = /Ouahat|واحة/.test(l) ? 3 : (/LGV|contournement|المداري/i.test(l) ? 2 : 0);
@@ -673,6 +678,13 @@ try {
         await page3.click('[data-sp] summary');
         await page3.waitForFunction((ST) => (eval(ST).srcProp.charge || eval(ST).srcProp.erreur) && !eval(ST).srcProp.chargement, ST, { timeout: 20000, polling: 100 });
         v('  → la section « Sources proposées » se charge à l\'ouverture (Intelligence Marché)', await page3.evaluate((ST) => eval(ST).srcProp.charge, ST), await page3.evaluate((ST) => eval(ST).srcProp.erreur, ST));
+        //  v37.167 — l'IA trie d'office à l'ouverture ; ici elle doute de tout : les sources restent proposées, avec son avis
+        await page3.waitForFunction((ST) => { const S = eval(ST).srcProp; return !S.ia.encours && (S.ia.message || S.ia.erreur) && !S.chargement; }, ST, { timeout: 20000, polling: 100 });
+        const qS = questions.filter(q => q.startsWith('TÂCHE — trier des SOURCES')).pop() || '';
+        const msgIA = await page3.evaluate((ST) => eval(ST).srcProp.ia.message + eval(ST).srcProp.ia.erreur, ST);
+        v('v37.167 : à l\'ouverture, l\'IA trie les propositions d\'office (question : le bien, ses lieux, chaque source avec ses titres) ; « doute » = elles restent à vous, avec l\'avis 🤖',
+          /Ouahat Sidi Brahim/.test(qS) && qS.split('\n').filter(l => /^\[\d+\] /.test(l)).length === (g0.d?.propositions || []).length && /RÉPONDS UNIQUEMENT par ce JSON/.test(qS)
+          && /laissée/.test(msgIA) && (await page3.$$('[data-sp-ligne] [data-sp-avis-ia]')).length === (g0.d?.propositions || []).length, msgIA + ' | ' + qS.slice(0, 300));
         //  l'ajout manuel, depuis l'écran : une page Facebook (signal) rattachée au bien
         await page3.click('[data-sp-ajout] summary');
         await page3.fill('[data-sp-a-url]', 'https://m.facebook.com/ouahat.actualites/posts/12?fbclid=X');
@@ -711,6 +723,31 @@ try {
             v('  → au cycle suivant, la revue l\'interroge (son domaine apparaît dans la couverture)', (r5.d?.couverture || []).some(c => String(c.domaine || '').includes(prop.page ? prop.registrable + '/' + prop.page : prop.domaine) || String(c.nom || '').includes(prop.domaine)),
               JSON.stringify((r5.d?.couverture || []).map(c => c.domaine)));
         }
+        //  v37.167 — « Faire trier par l'IA » : la 1re proposition restante acceptée, les autres écartées ; « Accepter quand même » la repêche
+        const reste = await page3.evaluate((ST) => eval(ST).srcProp.propositions.map(p => p.cle), ST);
+        if (reste.length) {
+            const premiere = reste[0];
+            triSources = (l) => l.startsWith('[1] ') ? 'A' : 'I';
+            await page3.click('[data-sp-ia-trier]');
+            await page3.waitForFunction((cle) => !!document.querySelector(`[data-sp-suivie][data-cle="${cle}"] [data-sp-par-ia]`), premiere, { timeout: 20000, polling: 100 });
+            const h1 = await dx({ action: 'exemples', cle: premiere });
+            v('  → v37.167 « Faire trier par l\'IA » : acceptée → dans les sources acceptées (« 🤖 acceptée par l\'IA : … », historique origine « ia ») ; les autres écartées, plus à décider',
+              (h1.d?.historique || [])[0]?.origine === 'ia' && /IA : presse locale/.test((h1.d?.historique || [])[0]?.raison || '')
+              && await page3.evaluate((ST) => eval(ST).srcProp.propositions.length, ST) === 0, h1.t.slice(0, 300));
+            if (reste.length > 1) {
+                const ecartee = reste[1];
+                await page3.click('[data-sp-ecartees-ia] summary');
+                await page3.click(`[data-sp-ecartee-ia][data-cle="${ecartee}"] [data-sp-repecher]`);
+                await page3.waitForFunction((cle) => !!document.querySelector(`[data-sp-suivie][data-cle="${cle}"]`), ecartee, { timeout: 20000, polling: 100 });
+                v('  → « Écartées par l\'IA » : « Accepter quand même » la fait entrer dans les sources acceptées', true);
+            }
+        } else console.log('    (plus aucune proposition après l\'acceptation : le tri « accepter / écarter » est couvert par test_veille_decouvertes.php)');
+        await page3.evaluate((ST) => { eval(ST).srcProp.ignorees = [{ cle: 'homonyme.ma', domaine: 'homonyme.ma', registrable: 'homonyme.ma', page: '', statut: 'rejected', config: { ia: { verdict: 'ignorer', raison: 'homonyme, autre région' } } },
+                                                                    { cle: 'moi.ma', domaine: 'moi.ma', registrable: 'moi.ma', page: '', statut: 'rejected', config: {} }]; }, ST);
+        await page3.click('[data-sp-ecartees-ia] summary');
+        const ec = await page3.$$eval('[data-sp-ecartee-ia]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+        v('  → v37.167 « 🤖 Écartées par l\'IA » : seules celles écartées par l\'IA, avec leur raison et « Accepter quand même » (pas celles ignorées par vous)',
+          ec.length === 1 && /homonyme\.ma/.test(ec[0]) && /autre région/.test(ec[0]) && /Accepter quand même/.test(ec[0]), JSON.stringify(ec));
         v('  → aucune erreur JavaScript (sources proposées)', erreurs3.length === 0, erreurs3.join(' | '));
         await page3.close();
     }
