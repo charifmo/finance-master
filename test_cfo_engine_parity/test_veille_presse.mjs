@@ -321,11 +321,14 @@ try {
   let triSources = () => 'D';   // v37.167 : le verdict de l'IA pour chaque source proposée (A / I / D)
   let coupuresTri = 0; const sessionsTri = [];   // v37.168 : coupures réseau simulées sur le tri ; les sessions vues
   let triSourcesPhrases = 0;   // v37.171
+  let echecsAgent = 0; const sessionsMission = [];   // v37.172 : l'agent n8n échoue (html vide + erreur) sur la note finale
   let modeTri = false;   // v37.123 : l'IA de tri répond par des notes (sinon : réponse d'analyse → repli, le tri habituel)
   await ctx.route('https://n8n.beau.ink/**', async (route) => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST' } });
       const corpsQ = JSON.parse(req.postData() || '{}'), q = corpsQ.question || '';
+      if (q.startsWith('MISSION — ')) { sessionsMission.push(corpsQ.session_id);
+          if (echecsAgent > 0) { echecsAgent--; return route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ html: '', erreur: 'Gemini : délai dépassé (simulé)' }) }); } }
       if (q.startsWith('TÂCHE — ')) { sessionsTri.push(corpsQ.session_id); if (coupuresTri > 0) { coupuresTri--; return route.abort('failed'); } }
       questions.push(q);
       if (q.startsWith("TÂCHE — trier des SOURCES")) {
@@ -447,6 +450,19 @@ try {
         await page.waitForTimeout(300);
         await page.screenshot({ path: path.join(CAPTURES, 'recherche_eclair_presse.png'), clip: boite || undefined });
     }
+
+    //  v37.172 — « L'agent a répondu sans contenu exploitable » : 1 échec → 2e essai sur une session NEUVE, la note s'affiche ; 2 échecs → la VRAIE cause
+    const finIntel = (id) => page.waitForFunction(({ ST, id }) => { const m = eval(ST).marketIntel[id]; return m && !m.loading; }, { ST, id }, { timeout: 20000, polling: 100 });
+    echecsAgent = 1; sessionsMission.length = 0;
+    await intel('ma_5'); await finIntel('ma_5');
+    const mi1 = await page.evaluate((ST) => eval(ST).marketIntel.ma_5, ST);
+    v('v37.172 : l\'agent échoue une fois → 2e essai sur une session neuve (sans l\'historique), la note s\'affiche',
+      sessionsMission.length === 2 && sessionsMission[0] === 'market_intel_ma_5' && /^market_intel_ma_5_[a-z0-9]+$/.test(sessionsMission[1]) && /Verdict/.test(mi1.html || '') && !mi1.error, JSON.stringify([sessionsMission, mi1.error]));
+    echecsAgent = 2;
+    await intel('ma_5'); await finIntel('ma_5');
+    const mi2 = await page.evaluate((ST) => eval(ST).marketIntel.ma_5, ST);
+    v('  → deux échecs : la carte donne la cause renvoyée par n8n, plus « sans contenu exploitable »', /cause : Gemini : délai dépassé \(simulé\)/.test(mi2.error || '') && !/contenu exploitable/.test(mi2.error || ''), mi2.error);
+    echecsAgent = 0;
 
     const qE = await intel('ma_6');
     v('Terrain Est : aucun article → la question le dit et demande de chercher', /REVUE DE PRESSE LOCALE : aucun article trouvé sur Al Ouidane · الويدان/.test(qE), (qE.match(/REVUE DE PRESSE.*/) || [''])[0]);

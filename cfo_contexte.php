@@ -22,7 +22,7 @@
 // pas, le CFO marche quand même (avec la version installée).
 // ============================================================================
 
-const CFO_CONTEXTE_VERSION = '37.171';   // v37.171 : les « TÂCHE — » de l'appli répondent en JSON seul (cfo_system_prompt.md §00)
+const CFO_CONTEXTE_VERSION = '37.172';   // v37.172 : la veille (« TÂCHE — », « MISSION — ») a ses propres consignes (cfo_veille_prompt.md), sans le budget
 //  v37.73 : suivi des étapes, lu par l'appli pendant l'attente — facultatif, son absence ne casse rien
 if (is_readable(__DIR__ . '/cfo_etapes.php')) require_once __DIR__ . '/cfo_etapes.php';
 if (!function_exists('cfo_etape_noter')) { function cfo_etape_noter(string $sid, string $code, string $libelle = ''): void {} }
@@ -31,6 +31,21 @@ function cfo_consignes(): string {
     $f = __DIR__ . '/cfo_system_prompt.md';
     $t = is_readable($f) ? (string)file_get_contents($f) : '';
     return $t;
+}
+
+//  v37.172 — « Sélection par pertinence indisponible » + « L'agent a répondu sans contenu exploitable » : les demandes de la veille
+//  partaient avec TOUTES les consignes du CFO budgétaire (ton de conversation, « web_search en dernier recours », règles d'écriture)
+//  et TOUT le budget du foyer en contexte (sans finance_data, n8n recharge le JSON complet du serveur). L'agent s'y perdait ou
+//  échouait. La veille a maintenant ses propres consignes — un analyste foncier — et un contexte d'une ligne.
+function cfo_mode_veille(string $question): ?string {
+    $q = ltrim($question);
+    if (preg_match('/^TÂCHE\s*[—–-]/u', $q)) return 'tache';
+    if (preg_match('/^MISSION\s*[—–-]/u', $q)) return 'mission';
+    return null;
+}
+function cfo_consignes_veille(): string {
+    $f = __DIR__ . '/cfo_veille_prompt.md';
+    return is_readable($f) ? (string)file_get_contents($f) : '';
 }
 
 //  L'exercice à exposer : cité dans la question > cité dans l'historique (le dernier)
@@ -124,6 +139,16 @@ function cfo_contexte_reponse(array $entree): array {
     $q = (string)($entree['question'] ?? '');
     $hist = (string)($entree['historique'] ?? '');
     $out = ['version' => CFO_CONTEXTE_VERSION, 'system_message' => cfo_consignes(), 'finance_data_json' => null, 'exercice_expose' => null];
+    $veille = cfo_mode_veille($q);
+    $consV = $veille ? cfo_consignes_veille() : '';
+    if ($veille && strlen($consV) > 200) {
+        //  un contexte NON VIDE : vide, n8n garderait le JSON complet du budget qu'il a rechargé
+        $out['system_message'] = $consV;
+        $out['finance_data_json'] = json_encode(['veille' => $veille, 'note' => 'Le bien, sa fiche et les données de la veille sont dans la question. Aucune donnée budgétaire n’est utile ici.'], JSON_UNESCAPED_UNICODE);
+        $out['mode'] = 'veille_' . $veille;
+        if (!empty($entree['session_id'])) cfo_etape_noter((string)$entree['session_id'], 'contexte', 'Consignes de l’analyste foncier');
+        return $out;
+    }
     if (is_array($fd)) {
         $p = cfo_projeter($fd, $q, $hist);
         $out['finance_data_json'] = json_encode($p['contexte'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
