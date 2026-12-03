@@ -35,6 +35,12 @@
         .cfo-html code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
         .cfo-html table { border-collapse: collapse; margin: 0.5rem 0; }
         .cfo-html th, .cfo-html td { border: 1px solid #e5e7eb; padding: 3px 8px; font-size: 0.85em; }
+        /* v37.171 — la note d'analyste de l'Intelligence Marché : titres de rubrique, tableau des catalyseurs lisible sur téléphone */
+        .mi-note h4 { font-weight: 900; font-size: 0.8rem; text-transform: uppercase; letter-spacing: .06em; color: #0f172a; margin: 1rem 0 .35rem; padding-top: .5rem; border-top: 1px solid #e2e8f0; }
+        .mi-note h4:first-of-type { border-top: 0; padding-top: 0; margin-top: .25rem; }
+        .mi-note table { display: block; max-width: 100%; overflow-x: auto; background: #fff; border-radius: 8px; }
+        .mi-note th { background: #f1f5f9; text-align: left; white-space: nowrap; }
+        .mi-note td { vertical-align: top; }
         /* ═══ v37.11 — TYPOGRAPHIE DES MESSAGES DU CFO ═══════════════════════
            Classe DISTINCTE de .cfo-html, qui sert aussi à la bulle Merlin (texte
            clair sur fond sombre) et à l'intelligence marché. Y toucher aurait
@@ -8544,7 +8550,7 @@
                                                         </div>
                                                         <!-- v37.140 — LA CALIBRATION FONCIÈRE (calculée par l'application) ; v37.141 : APRÈS l'analyse (« elle doit venir après l'intelligence marché ») -->
                                                         <template v-else>
-                                                        <div class="cfo-html text-sm text-slate-800 leading-relaxed" v-html="mi.html"></div>
+                                                        <div data-mi-note class="cfo-html mi-note text-sm text-slate-800 leading-relaxed" v-html="mi.html"></div>
                                                         <template v-for="cv in [calibrationVue(asset, mi.contexte && mi.contexte.presse)]" :key="'cv' + asset.id">
                                                         <section data-calib class="mt-4 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-3">
                                                             <div data-calib-bandeau class="grid grid-cols-2 md:grid-cols-6 gap-2 text-[11px]">
@@ -9880,8 +9886,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.170 Un CFO qui parle comme un humain";
+                    const CURRENT_VERSION = "37.171 Une vraie note d'analyste";
                     const CHANGELOG = [
+        { version: "37.171 Une vraie note d'analyste", date: "2026-12-03", changes: [
+            "🧭 « JE VEUX REVOIR LA COPIE DE CETTE RECHERCHE POUR QUE CE SOIT UNE VRAIE INTELLIGENCE, MIEUX QUE DES RECHERCHES PERSO SUR INTERNET » — l'Intelligence Marché ne résume plus la presse : elle rend une NOTE D'ANALYSTE. Verdict avec le sens (↑ = ↓ ?), la raison et la confiance ; ce qui a changé depuis la note précédente ; un tableau des catalyseurs — chaque projet avec son stade réel (annoncé, à l'étude, budgété, appel d'offres, en chantier, livré), son lien avec la parcelle, son horizon, son effet et sa fiabilité (recoupé par plusieurs sources, source unique, non vérifié) ; la valeur face aux comparables et ce qui manque pour la valider ; les risques qui ont un indice (emprise, zonage, zone inondable, indivision) ; trois scénarios à 3–5 ans avec leur déclencheur, sans chiffre inventé ; ce qu'il faut surveiller ; et qui contacter.",
+            "🤖 « Tri par l'IA impossible — réponse sans verdicts lisibles » : depuis les nouvelles consignes de ton, l'agent répondait parfois en phrases au lieu du JSON demandé. Les tâches de l'appli (« TÂCHE — ») sont maintenant exemptées de ces règles : JSON seul. L'appli lit aussi les réponses imparfaites (bloc de code, guillemets typographiques, « accepter / écarter » en toutes lettres, simple liste « [1] A — … ») et, si rien n'est lisible, relance une fois avec un rappel.",
+        ] },
         { version: "37.170 Un CFO qui parle comme un humain", date: "2026-12-03", changes: [
             "🗣️ « MON CFO EST PLUTÔT ROBOTIQUE ; PLEIN DE CHAMPS AVEC DES TIRETS _ ; COMME S'IL NE COMPRENAIT PAS LE CONTEXTE » — ses consignes lui IMPOSAIENT « 3 paragraphes minimum, 3 recommandations chiffrées à chaque tour, cite la source » : d'où les blocs « 1. 2. 3. (Source : matrice_cash_flow_calculee…) » même pour un simple « je viens de corriger ». Réécrites : il répond d'abord à la question, la longueur suit la question (une confirmation = quelques lignes : ce qui a changé, si c'est bon, la suite), il suit la conversation au lieu de tout reprendre, et il ne cite plus jamais un nom technique. Si un nom technique passe quand même, la bulle le retire ou le traduit (« votre Relevé », « l'alimentation du Courant »).",
             "✅ « oui » → « Aucune simulation n'était en attente » : il demandait « Souhaitez-vous que je simule ? » sans rien préparer. Il simule maintenant directement ce qu'il recommande ; et un « oui » à une proposition non simulée lance la simulation au lieu de tomber dans le vide.",
@@ -15669,17 +15679,41 @@
                         L.push('RÉPONDS UNIQUEMENT par ce JSON, un objet par article, raison en 12 mots au plus : {"notes":[{"n":1,"p":3,"r":"…"},{"n":2,"p":0,"r":"…"}]}');
                         return L.join('\n');
                     };
-                    const _lireNotesTri = (texte, n) => {
-                        const t = String(texte || '').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-                        const out = {};
+                    //  v37.171 — « Tri par l'IA impossible — réponse sans verdicts lisibles » : l'agent répondait parfois en phrases, avec des
+                    //  guillemets typographiques, des entités HTML, un bloc ```json, des clés longues (« verdict », « note ») ou une simple liste
+                    //  « [1] A — raison ». Un seul lecteur tolérant pour les deux tris.
+                    const _objetsIA = (texte) => {
+                        let t = String(texte || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&quot;|&#34;|&#x22;/gi, '"').replace(/&#39;|&#x27;|&apos;/gi, "'")
+                            .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/[\u201C\u201D\u00AB\u00BB\u201E]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/```(?:json)?/gi, ' ');
+                        const out = [];
                         for (const b of (t.match(/\{[^{}]*\}/g) || [])) {
-                            try { const j = JSON.parse(b); const k = Number(j.n), p = Number(j.p); if (k >= 1 && k <= n && p >= 0 && p <= 3 && !(k in out)) out[k] = { p, r: String(j.r || '').slice(0, 120) }; } catch (_) { }
+                            let j = null;
+                            try { j = JSON.parse(b); } catch (_) {
+                                try { j = JSON.parse(b.replace(/([{,]\s*)([A-Za-zÀ-ÿ_]+)\s*:/g, '$1"$2":').replace(/:\s*'([^']*)'/g, ': "$1"').replace(/,\s*\}/g, '}')); } catch (__) { j = null; }
+                            }
+                            if (j && typeof j === 'object' && !Array.isArray(j)) out.push(j);
+                        }
+                        if (!out.length) {   // liste en clair : « [1] A — raison », « 1. accepter : raison », « 3) note 2 — raison »
+                            for (const l of t.split(/\n|(?=\[\d+\])/)) {
+                                const m = l.match(/^\s*\[?(\d{1,2})[\].):]?\s*[-—:·]?\s*(?:note\s*:?\s*|verdict\s*:?\s*)?([A-Za-zÀ-ÿ]+|[0-3])\b\s*[-—:·,]?\s*(.*)$/i);
+                                if (m) out.push({ n: Number(m[1]), x: m[2], r: m[3] });
+                            }
+                        }
+                        return out;
+                    };
+                    const _champIA = (j, cles) => { for (const k of cles) if (j[k] !== undefined && j[k] !== null && j[k] !== '') return j[k]; return undefined; };
+                    const _lireNotesTri = (texte, n) => {
+                        const out = {};
+                        for (const j of _objetsIA(texte)) {
+                            const k = Number(_champIA(j, ['n', 'num', 'id', 'i', 'numero', 'index'])), p = Number(_champIA(j, ['p', 'note', 'score', 'pertinence', 'x']));
+                            if (k >= 1 && k <= n && Number.isFinite(p) && p >= 0 && p <= 3 && !(k in out)) out[k] = { p: Math.round(p), r: String(_champIA(j, ['r', 'raison', 'reason', 'motif']) || '').trim().slice(0, 120) };
                         }
                         return out;
                     };
                     //  v37.168 — « Sélection par pertinence indisponible (Failed to fetch) » : le tri réutilisait TOUJOURS la même session de l'agent,
                     //  qui recharge ses 8 derniers messages (Load Sane History) → chaque tri portait les listes de 50 articles des tris précédents, la
                     //  demande enflait jusqu'à casser. Chaque tri a maintenant sa session neuve (aucun historique) ; une coupure réseau est retentée une fois.
+                    const _RAPPEL_JSON = "\nRAPPEL : ta réponse précédente n'était pas lisible. Renvoie SEULEMENT le JSON ci-dessus, guillemets droits, sans aucun texte autour.";
                     const _appelTriIA = async (question, prefixe) => {
                         let derniere = null;
                         for (let essai = 0; essai < 2; essai++) {
@@ -15702,7 +15736,9 @@
                         const cands = (p && p.ok && Array.isArray(p.candidats)) ? p.candidats.slice(0, 50) : [];
                         if (!cands.length) return p;
                         try {
-                            const notes = _lireNotesTri(await _appelTriIA(_questionTriPresse(asset, fiches, cands, p.lieux), session || 'veille_tri'), cands.length);
+                            const qT = _questionTriPresse(asset, fiches, cands, p.lieux);
+                            let notes = _lireNotesTri(await _appelTriIA(qT, session || 'veille_tri'), cands.length);
+                            if (Object.keys(notes).length < Math.min(3, cands.length)) notes = _lireNotesTri(await _appelTriIA(qT + _RAPPEL_JSON, session || 'veille_tri'), cands.length);   // v37.171
                             const nb = Object.keys(notes).length;
                             if (nb < Math.min(3, cands.length)) throw new Error('réponse sans notes lisibles');
                             const gardes = cands.map((x, i) => ({ ...x, pertinence: notes[i + 1] ? notes[i + 1].p : null, raisonIA: notes[i + 1] ? notes[i + 1].r : '', _i: i }))
@@ -15760,7 +15796,7 @@
                                      + "Mondial 2030, LGV, contournement…). Dis en une phrase ce que chacune change pour CE bien (distance, accès, calendrier), sans l'ignorer.");
                             const MARQUE = { reseau: ' (réseau social)', forum: ' (forum)', annonces: ' (annonce)' };
                             if (p.ia && p.ia.ok) L.push("Ces actualités ont été SÉLECTIONNÉES POUR LEUR PERTINENCE : " + p.ia.lus + " candidates, " + p.ia.gardes + " gardées (pertinence 2 ou 3 / 3 pour CE bien), "
-                                 + "les mieux notés d'abord ; la note et sa raison suivent chaque titre. OBLIGATOIRE (v37.125) : CHAQUE article noté 3/3 apparaît dans « Ce qui bouge », "
+                                 + "les mieux notés d'abord ; la note et sa raison suivent chaque titre. OBLIGATOIRE (v37.125) : CHAQUE article noté 3/3 apparaît dans la note (« Ce qui a changé » ou « Catalyseurs »), "
                                  + "avec sa date et son numéro [n] — aucun ne manque ; les 2/3 y figurent dès qu'ils parlent d'un chantier, d'un budget ou d'une date.");
                             const STATUT = { nouvel_evenement: ' (NOUVEAU)', mise_a_jour: ' (MISE À JOUR)', deja_connu: ' (DÉJÀ CONNU)', ancien_decouvert: ' (ANCIEN, DÉCOUVERT RÉCEMMENT)' };
                             p.articles.forEach((x, i) => L.push('[' + (i + 1) + '] ' + x.source + (STATUT[x.statut] || '') + (MARQUE[x.portee] || '') + (x.zone ? ' (contexte zone)' : '') + (x.majeur ? ' (évolution majeure)' : '') + (x.memoire ? ' (déjà trouvé le ' + x.memoire + ')' : '') + (x.pertinence != null ? ' (pertinence ' + x.pertinence + '/3' + (x.raisonIA ? ' : ' + x.raisonIA : '') + ')' : '') + ' · ' + (x.date || 'sans date') + ' — « ' + x.titre + ' »'
@@ -15788,7 +15824,7 @@
                             L.push('', "NOUVEAUTÉS — analyse précédente de ce bien : " + new Date(nv.depuis).toLocaleString('fr-FR') + ". Marques : (NOUVEAU) = vu pour la première fois depuis, "
                                  + "(MISE À JOUR) = nouveau lien sur une histoire déjà connue, (DÉJÀ CONNU) = déjà lu à l'analyse précédente, (ANCIEN, DÉCOUVERT RÉCEMMENT) = daté de bien avant, "
                                  + "vu seulement maintenant : JAMAIS sous « Nouveau » (range-le sous « Déjà connu », avec sa vraie date). Ici : " + cpt('nouvel_evenement') + " nouveau(x), "
-                                 + cpt('mise_a_jour') + " mise(s) à jour, " + cpt('deja_connu') + " déjà connu(s). Dans « Ce qui bouge », sépare « Nouveau », « Mise à jour » et « Déjà connu ». "
+                                 + cpt('mise_a_jour') + " mise(s) à jour, " + cpt('deja_connu') + " déjà connu(s). « Ce qui a changé » ne reprend QUE les NOUVEAU et MISE À JOUR ; le déjà connu reste dans « Catalyseurs » avec sa vraie date. "
                                  + "S'il n'y a ni NOUVEAU ni MISE À JOUR, écris « Rien de nouveau depuis le " + new Date(nv.depuis).toLocaleDateString('fr-FR') + " » et ne présente AUCUN fait ancien comme une nouveauté.");
                         } else if (p.ok && nv.disponible) L.push('', "NOUVEAUTÉS : c'est la première analyse de ce bien enregistrée — rien à comparer.");
                         else if (p.ok) L.push('', "NOUVEAUTÉS : comparaison avec l'analyse précédente indisponible (" + (nv.raison || 'collecte absente') + ") — ne qualifie rien de « nouveau ».");
@@ -15807,7 +15843,7 @@
                             if (indics.length) { L.push("INDICATIONS DE MARCHÉ (pas comparables — la raison suit) :"); indics.slice(0, 6).forEach((x, i) => L.push('  [I' + (i + 1) + '] ' + ligneAn(x) + ' — non comparable : ' + x.raisons.join(', '))); }
                             L.push(comps.length >= 3 ? "Avec ces comparables, donne la FOURCHETTE des prix demandés au m² (A…), en disant que la vente se conclut en général en dessous."
                                  : "Moins de 3 comparables solides : AUCUNE réévaluation de la valeur retenue de ce bien sur la base des annonces — écris « comparables insuffisants » et garde la valeur retenue.");
-                        } else if (p.ok) L.push('', "ANNONCES : aucune annonce exploitable trouvée — « Prix comparables » : « aucun comparable fiable trouvé », sans réévaluation.");
+                        } else if (p.ok) L.push('', "ANNONCES : aucune annonce exploitable trouvée — « Valeur » : « aucun comparable fiable trouvé », sans réévaluation.");
                         //  v37.138 — LES SIGNAUX SOCIAUX : traçables, non vérifiés ; jamais forcés
                         const sigs = p.signaux || [];
                         if (p.ok && sigs.length) {
@@ -15828,19 +15864,41 @@
                             + "« " + (p.lieux.find(l => /[؀-ۿ]/.test(l)) || 'مراكش') + " تصميم التهيئة », « " + (p.lieux[0] || '[commune]') + " SDAU Le Desk », "
                             + "« prix m² terrain [zonage] [commune] [année] ». INTERDIT : une requête générique "
                             + "(« prix villa », « prix immobilier Maroc ») qui ignore la superficie, le zonage ou la localisation.",
-                            "4. RÉPONDS DANS CE FORMAT, ET RIEN D'AUTRE — en HTML, 250 mots au plus hors sources :",
-                            "   <p><b>Verdict — " + (a.name || "l'actif") + "</b> : une phrase — les FAITS qui peuvent faire bouger la valeur de CE bien, dans quel sens, en reprenant le STATUT DE LA VALEUR ci-dessus (hypothèse non validée ⇒ dis-le).</p>",
-                            "   <b>Ce qui bouge autour de la parcelle</b> : 4 puces au plus, chacune « date — fait — impact ↑ / ↓ / = sur CE bien — [n] », rangées sous « Nouveau », "
-                            + "« Mise à jour », « Déjà connu » (une rubrique vide est omise ; rien de nouveau : « Rien de nouveau depuis le … ») ; le contexte général : 3 à 4 ÉVÉNEMENTS distincts au plus, jamais le même fait deux fois.",
-                            ...(sigs.length ? ["   <b>Ce qui se dit localement</b> (signaux non vérifiés) : 2 puces au plus, les SIGNAUX [S…] qui touchent la valeur de CE bien (projet, route, aménagement, "
-                            + "session du conseil…), chacune « fait — [Sn] — non vérifié » avec son lien ; aucun d'utile : « aucun signal utile ». Jamais rangés parmi les faits ci-dessus."] : []),
-                            "   <b>Prix comparables</b> : seulement les annonces marquées COMPARABLES [A…] (prix DEMANDÉS, en DH/m², avec la source) ; les INDICATIONS [I…] en une phrase au plus ; "
-                            + "moins de 3 comparables : « comparables insuffisants », sans réévaluation ; aucune annonce : « aucun comparable fiable trouvé ».",
-                            "   <b>À faire</b> : 3 actions concrètes au plus (ex. demander la note de renseignements à l'Agence urbaine, suivre une enquête publique).",
-                            "   <b>Sources</b> : [n] média, date, lien — puis une ligne « Requêtes utilisées : » avec les requêtes web_search exactes.",
-                            "INTERDIT dans la réponse : les généralités sur l'immobilier marocain, les conseils génériques, un fait sans date ni source, un chiffre "
-                            + "d'un autre type de bien (villa bâtie, appartement) présenté comme le prix de cet actif.",
-                            "LECTURE SEULE : aucun propose_changes, aucun committer, aucun memory_writer. Cite « Source : Recherche Internet » en tête.");
+                            //  v37.171 — « je veux revoir la copie de cette recherche pour que ce soit une vraie intelligence, mieux que des recherches perso sur internet » :
+                            //  la réponse n'est plus un résumé de presse mais une NOTE D'ANALYSTE — ce qui change la valeur, avec le stade de chaque projet,
+                            //  le recoupement des sources, les risques, des scénarios et ce qu'il faut surveiller. Ce qu'une recherche Google ne donne pas.
+                            "4. RECOUPE ET QUALIFIE chaque fait avant de l'écrire : « recoupé » s'il est donné par 2 sources indépendantes ou plus, « source unique » sinon, "
+                            + "« non vérifié » pour un réseau social ou un forum. Pour chaque projet, donne son STADE réel : annoncé · à l'étude · budgété · appel d'offres · "
+                            + "en chantier · livré · abandonné / reporté — un projet « annoncé » n'est jamais présenté comme acquis. Dis aussi son LIEN avec la parcelle : "
+                            + "distance ou axe commun, ou « lien indirect (zone de Marrakech) ».",
+                            "5. Si l'historique de cette conversation contient ta note précédente sur ce bien, compare-la : dis ce qui a changé (stade d'un projet, nouveau "
+                            + "risque, verdict qui bouge). Sinon, appuie-toi sur les marques NOUVEAU / MISE À JOUR.",
+                            "6. RÉPONDS PAR CETTE NOTE D'ANALYSTE, EN HTML (h4, p, ul/li, table), ET RIEN D'AUTRE — 450 mots au plus hors tableaux et sources. Pas de question "
+                            + "à la fin, pas de formule de politesse : c'est une note, pas une conversation.",
+                            "   <h4>🧭 Verdict — " + (a.name || "l'actif") + "</h4><p>2 phrases : le SENS dans lequel les faits poussent la valeur de CE bien (↑ hausse · = stable · "
+                            + "↓ baisse · ? incertain), POURQUOI en une raison, et la CONFIANCE (faible / moyenne / forte) — en reprenant le STATUT DE LA VALEUR ci-dessus "
+                            + "(hypothèse non validée ⇒ dis-le).</p>",
+                            "   <h4>🆕 Ce qui a changé</h4> : 3 puces au plus, « date — fait — ce que ça change pour CE bien — [n] » ; rien de nouveau : "
+                            + "« Rien de nouveau depuis le … » et une phrase sur ce qui reste en cours.",
+                            "   <h4>🏗️ Catalyseurs</h4> : un TABLEAU <table> de 5 lignes au plus, colonnes « Projet | Stade | Lien avec la parcelle | Horizon | Effet sur la valeur | "
+                            + "Fiabilité | Source » — Effet ↑ / ↓ / = ; Fiabilité recoupé / source unique / non vérifié ; Horizon en année ou « inconnu » ; Source [n] ou [Sn]. "
+                            + "Un même projet n'a qu'une ligne, même s'il est cité par plusieurs articles. Le contexte général (Mondial 2030, LGV…) n'y entre que s'il a un lien dit avec la parcelle.",
+                            ...(sigs.length ? ["   Les SIGNAUX [S…] (non vérifiés) n'entrent dans le tableau qu'avec « non vérifié » ; s'ils n'apportent rien, ignore-les."] : []),
+                            "   <h4>💰 Valeur</h4> : 2 à 4 puces — la valeur retenue face aux COMPARABLES [A…] (prix DEMANDÉS, en DH/m², avec la source ; la vente se conclut en général "
+                            + "en dessous) ; les INDICATIONS [I…] en une phrase au plus ; moins de 3 comparables : « comparables insuffisants », sans réévaluation ; puis CE QUI MANQUE "
+                            + "pour valider la valeur (ex. une vente notariée de la zone, la note de renseignements, le COS du plan d'aménagement).",
+                            "   <h4>⚠️ Risques</h4> : 2 à 4 puces, seulement ceux qui ont un indice dans les sources ou la fiche (emprise ou expropriation d'un tracé, zonage ou plan "
+                            + "d'aménagement défavorable, zone inondable ou servitude hydraulique, indivision, titre foncier, retard d'un projet) — chacun avec son indice [n] ; "
+                            + "un risque sans indice n'est pas listé.",
+                            "   <h4>🔭 Scénarios à 3–5 ans</h4> : 3 puces — Prudent · Central · Favorable — chacune « ce qui se passe (le DÉCLENCHEUR, tiré des catalyseurs) → effet "
+                            + "sur la valeur ». Aucun pourcentage ni prix inventé : un chiffre seulement s'il vient d'un comparable ou d'une source citée ; sinon reste qualitatif.",
+                            "   <h4>👁️ À surveiller</h4> : 2 à 3 signaux précis qui feraient changer le verdict (ex. « ouverture de l'enquête publique du plan d'aménagement de [commune] », "
+                            + "« appel d'offres de l'échangeur RN… ») — l'application les suivra.",
+                            "   <h4>✅ À faire</h4> : 3 actions concrètes au plus, avec QUI contacter (Agence urbaine de Marrakech, commune, conservation foncière, notaire…).",
+                            "   <h4>Sources</h4> : [n] média, date, lien — puis une ligne « Requêtes utilisées : » avec les requêtes web_search exactes.",
+                            "INTERDIT dans la note : les généralités sur l'immobilier marocain, les conseils génériques, un fait sans date ni source, un chiffre d'un autre type de bien "
+                            + "(villa bâtie, appartement) présenté comme le prix de cet actif, un projet présenté comme acquis alors qu'il est seulement annoncé.",
+                            "LECTURE SEULE : aucun propose_changes, aucun committer, aucun memory_writer. Écris « Source : Recherche Internet » en tête, en petit.");
                         return L.join('\n');
                     };
 
@@ -16192,12 +16250,15 @@
                         L.push('RÉPONDS UNIQUEMENT par ce JSON, un objet par source, raison en 12 mots au plus : {"d":[{"n":1,"v":"A","r":"…"},{"n":2,"v":"I","r":"…"}]}');
                         return L.join('\n');
                     };
+                    const _VERDICTS_IA = { a: 'A', accepter: 'A', accepte: 'A', acceptee: 'A', accept: 'A', oui: 'A', suivre: 'A', garder: 'A', i: 'I', ignorer: 'I', ignore: 'I', ignoree: 'I',
+                                           ecarter: 'I', ecartee: 'I', rejeter: 'I', reject: 'I', non: 'I', d: 'D', doute: 'D', douteux: 'D', incertain: 'D', 'peut-etre': 'D', unsure: 'D' };
                     const _lireVerdictsSources = (texte, n) => {
-                        const t = String(texte || '').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
                         const out = {};
-                        for (const b of (t.match(/\{[^{}]*\}/g) || [])) {
-                            try { const j = JSON.parse(b); const k = Number(j.n), v = String(j.v || '').trim().toUpperCase().charAt(0);
-                                  if (k >= 1 && k <= n && 'AID'.includes(v) && v && !(k in out)) out[k] = { v, r: String(j.r || '').slice(0, 120) }; } catch (_) { }
+                        for (const j of _objetsIA(texte)) {
+                            const k = Number(_champIA(j, ['n', 'num', 'id', 'i', 'numero', 'index', 'source']));
+                            const brut = String(_champIA(j, ['v', 'verdict', 'decision', 'décision', 'd', 'x']) || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                            const v = _VERDICTS_IA[brut] || _VERDICTS_IA[brut.split(/\W/)[0]];
+                            if (k >= 1 && k <= n && v && !(k in out)) out[k] = { v, r: String(_champIA(j, ['r', 'raison', 'reason', 'motif']) || '').trim().slice(0, 120) };
                         }
                         return out;
                     };
@@ -16207,7 +16268,9 @@
                         if (!props.length) { srcProp.ia = { encours: false, message: '🤖 Rien de nouveau à trier.', erreur: '' }; return; }
                         srcProp.ia = { encours: true, message: '', erreur: '' };
                         try {
-                            const v = _lireVerdictsSources(await _appelTriIA(_questionTriSources(srcProp.asset, srcProp.fiches, props, srcProp.lieux), 'veille_tri_sources'), props.length);
+                            const qS = _questionTriSources(srcProp.asset, srcProp.fiches, props, srcProp.lieux);
+                            let v = _lireVerdictsSources(await _appelTriIA(qS, 'veille_tri_sources'), props.length);
+                            if (Object.keys(v).length < Math.min(2, props.length)) v = _lireVerdictsSources(await _appelTriIA(qS + _RAPPEL_JSON, 'veille_tri_sources'), props.length);   // v37.171
                             if (Object.keys(v).length < Math.min(2, props.length)) throw new Error('réponse sans verdicts lisibles');
                             const verdicts = Object.entries(v).map(([k, x]) => ({ cle: props[Number(k) - 1].cle, verdict: x.v === 'A' ? 'accepter' : (x.v === 'I' ? 'ignorer' : 'doute'), raison: x.r }));
                             const d = await _spAppel({ action: 'decider_ia', verdicts });

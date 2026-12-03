@@ -30,6 +30,9 @@ v('A3. la longueur suit la question (« je viens de corriger » → 3 à 6 ligne
   /LA LONGUEUR SUIT LA QUESTION/.test(P) && /« je viens de corriger »/.test(P) && /SUIS LA CONVERSATION/.test(P) && /TERMINE par une seule question/.test(P));
 v('A5. « oui » à une proposition non simulée = lancer la simulation ; plus de « Souhaitez-vous que je simule ? »',
   /PAS DE « VOULEZ-VOUS QUE JE SIMULE \? »/.test(P) && /Ne réponds JAMAIS « aucune simulation n'était\s+en attente »/.test(P) && /ET qu'une simulation est en attente/.test(P));
+v('A6. v37.171 — les « TÂCHE — » de l\'appli : JSON seul, rien autour, et les règles de ton (§6) ne s\'y appliquent pas (sinon « Tri par l\'IA impossible »)',
+  /LES « TÂCHE — » DE L'APPLI : JSON SEUL/.test(P) && /réponds UNIQUEMENT par le JSON demandé/.test(P) && /ne s'appliquent PAS à ces tâches/.test(P)
+  && P.indexOf('LES « TÂCHE — »') < P.indexOf('═══ 6. TON'));
 v('A4. le format HTML et l\'exactitude restent (pas de Markdown, n\'invente jamais un chiffre)', /FORMAT HTML BRUT OBLIGATOIRE/.test(P) && /N'invente jamais un chiffre/.test(P));
 
 /* ── B. Le filet de l'appli ── */
