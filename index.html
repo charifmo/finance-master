@@ -9886,8 +9886,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.171 Une vraie note d'analyste";
+                    const CURRENT_VERSION = "37.172 Un analyste foncier dédié";
                     const CHANGELOG = [
+        { version: "37.172 Un analyste foncier dédié", date: "2026-12-03", changes: [
+            "🧠 « Sélection par pertinence indisponible (réponse sans notes lisibles) » ET « L'agent a répondu sans contenu exploitable » : les demandes de la veille partaient avec toutes les consignes du CFO budgétaire (ton de conversation, « recherche web en dernier recours »…) et TOUT votre budget en contexte. L'agent s'y perdait ou échouait. La veille a maintenant ses propres consignes — un analyste foncier, sans le budget — servies par le serveur : un simple git pull suffit, rien à refaire dans n8n.",
+            "🔁 Si l'agent échoue quand même, la note est relancée une fois sur une conversation neuve (sans les longues analyses précédentes), et la carte affiche la VRAIE cause renvoyée par n8n au lieu de « sans contenu exploitable ». Pareil pour le tri : « l'agent n'a rien répondu : … » avec la cause.",
+        ] },
         { version: "37.171 Une vraie note d'analyste", date: "2026-12-03", changes: [
             "🧭 « JE VEUX REVOIR LA COPIE DE CETTE RECHERCHE POUR QUE CE SOIT UNE VRAIE INTELLIGENCE, MIEUX QUE DES RECHERCHES PERSO SUR INTERNET » — l'Intelligence Marché ne résume plus la presse : elle rend une NOTE D'ANALYSTE. Verdict avec le sens (↑ = ↓ ?), la raison et la confiance ; ce qui a changé depuis la note précédente ; un tableau des catalyseurs — chaque projet avec son stade réel (annoncé, à l'étude, budgété, appel d'offres, en chantier, livré), son lien avec la parcelle, son horizon, son effet et sa fiabilité (recoupé par plusieurs sources, source unique, non vérifié) ; la valeur face aux comparables et ce qui manque pour la valider ; les risques qui ont un indice (emprise, zonage, zone inondable, indivision) ; trois scénarios à 3–5 ans avec leur déclencheur, sans chiffre inventé ; ce qu'il faut surveiller ; et qui contacter.",
             "🤖 « Tri par l'IA impossible — réponse sans verdicts lisibles » : depuis les nouvelles consignes de ton, l'agent répondait parfois en phrases au lieu du JSON demandé. Les tâches de l'appli (« TÂCHE — ») sont maintenant exemptées de ces règles : JSON seul. L'appli lit aussi les réponses imparfaites (bloc de code, guillemets typographiques, « accepter / écarter » en toutes lettres, simple liste « [1] A — … ») et, si rien n'est lisible, relance une fois avec un rappel.",
@@ -15723,10 +15727,16 @@
                                 const res = await fetch(MARKET_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ac ? ac.signal : undefined,
                                     body: JSON.stringify({ session_id: (prefixe || 'veille_tri') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), source: 'veille_tri', question }) });
                                 if (!res.ok) throw new Error('HTTP ' + res.status);
-                                return _lireReponseCFO(await res.text()).html;
+                                const brut = await res.text();
+                                //  v37.172 : l'agent a échoué (n8n renvoie html vide + erreur) → on dit SA cause, pas « réponse sans notes lisibles »
+                                let jr = null; try { jr = JSON.parse(brut); } catch (_) { jr = null; }
+                                if (jr && typeof jr === 'object' && !String(jr.html || jr.output || jr.response || jr.text || '').trim())
+                                    { const ex = new Error("l'agent n'a rien répondu" + (jr.erreur ? ' : ' + String(jr.erreur).slice(0, 160) : '')); ex.agent = true; throw ex; }
+                                return _lireReponseCFO(brut).html;
                             } catch (e) {
                                 derniere = e;
                                 if (e && e.name === 'AbortError') throw e;   // 2 min sans réponse : inutile d'attendre 2 min de plus
+                                if (e && e.agent && essai > 0) throw e;
                                 if (essai === 0) await new Promise(r => setTimeout(r, 2500));
                             } finally { if (minut) clearTimeout(minut); }
                         }
@@ -15927,26 +15937,25 @@
                         const presse = await verifierPresseIA(a, fiches, presse0, 'veille_tri_' + id);
                         _majIntel(id, { etape: 'web', contexte: Object.assign({}, contexte, { presse }) });
                         try {
-                            const res = await fetch(MARKET_WEBHOOK, {
-                                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    session_id: 'market_intel_' + id,
-                                    question: _questionMarketIntel(a, fiches, memoireOk, presse),
-                                })
-                            });
-                            if (!res.ok) throw new Error('HTTP ' + res.status);
-                            const raw = await res.text();
-                            let html = '';
-                            try {
-                                const j = JSON.parse(raw);
-                                html = j.html || j.output || j.response || j.message || j.text || '';
-                                // Le workflow a répondu, mais sans contenu : inutile de déverser le JSON
-                                // brut dans la bulle, on le dit franchement.
-                                if (!html) {
-                                    _majIntel(id, { error: "L'agent a répondu sans contenu exploitable (aucun champ html / output / response). Vérifie que le workflow n8n « finance-cfo-web » renvoie bien la réponse de l'IA." });
-                                    return;
-                                }
-                            } catch (_) { html = raw; }
+                            //  v37.172 : si l'agent échoue (html vide), un 2e essai part sur une session NEUVE — sans l'historique des analyses
+                            //  précédentes, dont les longues questions peuvent suffire à le faire échouer
+                            const question = _questionMarketIntel(a, fiches, memoireOk, presse);
+                            let html = '', cause = '';
+                            for (let essai = 0; essai < 2 && !html; essai++) {
+                                const res = await fetch(MARKET_WEBHOOK, {
+                                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ session_id: 'market_intel_' + id + (essai ? '_' + Date.now().toString(36) : ''), question })
+                                });
+                                if (!res.ok) throw new Error('HTTP ' + res.status);
+                                const raw = await res.text();
+                                let j = null; try { j = JSON.parse(raw); } catch (_) { j = null; }
+                                if (j && typeof j === 'object') { html = j.html || j.output || j.response || j.message || j.text || ''; if (!html) cause = j.erreur ? String(j.erreur).slice(0, 300) : cause; }
+                                else html = raw;
+                            }
+                            if (!html) {
+                                _majIntel(id, { error: "L'agent n'a pas produit sa note (2 essais)" + (cause ? ' — cause : ' + cause : " — aucune cause renvoyée par n8n : ouvrez l'exécution « finance-cfo-web » dans n8n") + '. Réessayez dans un instant.' });
+                                return;
+                            }
                             const propre = _lierSources(_sanitizeHtml(html), presse && presse.articles);   // v37.124 : sources cliquables
                             _majIntel(id, { html: propre || '<p>Aucune information trouvée pour cette zone.</p>',
                                             at: new Date().toLocaleString('fr-FR') });

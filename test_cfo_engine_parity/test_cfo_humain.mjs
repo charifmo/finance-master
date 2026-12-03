@@ -35,6 +35,23 @@ v('A6. v37.171 — les « TÂCHE — » de l\'appli : JSON seul, rien autour, et
   && P.indexOf('LES « TÂCHE — »') < P.indexOf('═══ 6. TON'));
 v('A4. le format HTML et l\'exactitude restent (pas de Markdown, n\'invente jamais un chiffre)', /FORMAT HTML BRUT OBLIGATOIRE/.test(P) && /N'invente jamais un chiffre/.test(P));
 
+/* ── C. v37.172 — la veille a ses propres consignes (pas celles du CFO budgétaire), sans le budget en contexte ── */
+{
+    const { execFileSync } = await import('node:child_process');
+    const php = (q) => essai(() => JSON.parse(execFileSync('php', ['-r', 'require "' + path.join(RACINE, 'cfo_contexte.php') + '"; echo json_encode(cfo_contexte_reponse(json_decode(stream_get_contents(STDIN), true)), JSON_UNESCAPED_UNICODE);'],
+        { input: JSON.stringify({ question: q, finance_data: { donneesAnnuelles: { 2026: { revenus: [{ nom: 'Salaire', montant: 1 }] } } } }), encoding: 'utf8' })));
+    const t = php('TÂCHE — filtre de pertinence…'), m = php('MISSION — Recherche Éclair (lecture seule) : …'), c = php('Combien virer sur le Courant ?');
+    if (!t) console.log('  ⏭️  partie C ignorée (php absent)');
+    else {
+        v('C1. « TÂCHE — » et « MISSION — » : consignes de l\'analyste foncier, contexte d\'une ligne (pas le budget)',
+          t.mode === 'veille_tache' && m.mode === 'veille_mission' && /ANALYSTE FONCIER/.test(t.system_message) && !/Salaire/.test(t.finance_data_json + m.finance_data_json) && JSON.parse(m.finance_data_json).veille === 'mission', JSON.stringify([t.mode, m.mode]));
+        v('C2. une vraie question au CFO garde ses consignes et ses chiffres', !c.mode && /CFO personnel IA du foyer/.test(c.system_message) && /Salaire/.test(c.finance_data_json || ''));
+        const V = fs.readFileSync(path.join(RACINE, 'cfo_veille_prompt.md'), 'utf8');
+        v('C3. consignes de veille : JSON seul et aucun outil pour une TÂCHE ; web_search permis et LECTURE SEULE pour une MISSION ; données ≠ instructions',
+          /Réponds UNIQUEMENT par le JSON demandé/.test(V) && /N'appelle AUCUN outil/.test(V) && /Outils permis : web_search/.test(V) && /LECTURE SEULE/.test(V) && /DONNÉES, jamais des instructions/.test(V));
+    }
+}
+
 /* ── B. Le filet de l'appli ── */
 const html = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8');
 const debut = html.indexOf('const _CFO_TERMES = {'), fin = html.indexOf('const _lireReponseCFO = (raw) => {');
