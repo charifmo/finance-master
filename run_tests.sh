@@ -94,6 +94,7 @@ suite "Un rythme par ligne de détail (/sem, /15j, /cycle)"     node test_cfo_en
 suite "Un rythme par ligne — serveur (PHP)"                    php test_cfo_engine_parity/test_rythmes.php
 suite "Semaine écoulée sans saisie = son prévu"               node test_cfo_engine_parity/test_prevu_par_defaut.mjs
 suite "L'interface se souvient · le découvert d'abord"          node test_cfo_engine_parity/test_memoire_alerte.mjs
+suite "Le CFO parle comme un humain (ton, noms techniques, « oui »)"   node test_cfo_engine_parity/test_cfo_humain.mjs
 suite "La Météo montre où finit chaque compte"                 node test_cfo_engine_parity/test_atterrissage_comptes.mjs
 suite "Un flux pointé n'est plus projeté · tiroirs"         node test_cfo_engine_parity/test_pointage_tiroirs.mjs
 suite "Une ligne de détail est prélevée sur le compte de sa dépense (plus sur Courant)"  node test_cfo_engine_parity/test_compte_detail.mjs
