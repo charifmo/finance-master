@@ -671,6 +671,8 @@ try {
           && d4.nouveautes && d4.nouveautes.disponible === true && /^\d{4}-\d{2}-\d{2}T/.test(d4.nouveautes.depuis || '') && (d4.articles || []).length > 0 && (d4.articles || []).every(x => x.statut === 'deja_connu')
           && sig4.statut === 'mise_a_jour' && sig77.statut === 'deja_connu',
           JSON.stringify({ n3: d3.nouveautes, n4: d4.nouveautes, a4: (d4.articles || []).map(x => x.statut), sig4 }));
+        v('  → v37.169 (vrai serveur) : la revue dit combien d\'articles sont neufs depuis l\'analyse précédente (0 à la 1re, un nombre ensuite)',
+          (d3.memoire || {}).neufs === 0 && Number.isInteger((d4.memoire || {}).neufs), JSON.stringify([d3.memoire, d4.memoire]));
         //  v37.142 — LES SOURCES PROPOSÉES, à l'écran (vrai serveur, base SQLite de la collecte) : rien d'activé d'office, vous décidez
         const dx = async (corps) => { const r = await fetch(BASE3 + 'cfo_veille_decouvertes.php', corps ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(corps) } : {});
                                       const t = await r.text(); let d = null; try { d = JSON.parse(t); } catch (_) {} return { code: r.status, d, t }; };

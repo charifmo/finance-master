@@ -139,6 +139,19 @@ $retenus = cfo_vp_selection($articles, $t['lieux'], $t['sujets'], $cfg);
 //  l'appli les fait noter par l'IA et ne garde que ceux qui comptent pour CE bien (repli : « articles », le tri habituel)
 $maxC = max((int)($cfg['max_articles'] ?? 20), min(80, (int)($cfg['max_candidats'] ?? 50)));
 $candidats = cfo_vp_selection($articles, $t['lieux'], $t['sujets'], ['max_articles' => $maxC, 'quota_zone' => (int)round($maxC * 0.4), 'large' => true] + $cfg);
+//  v37.169 — « LA RECHERCHE TOUJOURS NON EFFICACE, AUCUN RÉSULTAT » : les 50 candidats étaient choisis au score seul ; les mêmes articles
+//  connus (ils nomment le lieu, +5) reprenaient les places chaque jour, et ce que la collecte venait de trouver n'arrivait jamais jusqu'à
+//  l'IA. Les articles vus pour la PREMIÈRE fois depuis la revue précédente ont maintenant leurs places (la moitié au plus, les meilleurs
+//  d'abord, jusqu'à 12 histoires de la zone) ; le reste des places aux autres, comme avant.
+$frais_vus = 0;
+if ($rvV && $pdoV && $rvV['depuis'] !== null) {
+    try {
+        $premA = vc_premieres_vues($pdoV, $rvV['bien'], array_column($articles, 'url'));
+        $neufs = array_values(array_filter($articles, fn($a) => ($premA[(string)$a['url']] ?? PHP_INT_MAX) > $rvV['depuis']));
+        $frais_vus = count($neufs);
+        $candidats = cfo_vp_candidats_neufs($candidats, $neufs, $t['lieux'], $t['sujets'], $cfg, $maxC);
+    } catch (Throwable $e) { error_log('veille : candidats neufs — ' . $e->getMessage()); }
+}
 if ($fMem) {
     $brut = [];
     foreach ($articles as $a) $brut[(string)$a['url']] = $a;
@@ -175,7 +188,7 @@ vp_sortie([
     'annonces' => $annonces,
     'signaux' => $signaux,
     'nouveautes' => $nouveautes,
-    'memoire' => ['articles' => count($memoire), 'frais' => $frais],
+    'memoire' => ['articles' => count($memoire), 'frais' => $frais, 'neufs' => $frais_vus],
     'collecte' => $collecte,
     'brave' => $braveInfo,
     'lus' => count($articles),

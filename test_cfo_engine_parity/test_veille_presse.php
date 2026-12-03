@@ -384,7 +384,28 @@ $ouL = '("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم
 $web = array_values(array_filter($R, fn($r) => !empty($r['groupe'])));
 $parGroupe = []; foreach ($web as $r) $parGroupe[$r['groupe']][] = $r['canal'];
 v('réseaux sociaux, forums, annonces : chacun cherché par Bing (web) ET DuckDuckGo',
-  ($parGroupe['reseau'] ?? []) === ['bing_web', 'ddg'] && ($parGroupe['forum'] ?? []) === ['bing_web', 'ddg'] && ($parGroupe['annonces'] ?? []) === ['bing_web', 'ddg'], $j($parGroupe));
+  ($parGroupe['reseau'] ?? []) === ['bing_web', 'ddg'] && ($parGroupe['forum'] ?? []) === ['bing_web', 'ddg'] && ($parGroupe['annonces'] ?? []) === ['bing_web', 'ddg', 'bing_web', 'ddg'], $j($parGroupe));
+//  v37.169 — « aucun prix observé » : les portails n'écrivent presque jamais la commune ; les terrains de Marrakech par l'axe du bien, en plus
+$axe = array_values(array_filter($web, fn($r) => $r['groupe'] === 'annonces' && !empty($r['axe'])));
+v('v37.169 : annonces — en plus du lieu exigé, « terrain Marrakech » par l\'axe du bien (RN9, route de…), sans exiger la commune',
+  count($axe) === 2 && str_ends_with($axe[0]['q'], ') terrain Marrakech RN9') && str_contains($axe[0]['q'], 'site:avito.ma') && !str_contains($axe[0]['q'], 'Ouahat'), $j($axe));
+$axe2 = array_values(array_filter(cfo_vp_requetes($cfg, $lieux, array_merge(['route de Casablanca'], $sujets)), fn($r) => ($r['groupe'] ?? '') === 'annonces' && !empty($r['axe'])));
+v('  → « route de Casablanca » (lue dans la fiche) rejoint l\'axe : ("route de Casablanca" OR RN9)', str_ends_with($axe2[0]['q'] ?? '', 'terrain Marrakech ("route de Casablanca" OR RN9)'), $j($axe2));
+//  v37.169 — les NOUVEAUX d'abord parmi les candidats : les 50 places allaient aux mêmes articles connus chaque jour
+$vieux = array_map(fn($i) => ['titre' => "Ouahat Sidi Brahim : session ordinaire numéro $i du conseil", 'extrait' => '', 'url' => "https://vieux.ma/$i", 'source' => 'Vieux',
+                               'domaine' => 'vieux.ma', 'portee' => 'locale', 'ts' => time() - 20 * 86400, 'specifique' => true], range(1, 60));
+$neufsT = [['titre' => 'Ouahat Sidi Brahim : lancement du lotissement de la gare', 'extrait' => '', 'url' => 'https://neuf.ma/1', 'source' => 'Neuf', 'domaine' => 'neuf.ma', 'portee' => 'locale', 'ts' => time() - 3600, 'specifique' => false],
+           ['titre' => 'Marrakech : le tracé de la LGV précisé au nord de la ville', 'extrait' => '', 'url' => 'https://neuf.ma/2', 'source' => 'Neuf', 'domaine' => 'neuf.ma', 'portee' => 'nationale', 'ts' => time() - 7200, 'specifique' => false],
+           ['titre' => 'Casablanca : un nouveau centre commercial', 'extrait' => '', 'url' => 'https://neuf.ma/3', 'source' => 'Neuf', 'domaine' => 'neuf.ma', 'portee' => 'nationale', 'ts' => time() - 7200, 'specifique' => false]];
+$candT = cfo_vp_selection(array_merge($vieux, $neufsT), $lieux, $sujets, ['max_articles' => 50, 'quota_zone' => 20, 'large' => true] + $cfg);
+$avecNeufs = cfo_vp_candidats_neufs($candT, $neufsT, $lieux, $sujets, $cfg, 50);
+$urlsN = array_column($avecNeufs, 'url');
+v('v37.169 : les articles NOUVEAUX passent en tête des 50 candidats (le lieu, la LGV de la zone) ; l\'hors-sujet reste dehors ; 50 au plus, sans doublon',
+  array_slice($urlsN, 0, 2) === ['https://neuf.ma/1', 'https://neuf.ma/2'] && !in_array('https://neuf.ma/3', $urlsN, true) && count($urlsN) === 50 && count(array_unique($urlsN)) === 50
+  && !empty($avecNeufs[0]['neuf']) && cfo_vp_candidats_neufs($candT, [], $lieux, $sujets, $cfg, 50) === $candT, $j(array_slice($urlsN, 0, 4)));
+$an = cfo_vp_annonces([['titre' => 'Terrain titré 2 ha à vendre route de Casablanca', 'extrait' => 'Marrakech, 300 DH/m², façade route', 'url' => 'https://www.avito.ma/fr/marrakech/terrains/terrain_2ha_12345.htm',
+                        'source' => 'Avito', 'domaine' => 'avito.ma', 'portee' => 'annonces', 'ts' => null]], $lieux);
+v('  → une telle annonce (sans la commune) est lue : terrain de Marrakech, 300 DH/m², 2 ha', count($an) === 1 && $an[0]['prix_m2'] === 300 && $an[0]['surface_m2'] === 20000 && $an[0]['lieu'] === null && $an[0]['marrakech'] === true, $j($an));
 $rs = array_values(array_filter($web, fn($r) => $r['groupe'] === 'reseau'));
 v('  → réseaux sociaux : (site:facebook.com OR site:instagram.com OR site:youtube.com) + les lieux des deux langues, exigés',
   ($rs[0]['q'] ?? '') === '(site:facebook.com OR site:instagram.com OR site:youtube.com) ' . $ouL && $rs[0]['specifique'] && $rs[0]['type'] === 'moteur', $j($rs[0] ?? null));
