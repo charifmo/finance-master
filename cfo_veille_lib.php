@@ -252,6 +252,14 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
             foreach (array_chunk($doms, 8) as $paquet) {
                 $q = '(' . implode(' OR ', array_map(fn($d) => 'site:' . $d, $paquet)) . ') ' . $ou;
                 foreach ($webs as $m) $webGroupes[] = $web($m, $q, CFO_VP_NOMS_PORTEES[$pt], ['groupe' => $pt, 'media' => ucfirst(CFO_VP_NOMS_PORTEES[$pt]) . ' (' . implode(', ', $paquet) . ')', 'domaine' => 'groupe:' . $pt . ':' . $paquet[0]]);
+                //  v37.169 — « AUCUN PRIX OBSERVÉ » : une annonce de terrain n'écrit presque jamais le nom de la commune (« Terrain 2 ha route de
+                //  Casablanca, Marrakech ») ; exiger le lieu ne rendait RIEN. Les terrains de Marrakech par l'axe du bien (route, RN), en plus :
+                //  le circuit des annonces trie ensuite (terrains seuls, prix extraits, comparables ou simples indications selon la surface).
+                if ($pt === 'annonces') {
+                    $axes = array_values(array_filter($suj['fr'], fn($x) => (bool)preg_match('/^(rn\s?\d{1,3}|route d)/i', cfo_vp_norm($x))));
+                    $qa = '(' . implode(' OR ', array_map(fn($d) => 'site:' . $d, $paquet)) . ') terrain Marrakech' . ($axes ? ' ' . cfo_vp_ou($axes) : '');
+                    foreach ($webs as $m) $webGroupes[] = $web($m, $qa, 'annonces · terrains de l\'axe', ['groupe' => $pt, 'media' => ucfirst(CFO_VP_NOMS_PORTEES[$pt]) . ' (' . implode(', ', $paquet) . ')', 'domaine' => 'groupe:' . $pt . ':' . $paquet[0], 'axe' => true]);
+                }
             }
             //  v37.166 — une page ou un groupe PRÉCIS (la page Facebook de la commune) : ses publications ne répètent pas le nom de la commune —
             //  exiger le lieu en écartait presque tout (6 trouvées, 0 gardée). La page seule ; ses publications comptent comme nommant le lieu.
@@ -501,6 +509,19 @@ function cfo_vp_selection(array $articles, array $lieux, array $sujets, array $c
     return array_map(function ($a) { unset($a['ts'], $a['specifique']); return $a; }, $pris);
 }
 
+
+/**
+ * v37.169 — LES NOUVEAUX D'ABORD : parmi les $max candidats que l'IA note, la moitié au plus est réservée aux articles vus pour la
+ * première fois depuis la revue précédente ($neufs), choisis par cfo_vp_selection (large, jusqu'à 12 histoires de la zone) ; les autres
+ * places, aux candidats habituels (sans doublon). Aucun neuf retenu : les candidats habituels, inchangés.
+ */
+function cfo_vp_candidats_neufs(array $candidats, array $neufs, array $lieux, array $sujets, array $cfg, int $max, ?int $maintenant = null): array {
+    if (!$neufs) return $candidats;
+    $nc = cfo_vp_selection($neufs, $lieux, $sujets, ['max_articles' => intdiv($max, 2), 'quota_zone' => intdiv($max, 4), 'max_evenements_zone' => 12, 'large' => true] + $cfg, $maintenant);
+    if (!$nc) return $candidats;
+    $pris = array_flip(array_map('strval', array_column($nc, 'url')));
+    return array_slice(array_merge(array_map(fn($a) => $a + ['neuf' => true], $nc), array_values(array_filter($candidats, fn($c) => !isset($pris[(string)$c['url']])))), 0, $max);
+}
 
 /**
  * v37.139 — LES AUTRES ORTHOGRAPHES ARABES d'un lieu : la hamza des prénoms qui forment les noms de lieux (« ابراهيم » / « إبراهيم »,
@@ -1086,6 +1107,7 @@ function cfo_vp_est_flux(string $corps): bool {
 /** Le nom d'une porte, pour l'écran : le moteur, ou la page du journal. */
 function cfo_vp_nom_canal(array $r): string {
     $n = ['recherche' => 'page de recherche du site', 'accueil' => "page d'accueil"][$r['canal'] ?? ''] ?? (string)($r['nom'] ?? '');
+    if (!empty($r['axe'])) return $n . ' (terrains de l’axe)';   // v37.169
     return str_contains((string)($r['libelle'] ?? ''), 'autre orthographe') ? $n . ' (autre orthographe)' : $n;   // v37.139
 }
 
