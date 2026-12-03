@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.45"></script>
-    <script src="sante_import.js?v=1.45"></script>
-    <script src="sante_samsung.js?v=1.45"></script>
-    <script src="sante_protocole.js?v=1.45"></script>
+    <script src="sante_calculs.js?v=1.46"></script>
+    <script src="sante_import.js?v=1.46"></script>
+    <script src="sante_samsung.js?v=1.46"></script>
+    <script src="sante_protocole.js?v=1.46"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -893,10 +893,10 @@
                     <p class="flex flex-wrap items-baseline gap-x-3 pt-2 text-xs"><b class="text-slate-700">{{ g.titre }}</b><span class="text-slate-500 tabnum">{{ g.resume }}</span></p>
                 <ul class="space-y-1.5">
                     <li v-for="s in g.seances" :key="s.id" data-seance :data-id="s.id" class="rounded-xl border bg-white transition-colors" :class="seancesVue.ouverte === s.id ? 'border-emerald-300 shadow-sm' : 'border-slate-100 hover:border-emerald-200'">
-                        <button type="button" class="w-full text-left p-2.5 flex items-center gap-3" @click="seancesVue.ouverte = seancesVue.ouverte === s.id ? null : s.id">
+                        <button type="button" class="w-full text-left p-2.5 flex flex-wrap md:flex-nowrap items-center gap-x-3 gap-y-1.5" @click="seancesVue.ouverte = seancesVue.ouverte === s.id ? null : s.id">
                             <span class="w-10 h-10 rounded-xl grid place-items-center text-xl shrink-0" :style="{ background: styleSeance(s).fond }">{{ styleSeance(s).icone }}</span>
-                            <span class="min-w-0 w-36 shrink-0"><b class="text-sm block truncate">{{ s.nom }}</b><span class="text-[11px] text-slate-500">{{ dateLisible(s.date) }}{{ s.heure ? ' · ' + s.heure : '' }}</span></span>
-                            <span class="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-5 gap-x-4 gap-y-0.5 text-sm tabnum" data-seance-resume>
+                            <span class="min-w-0 flex-1 md:flex-none md:w-36 md:shrink-0"><b class="text-sm block truncate">{{ s.nom }}</b><span class="text-[11px] text-slate-500">{{ dateLisible(s.date) }}{{ s.heure ? ' · ' + s.heure : '' }}</span></span>
+                            <span class="order-last md:order-none basis-full md:basis-auto flex-1 min-w-0 grid grid-cols-3 md:grid-cols-5 gap-x-3 gap-y-0.5 text-sm tabnum whitespace-nowrap" data-seance-resume>
                                 <span><b>{{ dureeLisible(s.duree_s) }}</b></span>
                                 <span><template v-if="s.distance_m"><b>{{ fmt2(s.distance_m / 1000) }}</b> km</template></span>
                                 <span class="text-slate-600"><template v-if="kpiSeance(s).vitesse">{{ fmt1(kpiSeance(s).vitesse) }} km/h</template></span>
@@ -914,7 +914,7 @@
                             <!-- v1.45 — l'en-tête et les six grandes tuiles, comme Samsung Health (moyennes sur le TEMPS D'ENTRAÎNEMENT) -->
                             <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-1" data-seance-entete>
                                 <p v-if="s.distance_m" class="text-slate-500 text-sm"><b class="text-3xl font-black text-slate-900 tabnum">{{ fmt2(s.distance_m / 1000) }}</b> km <span v-if="s.distance_src === 'gps'" class="ml-1 rounded-full px-1.5 text-[10px] font-bold align-middle" :class="BADGES_SRC.gps[1]">{{ BADGES_SRC.gps[0] }}</span></p>
-                                <p class="text-xs text-slate-500">{{ dateLisible(s.date) }}{{ s.heure ? ' · ' + s.heure : '' }}<span v-if="s.appareil"> · {{ s.appareil === 'montre' ? '⌚ montre' : s.appareil === 'telephone' ? '📱 téléphone seul' : 'autre appareil' }}</span></p>
+                                <p class="text-xs text-slate-500">{{ dateLisible(s.date) }}{{ s.heure ? ' · ' + s.heure : '' }}<span v-if="s.appareil"> · {{ appareilSeance(s) }}</span></p>
                             </div>
                             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2" data-seance-tuiles>
                                 <div v-for="t in k.tuiles" :key="t.id" class="rounded-xl p-2.5" :class="t.fond || 'bg-slate-50'" :data-tuile="t.id"
@@ -942,7 +942,14 @@
                                 <ul class="mt-1 space-y-0.5 list-disc pl-5 text-slate-600"><li v-for="c in s.controles" :key="c.code" :data-controle="c.code">{{ c.texte }}</li></ul>
                             </div>
                             <p v-else-if="s.mesures_v" class="text-[11px] text-emerald-700" data-seance-controles>🔎 Vérifiée : durée, distance, vitesse, calories et pas cohérents entre eux.</p>
-                            <p class="text-[11px] text-slate-400" data-seance-source>Source : {{ s.source === 'pont' ? 'Health Connect (Pont Santé)' : 'export Samsung Health' }}{{ s.appli ? ' · ' + (NOMS_APPLIS[s.appli] || s.appli) : '' }}<span v-if="!s.distance_m && !s.pas && !s.kcal"> — distance, pas et calories absents : autorisez « Distance », « Pas », « Calories » dans Health Connect puis « Récupérer tout l’historique »</span></p>
+                            <p class="text-[11px] text-slate-400" data-seance-source>Source : {{ s.source === 'pont' ? 'Health Connect (Pont Santé)' : 'export Samsung Health' }}{{ s.appli ? ' · ' + (NOMS_APPLIS[s.appli] || s.appli) : '' }}<span v-if="!s.distance_m && !s.pas && !s.kcal && !s.inventaire_hc"> — distance, pas et calories absents : installez le Pont 2.2 (il dit ce que Health Connect contient pour la séance), puis « Synchroniser maintenant »</span></p>
+                            <!-- v1.46 — ce que Health Connect contient VRAIMENT pour la séance (Pont 2.2) : on voit qui manque, et pourquoi -->
+                            <details v-if="s.inventaire_hc" class="rounded-xl border p-2.5 text-xs" :class="s.lecture_partielle ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'" :open="s.lecture_partielle || (!s.distance_m && !s.parcours_n)" data-seance-inventaire>
+                                <summary class="cursor-pointer font-black text-slate-700">🔬 Ce que Health Connect contient pour cette séance<span v-if="s.lecture_partielle" class="text-amber-800"> — lecture incomplète, refaite à la prochaine synchro (rien n’est effacé)</span></summary>
+                                <div class="mt-1.5 space-y-0.5"><p v-for="(l, i) in s.inventaire_hc" :key="i" class="flex gap-2" :class="l[0].startsWith('⚠️') ? 'text-amber-900' : ''"><span class="w-36 shrink-0 text-slate-500">{{ l[0] }}</span><span class="min-w-0">{{ l[1] }}</span></p></div>
+                            </details>
+                            <p v-if="!s.parcours_n && (s.distance_src === 'pas' || !s.distance_m)" class="text-[11px] text-slate-600 bg-slate-50 rounded-lg px-2 py-1.5" data-seance-conseil-zip>
+                                💡 Samsung Health n’a pas transmis à Health Connect le détail de cette séance (carte, vitesse, tours). Pour l’avoir : Samsung Health → ☰ → Paramètres → <b>Télécharger les données personnelles</b>, puis importez le .zip dans « Synchro &amp; imports » : la séance y est complète (distance, calories, vitesse, FC, temps par km).</p>
                             <!-- v1.43 — le parcours GPS (rangé à part sur le serveur, chargé à l'ouverture) et le profil d'altitude -->
                             <div v-if="s.parcours_n" class="grid md:grid-cols-2 gap-3" data-seance-parcours>
                                 <div class="rounded-xl border border-slate-100 p-2">
@@ -1263,7 +1270,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.45';
+        const VERSION = '1.46';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -2161,36 +2168,43 @@ createApp({
             const kcalH = s.kcal && ta ? s.kcal / ta * 3600 : null, pasVrais = s.pas && !s.pas_estime;
             const cadence = s.cadence_moy || (pasVrais && ta ? Math.round(s.pas / ta * 60) : null), cadenceMax = s.cadence_max || null;
             const foulee = pasVrais && s.distance_m ? s.distance_m / s.pas * 100 : null;
-            const gps = (k) => s[k + '_src'] === 'gps' ? 'gps' : null;
+            const gps = (k) => s[k + '_src'] === 'gps' ? 'gps' : s[k + '_src'] === 'pas' ? 'estime' : null;
+            const estD = s.distance_src === 'pas' ? 'estime' : null, actif = s.duree_active_s > 0 && s.duree_active_s <= tot;   // v1.46
             const L = (label, valeur, badge, id) => valeur == null || valeur === '' ? null : { label, valeur, badge: badge || null, id: id || null };
             const typeKcal = s.kcal_estime ? '' : s.kcal_type === 'seance' ? ' (séance Samsung)' : s.kcal_type ? ' (' + s.kcal_type + ', Samsung)' : '';
             const sections = [
-                { id: 'duree', titre: '⏱️ Durée', lignes: [L('Durée d’entraînement', dureeLisible(ta), gps('duree_active')), pauses ? L('Durée totale', dureeLisible(tot)) : null, pauses ? L('Pauses / arrêts', dureeLisible(pauses, true)) : null] },
-                { id: 'distance', titre: '📏 Distance', lignes: [km ? L('Distance', fmt2(km) + ' km', gps('distance')) : null, s.distance_gps_m && s.distance_src !== 'gps' ? L('Parcours GPS', fmt2(s.distance_gps_m / 1000) + ' km') : null] },
+                { id: 'duree', titre: '⏱️ Durée', lignes: [L(actif ? 'Durée d’entraînement' : 'Durée (pauses non transmises)', dureeLisible(ta), gps('duree_active')), pauses ? L('Durée totale', dureeLisible(tot)) : null, pauses ? L('Pauses / arrêts', dureeLisible(pauses, true)) : null] },
+                { id: 'distance', titre: '📏 Distance', lignes: [km ? L('Distance', (estD ? '≈ ' : '') + fmt2(km) + ' km', gps('distance')) : null, s.distance_gps_m && s.distance_src !== 'gps' ? L('Parcours GPS', fmt2(s.distance_gps_m / 1000) + ' km') : null] },
                 { id: 'calories', titre: '🔥 Calories', lignes: [s.kcal ? L('Calories' + typeKcal, (s.kcal_estime ? '≈ ' : '') + fmt(s.kcal) + ' kcal', s.kcal_estime ? 'estime' : null) : null, kcalH ? L('Dépense', fmt(kcalH) + ' kcal/h') : null] },
                 { id: 'pas', titre: '👣 Pas', lignes: [s.pas ? L('Pas', (s.pas_estime ? '≈ ' : '') + fmt(s.pas), s.pas_estime ? 'estime' : null) : null, foulee ? L('Longueur de pas', fmt(foulee) + ' cm') : null] },
-                { id: 'vitesse', titre: '🏃 Vitesse', lignes: [vitesse ? L('Vitesse moyenne', fmt1(vitesse) + ' km/h') : null, s.vitesse_max_kmh ? L('Vitesse max', fmt1(s.vitesse_max_kmh) + ' km/h', s.vitesse_max_recu ? 'corrige' : gps('vitesse_max')) : null] },
-                { id: 'rythme', titre: '⏲️ Rythme', lignes: [allureMoy ? L('Rythme moyen', allureMoy + ' /km') : null, allureMax ? L('Rythme max', allureMax + ' /km', s.vitesse_max_recu ? 'corrige' : gps('vitesse_max')) : null] },
+                { id: 'vitesse', titre: '🏃 Vitesse', lignes: [vitesse ? L('Vitesse moyenne', (estD ? '≈ ' : '') + fmt1(vitesse) + ' km/h', estD) : null, s.vitesse_max_kmh ? L('Vitesse max', fmt1(s.vitesse_max_kmh) + ' km/h', s.vitesse_max_recu ? 'corrige' : gps('vitesse_max')) : null] },
+                { id: 'rythme', titre: '⏲️ Rythme', lignes: [allureMoy ? L('Rythme moyen', (estD ? '≈ ' : '') + allureMoy + ' /km', estD) : null, allureMax ? L('Rythme max', allureMax + ' /km', s.vitesse_max_recu ? 'corrige' : gps('vitesse_max')) : null] },
                 { id: 'altitude', titre: '⛰️ Altitude', lignes: [s.denivele_m != null ? L('Dénivelé', '+' + fmt(s.denivele_m) + ' m' + (s.denivele_neg != null ? ' / −' + fmt(s.denivele_neg) + ' m' : '')) : null, s.alt_min != null ? L('Plus basse', fmt(s.alt_min) + ' m') : null, s.alt_max != null ? L('Plus haute', fmt(s.alt_max) + ' m') : null] },
                 { id: 'pente', titre: '📐 Pente', lignes: [s.montee_m != null ? L('En montée', fmt2(s.montee_m / 1000) + ' km', 'gps') : null, s.descente_m != null ? L('En descente', fmt2(s.descente_m / 1000) + ' km', 'gps') : null] },
                 { id: 'fc', titre: '❤️ Fréquence cardiaque', lignes: s.fc_moy ? [L('FC moyenne', s.fc_moy + ' bpm'), L('FC max', s.fc_max ? s.fc_max + ' bpm' : null), L('FC min', s.fc_min ? s.fc_min + ' bpm' : null)] : [L('FC', 'non mesurée (montre non portée)')] },
                 { id: 'cadence', titre: '🦶 Cadence', lignes: [cadence ? L('Cadence moyenne', fmt(cadence) + ' pas/min') : null, cadenceMax ? L('Cadence max', fmt(cadenceMax) + ' pas/min') : null] },
                 { id: 'vo2', titre: '🫁 VO₂ max', lignes: [s.vo2max ? L('VO₂ max', fmt1(s.vo2max) + ' · ' + niveauVo2(s.vo2max)) : null] },
-                { id: 'appareil', titre: '📱 Enregistrement', lignes: [s.appareil ? L('Enregistrée par', s.appareil === 'montre' ? '⌚ la montre' : s.appareil === 'telephone' ? '📱 le téléphone' : 'un autre appareil') : null, L('Source', s.source === 'pont' ? 'Health Connect' : 'export Samsung Health')] },
+                { id: 'appareil', titre: '📱 Enregistrement', lignes: [s.appareil ? L('Enregistrée par', appareilSeance(s, true)) : null, L('Source', s.source === 'pont' ? 'Health Connect' : 'export Samsung Health')] },
             ].map(x => ({ ...x, lignes: x.lignes.filter(Boolean) })).filter(x => x.lignes.length);
             const tuiles = [
-                { id: 'duree', label: 'Durée d’entraînement', valeur: dureeLisible(ta, true), sous: pauses ? 'sur ' + dureeLisible(tot, true) + ' au total' : '', badge: gps('duree_active') },
-                vitesse ? { id: 'vitesse', label: 'Vitesse moyenne', valeur: fmt1(vitesse), unite: 'km/h', sous: allureMoy ? allureMoy + ' /km' : '' } : null,
+                { id: 'duree', label: actif ? 'Durée d’entraînement' : 'Durée', valeur: dureeLisible(ta, true), sous: pauses ? 'sur ' + dureeLisible(tot, true) + ' au total' : '', badge: gps('duree_active') },
+                vitesse ? { id: 'vitesse', label: 'Vitesse moyenne', valeur: (estD ? '≈ ' : '') + fmt1(vitesse), unite: 'km/h', sous: allureMoy ? allureMoy + ' /km' : '', badge: estD } : null,
                 s.fc_moy ? { id: 'fc', label: 'FC moyenne', valeur: s.fc_moy, unite: 'bpm', sous: s.fc_max ? 'max ' + s.fc_max : '', fond: 'bg-rose-50' }
                          : { id: 'sans-fc', label: '❤️ FC non mesurée', valeur: '', sous: 'séance sans montre (ou montre non portée)' },
                 s.kcal ? { id: 'kcal', label: 'Calories', valeur: (s.kcal_estime ? '≈ ' : '') + fmt(s.kcal), unite: 'kcal', sous: kcalH ? fmt(kcalH) + ' kcal/h' : '', badge: s.kcal_estime ? 'estime' : null, fond: s.kcal_estime ? 'bg-amber-50' : '' } : null,
                 s.pas ? { id: 'pas', label: 'Pas', valeur: (s.pas_estime ? '≈ ' : '') + fmt(s.pas), sous: cadence ? fmt(cadence) + ' pas/min' : '', badge: s.pas_estime ? 'estime' : null, fond: s.pas_estime ? 'bg-amber-50' : '' } : null,
                 s.denivele_m != null ? { id: 'denivele', label: 'Dénivelé', valeur: '+' + fmt(s.denivele_m), unite: 'm', sous: s.alt_min != null ? fmt(s.alt_min) + ' à ' + fmt(s.alt_max) + ' m' : '' }
-                    : km ? { id: 'distance', label: 'Distance', valeur: fmt2(km), unite: 'km', badge: gps('distance') } : null,
+                    : km ? { id: 'distance', label: 'Distance', valeur: (estD ? '≈ ' : '') + fmt2(km), unite: 'km', badge: gps('distance') } : null,
             ].filter(Boolean);
             return { tot, ta, pauses, vitesse, allureMoy, allureMax, kcalH, cadence, cadenceMax, foulee, sections, tuiles };
         };
         const allure = (s) => kpiSeance(s).allureMoy || '—';
+        //  v1.46 — l'appareil : « autre » + son modèle (Samsung : SM-R… = montre, SM-S/A/G/N/F/M… = téléphone)
+        const appareilSeance = (s, long) => {
+            const m = s.appareil_modele || '', mod = m ? ' (' + m.replace(/^samsung\s+/i, '') + ')' : '';
+            const t = s.appareil === 'montre' || (s.appareil === 'autre' && /SM-R\d/i.test(m)) ? 'montre' : s.appareil === 'telephone' || (s.appareil === 'autre' && /SM-[ASGNFMEX]\d/i.test(m)) ? 'telephone' : '';
+            return t === 'montre' ? (long ? '⌚ la montre' : '⌚ montre') + (s.appareil === 'autre' ? mod : '') : t === 'telephone' ? (long ? '📱 le téléphone' : '📱 téléphone seul') + (s.appareil === 'autre' ? mod : '') : (m ? m : 'un autre appareil');
+        };
         //  v1.45 — le graphique de la séance, séries à afficher au choix (comme Samsung Health) : vitesse, FC, altitude, cadence
         const SERIES_SEANCE = [
             { id: 'vitesse', nom: 'Vitesse', unite: 'km/h', couleur: '#06b6d4', zero: true, aire: true, dec: 1, lire: (s) => s.vitesse_courbe },
@@ -2945,7 +2959,7 @@ createApp({
         };
         onMounted(charger);
         onMounted(() => { setTimeout(verifierVersion, 2500); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); rechargerEtat(); } }); });
-        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, pctZone, bornesZone, dureeLisible, allure, fmt2, fmt1, kpiSeance, BADGES_SRC, seriesSeance, meteo, chargerMeteo, rythme, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
+        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, pctZone, bornesZone, dureeLisible, allure, appareilSeance, fmt2, fmt1, kpiSeance, BADGES_SRC, seriesSeance, meteo, chargerMeteo, rythme, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
             VERSION, ONGLETS, menuOuvert, erreurSauvegarde, sauver, CHECKLIST, MOMENTS, catalogue, aliments, etat, statut, libelleStatut, onglet, dateJour, vide, chargerDemo, importerDossier, messageImport,
                  fmt, nb, dateLisible, dateCourte, resumeProfil, jour, checklistFaits, majActivite, saisie, pasJour, machinesSemaine, kcalJour, dernierPoids, bmr, energie,
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,

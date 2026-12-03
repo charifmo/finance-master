@@ -141,7 +141,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
                 $g = sante_parcours_mesures((array)json_decode((string)file_get_contents($f), true), (int)$x['duree_s'], (int)($x['fc_pas_s'] ?? 60));
                 $x = (sante_norm_seance($x + $g) ?? $x);
             }
-            sante_seance_enrichir($x);
+            sante_seance_enrichir($x, $taille);
             sante_seance_vraisemblance($x, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$x['date']]['samsung'] ?? []]);
         }
         $se[$x['id']] = $x;
@@ -152,6 +152,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
         $x = sante_parcours_ranger((array)$x);
         $s = sante_norm_seance(['source' => 'pont'] + $x);
         if (!$s) continue;
+        if (isset($se[$s['id']]) && ($se[$s['id']]['source'] ?? '') === 'pont') sante_seance_garder($s, $se[$s['id']]);   // v1.46
         if (!empty($s['distance_m']) && empty($s['vitesse_kmh'])) $s['vitesse_kmh'] = round($s['distance_m'] / $s['duree_s'] * 3.6, 1);
         //  v1.37 — ce qui manque se déduit des courbes (jamais inventé : seulement si la courbe existe)
         if (!empty($s['fc_courbe'])) {
@@ -170,7 +171,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
             }
             if ($k) $s['par_km'] = $k;
         }
-        sante_seance_enrichir($s);   // v1.45
+        sante_seance_enrichir($s, $taille);   // v1.45
         sante_seance_vraisemblance($s, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$s['date']]['samsung'] ?? []]);
         if ($fmax && !empty($s['fc_courbe'])) {
             $z = [0, 0, 0, 0, 0];
@@ -395,7 +396,30 @@ function sante_parcours_mesures(array $pts, int $duree, int $pasS): array {
  * pas sur la durée totale ; ce qui manque se tire du GPS (dit « d'après le GPS ») ; une valeur invraisemblable est signalée ou
  * remplacée, jamais en silence (« controles » : ce que l'appli a vérifié ou corrigé, affiché sous la séance).
  */
-function sante_seance_enrichir(array &$s): void {
+/**
+ * v1.46 — AUDIT « la séance au téléphone arrive vide » : une séance renvoyée par le pont REMPLAÇAIT la précédente ; une lecture
+ * refusée par Health Connect (quota de lectures) effaçait donc des mesures déjà reçues. Désormais : le parcours rangé à part est
+ * toujours gardé ; et sur une lecture PARTIELLE (le pont le dit), les vraies mesures déjà reçues sont gardées — jamais une
+ * estimation ni une valeur tirée du GPS (elles sont recalculées).
+ */
+function sante_seance_garder(array &$s, array $a): void {
+    if (empty($s['parcours_n']) && !empty($a['parcours_n'])) {
+        foreach (['parcours_n', 'parcours_id', 'alt_min', 'alt_max', 'denivele_neg', 'distance_gps_m', 'mouvement_gps_s', 'vitesse_max_gps_kmh',
+                  'gps_vitesse_courbe', 'alt_courbe', 'montee_m', 'descente_m', 'gps_par_km'] as $k) if (isset($a[$k]) && !isset($s[$k])) $s[$k] = $a[$k];
+        unset($s['parcours_consentement']);
+    }
+    if (empty($s['lecture_partielle'])) return;
+    foreach (['fc_moy', 'fc_min', 'fc_max', 'denivele_m', 'tours', 'pas_courbe', 'appareil', 'appareil_modele', 'vo2max'] as $k) if (isset($a[$k]) && !isset($s[$k])) $s[$k] = $a[$k];
+    if (empty($s['fc_courbe']) && !empty($a['fc_courbe'])) { $s['fc_courbe'] = $a['fc_courbe']; if (isset($a['fc_pas_s'])) $s['fc_pas_s'] = $a['fc_pas_s']; }
+    if (!isset($s['distance_m']) && isset($a['distance_m']) && empty($a['distance_src'])) $s['distance_m'] = $a['distance_m'];
+    if (!isset($s['pas']) && isset($a['pas']) && empty($a['pas_estime'])) { $s['pas'] = $a['pas']; if (!empty($a['pas_seance'])) $s['pas_seance'] = true; }
+    if (!isset($s['kcal']) && isset($a['kcal']) && empty($a['kcal_estime'])) { $s['kcal'] = $a['kcal']; if (!empty($a['kcal_type'])) $s['kcal_type'] = $a['kcal_type']; }
+    if (!isset($s['duree_active_s']) && isset($a['duree_active_s']) && ($a['duree_active_src'] ?? '') !== 'gps') $s['duree_active_s'] = $a['duree_active_s'];
+    if (empty($s['vitesse_courbe']) && !empty($a['vitesse_courbe']) && ($a['vitesse_courbe_src'] ?? '') !== 'gps') $s['vitesse_courbe'] = $a['vitesse_courbe'];
+    if (!isset($s['vitesse_max_kmh']) && isset($a['vitesse_max_kmh']) && ($a['vitesse_max_src'] ?? '') !== 'gps') $s['vitesse_max_kmh'] = $a['vitesse_max_recu'] ?? $a['vitesse_max_kmh'];
+}
+
+function sante_seance_enrichir(array &$s, ?float $taille = null): void {
     $c = [];
     $tot = (int)($s['duree_s'] ?? 0); if ($tot < 60) return;
     $pont = ($s['source'] ?? '') === 'pont';
@@ -406,6 +430,13 @@ function sante_seance_enrichir(array &$s): void {
     $ta = (int)(!empty($s['duree_active_s']) && $s['duree_active_s'] <= $tot ? $s['duree_active_s'] : $tot);
     //  2. la distance : celle de Health Connect ; sinon celle du GPS ; un écart de plus de 20 % est dit
     if (empty($s['distance_m']) && !empty($s['distance_gps_m'])) { $s['distance_m'] = (int)$s['distance_gps_m']; $s['distance_src'] = 'gps'; }
+    //  v1.46 — ni Samsung ni le GPS : la distance d'après les pas et la taille (marche 41,5 % de la taille par pas, course 65 %), dite estimée
+    if (($s['distance_src'] ?? '') === 'pas') unset($s['distance_m'], $s['distance_src']);       // recalculée (la taille a pu changer)
+    if (empty($s['distance_m']) && !empty($s['pas']) && empty($s['pas_estime']) && $taille && $taille > 100 && $taille < 250
+        && preg_match('/marche|course|rando|walk|run|hik|jog|footing/i', (string)($s['nom'] ?? ''))) {
+        $s['distance_m'] = (int)round($s['pas'] * $taille / 100 * (preg_match('/course|run|jog|footing/i', (string)$s['nom']) ? 0.65 : 0.415)); $s['distance_src'] = 'pas';
+    }
+    if (($s['distance_src'] ?? '') === 'pas') $c[] = ['code' => 'distance_pas', 'texte' => 'Distance estimée d’après vos pas et votre taille (≈ ' . number_format($s['distance_m'] / 1000, 2, ',', ' ') . ' km) : ni Samsung ni le parcours GPS ne l’ont transmise à Health Connect. Vitesse et rythme en découlent (estimés).'];
     if (($s['distance_src'] ?? '') === 'gps') $c[] = ['code' => 'distance_gps', 'texte' => 'Distance mesurée sur le parcours GPS (Samsung ne l’a pas écrite dans Health Connect).'];
     elseif (!empty($s['distance_m']) && !empty($s['distance_gps_m']) && abs($s['distance_m'] - $s['distance_gps_m']) > 0.2 * $s['distance_m'])
         $c[] = ['code' => 'distance_ecart', 'texte' => 'Distance de Samsung ' . number_format($s['distance_m'] / 1000, 2, ',', ' ') . ' km, du parcours GPS ' . number_format($s['distance_gps_m'] / 1000, 2, ',', ' ') . ' km : écart de ' . round(100 * abs($s['distance_m'] - $s['distance_gps_m']) / $s['distance_m']) . ' % (celle de Samsung est gardée).'];

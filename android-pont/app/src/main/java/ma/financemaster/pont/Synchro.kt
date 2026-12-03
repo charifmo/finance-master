@@ -36,6 +36,7 @@ object Synchro {
         if (!r.pret) return "Adresse du serveur à renseigner".also { r.dernierEtat = it }
         if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return "Health Connect indisponible sur ce téléphone".also { r.dernierEtat = it }
         val client = HealthConnectClient.getOrCreate(context)
+        Lecteur.dejaLues = r.seancesLues; Lecteur.budgetSeances = 12
         val jours = if (test) emptyList() else Lecteur.lire(client, 30)
         jours.lastOrNull { it.date == LocalDate.now() }?.pas?.let { r.pasAujourdhui = it }
         if (Lecteur.diagnostic.isNotEmpty()) r.diagnostic = Lecteur.diagnostic
@@ -54,7 +55,7 @@ object Synchro {
             else -> "✗ Erreur $code ($quand) : ${rep.take(160)}"
         }
         r.dernierEtat = etat
-        if (code in 200..299 && !test) { r.derniere = quand; r.derniereMs = System.currentTimeMillis() }
+        if (code in 200..299 && !test) { r.derniere = quand; r.derniereMs = System.currentTimeMillis(); r.seancesLues = r.seancesLues + Lecteur.luesCompletes }
         return etat
     }
 
@@ -78,14 +79,15 @@ object Synchro {
         var fin = if (r.histoCurseur.isEmpty()) LocalDate.now() else LocalDate.parse(r.histoCurseur).minusDays(1)
         while (fin >= limite && (plusAncien != null || r.histoVides < 12)) {
             val debut = maxOf(fin.minusDays(29), limite)
+            Lecteur.dejaLues = r.seancesLues; Lecteur.budgetSeances = 400
             var jours = Lecteur.lire(client, debut, fin)
-            if (Lecteur.manques.isNotEmpty()) { delay(15_000); jours = Lecteur.lire(client, debut, fin) }
+            if (Lecteur.manques.isNotEmpty() || Lecteur.seances.any { it.lecturePartielle }) { delay(15_000); jours = Lecteur.lire(client, debut, fin) }
             val sea = Lecteur.seances.toList()
             val pleins = jours.count { !it.vide } + sea.size
             if (pleins > 0) {
                 val (code, rep) = withContext(Dispatchers.IO) { Envoi.poster(r, Envoi.corps(jours, false, sea)) }
                 if (code !in 200..299) { etat("✗ Historique interrompu (erreur $code) : ${rep.take(120)} — il reprendra"); progres(r.histoEtat); return false }
-                r.histoVides = 0
+                r.histoVides = 0; r.seancesLues = r.seancesLues + Lecteur.luesCompletes
             } else r.histoVides = r.histoVides + 1
             r.histoCurseur = debut.toString()
             val fait = java.time.temporal.ChronoUnit.DAYS.between(debut, LocalDate.now())
@@ -104,7 +106,7 @@ object Synchro {
     /** v1.5 — reprend là où l'historique s'était arrêté (ou repart du début s'il était terminé, ou si on le demande). */
     fun relancerHistorique(context: Context, depuisLeDebut: Boolean = false) {
         val r = Reglages(context)
-        if (depuisLeDebut || r.histoEtat.startsWith("✓") || r.histoCurseur.isEmpty()) { r.histoCurseur = ""; r.histoVides = 0; r.histoDebut = "" }
+        if (depuisLeDebut || r.histoEtat.startsWith("✓") || r.histoCurseur.isEmpty()) { r.histoCurseur = ""; r.histoVides = 0; r.histoDebut = ""; r.seancesLues = emptyMap() }
         val jeton = java.util.UUID.randomUUID().toString()
         r.histoJeton = jeton
         r.histoEtat = if (r.histoCurseur.isEmpty()) "⏳ Historique : démarrage…" else "⏳ Historique : reprise à partir du ${r.histoCurseur}…"

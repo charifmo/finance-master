@@ -101,6 +101,14 @@ function sante_norm_seance($x): ?array {
         $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = $dec ? round($v, $dec) : (int)round($v);
     }
     foreach (['distance_src', 'duree_active_src', 'vitesse_courbe_src', 'vitesse_max_src', 'par_km_src'] as $k) if (($x[$k] ?? '') === 'gps') $o[$k] = 'gps';
+    if (($x['distance_src'] ?? '') === 'pas') $o['distance_src'] = 'pas';      // v1.46 — distance estimée d'après les pas (ni Samsung, ni GPS)
+    //  v1.46 — Pont 2.2 : ce que Health Connect contient pour la séance, une lecture refusée, le modèle de l'appareil
+    if (is_array($x['inventaire_hc'] ?? null)) {
+        $inv = []; foreach (array_slice($x['inventaire_hc'], 0, 16) as $l) if (is_array($l) && is_string($l[0] ?? null) && is_string($l[1] ?? null)) $inv[] = [mb_substr(strip_tags($l[0]), 0, 40), mb_substr(strip_tags($l[1]), 0, 200)];
+        if ($inv) $o['inventaire_hc'] = $inv;
+    }
+    if (!empty($x['lecture_partielle'])) $o['lecture_partielle'] = true;
+    if (is_string($x['appareil_modele'] ?? null) && trim($x['appareil_modele']) !== '') $o['appareil_modele'] = mb_substr(strip_tags(trim($x['appareil_modele'])), 0, 40);
     foreach (['alt_courbe' => [-500, 9000, 1], 'gps_vitesse_courbe' => [0, 120, 1], 'pas_courbe' => [0, 30000, 0]] as $k => [$a, $b, $dec]) if (is_array($x[$k] ?? null)) {
         $c = []; foreach (array_slice(array_values($x[$k]), 0, 400) as $v) if (is_numeric($v) && $v >= $a && $v <= $b) $c[] = $dec ? round((float)$v, $dec) : (int)round((float)$v);
         if (count($c) >= 2) $o[$k] = $c;

@@ -187,6 +187,33 @@ try {
     sante_seance_enrichir($V);
     v('  → contrôles : foulée de 278 cm, 1 800 kcal/h, FC moyenne > max — chacun dit en clair', array_column($V['controles'] ?? [], 'code') === ['foulee', 'kcal_h', 'fc'], $V['controles'] ?? null);
 
+    //  O. v1.46 — AUDIT « la marche au téléphone arrive VIDE » : Health Connect limite les lectures ; une lecture refusée (Pont 2.2 :
+    //  « lecture_partielle ») ne doit plus EFFACER ce qui a déjà été reçu ; ce que Health Connect contient est rangé et affiché.
+    $sea = ['id' => 'hc_quota', 'date' => '2026-12-03', 'heure' => '07:31', 'nom' => 'Marche', 'duree_s' => 2468, 'appareil' => 'autre', 'appareil_modele' => 'samsung SM-S926B',
+            'distance_m' => 3300, 'pas' => 4290, 'pas_seance' => true, 'kcal' => 311, 'kcal_type' => 'seance', 'fc_pas_s' => 60, 'vitesse_courbe' => array_fill(0, 41, 4.9), 'vitesse_max_kmh' => 5.6, 'parcours' => $gps];
+    $post(['format' => 'fm_pont_1', 'version' => '2.2', 'jours' => [], 'seances' => [$sea]]);
+    $Q1 = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_quota'))[0] ?? [];
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.2', 'jours' => [], 'seances' => [['id' => 'hc_quota', 'date' => '2026-12-03', 'heure' => '07:31', 'nom' => 'Marche', 'duree_s' => 2468,
+        'appareil' => 'autre', 'fc_pas_s' => 60, 'lecture_partielle' => true,
+        'inventaire_hc' => [['Distance', 'aucun enregistrement'], ['⚠️ Lecture refusée', 'Distance : limite de lectures de Health Connect atteinte (relu à la prochaine synchro)'], ['<b>x</b>', str_repeat('y', 500)]]]]]);
+    $Q = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_quota'))[0] ?? [];
+    v('O. lecture PARTIELLE (quota de Health Connect) : distance 3,30 km, 4 290 pas, 311 kcal, courbe de vitesse et parcours GARDÉS (avant : effacés)',
+      $c === 200 && ($Q1['distance_m'] ?? 0) === 3300 && ($Q['distance_m'] ?? 0) === 3300 && empty($Q['distance_src']) && ($Q['pas'] ?? 0) === 4290 && ($Q['kcal'] ?? 0) === 311 && ($Q['kcal_type'] ?? '') === 'seance'
+      && count($Q['vitesse_courbe'] ?? []) === 41 && ($Q['parcours_n'] ?? 0) > 100 && ($Q['appareil_modele'] ?? '') === 'samsung SM-S926B', $Q);
+    v('  → ce que Health Connect contient est rangé (balises retirées, 200 caractères au plus) et la lecture dite partielle',
+      ($Q['inventaire_hc'][1][1] ?? '') === 'Distance : limite de lectures de Health Connect atteinte (relu à la prochaine synchro)' && ($Q['inventaire_hc'][2][0] ?? '') === 'x'
+      && mb_strlen($Q['inventaire_hc'][2][1] ?? '') === 200 && !empty($Q['lecture_partielle']), $Q['inventaire_hc'] ?? null);
+    //  une lecture COMPLÈTE remplace (Samsung a pu corriger la séance) — le parcours rangé à part, lui, reste
+    $post(['format' => 'fm_pont_1', 'version' => '2.2', 'jours' => [], 'seances' => [['id' => 'hc_quota', 'date' => '2026-12-03', 'heure' => '07:31', 'nom' => 'Marche', 'duree_s' => 2468, 'distance_m' => 3310, 'fc_pas_s' => 60]]]);
+    $Q = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_quota'))[0] ?? [];
+    v('  → une lecture complète remplace (3,31 km, plus de calories reçues) ; le parcours GPS rangé à part reste', ($Q['distance_m'] ?? 0) === 3310 && empty($Q['lecture_partielle']) && ($Q['kcal_type'] ?? '') === '' && ($Q['parcours_n'] ?? 0) > 100, $Q);
+    //  téléphone seul, Samsung n'a écrit que la séance et les pas : la distance d'après les pas et la taille (177,4 cm), dite estimée
+    $post(['format' => 'fm_pont_1', 'version' => '2.2', 'jours' => [], 'seances' => [['id' => 'hc_pas', 'date' => '2026-12-03', 'heure' => '07:31', 'nom' => 'Marche', 'duree_s' => 2468, 'pas' => 4290, 'pas_seance' => true, 'fc_pas_s' => 60]]]);
+    $P = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_pas'))[0] ?? [];
+    v('  → sans distance ni parcours : ≈ 3,16 km d’après 4 290 pas × 41,5 % de 177,4 cm (Samsung : 3,30), dite estimée ; vitesse ≈ 4,6 km/h ; calories ≈ estimées',
+      abs(($P['distance_m'] ?? 0) - 3158) <= 3 && ($P['distance_src'] ?? '') === 'pas' && in_array('distance_pas', array_column($P['controles'] ?? [], 'code'), true)
+      && abs(($P['vitesse_kmh'] ?? 0) - 4.6) <= 0.1 && !empty($P['kcal_estime']) && empty($P['pas_estime']) && ($P['pas'] ?? 0) === 4290, $P);
+
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {
         $ch = curl_init("http://127.0.0.1:$port/sante/sante_pont_commande.php");

@@ -100,9 +100,30 @@ object Lecteur {
         var tours: List<Triple<Double, Long, Long>> = emptyList(), var dureeActiveS: Long? = null, var appareil: String = "",
         //  v2.1 — les pas de la séance, un total par pas de temps (comme fcCourbe) : la cadence max ; pas lus en part de tranches courtes
         var pasCourbe: List<Int> = emptyList(),
+        //  v2.2 — ce que Health Connect contient pour la séance (affiché dans l'appli Santé), les lectures refusées, le modèle de l'appareil
+        var inventaire: MutableList<Pair<String, String>> = mutableListOf(), var lecturePartielle: Boolean = false, var appareilModele: String = "",
     )
     /** les séances lues par le dernier lire() (envoyées avec les jours) */
     val seances = mutableListOf<Seance>()
+    /**
+     * v2.2 — AUDIT « une séance au téléphone arrive vide » : Health Connect LIMITE le nombre de lectures d'une appli ; relire en
+     * détail toutes les séances de 30 jours à chaque synchro (6 à 15 lectures par séance, toutes les 15-30 min) épuisait ce quota,
+     * et chaque lecture refusée était avalée en silence — la séance la plus récente, lue en dernier, arrivait vide. Désormais :
+     * une séance déjà lue EN ENTIER (et non modifiée depuis) n'est plus relue ni renvoyée (le serveur la garde) ; les plus
+     * récentes d'abord ; 12 au plus par synchro ; chaque refus est noté et dit (« lecture partielle »).
+     */
+    var dejaLues: Map<String, Long> = emptyMap()
+    val luesCompletes = mutableMapOf<String, Long>()
+    private var erreurLecture: String? = null
+    /** une lecture refusée, en clair (le quota de Health Connect, une autorisation…) */
+    fun raison(e: Exception): String {
+        val m = (e.message ?: "").lowercase()
+        return when {
+            "quota" in m || "rate limit" in m || "rate-limit" in m || "ratelimit" in m -> "limite de lectures de Health Connect atteinte (relu à la prochaine synchro)"
+            e is SecurityException -> "autorisation refusée dans Health Connect"
+            else -> e.javaClass.simpleName + (e.message?.let { " : " + it.take(80) } ?: "")
+        }
+    }
     /** v1.6 — ce que Health Connect contient vraiment pour la dernière séance lue (affiché dans le Pont) */
     var diagnostic: String = ""
     /** v1.9 — la séance la plus récente dont Health Connect demande l'accord pour le parcours (pour ouvrir sa fenêtre d'accord) */
@@ -129,7 +150,7 @@ object Lecteur {
                  meilleur.key, meilleur.value.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(),
                  meilleur.value.firstOrNull()?.metadata?.device?.let { d -> listOfNotNull(d.manufacturer, d.model).joinToString(" ").ifEmpty { if (d.type == Device.TYPE_WATCH) "montre" else if (d.type == Device.TYPE_PHONE) "téléphone" else "" } } ?: "",
                  meilleur.value.map { val (a, b) = bornes(it); a.plusMillis(Duration.between(a, b).toMillis() / 2) to valeur(it) })
-    } catch (e: Exception) { null }
+    } catch (e: Exception) { erreurLecture = raison(e); null }
     /**
      * v2.1 — AUDIT « pas de KPI si je ne mets pas la montre » : le téléphone écrit ses pas par TRANCHES COURTES (quelques minutes) qui
      * débordent le début et la fin de la séance ; la lecture fine (enregistrements contenus dans la séance) n'en gardait presque rien.
@@ -150,7 +171,7 @@ object Lecteur {
             else Fin(l.sumOf { valeur(it) * part(it) }, couvert / total, meilleur.key, l.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(), "",
                      l.map { val (a, b) = bornes(it); val de = maxOf(a, debut); val jusqua = minOf(b, fin); de.plusMillis(Duration.between(de, jusqua).toMillis() / 2) to valeur(it) * part(it) })
         }
-    } catch (e: Exception) { null }
+    } catch (e: Exception) { erreurLecture = raison(e); null }
     //  un identifiant sans point (« j4fe4b7… ») : l'appareil qui a mesuré (montre ou téléphone Samsung), pas une appli
     private fun appli(p: String) = when { p == "com.sec.android.app.shealth" -> "Samsung Health"; p == "com.google.android.apps.fitness" -> "Google Fit"; p.isEmpty() -> "—"
         !p.contains('.') -> "l'appareil Samsung (montre ou téléphone, ${p.take(6)}…)"; else -> p.substringAfterLast('.') }
@@ -182,10 +203,12 @@ object Lecteur {
         val aujourdhui = LocalDate.now(ZoneId.systemDefault())
         return lire(client, aujourdhui.minusDays((nbJours - 1).toLong()), aujourdhui)
     }
+    /** v2.2 — le nombre de séances lues en détail par lire() (les autres : à la synchro suivante) ; l'historique en lit plus */
+    var budgetSeances = 12
 
     /** v1.1 — une période quelconque (l'historique est lu par tranches de 30 jours, du plus récent au plus ancien). */
     suspend fun lire(client: HealthConnectClient, debut: LocalDate, fin: LocalDate): List<Jour> {
-        manques.clear()
+        manques.clear(); luesCompletes.clear()
         val zone = ZoneId.systemDefault()
         val aujourdhui = fin
         val nbJours = java.time.temporal.ChronoUnit.DAYS.between(debut, fin).toInt() + 1
@@ -268,24 +291,41 @@ object Lecteur {
         }
         parJour("séances") {
             seances.clear()
-            lireTout(client, ExerciseSessionRecord::class, debut.atStartOfDay(zone).toInstant(), a).forEach { s ->
+            var budget = budgetSeances
+            lireTout(client, ExerciseSessionRecord::class, debut.atStartOfDay(zone).toInstant(), a).sortedByDescending { it.startTime }.forEach { s ->
                 if (Duration.between(s.startTime, s.endTime).seconds < 60) return@forEach
+                val modif = s.metadata.lastModifiedTime.toEpochMilli()
+                if (dejaLues[s.metadata.id] == modif) return@forEach          // déjà lue en entier : le serveur la garde
+                if (budget-- <= 0) return@forEach                               // la suite à la prochaine synchro
+                val erreurs = mutableListOf<String>()
                 val nom = s.title?.takeIf { it.isNotBlank() } ?: NOMS_SEANCE[s.exerciseType] ?: "Séance"
                 val x = Seance(s.metadata.id, s.startTime, s.endTime, s.exerciseType, nom.take(40))
                 val f = TimeRangeFilter.between(s.startTime, s.endTime)
                 //  v1.3 — chaque mesure demandée À PART : une autorisation manquante (vitesse, dénivelé…) ne vide plus toute la séance
-                suspend fun <T : Any> un(m: AggregateMetric<T>): T? = try { client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: Exception) { null }
-                x.distanceM = un(DistanceRecord.DISTANCE_TOTAL)?.inMeters
+                //  v2.2 — toutes les mesures en UNE lecture (le quota de Health Connect) ; si une autorisation manque, mesure par mesure
+                val groupe = try { client.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL, HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN,
+                    HeartRateRecord.BPM_MAX, SpeedRecord.SPEED_MAX, ElevationGainedRecord.ELEVATION_GAINED_TOTAL), f)) } catch (e: Exception) { null }
+                suspend fun <T : Any> un(nom: String, m: AggregateMetric<T>): T? = if (groupe != null) groupe[m]
+                    else try { client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: Exception) { erreurs += "$nom : ${raison(e)}"; null }
+                x.distanceM = un("Distance", DistanceRecord.DISTANCE_TOTAL)?.inMeters
                 //  v1.6 — pas et calories : seulement ce qui est écrit POUR la séance (couvert à 50 % au moins), jamais une part du jour
+                erreurLecture = null
                 val fPas = fin(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
+                if (fPas == null) erreurs += "Pas : ${erreurLecture ?: "?"}"
+                erreurLecture = null
                 val fAct = fin(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                if (fAct == null) erreurs += "Calories actives : ${erreurLecture ?: "?"}"
+                erreurLecture = null
                 val fTot = fin(client, TotalCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                if (fTot == null) erreurs += "Calories totales : ${erreurLecture ?: "?"}" 
                 var pointsPas: List<Pair<Instant, Double>> = emptyList()
                 var cPas: Fin? = null
                 if (fPas != null && fPas.couverture >= 0.5) { x.pas = Math.round(fPas.valeur); x.pasSeance = true; pointsPas = fPas.points }
                 else {
                     //  v2.1 — téléphone seul : la part des tranches courtes passée dans la séance
+                    erreurLecture = null
                     cPas = chevauchant(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
+                    erreurLecture?.let { erreurs += "Pas (tranches) : $it" }
                     val c = cPas
                     if (c != null && c.couverture >= 0.7) { x.pas = Math.round(c.valeur); x.pasSeance = true; pointsPas = c.points }
                 }
@@ -298,7 +338,9 @@ object Lecteur {
                 }
                 if (x.kcal == null) {
                     //  v2.1 — même lecture « en part de tranches courtes » pour les calories actives
+                    erreurLecture = null
                     val cAct = chevauchant(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                    erreurLecture?.let { erreurs += "Calories (tranches) : $it" }
                     if (cAct != null && cAct.couverture >= 0.7) { x.kcal = cAct.valeur; x.kcalType = "actives" }
                 }
                 x.detailGrossier = x.pas == null || x.kcal == null
@@ -309,11 +351,12 @@ object Lecteur {
                         (cPas?.let { c -> "\nPas (tranches qui chevauchent la séance) : ${c.n} de ${appli(c.origine)}, ${Math.round(c.couverture * 100)} % de la séance → ${Math.round(c.valeur)} pas" } ?: "") +
                         "\nDistance ${x.distanceM?.let { "%.2f km".format(it / 1000) } ?: "—"} (mesure réelle)"
                 }
-                x.fcMoy = un(HeartRateRecord.BPM_AVG); x.fcMin = un(HeartRateRecord.BPM_MIN); x.fcMax = un(HeartRateRecord.BPM_MAX)
-                x.vitesseMaxKmh = un(SpeedRecord.SPEED_MAX)?.inKilometersPerHour; x.deniveleM = un(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters
+                x.fcMoy = un("FC", HeartRateRecord.BPM_AVG); x.fcMin = un("FC", HeartRateRecord.BPM_MIN); x.fcMax = un("FC", HeartRateRecord.BPM_MAX)
+                x.vitesseMaxKmh = un("Vitesse", SpeedRecord.SPEED_MAX)?.inKilometersPerHour; x.deniveleM = un("Dénivelé", ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters
                 x.source = s.metadata.dataOrigin.packageName
                 //  v1.8 — l'appareil qui a enregistré (montre ou téléphone)
                 x.appareil = when (s.metadata.device?.type) { Device.TYPE_WATCH -> "montre"; Device.TYPE_PHONE -> "telephone"; null -> ""; else -> "autre" }
+                x.appareilModele = s.metadata.device?.let { d -> listOfNotNull(d.manufacturer, d.model).joinToString(" ") }?.take(40) ?: ""
                 //  v1.8 — temps actif (sans les pauses) et tours (longueur, durée, début en s)
                 val pauses = s.segments.filter { it.segmentType == ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE }.sumOf { Duration.between(it.startTime, it.endTime).seconds }
                 if (s.segments.isNotEmpty()) x.dureeActiveS = Duration.between(s.startTime, s.endTime).seconds - pauses
@@ -329,9 +372,9 @@ object Lecteur {
                                 doubleArrayOf(p.latitude, p.longitude, p.altitude?.inMeters ?: Double.NaN, Duration.between(s.startTime, p.time).seconds.toDouble()) }
                         }
                         is ExerciseRouteResult.ConsentRequired -> { x.parcoursConsentement = true; if (seanceSansParcours == null || s.startTime > seanceSansParcoursDebut) { seanceSansParcours = s.metadata.id; seanceSansParcoursDebut = s.startTime } }
-                        else -> {}
+                        else -> x.inventaire += "Parcours GPS" to "aucun parcours écrit dans Health Connect par ${appli(s.metadata.dataOrigin.packageName)}"
                     }
-                } catch (e: Exception) { }
+                } catch (e: Exception) { erreurs += "Parcours : ${raison(e)}" }
                 x.pasSec = maxOf(60L, (Duration.between(s.startTime, s.endTime).seconds + 299) / 300).toInt()
                 //  la FC minute par minute (au plus 300 points : au-delà de 5 h, par tranches plus longues)
                 try {
@@ -343,7 +386,7 @@ object Lecteur {
                         x.pasSec = pas.toInt()
                         x.fcCourbe = points.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> l.map { it.beatsPerMinute }.average().toInt() }
                     }
-                } catch (e: Exception) { }
+                } catch (e: Exception) { erreurs += "FC minute par minute : ${raison(e)}" }
                 //  v1.3 — la vitesse minute par minute (comme le graphique de Samsung Health)
                 try {
                     val v = lireTout(client, SpeedRecord::class, s.startTime, s.endTime).flatMap { it.samples }
@@ -352,7 +395,7 @@ object Lecteur {
                         val pas = x.pasSec.toLong()
                         x.vitesseCourbe = v.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> Math.round(l.map { it.speed.inKilometersPerHour }.average() * 10) / 10.0 }
                     }
-                } catch (e: Exception) { }
+                } catch (e: Exception) { erreurs += "Vitesse minute par minute : ${raison(e)}" }
                 //  v2.1 — les pas par pas de temps (même découpage que la FC) : la cadence minute par minute, donc la cadence max
                 if (pointsPas.isNotEmpty()) {
                     val p = x.pasSec.toLong().coerceAtLeast(1)
@@ -361,6 +404,26 @@ object Lecteur {
                     pointsPas.forEach { (t, v) -> tab[(Duration.between(s.startTime, t).seconds / p).toInt().coerceIn(0, nb - 1)] += v }
                     x.pasCourbe = tab.map { Math.round(it).toInt() }
                 }
+                //  v2.2 — l'inventaire de ce que Health Connect contient pour la séance (affiché sous la séance dans l'appli Santé)
+                fun nb(n: Int, mot: String) = if (n == 0) "aucun" else "$n $mot"
+                val inv = mutableListOf<Pair<String, String>>()
+                inv += "Appareil" to (when (x.appareil) { "montre" -> "montre"; "telephone" -> "téléphone"; "" -> "non dit"; else -> "type non précisé" } + (if (x.appareilModele.isNotEmpty()) " (${x.appareilModele})" else "") + " · ${appli(x.source)}")
+                inv += "Distance" to (x.distanceM?.let { "%.2f km".format(it / 1000) } ?: "aucun enregistrement")
+                inv += "Pas" to (if (x.pas != null) "${x.pas} (" + (if (fPas != null && fPas.couverture >= 0.5) "enregistrés pour la séance" else "part des tranches qui la chevauchent") + ")"
+                                 else decrire("Pas", fPas).substringAfter(": ") + (cPas?.let { c -> " ; tranches qui chevauchent : ${Math.round(c.couverture * 100)} % de la séance" } ?: ""))
+                inv += "Calories" to (x.kcal?.let { "${Math.round(it)} kcal (" + (mapOf("seance" to "séance Samsung", "actives" to "actives", "totales" to "totales")[x.kcalType] ?: x.kcalType) + ")" }
+                                      ?: (decrire("Calories actives", fAct).substringAfter(": ") + " ; totales : " + decrire("Calories totales", fTot).substringAfter(": ")))
+                inv += "Fréquence cardiaque" to (if (x.fcCourbe.isNotEmpty()) nb(x.fcCourbe.size, "minutes mesurées") else if (x.fcMoy != null) "moyenne seulement" else "aucune mesure")
+                inv += "Vitesse" to (if (x.vitesseCourbe.isNotEmpty()) nb(x.vitesseCourbe.size, "minutes mesurées") else "aucune mesure")
+                if (x.parcours.isNotEmpty()) inv += "Parcours GPS" to "${x.parcours.size} points" else if (x.parcoursConsentement) inv += "Parcours GPS" to "accord requis (Itinéraires d'exercice)"
+                inv += "Pauses et tours" to "${nb(s.segments.count { it.segmentType == ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE }, "pause(s)")}, ${nb(s.laps.size, "tour(s)")}"
+                x.inventaire = (inv + x.inventaire + erreurs.distinct().map { "⚠️ Lecture refusée" to it }).toMutableList()
+                x.lecturePartielle = erreurs.isNotEmpty()
+                //  mémorisée comme lue en entier : sans refus, finie depuis 6 h (Samsung écrit parfois distance et calories après coup),
+                //  et, si elle est vide (ni distance, ni pas, ni calories), seulement au bout de 48 h
+                val depuis = Duration.between(s.endTime, Instant.now()).toHours()
+                val vide = x.distanceM == null && x.pas == null && x.kcal == null
+                if (erreurs.isEmpty() && depuis >= 6 && (!vide || depuis >= 48)) luesCompletes[s.metadata.id] = modif
                 seances += x
             }
         }
