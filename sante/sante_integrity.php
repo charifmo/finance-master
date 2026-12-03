@@ -95,6 +95,24 @@ function sante_norm_seance($x): ?array {
         if ($t) $o['tours'] = $t;
     }
     if (!empty($x['detail_grossier'])) $o['detail_grossier'] = true;
+    //  v1.45 — ce que le parcours GPS dit de la séance, la cadence, les contrôles de cohérence (sante_seance_enrichir)
+    foreach (['distance_gps_m' => [1, 500000, 0], 'mouvement_gps_s' => [0, 86400, 0], 'vitesse_max_gps_kmh' => [0.1, 150, 1], 'vitesse_max_recu' => [0.1, 400, 1], 'montee_m' => [0, 500000, 0],
+              'descente_m' => [0, 500000, 0], 'cadence_moy' => [1, 400, 0], 'cadence_max' => [1, 400, 0], 'mesures_v' => [1, 99, 0]] as $k => [$a, $b, $dec]) {
+        $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = $dec ? round($v, $dec) : (int)round($v);
+    }
+    foreach (['distance_src', 'duree_active_src', 'vitesse_courbe_src', 'vitesse_max_src', 'par_km_src'] as $k) if (($x[$k] ?? '') === 'gps') $o[$k] = 'gps';
+    foreach (['alt_courbe' => [-500, 9000, 1], 'gps_vitesse_courbe' => [0, 120, 1], 'pas_courbe' => [0, 30000, 0]] as $k => [$a, $b, $dec]) if (is_array($x[$k] ?? null)) {
+        $c = []; foreach (array_slice(array_values($x[$k]), 0, 400) as $v) if (is_numeric($v) && $v >= $a && $v <= $b) $c[] = $dec ? round((float)$v, $dec) : (int)round((float)$v);
+        if (count($c) >= 2) $o[$k] = $c;
+    }
+    if (is_array($x['gps_par_km'] ?? null)) {
+        $k = []; foreach (array_slice(array_values($x['gps_par_km']), 0, 200) as $l) if (is_array($l) && count($l) === 4 && is_numeric($l[0]) && $l[0] > 0 && $l[0] <= 1 && is_numeric($l[1]) && $l[1] > 0 && $l[1] <= 86400) $k[] = [round((float)$l[0], 3), (int)$l[1], (int)$l[2], (int)$l[3]];
+        if ($k) $o['gps_par_km'] = $k;
+    }
+    if (is_array($x['controles'] ?? null)) {
+        $c = []; foreach (array_slice($x['controles'], 0, 10) as $l) if (is_array($l) && is_string($l['code'] ?? null) && is_string($l['texte'] ?? null)) $c[] = ['code' => mb_substr($l['code'], 0, 20), 'texte' => mb_substr(strip_tags($l['texte']), 0, 300)];
+        if ($c) $o['controles'] = $c;
+    }
     if (isset($x['appli']) && is_string($x['appli']) && preg_match('/^[A-Za-z0-9_.]{1,80}$/', $x['appli'])) $o['appli'] = $x['appli'];
     $o['source'] = mb_substr((string)($x['source'] ?? 'samsung'), 0, 30);
     return $o;

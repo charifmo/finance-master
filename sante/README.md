@@ -380,3 +380,43 @@ Les calculs aident au suivi ; ils ne remplacent pas l'avis du médecin.
   (au profil), tension (moyenne du jour), glycémie (mg/dL), eau bue (total du jour), fréquence respiratoire, température,
   étages montés. Ils s'affichent dans les panneaux (Corps, Cœur, Activité) et l'explorateur.
 - Diagnostic : un enregistrement écrit par l'appareil lui-même (« S24+ », montre) est nommé par son modèle.
+
+## v1.45 — Audit des séances et de l'activité (Pont 2.1)
+
+Audit demandé à partir de captures de Samsung Health (une marche avec la montre, une marche avec le téléphone seul,
+l'activité du jour). Constats, puis corrections.
+
+**Constats**
+- *Moyennes incohérentes* : la vitesse, le rythme, les kcal/h et les pas/min d'une séance du Pont étaient calculés sur la
+  DURÉE TOTALE (pauses comprises). Samsung Health les calcule sur le TEMPS D'ENTRAÎNEMENT : 4,54 km en 52:07 donnaient
+  5,2 km/h ici contre 5,7 km/h dans Samsung Health (47:18 d'entraînement).
+- *Vitesse max absurde* : la vitesse max brute de Health Connect peut être un pic du GPS (24,8 km/h en marchant).
+- *Pas de KPI sans la montre* : une séance enregistrée par le téléphone seul n'a, dans Health Connect, ni distance, ni
+  courbe de vitesse, ni tours, ni pauses ; ses pas sont écrits par tranches courtes qui débordent la séance (la lecture
+  « contenue dans la séance » n'en gardait presque rien). En revanche, son parcours GPS est là.
+- *Libellé faux* : « Séances (montre) » additionnait aussi les séances du téléphone.
+- *Limite de Samsung* : le « temps d'activité » de Samsung Health (marche détectée hors séance, 125 / 90 min) n'est pas
+  écrit dans Health Connect ; aucune appli tierce ne peut l'afficher. La météo et le VO2 max du jour ne sont pas non plus
+  dans la séance (le VO2 max arrive à part, la météo est demandée à Open-Meteo).
+
+**Corrections**
+- Serveur (`sante_seance_enrichir`, `sante_parcours_mesures`) : depuis le parcours GPS, distance, temps d'entraînement
+  (arrêts d'une minute ou plus retirés), vitesse minute par minute (distance ÷ temps couvert, sans dents de scie), vitesse
+  max sur 60 s glissantes, altitude dans le temps, distance en montée / descente (pente > 2 %), temps par km (arrêts retirés).
+  Tout ce qui vient du GPS est marqué « d'après le GPS » ; Health Connect reste prioritaire quand il a la valeur.
+- Moyennes sur le temps d'entraînement ; cadence moyenne (pas ÷ temps d'entraînement) et max (pas minute par minute).
+- Contrôles affichés sous la séance (« 🔎 Ce que l'appli a vérifié ») : temps ou distance tirés du GPS, écart de distance
+  > 20 %, pic de vitesse remplacé, longueur de pas, dépense > 1 500 kcal/h, FC moyenne > FC max. Jamais en silence.
+- Les séances déjà reçues sont recalculées à la synchro suivante (à partir du parcours rangé sur le serveur).
+- Page : en-tête et six grandes tuiles (durée d'entraînement, vitesse et rythme, FC, calories, pas et cadence, dénivelé),
+  rubriques façon Samsung (Durée, Distance, Calories, Pas, Vitesse, Rythme, Altitude, Pente, FC, Cadence, VO2 max),
+  graphique aux séries au choix (vitesse, FC, altitude, cadence), tours avec le rythme, météo à la demande (Open-Meteo :
+  position arrondie à ~1 km et date, rien d'autre), avertissement en tête si l'autorisation « Itinéraires d'exercice » manque.
+- Panneau Activité : objectifs du jour (pas, temps de séances, calories actives) ; « Temps de séances » au lieu de
+  « Séances (montre) ».
+- Pont 2.1 : les pas d'une séance au téléphone sont lus en part des tranches courtes (≤ 30 min) qui la chevauchent
+  (couverture ≥ 70 %, jamais un total de la journée) ; idem pour les calories actives ; envoi des pas minute par minute
+  (`pas_courbe`) pour la cadence max.
+
+Sources : Android Developers (Health Connect, ExerciseSessionRecord : segments, tours, itinéraire), Samsung Developers
+(Samsung Health et Health Connect : données synchronisées).

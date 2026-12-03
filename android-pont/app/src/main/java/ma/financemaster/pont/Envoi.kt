@@ -75,6 +75,7 @@ object Envoi {
                         put("fc_pas_s", x.pasSec)
                         if (x.fcCourbe.isNotEmpty()) put("fc_courbe", JSONArray(x.fcCourbe))
                         if (x.vitesseCourbe.isNotEmpty()) put("vitesse_courbe", JSONArray(x.vitesseCourbe))
+                        if (x.pasCourbe.isNotEmpty()) put("pas_courbe", JSONArray(x.pasCourbe))
                         if (x.source.isNotEmpty()) put("appli", x.source)
                         if (x.kcalType.isNotEmpty()) put("kcal_type", x.kcalType)
                         if (x.detailGrossier) put("detail_grossier", true)
@@ -127,4 +128,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "2.0" }
+object BuildConfigVersion { const val NOM = "2.1" }
