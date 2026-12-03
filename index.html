@@ -9880,8 +9880,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.169 Les nouveaux d'abord, les annonces de l'axe";
+                    const CURRENT_VERSION = "37.170 Un CFO qui parle comme un humain";
                     const CHANGELOG = [
+        { version: "37.170 Un CFO qui parle comme un humain", date: "2026-12-03", changes: [
+            "🗣️ « MON CFO EST PLUTÔT ROBOTIQUE ; PLEIN DE CHAMPS AVEC DES TIRETS _ ; COMME S'IL NE COMPRENAIT PAS LE CONTEXTE » — ses consignes lui IMPOSAIENT « 3 paragraphes minimum, 3 recommandations chiffrées à chaque tour, cite la source » : d'où les blocs « 1. 2. 3. (Source : matrice_cash_flow_calculee…) » même pour un simple « je viens de corriger ». Réécrites : il répond d'abord à la question, la longueur suit la question (une confirmation = quelques lignes : ce qui a changé, si c'est bon, la suite), il suit la conversation au lieu de tout reprendre, et il ne cite plus jamais un nom technique. Si un nom technique passe quand même, la bulle le retire ou le traduit (« votre Relevé », « l'alimentation du Courant »).",
+            "✅ « oui » → « Aucune simulation n'était en attente » : il demandait « Souhaitez-vous que je simule ? » sans rien préparer. Il simule maintenant directement ce qu'il recommande ; et un « oui » à une proposition non simulée lance la simulation au lieu de tomber dans le vide.",
+        ] },
         { version: "37.169 Les nouveaux d'abord, les annonces de l'axe", date: "2026-12-03", changes: [
             "🆕 « LA RECHERCHE TOUJOURS NON EFFICACE, AUCUN RÉSULTAT » — les 50 actualités que l'IA note étaient choisies au score seul : les mêmes articles connus (ils nomment la commune) reprenaient les places chaque jour, et ce que la collecte de la nuit venait de trouver n'arrivait jamais jusqu'à l'IA. Les articles vus pour la PREMIÈRE fois depuis l'analyse précédente ont maintenant la moitié des places, en tête. La carte le dit : « 🆕 N trouvés depuis la dernière analyse, montrés en priorité à l'IA ».",
             "🏷️ « Aucun prix observé » — les annonces exigeaient le nom de la commune, que les portails n'écrivent presque jamais (« Terrain 2 ha route de Casablanca, Marrakech ») : 0 annonce lue. Avito, Mubawab, Sarouty… sont maintenant aussi cherchés pour les terrains de Marrakech sur l'axe du bien (RN9, et la « route de … » lue dans la fiche). Le circuit des annonces trie ensuite : terrains seuls, prix extraits, comparable ou simple indication selon la surface.",
@@ -13741,7 +13745,7 @@
                             if (x && x.raw !== undefined) {
                                 ok = true;
                                 cfoMessages.value.push({ role: 'agent', time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-                                    content: '<div data-cfo-reprise style="font-size:10px;color:#64748b;margin-bottom:4px">📶 Réponse retrouvée sur le serveur — la connexion avait été coupée pendant l’attente.</div>' + _lireReponseCFO(x.raw).html });
+                                    content: '<div data-cfo-reprise style="font-size:10px;color:#64748b;margin-bottom:4px">📶 Réponse retrouvée sur le serveur — la connexion avait été coupée pendant l’attente.</div>' + _humaniserCFO(_lireReponseCFO(x.raw).html) });
                             }
                         } finally {
                             _cfoAttenteMemo.oublier(); _cfoAttenteArreter(); cfoLoading.value = false; scrollCFOToBottom();
@@ -14275,7 +14279,7 @@
                             }
                             let html = '';
                             try {
-                                html = _lireReponseCFO(raw).html;   // v37.4 : jamais de JSON brut en bulle
+                                html = _humaniserCFO(_lireReponseCFO(raw).html);   // v37.4 : jamais de JSON brut en bulle · v37.170 : sans noms techniques
                             } catch (_) { html = _lireReponseCFO(raw).html; }
                             const t2 = new Date();
                             const time2 = t2.getHours().toString().padStart(2, '0') + ':' + t2.getMinutes().toString().padStart(2, '0');
@@ -14292,7 +14296,7 @@
                                         cfoWebhookUrl.value = d.defaut; try { localStorage.setItem('cfo_webhook_url', d.defaut); } catch (_) { /* stockage bloqué */ }
                                         cfoMessages.value.push({ role: 'agent', time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
                                             content: '<div data-cfo-adresse-corrigee style="border-left:3px solid #059669;background:#ecfdf5;padding:6px 10px;border-radius:8px;font-size:11px">🔧 L’adresse enregistrée dans ce navigateur (' + String(url).replace(/</g, '&lt;') + ') ne répondait pas : la question est repartie vers celle du serveur, gardée pour la suite.</div>' });
-                                        cfoMessages.value.push({ role: 'agent', content: _lireReponseCFO(raw2).html, time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}) });
+                                        cfoMessages.value.push({ role: 'agent', content: _humaniserCFO(_lireReponseCFO(raw2).html), time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}) });
                                         fait = true;
                                     } catch (e2) { d.cause = 'n8n'; }
                                 }
@@ -14460,6 +14464,39 @@
                     const _echapper = (t) => String(t == null ? '' : t)
                         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+                    //  v37.170 — « MON CFO EST PLUTÔT ROBOTIQUE ; PLEIN DE CHAMPS AVEC DES TIRETS _ » : les consignes lui interdisent maintenant les noms
+                    //  techniques et les « (Source : …) » ; s'il en laisse passer, la bulle les traduit (texte seulement, jamais les liens ni les balises).
+                    const _CFO_TERMES = {
+                        matrice_cash_flow_calculee: 'votre Relevé', alimentation_du_courant: 'l’alimentation du Courant', a_virer_vers_courant: 'à virer vers le Courant',
+                        virement_permanent_conseille: 'virement permanent conseillé', virement_a_poser_le: 'virement à poser le', evenements_exceptionnels: 'vos dépenses exceptionnelles',
+                        depenses_exceptionnelles: 'vos dépenses exceptionnelles', objectifs_epargne: 'vos objectifs d’épargne', finance_rag: 'vos notes mémorisées',
+                        lecture_moteur: 'les chiffres de l’appli', surplus_mensuel_net_courant: 'le surplus mensuel du Courant', compte_du_salaire_entrees: 'entrées du compte salaire',
+                        compte_du_salaire: 'compte du salaire', potentiel_epargne: 'potentiel d’épargne', cycle_en_cours: 'cycle en cours', charges_variables: 'charges variables',
+                        charges_fixes: 'charges fixes', revenus_fixes: 'revenus fixes', epargne_recurrente: 'épargne récurrente', montant_ce_cycle: 'montant de ce cycle',
+                        budget_ce_cycle: 'budget de ce cycle', montant_habituel: 'montant habituel', payee_depuis: 'payée depuis', arrive_sur: 'arrive sur', alerte_donnees: 'alerte',
+                        propose_changes: 'la simulation', app_action: 'l’appli', plan_transfer: 'virement programmé', donneesAnnuelles: 'vos données', wealthGoals: 'vos objectifs',
+                    };
+                    const _humaniserCFO = (html) => {
+                        let doc;
+                        try { doc = new DOMParser().parseFromString('<div id="racine">' + String(html || '') + '</div>', 'text/html'); } catch (_) { return html; }
+                        const racine = doc.getElementById('racine'); if (!racine) return html;
+                        const w = doc.createTreeWalker(racine, NodeFilter.SHOW_TEXT), textes = [];
+                        for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement.closest('a,code,pre')) textes.push(n);
+                        const tech = /[A-Za-z]+(?:_[A-Za-z0-9]+)+|lecture_moteur|donneesAnnuelles|wealthGoals/;
+                        textes.forEach(n => {
+                            let t = n.nodeValue;
+                            //  « (Source : matrice_cash_flow_calculee & alimentation_du_courant) » : retiré ; « Source : Recherche Internet » gardé
+                            t = t.replace(/\s*\((?:Sources?|Selon)\s*:?[^()]*\)/gi, (m) => (tech.test(m) && !/internet/i.test(m)) ? '' : m);
+                            t = t.replace(/\s*—?\s*Sources?\s*:\s*[^.<]*?(?=[.]|$)/gi, (m) => (tech.test(m) && !/internet/i.test(m)) ? '' : m);
+                            //  « (alimentation_du_courant et matrice_cash_flow_calculee) », « (finance_rag) » : la phrase le dit déjà — la parenthèse part
+                            t = t.replace(/\s*\(\s*(?:(?:[A-Za-z]+(?:_[A-Za-z0-9]+)+|donneesAnnuelles|wealthGoals)\s*(?:,|&|et|ou|\+)?\s*)+\)/g, '');
+                            t = t.replace(/\b(?:selon|d['’]après|dans)\s+(?:le|la|les|l['’])?\s*\(?([A-Za-z]+(?:_[A-Za-z0-9]+)+)\)?/g, (m, k) => _CFO_TERMES[k] ? 'dans ' + _CFO_TERMES[k] : m);
+                            t = t.replace(/\(?\b([A-Za-z]+(?:_[A-Za-z0-9]+)+|donneesAnnuelles|wealthGoals)\b\)?/g, (m, k) => _CFO_TERMES[k] || k.replace(/_/g, ' '));
+                            t = t.replace(/(^|[^\p{L}])(?:le|la|les|l['’])\s*(?=(?:le|la|les|votre|vos)\s|l’)/giu, '$1');   // « le le surplus » → « le surplus »
+                            if (t !== n.nodeValue) n.nodeValue = t;
+                        });
+                        return racine.innerHTML;
+                    };
                     const _lireReponseCFO = (raw) => {
                         const brut = String(raw == null ? '' : raw).trim();
                         let j = null;
@@ -18336,7 +18373,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             });
                             const raw = await res.text();
                             let html = '';
-                            html = _lireReponseCFO(raw).html;   // v37.4
+                            html = _humaniserCFO(_lireReponseCFO(raw).html);   // v37.4 · v37.170
                             merlinBubble.value.html = html;
                         } catch (e) {
                             merlinBubble.value.error = 'Erreur de connexion au CFO : ' + (e.message || e);
@@ -18366,7 +18403,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             });
                             const raw = await res.text();
                             let html = '';
-                            html = _lireReponseCFO(raw).html;   // v37.4
+                            html = _humaniserCFO(_lireReponseCFO(raw).html);   // v37.4 · v37.170
                             merlinBubble.value.html = merlinBubble.value.html + html;
                         } catch (e) {
                             merlinBubble.value.error = 'Erreur : ' + (e.message || e);

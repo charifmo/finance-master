@@ -22,7 +22,7 @@
 // pas, le CFO marche quand même (avec la version installée).
 // ============================================================================
 
-const CFO_CONTEXTE_VERSION = '37.73';
+const CFO_CONTEXTE_VERSION = '37.170';   // v37.170 : consignes de ton et de format réécrites (cfo_system_prompt.md §6)
 //  v37.73 : suivi des étapes, lu par l'appli pendant l'attente — facultatif, son absence ne casse rien
 if (is_readable(__DIR__ . '/cfo_etapes.php')) require_once __DIR__ . '/cfo_etapes.php';
 if (!function_exists('cfo_etape_noter')) { function cfo_etape_noter(string $sid, string $code, string $libelle = ''): void {} }
