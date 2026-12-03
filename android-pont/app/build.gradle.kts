@@ -11,8 +11,8 @@ android {
         applicationId = "ma.financemaster.pont"
         minSdk = 28            // Health Connect : Android 9 et plus (intégré au système à partir d'Android 14)
         targetSdk = 34
-        versionCode = 14
-        versionName = "2.1"
+        versionCode = 15
+        versionName = "2.2"
     }
 
     //  Une clé de signature FIXE (dans le dépôt) : chaque nouvel APK s'installe PAR-DESSUS le précédent.

@@ -420,3 +420,30 @@ l'activité du jour). Constats, puis corrections.
 
 Sources : Android Developers (Health Connect, ExerciseSessionRecord : segments, tours, itinéraire), Samsung Developers
 (Samsung Health et Health Connect : données synchronisées).
+
+## v1.46 — La séance au téléphone qui arrivait vide (Pont 2.2)
+
+Constat (marche du 3 décembre au téléphone seul : Samsung Health affiche 3,30 km, 311 kcal, 4 290 pas, la carte et les tours ;
+l'appli n'avait que la durée) :
+- **Quota de Health Connect** : Health Connect limite le nombre de lectures d'une appli. Le Pont relisait EN DÉTAIL toutes les
+  séances des 30 derniers jours à chaque synchro (6 à 15 lectures par séance, toutes les 15 à 30 min), de la plus ancienne à
+  la plus récente ; une lecture refusée était avalée en silence. La séance la plus récente, lue en dernier, arrivait vide.
+- **Effacement** : le serveur REMPLAÇAIT la séance à chaque envoi ; une lecture ratée effaçait une lecture réussie.
+- **Durée** : sans les pauses (non transmises), la durée affichée est la durée totale (41:08) ; Samsung montre 40:17 d'entraînement.
+
+Corrections :
+- Pont 2.2 : une séance lue en entier (et non modifiée depuis) n'est plus relue ni renvoyée ; les plus récentes d'abord ;
+  12 au plus par synchro ; les mesures en une seule lecture groupée ; chaque lecture refusée est notée (« lecture partielle »)
+  et la séance est relue à la synchro suivante. Une séance vide n'est mémorisée qu'au bout de 48 h (Samsung écrit parfois
+  distance et calories après coup). « Récupérer tout l'historique » relit tout.
+- Pont 2.2 : l'inventaire de ce que Health Connect contient pour chaque séance (appareil et modèle, distance, pas, calories,
+  FC, vitesse, parcours, pauses et tours, lectures refusées), affiché sous la séance (« 🔬 Ce que Health Connect contient »).
+- Serveur : une lecture partielle ne fait rien perdre (les vraies mesures déjà reçues sont gardées) ; le parcours rangé à part
+  est toujours gardé ; sans distance ni parcours, distance estimée d'après les pas et la taille (≈, dite estimée, comme la
+  vitesse et le rythme qui en découlent).
+- Page : « Durée » au lieu de « Durée d'entraînement » quand les pauses ne sont pas connues ; l'appareil nommé par son modèle
+  (SM-R… : montre, SM-S… : téléphone) ; conseil d'importer l'export Samsung Health (.zip) quand Samsung n'a pas transmis le
+  détail ; sur téléphone, le résumé de la séance passe sous son nom.
+- Limite connue : si Samsung n'écrit vraiment pas la distance, les calories ou la carte d'une séance dans Health Connect,
+  aucune appli tierce ne peut les lire ; l'inventaire le dira. L'export .zip, lui, contient tout. Le SDK « Samsung Health
+  Data » (lecture directe) existe mais demande un partenariat Samsung pour être distribué.

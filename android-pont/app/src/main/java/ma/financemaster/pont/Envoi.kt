@@ -31,6 +31,10 @@ class Reglages(context: Context) {
     var diagnostic: String get() = p.getString("diag", "") ?: ""; set(v) = p.edit().putString("diag", v).apply()
     var seanceSansParcours: String get() = p.getString("sans_parcours", "") ?: ""; set(v) = p.edit().putString("sans_parcours", v).apply()
     var histoEtat: String get() = p.getString("histo_etat", "") ?: ""; set(v) = p.edit().putString("histo_etat", v).apply()
+    /** v2.2 — les séances déjà lues EN ENTIER et envoyées : identifiant → date de modification (une séance modifiée est relue) */
+    var seancesLues: Map<String, Long>
+        get() = (p.getString("seances_lues", "") ?: "").split(';').mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (k, v) -> v.toLongOrNull()?.let { k to it } } }.toMap()
+        set(v) = p.edit().putString("seances_lues", v.entries.toList().takeLast(800).joinToString(";") { "${it.key}=${it.value}" }).apply()
     val pret: Boolean get() = adresse.startsWith("https://") || adresse.startsWith("http://")
 }
 
@@ -84,6 +88,10 @@ object Envoi {
                         x.dureeActiveS?.let { put("duree_active_s", it) }
                         if (x.tours.isNotEmpty()) put("tours", JSONArray().apply { x.tours.forEach { (m, d, t0) -> put(JSONArray().put(Math.round(m)).put(d).put(t0)) } })
                         if (x.parcoursConsentement) put("parcours_consentement", true)
+                        //  v2.2 — ce que Health Connect contient pour la séance, les lectures refusées, le modèle de l'appareil
+                        if (x.inventaire.isNotEmpty()) put("inventaire_hc", JSONArray().apply { x.inventaire.take(16).forEach { (k, v) -> put(JSONArray().put(k).put(v.take(200))) } })
+                        if (x.lecturePartielle) put("lecture_partielle", true)
+                        if (x.appareilModele.isNotEmpty()) put("appareil_modele", x.appareilModele)
                         if (x.parcours.isNotEmpty()) put("parcours", JSONArray().apply { x.parcours.forEach { p ->
                             put(JSONArray().put(Math.round(p[0] * 1e5) / 1e5).put(Math.round(p[1] * 1e5) / 1e5).put(if (p[2].isNaN()) JSONObject.NULL else Math.round(p[2] * 10) / 10.0).put(Math.round(p[3]))) } })
                     })
@@ -128,4 +136,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "2.1" }
+object BuildConfigVersion { const val NOM = "2.2" }
