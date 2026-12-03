@@ -62,9 +62,9 @@ try {
     await section('B', async () => {
         await page.click('[data-onglet="analyses"]'); await page.waitForTimeout(300);
         v('B. Analyses : badge « 🧬 Profil Gilbert » (bilirubine haute, ASAT/ALAT/GGT normales), pas d\'alerte rouge', /Profil Gilbert/.test(await page.textContent('[data-badge-gilbert]')) && !(await page.$('[data-alerte-bilirubine]')));
-        v('  → indicateurs calculés : TG/HDL 4,76 ; HOMA-IR 3,14 ; TyG affiché', (await page.textContent('[data-ind-tg-hdl]')).trim() === '4.76' && (await page.textContent('[data-ind-homa]')).trim() === '3.14' && /^\d/.test((await page.textContent('[data-ind-tyg]')).trim()));
-        v('  → SCORE2 : 3,2 % « élevé » (46 ans : seuils 2,5 / 7,5)', /3\.2 %/.test(await page.textContent('[data-score2]')) && /élevé/.test(await page.textContent('[data-score2]')));
-        v('  → triglycérides en rouge (au-dessus de la norme), cible « < 1.5 » affichée', /rose/.test(await page.getAttribute('[data-cellule="tg|2026-04-20"]', 'class')) && /< 1\.5/.test(await page.textContent('[data-marqueur="tg"]')));
+        v('  → indicateurs calculés : TG/HDL 4,76 ; HOMA-IR 3,14 ; TyG affiché', (await page.textContent('[data-ind-tg-hdl]')).trim() === '4,76' && (await page.textContent('[data-ind-homa]')).trim() === '3,14' && /^\d/.test((await page.textContent('[data-ind-tyg]')).trim()));
+        v('  → SCORE2 : 3,2 % « élevé » (46 ans : seuils 2,5 / 7,5)', /3,2 %/.test(await page.textContent('[data-score2]')) && /élevé/.test(await page.textContent('[data-score2]')));
+        v('  → triglycérides en rouge (au-dessus de la norme), cible « < 1,5 » affichée (virgule française)', /rose/.test(await page.getAttribute('[data-cellule="tg|2026-04-20"]', 'class')) && /< 1,5/.test(await page.textContent('[data-marqueur="tg"]')));
         await page.click('[data-merlin]'); await page.click('[data-marqueur="tg"]'); await page.waitForTimeout(300);
         const ex = await page.textContent('[data-explication]');
         v('  → 🪄 Merlin sur les triglycérides : rôle, explication du « haut », leviers, impact du protocole', /Graisses circulantes/.test(ex) && /résistance à l'insuline/.test(ex) && /Séquençage/.test(ex) && /protocole actuel/.test(ex), ex.slice(0, 200));
@@ -77,7 +77,7 @@ try {
         v('C. import d\'un bilan collé : date lue (01/10/2026), 4 biomarqueurs reconnus', (await page.inputValue('[data-apercu-date]')) === '2026-10-01' && /4 biomarqueur/.test(await page.textContent('[data-apercu-compte]')));
         await page.click('[data-ajouter-bilan]'); await attendreEffetPuisEnregistre(page, (ST) => eval(ST).etat.bilans.length === 3, ST);
         const f = lireFichier();
-        v('  → ajouté et enregistré ; il devient le dernier bilan (TG/HDL recalculé : 3,68)', f.bilans.length === 3 && f.bilans[2].date === '2026-10-01' && (await page.textContent('[data-ind-tg-hdl]')).trim() === '3.68');
+        v('  → ajouté et enregistré ; il devient le dernier bilan (TG/HDL recalculé : 3,68)', f.bilans.length === 3 && f.bilans[2].date === '2026-10-01' && (await page.textContent('[data-ind-tg-hdl]')).trim() === '3,68');
     });
     await section('D', async () => {
         await page.evaluate((ST) => { eval(ST).dateJour = '2026-11-03'; }, ST);
@@ -113,7 +113,7 @@ try {
     });
     await section('E', async () => {
         await page.click('[data-onglet="poids"]'); await page.fill('[data-pesee]', '97.2'); await page.click('[data-ajouter-pesee]'); await page.waitForTimeout(300);
-        v('E. pesée 97,2 kg ajoutée ; projection vers 85 kg avec une date', (await page.textContent('[data-poids-actuel]')).includes('97.2') && /\d{4}/.test(await page.textContent('[data-projection]')));
+        v('E. pesée 97,2 kg ajoutée ; projection vers 85 kg avec une date', (await page.textContent('[data-poids-actuel]')).includes('97,2') && /\d{4}/.test(await page.textContent('[data-projection]')));
         v('  → la courbe de poids est dessinée', await page.evaluate(() => !!Chart.getChart(document.getElementById('graphPoids'))));
         const csv = path.join(tmp, 'samsung.csv'); fs.writeFileSync(csv, 'date,step_count,active_calorie,weight\n2026-11-01,10450,612,97.4\n2026-11-02,8200,480,\n');
         await page.setInputFiles('[data-import-csv]', csv); await attendreEffetPuisEnregistre(page, () => /2 jour/.test((document.querySelector('[data-message-csv]') || {}).textContent || ''));
@@ -463,7 +463,7 @@ z.close()`, src, zip]);
         await p8.click('[data-enregistrer-protocole]'); await p8.waitForTimeout(150); await attendreEnregistre(p8);
         v('  → et le compteur montre le progrès : 0 correction (import précédent : 2)', /0 correction\(s\) \(import précédent : 2\)/.test(await p8.textContent('[data-resultat-protocole]')), await p8.textContent('[data-resultat-protocole]'));
         await p8.click('[data-onglet="analyses"]');
-        v('  → onglet Analyses : la cible des triglycérides vient du protocole (« < 1.5 »)', /< 1\.5/.test(await p8.textContent('[data-marqueur="tg"]')));
+        v('  → onglet Analyses : la cible des triglycérides vient du protocole (« < 1,5 »)', /< 1,5/.test(await p8.textContent('[data-marqueur="tg"]')));
         await p8.close();
     });
     await section('P', async () => {
@@ -624,7 +624,7 @@ z.close()`, src, zip]);
         await pr.click('[data-onglet="pilotage"]'); await pr.waitForTimeout(400);
         const pos = await pr.evaluate(() => ({ kpi: document.querySelector('[data-kpis]').getBoundingClientRect().top, courbes: document.querySelector('[data-courbes]').getBoundingClientRect().top, plan: document.querySelector('[data-ma-journee]').getBoundingClientRect().top,
             liste: document.querySelector('[data-liste-journee]').getBoundingClientRect().height, items: document.querySelectorAll('[data-pilotage-item]').length }));
-        v('R. Pilotage : indicateurs clés, puis courbes, puis le plan (40 étapes, liste bornée en hauteur et défilante)', pos.kpi < pos.courbes && pos.courbes < pos.plan && pos.items === 40 && pos.liste <= 460, pos);
+        v('R. Pilotage (v1.47) : indicateurs clés, puis le plan du jour (40 étapes, liste bornée en hauteur et défilante), puis les courbes', pos.kpi < pos.plan && pos.plan < pos.courbes && pos.items === 40 && pos.liste <= 460, pos);
         const det = await pr.$$eval('[data-pilotage-detail]', l => l.map(e => e.textContent));
         await pr.click('[data-basculer-details]'); await pr.waitForTimeout(100);
         const detMasque = (await pr.$$('[data-pilotage-detail]')).length;
