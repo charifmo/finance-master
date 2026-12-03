@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.44"></script>
-    <script src="sante_import.js?v=1.44"></script>
-    <script src="sante_samsung.js?v=1.44"></script>
-    <script src="sante_protocole.js?v=1.44"></script>
+    <script src="sante_calculs.js?v=1.45"></script>
+    <script src="sante_import.js?v=1.45"></script>
+    <script src="sante_samsung.js?v=1.45"></script>
+    <script src="sante_protocole.js?v=1.45"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -166,6 +166,12 @@
                     </div>
                     <span v-if="d.progres !== null && d.progres !== undefined" class="block h-2 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full rounded-full" :style="{ width: Math.min(100, Math.max(0, d.progres)) + '%', background: d.couleur }"></span></span>
                     <p v-if="d.sous" class="text-[11px] text-slate-500 leading-snug">{{ d.sous }}</p>
+                    <div v-if="d.objectifs && d.objectifs.some(o => o.v !== null)" class="space-y-1.5" :data-objectifs-domaine="d.id">
+                        <div v-for="o in d.objectifs.filter(o => o.v !== null)" :key="o.id" class="text-[11px]" :data-objectif="o.id" :title="o.aide || ''">
+                            <div class="flex justify-between gap-2"><span class="text-slate-500">{{ o.nom }}<span v-if="o.aide" class="text-slate-400"> ⓘ</span></span><span class="tabnum"><b class="text-slate-800">{{ o.texte(o.v) }}</b><span class="text-slate-400"> / {{ o.texte(o.cible) }}</span><span v-if="o.v >= o.cible" class="ml-1">✅</span></span></div>
+                            <span class="block h-1.5 rounded-full bg-slate-100 overflow-hidden"><span class="block h-full rounded-full" :style="{ width: Math.min(100, 100 * o.v / o.cible) + '%', background: o.couleur }"></span></span>
+                        </div>
+                    </div>
                     <div v-if="d.barre && d.barre.some(x => x.v)" class="space-y-1" :data-barre-domaine="d.id">
                         <div class="flex h-3 rounded-full overflow-hidden bg-slate-100"><span v-for="x in d.barre" :key="x.nom" :style="{ width: (100 * (x.v || 0) / d.barre.reduce((t, y) => t + (y.v || 0), 0)) + '%', background: x.couleur }" :title="x.nom + ' ' + x.texte"></span></div>
                         <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-500"><span v-for="x in d.barre" :key="x.nom"><span class="inline-block w-2 h-2 rounded-sm mr-0.5 align-middle" :style="{ background: x.couleur }"></span>{{ x.nom }} <b class="text-slate-700">{{ x.texte }}</b></span></div>
@@ -893,7 +899,7 @@
                             <span class="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-5 gap-x-4 gap-y-0.5 text-sm tabnum" data-seance-resume>
                                 <span><b>{{ dureeLisible(s.duree_s) }}</b></span>
                                 <span><template v-if="s.distance_m"><b>{{ fmt2(s.distance_m / 1000) }}</b> km</template></span>
-                                <span class="text-slate-600"><template v-if="s.vitesse_kmh">{{ fmt1(s.vitesse_kmh) }} km/h</template></span>
+                                <span class="text-slate-600"><template v-if="kpiSeance(s).vitesse">{{ fmt1(kpiSeance(s).vitesse) }} km/h</template></span>
                                 <span :class="s.fc_moy ? 'text-rose-600' : 'text-slate-300'">❤️ {{ s.fc_moy ? s.fc_moy + ' bpm' : 'sans FC' }}</span>
                                 <span class="text-orange-600"><template v-if="s.kcal">🔥 {{ s.kcal_estime ? '≈ ' : '' }}{{ s.kcal }} kcal</template></span>
                             </span>
@@ -902,23 +908,40 @@
                             <span class="text-xs text-emerald-700 font-bold shrink-0">{{ seancesVue.ouverte === s.id ? '▾' : '▸' }}</span>
                         </button>
                         <div v-if="seancesVue.ouverte === s.id" class="px-3 pb-3 space-y-3 border-t border-slate-100 pt-3" data-seance-detail>
-                            <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
-                                <p class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Durée</span><br><b class="text-sm tabnum">{{ dureeLisible(s.duree_s) }}</b></p>
-                                <p v-if="s.distance_m" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Distance</span><br><b class="text-sm tabnum">{{ fmt2(s.distance_m / 1000) }}</b> km</p>
-                                <p v-if="s.vitesse_kmh" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Vitesse moyenne</span><br><b class="text-sm tabnum">{{ fmt1(s.vitesse_kmh) }}</b> km/h<span v-if="s.distance_m" class="text-slate-400"> · {{ allure(s) }}/km</span></p>
-                                <p v-if="s.vitesse_max_kmh" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Vitesse max</span><br><b class="text-sm tabnum">{{ fmt1(s.vitesse_max_kmh) }}</b> km/h</p>
-                                <p v-if="s.fc_moy" class="rounded-lg bg-rose-50 p-2"><span class="text-slate-500">FC moyenne / max</span><br><b class="text-sm tabnum">{{ s.fc_moy }}</b>{{ s.fc_max ? ' / ' + s.fc_max : '' }} bpm<span v-if="s.fc_min" class="text-slate-400"> · min {{ s.fc_min }}</span></p>
-                                <p v-else class="rounded-lg bg-slate-50 p-2 text-slate-500" data-seance-sans-fc>❤️ FC non mesurée<br><span class="text-[11px]">séance sans montre (ou montre non portée)</span></p>
-                                <p v-if="s.kcal" class="rounded-lg p-2" :class="s.kcal_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-kcal><span class="text-slate-500">Calories{{ s.kcal_estime ? '' : s.kcal_type === 'seance' ? ' (séance Samsung)' : s.kcal_type ? ' (' + s.kcal_type + ', Samsung)' : '' }}</span><br><b class="text-sm tabnum">{{ s.kcal_estime ? '≈ ' : '' }}{{ s.kcal }}</b> kcal<span v-if="s.kcal_estime" class="block text-[10px] text-amber-800" :title="s.kcal_methode === 'fc' ? 'Formule de Keytel : FC moyenne de la séance, âge, poids, sexe' : 'Équation de l’ACSM : vitesse, durée, poids de la dernière pesée'">estimées d’après {{ s.kcal_methode === 'fc' ? 'votre FC' : 'la vitesse' }}{{ s.kcal_recu != null ? ' — reçu : ' + s.kcal_recu + ' kcal (part du total de la journée : Samsung ne donne pas la séance)' : '' }}</span></p>
-                                <p v-if="s.kcal" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dépense</span><br><b class="text-sm tabnum">{{ fmt(s.kcal / s.duree_s * 3600) }}</b> kcal/h</p>
-                                <p v-if="s.pas" class="rounded-lg p-2" :class="s.pas_estime ? 'bg-amber-50' : 'bg-slate-50'" data-seance-pas><span class="text-slate-500">Pas</span><br><b class="text-sm tabnum">{{ s.pas_estime ? '≈ ' : '' }}{{ fmt(s.pas) }}</b><span v-if="s.pas_estime" class="block text-[10px] text-amber-800">estimés d’après la distance et votre taille{{ s.pas_recu != null ? ' — reçu : ' + fmt(s.pas_recu) + ' (part du total de la journée)' : ' — Samsung n’a pas écrit les pas de la séance' }}</span><span class="text-slate-400"> · {{ fmt(s.pas / s.duree_s * 60) }} pas/min</span></p>
-                                <p v-if="s.pas && s.distance_m && !s.pas_estime" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Longueur de pas</span><br><b class="text-sm tabnum">{{ fmt(s.distance_m / s.pas * 100) }}</b> cm</p>
-                                <p v-if="s.denivele_m != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Dénivelé</span><br><b class="text-sm tabnum">+{{ s.denivele_m }}</b> m<span v-if="s.denivele_neg != null" class="tabnum"> / −{{ s.denivele_neg }} m</span></p>
-                                <p v-if="s.alt_min != null" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Altitude</span><br><b class="text-sm tabnum">{{ s.alt_min }} – {{ s.alt_max }}</b> m</p>
-                                <p v-if="s.duree_active_s && s.duree_active_s < s.duree_s - 30" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">Temps actif</span><br><b class="text-sm tabnum">{{ dureeLisible(s.duree_active_s) }}</b><span class="text-slate-400"> · pauses {{ dureeLisible(s.duree_s - s.duree_active_s, true) }}</span></p>
-                                <p v-if="s.appareil" class="rounded-lg bg-slate-50 p-2" data-seance-appareil><span class="text-slate-500">Enregistrée par</span><br><b class="text-sm">{{ s.appareil === 'montre' ? '⌚ la montre' : s.appareil === 'telephone' ? '📱 le téléphone' : 'un autre appareil' }}</b></p>
-                                <p v-if="s.vo2max" class="rounded-lg bg-amber-50 p-2"><span class="text-slate-500">VO₂ max</span><br><b class="text-sm tabnum">{{ fmt1(s.vo2max) }}</b> · {{ niveauVo2(s.vo2max) }}</p>
+                          <template v-for="k in [kpiSeance(s)]" :key="s.id + '-kpi'">
+                            <!-- v1.45 — sans l'autorisation « Itinéraires d'exercice », une séance au téléphone seul n'a presque aucun indicateur : dit en tête -->
+                            <p v-if="s.parcours_consentement && !s.parcours_n" data-seance-consentement class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><b>🗺️ Le parcours GPS de cette séance n’a pas été transmis.</b> Sans lui, une séance faite avec le téléphone seul n’a ni temps d’entraînement, ni vitesse minute par minute, ni temps par km, ni altitude. Dans Health Connect → Autorisations des applis → Pont Santé → « Itinéraires d’exercice », choisissez « Toujours autoriser », puis resynchronisez.</p>
+                            <!-- v1.45 — l'en-tête et les six grandes tuiles, comme Samsung Health (moyennes sur le TEMPS D'ENTRAÎNEMENT) -->
+                            <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-1" data-seance-entete>
+                                <p v-if="s.distance_m" class="text-slate-500 text-sm"><b class="text-3xl font-black text-slate-900 tabnum">{{ fmt2(s.distance_m / 1000) }}</b> km <span v-if="s.distance_src === 'gps'" class="ml-1 rounded-full px-1.5 text-[10px] font-bold align-middle" :class="BADGES_SRC.gps[1]">{{ BADGES_SRC.gps[0] }}</span></p>
+                                <p class="text-xs text-slate-500">{{ dateLisible(s.date) }}{{ s.heure ? ' · ' + s.heure : '' }}<span v-if="s.appareil"> · {{ s.appareil === 'montre' ? '⌚ montre' : s.appareil === 'telephone' ? '📱 téléphone seul' : 'autre appareil' }}</span></p>
                             </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2" data-seance-tuiles>
+                                <div v-for="t in k.tuiles" :key="t.id" class="rounded-xl p-2.5" :class="t.fond || 'bg-slate-50'" :data-tuile="t.id"
+                                     :data-seance-sans-fc="t.id === 'sans-fc' ? '' : null" :data-seance-kcal="t.id === 'kcal' ? '' : null" :data-seance-pas="t.id === 'pas' ? '' : null">
+                                    <p class="text-[11px] text-slate-500">{{ t.label }}</p>
+                                    <p v-if="t.valeur !== ''" class="leading-tight"><b class="text-xl font-black tabnum">{{ t.valeur }}</b><span v-if="t.unite" class="text-xs text-slate-500">&nbsp;{{ t.unite }}</span></p>
+                                    <p class="text-[11px] text-slate-500 tabnum">{{ t.sous }}<span v-if="t.badge" class="ml-1 rounded-full px-1.5 text-[10px] font-bold whitespace-nowrap" :class="BADGES_SRC[t.badge][1]">{{ BADGES_SRC[t.badge][0] }}</span></p>
+                                </div>
+                            </div>
+                            <!-- v1.45 — le détail par rubrique (Durée, Distance, Calories, Pas, Vitesse, Rythme, Altitude, Pente, FC, Cadence…) -->
+                            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3" data-seance-sections>
+                                <div v-for="g in k.sections" :key="g.id" :data-section-seance="g.id">
+                                    <p class="text-[10px] font-black uppercase text-slate-400">{{ g.titre }}</p>
+                                    <p v-for="l in g.lignes" :key="l.label" class="ligne-mesure text-sm" :data-seance-appareil="l.label === 'Enregistrée par' ? '' : null"><span class="text-slate-600">{{ l.label }}</span>
+                                        <span class="text-right"><b class="tabnum whitespace-nowrap">{{ l.valeur }}</b><span v-if="l.badge" class="ml-1 inline-block rounded-full px-1.5 text-[10px] font-bold whitespace-nowrap" :class="BADGES_SRC[l.badge][1]">{{ BADGES_SRC[l.badge][0] }}</span></span></p>
+                                </div>
+                            </div>
+                            <p v-if="s.kcal_estime || s.pas_estime" class="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2 py-1" data-seance-estimations>
+                                <span v-if="s.kcal_estime" class="block">≈ Calories estimées d’après {{ s.kcal_methode === 'fc' ? 'votre FC (formule de Keytel : FC moyenne, âge, poids, sexe)' : 'la vitesse (équation de l’ACSM : vitesse, durée, poids de la dernière pesée)' }}{{ s.kcal_recu != null ? ' — reçu : ' + s.kcal_recu + ' kcal (part du total de la journée : Samsung ne donne pas la séance)' : '' }}.</span>
+                                <span v-if="s.pas_estime" class="block">≈ Pas estimés d’après la distance et votre taille{{ s.pas_recu != null ? ' — reçu : ' + fmt(s.pas_recu) + ' (part du total de la journée)' : ' — Samsung n’a pas écrit les pas de la séance' }}.</span>
+                            </p>
+                            <!-- v1.45 — ce que l'appli a vérifié ou corrigé (jamais en silence) -->
+                            <div v-if="s.controles && s.controles.length" class="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs" data-seance-controles>
+                                <p class="font-black text-slate-700">🔎 Ce que l’appli a vérifié</p>
+                                <ul class="mt-1 space-y-0.5 list-disc pl-5 text-slate-600"><li v-for="c in s.controles" :key="c.code" :data-controle="c.code">{{ c.texte }}</li></ul>
+                            </div>
+                            <p v-else-if="s.mesures_v" class="text-[11px] text-emerald-700" data-seance-controles>🔎 Vérifiée : durée, distance, vitesse, calories et pas cohérents entre eux.</p>
                             <p class="text-[11px] text-slate-400" data-seance-source>Source : {{ s.source === 'pont' ? 'Health Connect (Pont Santé)' : 'export Samsung Health' }}{{ s.appli ? ' · ' + (NOMS_APPLIS[s.appli] || s.appli) : '' }}<span v-if="!s.distance_m && !s.pas && !s.kcal"> — distance, pas et calories absents : autorisez « Distance », « Pas », « Calories » dans Health Connect puis « Récupérer tout l’historique »</span></p>
                             <!-- v1.43 — le parcours GPS (rangé à part sur le serveur, chargé à l'ouverture) et le profil d'altitude -->
                             <div v-if="s.parcours_n" class="grid md:grid-cols-2 gap-3" data-seance-parcours>
@@ -934,6 +957,13 @@
                                         <circle :cx="parcours[s.id].arrivee[0]" :cy="parcours[s.id].arrivee[1]" r="5" fill="#e11d48" stroke="#fff" stroke-width="1.5"/>
                                     </svg>
                                     <p class="text-[10px] text-slate-400">● départ <span class="text-rose-500">● arrivée</span> · {{ s.parcours_n }} points GPS</p>
+                                    <!-- v1.45 — la météo pendant la séance, seulement si on la demande -->
+                                    <p v-if="parcours[s.id] && parcours[s.id].points" class="mt-1 text-xs" data-seance-meteo>
+                                        <button v-if="!meteo[s.id]" type="button" @click="chargerMeteo(s)" class="text-emerald-700 underline" title="Envoie à Open-Meteo la position arrondie (environ 1 km) et la date de la séance, rien d’autre">🌡️ Météo pendant la séance</button>
+                                        <span v-else-if="meteo[s.id].chargement" class="text-slate-400">météo…</span>
+                                        <span v-else-if="meteo[s.id].erreur" class="text-rose-700">{{ meteo[s.id].erreur }}</span>
+                                        <span v-else class="tabnum">{{ meteo[s.id].texte }} · <b>{{ fmt1(meteo[s.id].temp) }} °C</b> · humidité {{ fmt(meteo[s.id].humidite) }} % · vent {{ fmt(meteo[s.id].vent) }} km/h <span class="text-slate-400">(vers {{ meteo[s.id].heure }}, Open-Meteo)</span></span>
+                                    </p>
                                 </div>
                                 <div v-if="parcours[s.id] && parcours[s.id].profil" class="rounded-xl border border-slate-100 p-2" data-profil-altitude>
                                     <p class="text-[10px] font-black uppercase text-slate-400 mb-1">⛰️ Profil d’altitude <span class="normal-case font-bold">({{ s.alt_min }} à {{ s.alt_max }} m<span v-if="s.denivele_m != null"> · +{{ s.denivele_m }} / −{{ s.denivele_neg ?? 0 }} m</span>)</span></p>
@@ -941,21 +971,31 @@
                                     <div class="flex justify-between text-[10px] text-slate-400 tabnum"><span>0 km</span><span>{{ fmt2((s.distance_m || 0) / 1000) }} km</span></div>
                                 </div>
                             </div>
-                            <p v-else-if="s.parcours_consentement" class="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2 py-1">🗺️ Parcours GPS non transmis : dans Health Connect → Pont Santé → « Itinéraires d’exercice », choisissez « Toujours autoriser », puis resynchronisez.</p>
-                            <div v-if="s.fc_courbe || s.vitesse_courbe" data-seance-courbe>
-                                <p class="text-[10px] font-black uppercase text-slate-400"><span v-if="s.fc_courbe" class="text-rose-600">● Fréquence cardiaque ({{ Math.min(...s.fc_courbe) }} à {{ Math.max(...s.fc_courbe) }} bpm)</span><span v-if="s.fc_courbe && s.vitesse_courbe"> · </span><span v-if="s.vitesse_courbe" class="text-cyan-600">● Vitesse (max {{ fmt1(Math.max(...s.vitesse_courbe)) }} km/h)</span></p>
-                                <div class="flex gap-1 text-[10px] text-slate-400 tabnum">
-                                    <div v-if="s.fc_courbe" class="flex flex-col justify-between text-rose-500 text-right w-8"><span>{{ Math.max(...s.fc_courbe) }}</span><span>{{ Math.round((Math.max(...s.fc_courbe) + Math.min(...s.fc_courbe)) / 2) }}</span><span>{{ Math.min(...s.fc_courbe) }}</span></div>
-                                    <svg viewBox="0 0 300 100" class="flex-1 h-36 border-l border-b border-slate-200" preserveAspectRatio="none">
-                                        <line v-for="y in [25, 50, 75]" :key="y" x1="0" x2="300" :y1="y" :y2="y" stroke="#e2e8f0" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
-                                        <polygon v-if="s.vitesse_courbe" :points="courbeSerie(s.vitesse_courbe, 0) + ' 300,100 0,100'" fill="#06b6d4" fill-opacity="0.12"/>
-                                        <polyline v-if="s.vitesse_courbe" :points="courbeSerie(s.vitesse_courbe, 0)" fill="none" stroke="#06b6d4" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-                                        <polyline v-if="s.fc_courbe" :points="courbeSerie(s.fc_courbe, 3)" fill="none" stroke="#e11d48" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-                                    </svg>
-                                    <div v-if="s.vitesse_courbe" class="flex flex-col justify-between text-cyan-600 w-8"><span>{{ fmt1(Math.max(...s.vitesse_courbe)) }}</span><span>{{ fmt1(Math.max(...s.vitesse_courbe) / 2) }}</span><span>0</span></div>
+                            <!-- v1.45 — le graphique de la séance : les séries au choix (vitesse, FC, altitude, cadence), chacune sur sa propre échelle -->
+                            <template v-for="SR in [seriesSeance(s)]" :key="s.id + '-series'">
+                            <div v-if="SR.length" data-seance-courbe>
+                                <div class="flex flex-wrap gap-1.5 text-[11px]">
+                                    <button v-for="c in SR" :key="c.id" type="button" :data-serie-bouton="c.id" @click="seancesVue.masquees[c.id] = c.actif"
+                                            class="rounded-full border px-2 py-0.5 font-bold tabnum" :style="c.actif ? { borderColor: c.couleur, color: c.couleur, background: c.couleur + '14' } : {}" :class="c.actif ? '' : 'border-slate-200 text-slate-400 line-through'">
+                                        ● {{ c.nom }} ({{ c.f(c.mn) }} à {{ c.f(c.mx) }} {{ c.unite }})</button>
                                 </div>
-                                <div class="flex justify-between text-[10px] text-slate-400 tabnum" :class="s.fc_courbe ? 'pl-9' : ''"><span v-for="t in [0, 0.25, 0.5, 0.75, 1]" :key="t">{{ dureeLisible(s.duree_s * t, true) }}</span></div>
+                                <template v-for="A in [SR.filter(c => c.actif)]" :key="s.id + '-actives'">
+                                <div class="mt-1 flex gap-1 text-[10px] text-slate-400 tabnum">
+                                    <div v-if="A[0]" class="flex flex-col justify-between text-right w-9" :style="{ color: A[0].couleur }"><span>{{ A[0].f(A[0].hi) }}</span><span>{{ A[0].f((A[0].hi + A[0].lo) / 2) }}</span><span>{{ A[0].f(A[0].lo) }}</span></div>
+                                    <svg viewBox="0 0 300 100" class="flex-1 h-40 border-l border-b border-slate-200" preserveAspectRatio="none">
+                                        <line v-for="y in [25, 50, 75]" :key="y" x1="0" x2="300" :y1="y" :y2="y" stroke="#e2e8f0" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+                                        <template v-for="c in A" :key="c.id">
+                                            <polygon v-if="c.aire" :points="c.pts + ' 300,100 0,100'" :fill="c.couleur" fill-opacity="0.10"/>
+                                            <polyline :points="c.pts" :data-serie="c.id" fill="none" :stroke="c.couleur" stroke-width="1.7" vector-effect="non-scaling-stroke"/>
+                                        </template>
+                                    </svg>
+                                    <div v-if="A[1]" class="flex flex-col justify-between w-9" :style="{ color: A[1].couleur }"><span>{{ A[1].f(A[1].hi) }}</span><span>{{ A[1].f((A[1].hi + A[1].lo) / 2) }}</span><span>{{ A[1].f(A[1].lo) }}</span></div>
+                                </div>
+                                <div class="flex justify-between text-[10px] text-slate-400 tabnum" :class="[A[0] ? 'pl-10' : '', A[1] ? 'pr-10' : '']"><span v-for="t in [0, 0.25, 0.5, 0.75, 1]" :key="t">{{ dureeLisible(s.duree_s * t, true) }}</span></div>
+                                <p v-if="s.vitesse_courbe_src === 'gps'" class="text-[10px] text-sky-700">Vitesse minute par minute d’après le parcours GPS (Health Connect n’a pas la courbe de vitesse de cette séance).</p>
+                                </template>
                             </div>
+                            </template>
                             <div v-if="s.zones_s" data-seance-zones>
                                 <p class="text-[10px] font-black uppercase text-slate-400">Zones de fréquence cardiaque <span class="normal-case font-bold">(calculées en % de la FC max {{ s.fc_max_ref }} bpm)</span></p>
                                 <!-- v1.40 — une ligne par zone, en colonnes : nom (sans retour à la ligne), barre, TEMPS passé, %, bornes en bpm -->
@@ -969,11 +1009,16 @@
                                     </div>
                                 </div>
                             </div>
-                            <table v-if="s.par_km" data-seance-km class="w-full text-xs">
-                                <thead><tr class="text-slate-400 text-left"><th class="font-bold">km</th><th class="font-bold">Temps</th><th class="font-bold">Distance</th><th class="font-bold">FC</th><th class="font-bold">Vitesse</th></tr></thead>
-                                <tbody><tr v-for="(k, i) in s.par_km" :key="i" class="border-t border-slate-100 tabnum"><td>{{ i + 1 }}</td><td>{{ dureeLisible(k.duree_s, true) }}</td><td>{{ fmt2(k.km) }}</td><td>{{ k.fc ?? '—' }}</td><td>{{ fmt1(k.km / k.duree_s * 3600) }} km/h</td></tr></tbody>
-                            </table>
-                            <p v-if="!s.zones_s && !s.par_km" class="text-[11px] text-slate-500">Pas de détail minute par minute pour cette séance dans l’export : ni zones ni temps par km (rien n’est inventé).</p>
+                            <!-- v1.45 — les tours / temps par km avec le RYTHME (min/km), comme Samsung Health -->
+                            <div v-if="s.par_km">
+                                <p class="text-[10px] font-black uppercase text-slate-400">🏁 Tours <span class="normal-case font-bold">{{ s.par_km_src === 'gps' ? '(par km, d’après le parcours GPS, arrêts retirés)' : '(enregistrés par Samsung Health)' }}</span></p>
+                                <table data-seance-km class="w-full text-xs mt-1">
+                                    <thead><tr class="text-slate-400 text-left"><th class="font-bold">Tour</th><th class="font-bold">Distance</th><th class="font-bold">Temps</th><th class="font-bold">Rythme</th><th class="font-bold">Vitesse</th><th class="font-bold">FC</th></tr></thead>
+                                    <tbody><tr v-for="(t, i) in s.par_km" :key="i" class="border-t border-slate-100 tabnum"><td>{{ i + 1 }}</td><td>{{ fmt2(t.km) }} km</td><td>{{ dureeLisible(t.duree_s, true) }}</td><td>{{ rythme(t.duree_s / t.km) || '—' }} /km</td><td>{{ fmt1(t.km / t.duree_s * 3600) }} km/h</td><td>{{ t.fc ? t.fc + ' bpm' : '—' }}</td></tr></tbody>
+                                </table>
+                            </div>
+                            <p v-if="!s.zones_s && !s.par_km" class="text-[11px] text-slate-500">Pas de détail minute par minute pour cette séance : ni zones de FC ni temps par km (rien n’est inventé).</p>
+                          </template>
                         </div>
                     </li>
                 </ul>
@@ -1218,7 +1263,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.44';
+        const VERSION = '1.45';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -1903,7 +1948,10 @@ createApp({
                     const pont = Object.values(se).find(p => p.source === 'pont' && p.date === s.date && minutes(p) !== null && minutes(s) !== null && Math.abs(minutes(p) - minutes(s)) <= 2 && Math.abs(p.duree_s - s.duree_s) <= 120);
                     const fusion = { ...s, source: 'samsung' };
                     if (pont) {
-                        ['fc_courbe', 'vitesse_courbe', 'fc_pas_s', 'appli', 'parcours_n', 'parcours_id', 'parcours_consentement', 'alt_min', 'alt_max', 'denivele_neg', 'duree_active_s', 'appareil', 'tours'].forEach(k => { if (pont[k] !== undefined && fusion[k] === undefined) fusion[k] = pont[k]; });
+                        ['fc_courbe', 'vitesse_courbe', 'fc_pas_s', 'appli', 'parcours_n', 'parcours_id', 'parcours_consentement', 'alt_min', 'alt_max', 'denivele_neg', 'duree_active_s', 'appareil', 'tours',
+                         //  v1.45 — ce que le Pont a tiré du parcours GPS (le .zip ne l'a pas) ; jamais son temps d'entraînement « d'après le GPS »
+                         'alt_courbe', 'pas_courbe', 'montee_m', 'descente_m', 'cadence_max', 'distance_gps_m', 'vitesse_courbe_src', 'par_km', 'par_km_src']
+                            .forEach(k => { if (pont[k] !== undefined && fusion[k] === undefined && !(k === 'duree_active_s' && pont.duree_active_src === 'gps')) fusion[k] = pont[k]; });
                         ['fc_moy', 'fc_min', 'fc_max', 'vitesse_max_kmh', 'denivele_m', 'distance_m', 'pas', 'kcal', 'zones_s', 'fc_max_ref'].forEach(k => { if (fusion[k] === undefined && pont[k] !== undefined && !(k === 'kcal' && pont.kcal_estime) && !(k === 'pas' && pont.pas_estime)) fusion[k] = pont[k]; });
                         delete se[pont.id];
                     }
@@ -2011,7 +2059,7 @@ createApp({
         };
         watch([() => compoVue.periode, () => compoVue.mesure, () => (etat.compo || []).length, () => etat.poids.length, onglet], dessinerCompo);
         //  les séances : les plus récentes d'abord, filtrables par type ; le VO₂ max le plus récent (séance ou journal)
-        const seancesVue = reactive({ type: '', n: 20, ouverte: null, periode: 'tout', q: '' });
+        const seancesVue = reactive({ type: '', n: 20, ouverte: null, periode: 'tout', q: '', masquees: { cadence: true } });
         const PERIODES_SEANCES = [[7, '7 j'], [30, '30 j'], [90, '3 mois'], [365, '1 an'], ['tout', 'Tout']];
         const STYLES_SEANCE = [[/course|run|jog/i, '🏃', '#ffedd5'], [/v[ée]lo|bik|cycl/i, '🚴', '#e0f2fe'], [/nata|nage|swim|piscine/i, '🏊', '#cffafe'], [/muscu|halt[ée]r|poids du corps|strength|gym/i, '🏋️', '#ede9fe'],
                                [/yoga|pilates|[ée]tirement/i, '🧘', '#fce7f3'], [/rando|hik/i, '🥾', '#ecfccb'], [/elliptique|rameur|escalier|hiit/i, '⚡', '#fef9c3'], [/marche|walk/i, '🚶', '#d1fae5']];
@@ -2100,7 +2148,82 @@ createApp({
                 options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 10 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: { size: 10 } } } } } });
         };
         watch([onglet, seancesListe, () => seancesVue.periode], dessinerSeances);
-        const allure = (s) => { const p = s.duree_s / (s.distance_m / 1000); return Math.floor(p / 60) + ':' + String(Math.round(p % 60)).padStart(2, '0'); };
+        //  v1.45 — AUDIT « des choses non cohérentes » : les moyennes d'une séance se calculent sur le TEMPS D'ENTRAÎNEMENT (sans les
+        //  pauses), comme dans Samsung Health — vitesse, rythme, kcal/h, cadence. (Une séance pas encore recalculée par le serveur
+        //  reste ainsi cohérente.) Tout ce qui vient du GPS, est estimé ou a été corrigé porte un badge.
+        const rythme = (secParKm) => { if (!secParKm || !isFinite(secParKm) || secParKm > 5999) return null; const r = Math.round(secParKm); return Math.floor(r / 60) + '’' + String(r % 60).padStart(2, '0') + '”'; };
+        const BADGES_SRC = { gps: ['d’après le GPS', 'bg-sky-100 text-sky-800'], estime: ['≈ estimé', 'bg-amber-100 text-amber-800'], corrige: ['corrigé', 'bg-rose-100 text-rose-800'] };
+        const kpiSeance = (s) => {
+            const tot = Number(s.duree_s) || 0, ta = s.duree_active_s > 0 && s.duree_active_s <= tot ? Number(s.duree_active_s) : tot, km = (Number(s.distance_m) || 0) / 1000;
+            const pauses = tot - ta >= 30 ? tot - ta : 0;
+            const vitesse = km && ta && (s.source === 'pont' || !s.vitesse_kmh) ? km / ta * 3600 : (s.vitesse_kmh || null);
+            const allureMoy = vitesse ? rythme(3600 / vitesse) : null, allureMax = s.vitesse_max_kmh ? rythme(3600 / s.vitesse_max_kmh) : null;
+            const kcalH = s.kcal && ta ? s.kcal / ta * 3600 : null, pasVrais = s.pas && !s.pas_estime;
+            const cadence = s.cadence_moy || (pasVrais && ta ? Math.round(s.pas / ta * 60) : null), cadenceMax = s.cadence_max || null;
+            const foulee = pasVrais && s.distance_m ? s.distance_m / s.pas * 100 : null;
+            const gps = (k) => s[k + '_src'] === 'gps' ? 'gps' : null;
+            const L = (label, valeur, badge, id) => valeur == null || valeur === '' ? null : { label, valeur, badge: badge || null, id: id || null };
+            const typeKcal = s.kcal_estime ? '' : s.kcal_type === 'seance' ? ' (séance Samsung)' : s.kcal_type ? ' (' + s.kcal_type + ', Samsung)' : '';
+            const sections = [
+                { id: 'duree', titre: '⏱️ Durée', lignes: [L('Durée d’entraînement', dureeLisible(ta), gps('duree_active')), pauses ? L('Durée totale', dureeLisible(tot)) : null, pauses ? L('Pauses / arrêts', dureeLisible(pauses, true)) : null] },
+                { id: 'distance', titre: '📏 Distance', lignes: [km ? L('Distance', fmt2(km) + ' km', gps('distance')) : null, s.distance_gps_m && s.distance_src !== 'gps' ? L('Parcours GPS', fmt2(s.distance_gps_m / 1000) + ' km') : null] },
+                { id: 'calories', titre: '🔥 Calories', lignes: [s.kcal ? L('Calories' + typeKcal, (s.kcal_estime ? '≈ ' : '') + fmt(s.kcal) + ' kcal', s.kcal_estime ? 'estime' : null) : null, kcalH ? L('Dépense', fmt(kcalH) + ' kcal/h') : null] },
+                { id: 'pas', titre: '👣 Pas', lignes: [s.pas ? L('Pas', (s.pas_estime ? '≈ ' : '') + fmt(s.pas), s.pas_estime ? 'estime' : null) : null, foulee ? L('Longueur de pas', fmt(foulee) + ' cm') : null] },
+                { id: 'vitesse', titre: '🏃 Vitesse', lignes: [vitesse ? L('Vitesse moyenne', fmt1(vitesse) + ' km/h') : null, s.vitesse_max_kmh ? L('Vitesse max', fmt1(s.vitesse_max_kmh) + ' km/h', s.vitesse_max_recu ? 'corrige' : gps('vitesse_max')) : null] },
+                { id: 'rythme', titre: '⏲️ Rythme', lignes: [allureMoy ? L('Rythme moyen', allureMoy + ' /km') : null, allureMax ? L('Rythme max', allureMax + ' /km', s.vitesse_max_recu ? 'corrige' : gps('vitesse_max')) : null] },
+                { id: 'altitude', titre: '⛰️ Altitude', lignes: [s.denivele_m != null ? L('Dénivelé', '+' + fmt(s.denivele_m) + ' m' + (s.denivele_neg != null ? ' / −' + fmt(s.denivele_neg) + ' m' : '')) : null, s.alt_min != null ? L('Plus basse', fmt(s.alt_min) + ' m') : null, s.alt_max != null ? L('Plus haute', fmt(s.alt_max) + ' m') : null] },
+                { id: 'pente', titre: '📐 Pente', lignes: [s.montee_m != null ? L('En montée', fmt2(s.montee_m / 1000) + ' km', 'gps') : null, s.descente_m != null ? L('En descente', fmt2(s.descente_m / 1000) + ' km', 'gps') : null] },
+                { id: 'fc', titre: '❤️ Fréquence cardiaque', lignes: s.fc_moy ? [L('FC moyenne', s.fc_moy + ' bpm'), L('FC max', s.fc_max ? s.fc_max + ' bpm' : null), L('FC min', s.fc_min ? s.fc_min + ' bpm' : null)] : [L('FC', 'non mesurée (montre non portée)')] },
+                { id: 'cadence', titre: '🦶 Cadence', lignes: [cadence ? L('Cadence moyenne', fmt(cadence) + ' pas/min') : null, cadenceMax ? L('Cadence max', fmt(cadenceMax) + ' pas/min') : null] },
+                { id: 'vo2', titre: '🫁 VO₂ max', lignes: [s.vo2max ? L('VO₂ max', fmt1(s.vo2max) + ' · ' + niveauVo2(s.vo2max)) : null] },
+                { id: 'appareil', titre: '📱 Enregistrement', lignes: [s.appareil ? L('Enregistrée par', s.appareil === 'montre' ? '⌚ la montre' : s.appareil === 'telephone' ? '📱 le téléphone' : 'un autre appareil') : null, L('Source', s.source === 'pont' ? 'Health Connect' : 'export Samsung Health')] },
+            ].map(x => ({ ...x, lignes: x.lignes.filter(Boolean) })).filter(x => x.lignes.length);
+            const tuiles = [
+                { id: 'duree', label: 'Durée d’entraînement', valeur: dureeLisible(ta, true), sous: pauses ? 'sur ' + dureeLisible(tot, true) + ' au total' : '', badge: gps('duree_active') },
+                vitesse ? { id: 'vitesse', label: 'Vitesse moyenne', valeur: fmt1(vitesse), unite: 'km/h', sous: allureMoy ? allureMoy + ' /km' : '' } : null,
+                s.fc_moy ? { id: 'fc', label: 'FC moyenne', valeur: s.fc_moy, unite: 'bpm', sous: s.fc_max ? 'max ' + s.fc_max : '', fond: 'bg-rose-50' }
+                         : { id: 'sans-fc', label: '❤️ FC non mesurée', valeur: '', sous: 'séance sans montre (ou montre non portée)' },
+                s.kcal ? { id: 'kcal', label: 'Calories', valeur: (s.kcal_estime ? '≈ ' : '') + fmt(s.kcal), unite: 'kcal', sous: kcalH ? fmt(kcalH) + ' kcal/h' : '', badge: s.kcal_estime ? 'estime' : null, fond: s.kcal_estime ? 'bg-amber-50' : '' } : null,
+                s.pas ? { id: 'pas', label: 'Pas', valeur: (s.pas_estime ? '≈ ' : '') + fmt(s.pas), sous: cadence ? fmt(cadence) + ' pas/min' : '', badge: s.pas_estime ? 'estime' : null, fond: s.pas_estime ? 'bg-amber-50' : '' } : null,
+                s.denivele_m != null ? { id: 'denivele', label: 'Dénivelé', valeur: '+' + fmt(s.denivele_m), unite: 'm', sous: s.alt_min != null ? fmt(s.alt_min) + ' à ' + fmt(s.alt_max) + ' m' : '' }
+                    : km ? { id: 'distance', label: 'Distance', valeur: fmt2(km), unite: 'km', badge: gps('distance') } : null,
+            ].filter(Boolean);
+            return { tot, ta, pauses, vitesse, allureMoy, allureMax, kcalH, cadence, cadenceMax, foulee, sections, tuiles };
+        };
+        const allure = (s) => kpiSeance(s).allureMoy || '—';
+        //  v1.45 — le graphique de la séance, séries à afficher au choix (comme Samsung Health) : vitesse, FC, altitude, cadence
+        const SERIES_SEANCE = [
+            { id: 'vitesse', nom: 'Vitesse', unite: 'km/h', couleur: '#06b6d4', zero: true, aire: true, dec: 1, lire: (s) => s.vitesse_courbe },
+            { id: 'fc', nom: 'Fréquence cardiaque', unite: 'bpm', couleur: '#e11d48', marge: 3, lire: (s) => s.fc_courbe },
+            { id: 'alt', nom: 'Altitude', unite: 'm', couleur: '#65a30d', marge: 2, aire: true, lire: (s) => s.alt_courbe },
+            { id: 'cadence', nom: 'Cadence', unite: 'pas/min', couleur: '#8b5cf6', zero: true, lire: (s) => s.pas_courbe && s.pas_courbe.map(v => Math.round(v * 60 / (s.fc_pas_s || 60))) },
+        ];
+        const seriesSeance = (s) => SERIES_SEANCE.map(d => {
+            const c = (d.lire(s) || []).map(Number).filter(v => isFinite(v)); if (c.length < 2) return null;
+            const mn = Math.min(...c), mx = Math.max(...c), lo = d.zero ? 0 : mn - (d.marge || 0), hi = Math.max(mx + (d.marge || 0.3), lo + 0.1);
+            const pts = c.map((v, i) => (i / (c.length - 1) * 300).toFixed(1) + ',' + (100 - (v - lo) / (hi - lo) * 100).toFixed(1)).join(' ');
+            const f = (v) => d.dec ? fmt1(v) : fmt(v);
+            return { ...d, pts, mn, mx, lo, hi, f, actif: !seancesVue.masquees[d.id] };
+        }).filter(Boolean);
+        //  v1.45 — la météo pendant la séance (comme Samsung Health), À LA DEMANDE : la position ARRONDIE (~1 km) et la date partent
+        //  chez Open-Meteo (service public gratuit, sans compte), rien d'autre
+        const meteo = reactive({});
+        const METEO_CODES = [[0, '☀️ ciel dégagé'], [1, '🌤️ peu nuageux'], [2, '⛅ partiellement nuageux'], [3, '☁️ couvert'], [48, '🌫️ brouillard'], [57, '🌦️ bruine'], [67, '🌧️ pluie'], [77, '❄️ neige'], [82, '🌦️ averses'], [86, '🌨️ averses de neige'], [99, '⛈️ orage']];
+        const chargerMeteo = async (s) => {
+            const p = parcours[s.id] && parcours[s.id].points && parcours[s.id].points[0]; if (!p || meteo[s.id]) return;
+            meteo[s.id] = { chargement: true };
+            try {
+                const jours = (new Date(aujourdhui() + 'T12:00:00Z') - new Date(s.date + 'T12:00:00Z')) / 864e5;
+                const url = (jours <= 60 ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive') + '?latitude=' + Number(p[0]).toFixed(2) + '&longitude=' + Number(p[1]).toFixed(2)
+                    + '&start_date=' + s.date + '&end_date=' + s.date + '&hourly=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto';
+                const r = await fetch(url), j = await r.json();
+                if (!r.ok || !j.hourly) throw new Error(j.reason || ('erreur ' + r.status));
+                const [hh, mm] = String(s.heure || '12:00').split(':').map(Number), h = Math.min(23, Math.max(0, Math.floor((hh * 60 + (mm || 0) + (s.duree_s || 0) / 120) / 60)));
+                const H = j.hourly, code = H.weather_code[h], txt = (METEO_CODES.find(([n]) => code <= n) || [0, ''])[1];
+                if (H.temperature_2m[h] == null) throw new Error('pas encore de relevé pour cette heure');
+                meteo[s.id] = { temp: H.temperature_2m[h], humidite: H.relative_humidity_2m[h], vent: H.wind_speed_10m[h], texte: txt, heure: String(h).padStart(2, '0') + ' h' };
+            } catch (e) { meteo[s.id] = { erreur: 'Météo indisponible : ' + (e.message || e) }; }
+        };
         const fmt2 = (v) => v == null ? '—' : Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
         // ── plans nutrition et exercice : prévu / réalisé (v1.4) ──
@@ -2373,8 +2496,14 @@ createApp({
             //  🚶 activité
             L.push({ id: 'activite', icone: '🚶', titre: 'Activité', couleur: '#10b981', fond: '#d1fae5', valeur: K.pas.valeur, unite: 'pas', progres: K.pas.progres, etat: K.pas.etat, tendance: K.pas.tendance, spark: K.pas.spark,
                      sous: K.pas.sous, explo: ['pas', 'distance', 'kcal'],
+                     //  v1.45 — les trois objectifs du jour, comme les anneaux de Samsung Health (pas, temps actif, calories actives) ;
+                     //  le « temps d'activité » de Samsung (marche détectée hors séance) n'arrive pas dans Health Connect : ici, le temps de SÉANCES
+                     objectifs: [{ id: 'pas', nom: 'Pas', v: V('pas'), cible: etat.profil.pas_objectif || 10000, couleur: '#10b981', texte: fmt },
+                                 { id: 'seances', nom: 'Temps de séances', v: V('exercice_min'), cible: etat.profil.seance_min_objectif || 30, couleur: '#0ea5e9', texte: (x) => fmt(x) + ' min',
+                                   aide: 'Somme des séances du jour (montre ou téléphone). Le « temps d’activité » de Samsung Health (marche détectée hors séance) n’est pas transmis à Health Connect : il ne peut pas apparaître ici.' },
+                                 { id: 'kcal', nom: 'Calories actives', v: V('kcal_actives'), cible: etat.profil.kcal_actives_objectif || 500, couleur: '#f97316', texte: (x) => fmt(x) + ' kcal' }],
                      lignes: lignes([['Distance', V('distance_km') === null ? null : fmt1(V('distance_km')) + ' km'], ['Calories actives', V('kcal_actives') === null ? null : fmt(V('kcal_actives')) + ' kcal'],
-                                     ['Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal'], ['Séances (montre)', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min'],
+                                     ['Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal'], ['Temps de séances', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min'],
                                      ['Étages montés', V('etages') === null ? null : fmt(V('etages'))], ['Zone 2 (saisie)', K.exercice ? K.exercice.valeur + ' min' : null], ['Séances du jour', seances.length ? seances.map(x => x.nom + ' ' + dureeLisible(x.duree_s, true) + (x.distance_m ? ' · ' + fmt2(x.distance_m / 1000) + ' km' : '')).join(' · ') : null]]) });
             //  😴 sommeil
             const so = V('sommeil_min');
@@ -2428,7 +2557,7 @@ createApp({
             a('distance', '📏', 'Distance', V('distance_km') === null ? null : fmt1(V('distance_km')) + ' km');
             a('kcal', '🔥', 'Calories actives', V('kcal_actives') === null ? null : fmt(V('kcal_actives')) + ' kcal');
             a('kcal_totales', '🔥', 'Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal');
-            a('exercice', '🏃', 'Séances (montre)', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min');
+            a('exercice', '🏃', 'Temps de séances (montre ou téléphone)', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min');
             a('sommeil', '😴', 'Sommeil', V('sommeil_min') === null ? null : duree(V('sommeil_min')) + (V('coucher_min') !== null && V('reveil_min') !== null ? ' (' + heureMin(V('coucher_min')) + ' → ' + heureMin(V('reveil_min')) + ')' : ''));
             //  v1.33 — les phases du sommeil (pont Android)
             if (V('sommeil_profond_min') !== null || V('sommeil_rem_min') !== null) a('sommeil_phases', '🌙', 'Phases', ['profond ' + duree(V('sommeil_profond_min')), 'léger ' + duree(V('sommeil_leger_min')), 'paradoxal ' + duree(V('sommeil_rem_min')), 'éveil ' + (V('sommeil_eveil_min') ?? '—') + ' min'].join(' · '));
@@ -2816,7 +2945,7 @@ createApp({
         };
         onMounted(charger);
         onMounted(() => { setTimeout(verifierVersion, 2500); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); rechargerEtat(); } }); });
-        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, pctZone, bornesZone, dureeLisible, allure, fmt2, fmt1, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
+        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, pctZone, bornesZone, dureeLisible, allure, fmt2, fmt1, kpiSeance, BADGES_SRC, seriesSeance, meteo, chargerMeteo, rythme, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
             VERSION, ONGLETS, menuOuvert, erreurSauvegarde, sauver, CHECKLIST, MOMENTS, catalogue, aliments, etat, statut, libelleStatut, onglet, dateJour, vide, chargerDemo, importerDossier, messageImport,
                  fmt, nb, dateLisible, dateCourte, resumeProfil, jour, checklistFaits, majActivite, saisie, pasJour, machinesSemaine, kcalJour, dernierPoids, bmr, energie,
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,

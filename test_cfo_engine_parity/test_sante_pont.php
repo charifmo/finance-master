@@ -139,6 +139,54 @@ try {
       $c === 200 && $M['vo2max'] == 35.4 && $M['graisse_pct'] == 34.8 && $M['masse_maigre'] == 70.2 && $M['masse_osseuse'] == 3.4 && $M['eau_corporelle'] == 51 && $M['kcal_repos'] == 2088 && $M['tension_sys'] == 128 && $M['tension_dia'] == 82
       && $M['glycemie'] == 99 && $M['hydratation_ml'] == 1750 && $M['freq_resp'] == 14.5 && $M['temperature'] == 36.6 && $M['etages'] == 12 && ($E['profil']['taille_cm'] ?? 0) == 177.4, [$c, $j, $M, $E['profil'] ?? null]);
 
+
+    //  N. v1.45 — AUDIT « pas de KPI sans la montre, des choses non cohérentes » : une marche enregistrée par le TÉLÉPHONE seul.
+    //  Health Connect n'a que la séance, ses calories, ses pas et le parcours GPS : ni distance, ni vitesse, ni tours, ni pauses.
+    //  52 min 07 au total dont un arrêt de près de 5 min (comme la séance de Samsung : 47:18 d'entraînement), à 5,7 km/h.
+    $gps = []; $m = 0.0; $alt = 0.0;
+    for ($t = 0; $t <= 3127; $t += 8) {
+        $arret = $t > 1440 && $t < 1730;
+        if (!$arret) $m += 1.5833 * 8;
+        $alt = $t < 1500 ? $t / 1500 * 14 : 14 - ($t - 1500) / 1627 * 21;
+        $jit = $arret ? (($t / 8) % 3 - 1) * 2 : 0;                       // le GPS bouge de ±2 m pendant l'arrêt
+        $gps[] = [33.5731 + ($m + $jit) / 111320 * 0.8, -7.6200 + ($m * 0.6) / (111320 * cos(deg2rad(33.57))), round($alt, 1), $t];
+    }
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.1', 'jours' => [], 'seances' => [['id' => 'hc_tel', 'date' => '2026-12-03', 'heure' => '07:31', 'nom' => 'Marche', 'duree_s' => 3127,
+        'appareil' => 'telephone', 'kcal' => 406, 'kcal_type' => 'seance', 'pas' => 4734, 'pas_seance' => true, 'fc_pas_s' => 60, 'vitesse_max_kmh' => 24.8,
+        'pas_courbe' => array_merge(array_fill(0, 24, 100), array_fill(0, 5, 0), array_fill(0, 23, 98), [119]), 'parcours' => $gps]]]);
+    $T = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_tel'))[0] ?? [];
+    v('N. téléphone seul : distance ≈ 4,49 km d\'après le GPS, temps d\'entraînement ≈ 47 min (arrêt retiré), vitesse ≈ 5,7 km/h SUR CE TEMPS (pas 5,2 sur la durée totale)',
+      $c === 200 && abs(($T['distance_m'] ?? 0) - 4491) < 120 && ($T['distance_src'] ?? '') === 'gps' && abs(($T['duree_active_s'] ?? 0) - 2837) < 60 && ($T['duree_active_src'] ?? '') === 'gps'
+      && abs(($T['vitesse_kmh'] ?? 0) - 5.7) <= 0.15, array_intersect_key($T, array_flip(['distance_m', 'distance_src', 'duree_active_s', 'duree_active_src', 'vitesse_kmh', 'mouvement_gps_s'])));
+    v('  → courbe de vitesse et temps par km tirés du GPS (4 km entiers ≈ 10:31 de temps ACTIF, + 0,49 km), altitude dans le temps, montée / descente',
+      ($T['vitesse_courbe_src'] ?? '') === 'gps' && count($T['vitesse_courbe'] ?? []) === 53 && ($T['par_km_src'] ?? '') === 'gps' && count($T['par_km'] ?? []) === 5
+      && abs(($T['par_km'][0]['duree_s'] ?? 0) - 632) <= 10 && abs(($T['par_km'][1]['duree_s'] ?? 0) - 632) <= 10 && abs(($T['par_km'][4]['km'] ?? 0) - 0.49) <= 0.12
+      && count($T['alt_courbe'] ?? []) === 53 && isset($T['montee_m'], $T['descente_m']) && $T['montee_m'] < 200 && $T['descente_m'] < 300, array_intersect_key($T, array_flip(['par_km', 'montee_m', 'descente_m'])));
+    //  une vraie côte : +40 m sur 1 km puis −40 m sur 1 km (4 %) → ≈ 1 km en montée, ≈ 1 km en descente ; le plat (0,6 %) n'en est pas
+    $cote = []; for ($i = 0; $i <= 200; $i++) $cote[] = [33.5 + $i * 10 / 111320, -7.6, $i <= 100 ? $i * 0.4 : 40 - ($i - 100) * 0.4, $i * 7];
+    $Q = sante_parcours_mesures($cote, 1400, 60);
+    v('  → montée / descente : une côte de 4 % sur 1 km compte ≈ 1 km en montée et ≈ 1 km en descente', abs(($Q['montee_m'] ?? 0) - 1000) <= 150 && abs(($Q['descente_m'] ?? 0) - 1000) <= 150, $Q['montee_m'] ?? null);
+    v('  → la vitesse max reçue (24,8 km/h, un pic du GPS) remplacée par la meilleure minute (≈ 5,7) et DITE ; cadence 100 pas/min (moyenne), 119 (max)',
+      ($T['vitesse_max_recu'] ?? 0) == 24.8 && ($T['vitesse_max_kmh'] ?? 99) < 6.5 && ($T['vitesse_max_kmh'] ?? 0) >= 5.6 && in_array('vitesse_pic', array_column($T['controles'] ?? [], 'code'), true)
+      && in_array('temps_gps', array_column($T['controles'] ?? [], 'code'), true) && abs(($T['cadence_moy'] ?? 0) - 100) <= 2 && ($T['cadence_max'] ?? 0) === 119, [$T['vitesse_max_kmh'] ?? null, $T['cadence_moy'] ?? null, $T['cadence_max'] ?? null, $T['controles'] ?? null]);
+    v('  → calories et pas de la séance Samsung gardés tels quels (406 kcal, 4 734 pas), jamais « estimés »', ($T['kcal'] ?? 0) === 406 && ($T['pas'] ?? 0) === 4734 && empty($T['kcal_estime']) && empty($T['pas_estime']), $T);
+    //  une séance reçue AVANT la v1.45 (vitesse sur la durée totale, rien du GPS) est remise d'aplomb à la synchro suivante
+    $E = $lire(); foreach ($E['seances'] as &$x) if ($x['id'] === 'hc_tel') { $x = array_diff_key($x, array_flip(['mesures_v', 'distance_gps_m', 'mouvement_gps_s', 'gps_vitesse_courbe', 'gps_par_km', 'alt_courbe', 'duree_active_s', 'duree_active_src', 'vitesse_courbe', 'vitesse_courbe_src', 'par_km', 'par_km_src', 'controles'])); $x['vitesse_kmh'] = 5.2; } unset($x);
+    file_put_contents($data, json_encode($E));
+    $post(['format' => 'fm_pont_1', 'version' => '2.0', 'jours' => [['date' => '2026-12-02', 'pas' => 9000]], 'seances' => []]);   // le pont envoie toujours la liste (vide ici)
+    $T2 = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_tel'))[0] ?? [];
+    v('  → une séance déjà stockée (vitesse 5,2 sur la durée totale) est recalculée depuis son parcours rangé : 5,7 km/h, temps par km du GPS',
+      abs(($T2['vitesse_kmh'] ?? 0) - 5.7) <= 0.15 && ($T2['duree_active_src'] ?? '') === 'gps' && count($T2['par_km'] ?? []) === 5 && ($T2['mesures_v'] ?? 0) === 2, array_intersect_key($T2, array_flip(['vitesse_kmh', 'duree_active_s', 'mesures_v'])));
+    //  la montre : Health Connect a les pauses (segments) et les tours → on les garde ; la vitesse se calcule sur le temps actif
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.1', 'jours' => [], 'seances' => [['id' => 'hc_montre', 'date' => '2026-12-02', 'heure' => '18:10', 'nom' => 'Marche', 'duree_s' => 3127, 'duree_active_s' => 2838,
+        'distance_m' => 4540, 'appareil' => 'montre', 'fc_moy' => 98, 'fc_max' => 113, 'fc_courbe' => array_fill(0, 53, 98), 'fc_pas_s' => 60, 'tours' => [[1000, 654, 0], [1000, 688, 654], [1000, 706, 1342], [1000, 670, 2048], [540, 320, 2718]]]]]);
+    $W = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_montre'))[0] ?? [];
+    v('  → montre : temps actif et tours de Health Connect gardés ; 4,54 km en 47:18 = 5,8 km/h (Samsung : 5,7), pas 5,2 ; aucun contrôle inutile',
+      ($W['duree_active_s'] ?? 0) === 2838 && empty($W['duree_active_src']) && abs(($W['vitesse_kmh'] ?? 0) - 5.8) <= 0.1 && count($W['par_km'] ?? []) === 5 && empty($W['par_km_src']) && empty($W['controles']), $W);
+    $V = ['id' => 'x', 'date' => '2026-12-01', 'nom' => 'Marche', 'duree_s' => 1800, 'distance_m' => 2500, 'pas' => 900, 'kcal' => 900, 'fc_moy' => 120, 'fc_max' => 110, 'source' => 'pont'];
+    sante_seance_enrichir($V);
+    v('  → contrôles : foulée de 278 cm, 1 800 kcal/h, FC moyenne > max — chacun dit en clair', array_column($V['controles'] ?? [], 'code') === ['foulee', 'kcal_h', 'fc'], $V['controles'] ?? null);
+
     //  G. v1.33 — les demandes du PC au téléphone
     $cmd = function (?array $corps, array $entetes = ['X-Sante-Token: jeton-de-test-pont']) use ($port) {
         $ch = curl_init("http://127.0.0.1:$port/sante/sante_pont_commande.php");

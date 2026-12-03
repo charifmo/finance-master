@@ -98,6 +98,8 @@ object Lecteur {
         //  v1.8 — parcours (lat, lon, altitude ou NaN, secondes depuis le début), tours, temps actif, appareil
         var parcours: List<DoubleArray> = emptyList(), var parcoursConsentement: Boolean = false,
         var tours: List<Triple<Double, Long, Long>> = emptyList(), var dureeActiveS: Long? = null, var appareil: String = "",
+        //  v2.1 — les pas de la séance, un total par pas de temps (comme fcCourbe) : la cadence max ; pas lus en part de tranches courtes
+        var pasCourbe: List<Int> = emptyList(),
     )
     /** les séances lues par le dernier lire() (envoyées avec les jours) */
     val seances = mutableListOf<Seance>()
@@ -111,7 +113,9 @@ object Lecteur {
      * v1.6 — LECTURE FINE : les enregistrements CONTENUS dans la séance (pas la part d'un total de la journée, que renvoie
      * aggregate() quand Samsung n'écrit que des totaux par jour). Par appli d'origine : somme et part de la séance couverte.
      */
-    private class Fin(val valeur: Double, val couverture: Double, val origine: String, val n: Int, val nAutour: Int, val origines: Set<String>, val appareil: String = "")
+    private class Fin(val valeur: Double, val couverture: Double, val origine: String, val n: Int, val nAutour: Int, val origines: Set<String>, val appareil: String = "",
+                      /** v2.1 — chaque enregistrement retenu : son milieu (dans la séance) et sa valeur (pour la courbe de pas) */
+                      val points: List<Pair<Instant, Double>> = emptyList())
     /** v2.0 — la taille la plus récente (va au profil) */
     var tailleCm: Double? = null
     private suspend fun <T : Record> fin(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
@@ -123,7 +127,29 @@ object Lecteur {
         if (meilleur == null) Fin(0.0, 0.0, "", 0, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet())
         else Fin(meilleur.value.sumOf(valeur), meilleur.value.sumOf { val (a, b) = bornes(it); Duration.between(a, b).seconds } / total,
                  meilleur.key, meilleur.value.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(),
-                 meilleur.value.firstOrNull()?.metadata?.device?.let { d -> listOfNotNull(d.manufacturer, d.model).joinToString(" ").ifEmpty { if (d.type == Device.TYPE_WATCH) "montre" else if (d.type == Device.TYPE_PHONE) "téléphone" else "" } } ?: "")
+                 meilleur.value.firstOrNull()?.metadata?.device?.let { d -> listOfNotNull(d.manufacturer, d.model).joinToString(" ").ifEmpty { if (d.type == Device.TYPE_WATCH) "montre" else if (d.type == Device.TYPE_PHONE) "téléphone" else "" } } ?: "",
+                 meilleur.value.map { val (a, b) = bornes(it); a.plusMillis(Duration.between(a, b).toMillis() / 2) to valeur(it) })
+    } catch (e: Exception) { null }
+    /**
+     * v2.1 — AUDIT « pas de KPI si je ne mets pas la montre » : le téléphone écrit ses pas par TRANCHES COURTES (quelques minutes) qui
+     * débordent le début et la fin de la séance ; la lecture fine (enregistrements contenus dans la séance) n'en gardait presque rien.
+     * Ici : les tranches de 30 min au plus qui CHEVAUCHENT la séance, chacune pour la part de son temps passée dans la séance. Jamais un
+     * total de la journée (trop long), jamais deux tranches superposées de la même appli (couverture > 115 % : refusé).
+     */
+    private suspend fun <T : Record> chevauchant(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
+        val recs = lireTout(client, type, debut.minusSeconds(1800), fin.plusSeconds(1800))
+        val courts = recs.filter { val (a, b) = bornes(it); b > a && Duration.between(a, b).seconds <= 1800 && b > debut && a < fin }
+        val total = Duration.between(debut, fin).seconds.toDouble().coerceAtLeast(1.0)
+        fun dedans(r: T): Long { val (a, b) = bornes(r); return Duration.between(maxOf(a, debut), minOf(b, fin)).seconds.coerceAtLeast(0) }
+        fun part(r: T): Double { val (a, b) = bornes(r); return dedans(r) / Duration.between(a, b).seconds.toDouble().coerceAtLeast(1.0) }
+        val meilleur = courts.groupBy { it.metadata.dataOrigin.packageName }.maxByOrNull { (_, l) -> l.sumOf { dedans(it) } }
+        if (meilleur == null) null else {
+            val l = meilleur.value
+            val couvert = l.sumOf { dedans(it) }.toDouble()
+            if (couvert > total * 1.15) null
+            else Fin(l.sumOf { valeur(it) * part(it) }, couvert / total, meilleur.key, l.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(), "",
+                     l.map { val (a, b) = bornes(it); val de = maxOf(a, debut); val jusqua = minOf(b, fin); de.plusMillis(Duration.between(de, jusqua).toMillis() / 2) to valeur(it) * part(it) })
+        }
     } catch (e: Exception) { null }
     //  un identifiant sans point (« j4fe4b7… ») : l'appareil qui a mesuré (montre ou téléphone Samsung), pas une appli
     private fun appli(p: String) = when { p == "com.sec.android.app.shealth" -> "Samsung Health"; p == "com.google.android.apps.fitness" -> "Google Fit"; p.isEmpty() -> "—"
@@ -254,7 +280,15 @@ object Lecteur {
                 val fPas = fin(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
                 val fAct = fin(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
                 val fTot = fin(client, TotalCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
-                if (fPas != null && fPas.couverture >= 0.5) { x.pas = Math.round(fPas.valeur); x.pasSeance = true }
+                var pointsPas: List<Pair<Instant, Double>> = emptyList()
+                var cPas: Fin? = null
+                if (fPas != null && fPas.couverture >= 0.5) { x.pas = Math.round(fPas.valeur); x.pasSeance = true; pointsPas = fPas.points }
+                else {
+                    //  v2.1 — téléphone seul : la part des tranches courtes passée dans la séance
+                    cPas = chevauchant(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
+                    val c = cPas
+                    if (c != null && c.couverture >= 0.7) { x.pas = Math.round(c.valeur); x.pasSeance = true; pointsPas = c.points }
+                }
                 //  v1.7 — priorité au chiffre de l'ENTITÉ séance de Samsung Health : un enregistrement de calories totales qui couvre
                 //  toute la séance (c'est « Calories entraînement » dans Samsung Health) ; sinon les calories actives, sinon les totales
                 when {
@@ -262,11 +296,17 @@ object Lecteur {
                     fAct != null && fAct.couverture >= 0.5 -> { x.kcal = fAct.valeur; x.kcalType = "actives" }
                     fTot != null && fTot.couverture >= 0.5 -> { x.kcal = fTot.valeur; x.kcalType = "totales" }
                 }
+                if (x.kcal == null) {
+                    //  v2.1 — même lecture « en part de tranches courtes » pour les calories actives
+                    val cAct = chevauchant(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                    if (cAct != null && cAct.couverture >= 0.7) { x.kcal = cAct.valeur; x.kcalType = "actives" }
+                }
                 x.detailGrossier = x.pas == null || x.kcal == null
                 if (seances.none { it.debut > s.startTime }) {
                     val z = s.startTime.atZone(zone)
                     diagnostic = "Dernière séance (${x.nom}, %02d/%02d à %02d:%02d) :\n".format(z.dayOfMonth, z.monthValue, z.hour, z.minute) +
                         listOf(decrire("Pas", fPas), decrire("Calories actives", fAct), decrire("Calories totales", fTot)).joinToString("\n") +
+                        (cPas?.let { c -> "\nPas (tranches qui chevauchent la séance) : ${c.n} de ${appli(c.origine)}, ${Math.round(c.couverture * 100)} % de la séance → ${Math.round(c.valeur)} pas" } ?: "") +
                         "\nDistance ${x.distanceM?.let { "%.2f km".format(it / 1000) } ?: "—"} (mesure réelle)"
                 }
                 x.fcMoy = un(HeartRateRecord.BPM_AVG); x.fcMin = un(HeartRateRecord.BPM_MIN); x.fcMax = un(HeartRateRecord.BPM_MAX)
@@ -313,6 +353,14 @@ object Lecteur {
                         x.vitesseCourbe = v.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> Math.round(l.map { it.speed.inKilometersPerHour }.average() * 10) / 10.0 }
                     }
                 } catch (e: Exception) { }
+                //  v2.1 — les pas par pas de temps (même découpage que la FC) : la cadence minute par minute, donc la cadence max
+                if (pointsPas.isNotEmpty()) {
+                    val p = x.pasSec.toLong().coerceAtLeast(1)
+                    val nb = ((Duration.between(s.startTime, s.endTime).seconds + p - 1) / p).toInt().coerceIn(1, 400)
+                    val tab = DoubleArray(nb)
+                    pointsPas.forEach { (t, v) -> tab[(Duration.between(s.startTime, t).seconds / p).toInt().coerceIn(0, nb - 1)] += v }
+                    x.pasCourbe = tab.map { Math.round(it).toInt() }
+                }
                 seances += x
             }
         }

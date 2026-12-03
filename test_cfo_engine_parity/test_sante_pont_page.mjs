@@ -31,6 +31,17 @@ const port = 25000 + Math.floor(Math.random() * 3000);
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_SAMSUNG_TOKEN: 'jeton-test' }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/sante/`;
 for (let i = 0; i < 50; i++) { try { await fetch(U + 'biomarqueurs.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+//  v1.45 — AUDIT : une marche au TÉLÉPHONE SEUL envoyée comme le ferait le Pont 2.1 (séance, calories, pas, parcours GPS ; ni distance,
+//  ni vitesse, ni tours, ni pauses) : le vrai serveur en tire temps d'entraînement, vitesse, rythme, tours, altitude, cadence
+const gps = []; let mParc = 0;
+for (let t = 0; t <= 3127; t += 8) {
+    const arret = t > 1440 && t < 1730; if (!arret) mParc += 1.5833 * 8;
+    const alt = t < 1500 ? t / 1500 * 14 : 14 - (t - 1500) / 1627 * 21, jit = arret ? ((t / 8) % 3 - 1) * 2 : 0;
+    gps.push([33.5731 + (mParc + jit) / 111320 * 0.8, -7.62 + (mParc * 0.6) / (111320 * Math.cos(33.57 * Math.PI / 180)), Math.round(alt * 10) / 10, t]);
+}
+const envoi = await fetch(U + 'sync_samsung.php', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Basic ' + Buffer.from('testeur:x').toString('base64') }, body: JSON.stringify({ format: 'fm_pont_1', version: '1.1', appareil: 'SM-TEST', jours: [],
+    seances: [{ id: 'hc_tel', date: '2026-11-26', heure: '07:31', nom: 'Marche', duree_s: 3127, appareil: 'telephone', kcal: 406, kcal_type: 'seance', pas: 4734, pas_seance: true, fc_pas_s: 60, vitesse_max_kmh: 24.8,
+                appli: 'com.sec.android.app.shealth', pas_courbe: [...Array(24).fill(100), ...Array(5).fill(0), ...Array(23).fill(98), 119], parcours: gps }] }) }).then(r => r.json()).catch(e => ({ erreur: String(e) }));
 const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--no-sandbox'] });
 const erreurs = [];
 const message = (re) => (page) => page.waitForFunction((src) => new RegExp(src).test((document.querySelector('[data-pont-message]') || {}).textContent || ''), re, { timeout: 8000 });
@@ -51,6 +62,8 @@ try {
     v('A. mesures du jour : sommeil 6 h 41 (23:15 → 7:00), phases profond 1 h 12 / paradoxal 1 h 41 / éveil 24 min', /6 h 41 \(23:15 → 7:00\)/.test(mes) && /profond 1 h 12/.test(mes) && /paradoxal 1 h 41/.test(mes) && /éveil 24 min/.test(mes), mes);
     v('  → mangé 950 kcal (P 63 · G 40 · L 55) et la liste des aliments : omelette 8:10, tajine 13:05', /950 kcal · P 63 g · G 40 g · L 55 g/.test(mes) && /08:10\s*Omelette/.test(await page.textContent('[data-aliments-hc]')) && /Tajine poulet/.test(mes), mes);
 
+    const obj = ((await page.textContent('[data-objectifs-domaine="activite"]').catch(() => '')) || '').replace(/[\s\u202f\u00a0]+/g, ' ');
+    v('  → v1.45 : objectifs du jour façon Samsung Health dans le panneau Activité (pas 9 876 / 10 000)', /Pas\s*9 876 \/ 10 000/.test(obj), obj);
     await page.click('[data-onglet="synchro"]');
     const pontTxt = await page.textContent('[data-pont]');
     v('B. onglet Samsung : le bloc « Pont Santé » (v1.1, SM-TEST), HC Webhook replié dessous', /Pont Santé/.test(pontTxt) && /v1\.1 · SM-TEST/.test(pontTxt) && !(await page.$eval('[data-hc-webhook]', d => d.open)), pontTxt.slice(0, 200));
@@ -75,12 +88,41 @@ try {
     await page.click('[data-seance][data-id="hc_1"] button');
     v('E. une séance du pont : détail et courbe de FC (85 à 103 bpm)', await page.isVisible('[data-seance-courbe] polyline') && /85 à 103 bpm/.test(await page.textContent('[data-seance-courbe]')));
     const det = await page.textContent('[data-seance][data-id="hc_1"] [data-seance-detail]');
-    v('  → vitesse max, kcal/h, cadence (pas/min), longueur de pas, courbes FC + vitesse, source « Samsung Health »', /Vitesse max/.test(det) && /pas\/min/.test(det) && /Longueur de pas/.test(det) && /kcal\/h/.test(det) && (await page.$$('[data-seance][data-id="hc_1"] [data-seance-courbe] polyline')).length === 2 && /Samsung Health/.test(det), det.slice(0, 300));
+    v('  → vitesse max, kcal/h, cadence (pas/min), longueur de pas, courbes FC + vitesse, source « Samsung Health »', /Vitesse max/.test(det) && /pas\/min/.test(det) && /Longueur de pas/.test(det) && /kcal\/h/.test(det) && !!(await page.$('[data-seance][data-id="hc_1"] [data-seance-courbe] polyline[data-serie="fc"]')) && !!(await page.$('[data-seance][data-id="hc_1"] [data-seance-courbe] polyline[data-serie="vitesse"]')) && /Samsung Health/.test(det), det.slice(0, 300));
     await page.waitForSelector('[data-seance][data-id="hc_1"] [data-trace] polyline', { timeout: 8000 });
     const tr = await page.textContent('[data-seance][data-id="hc_1"] [data-seance-detail]');
     v('  → v1.43 : parcours GPS tracé (départ, arrivée), profil d’altitude 20 à 32 m (+12 / −12), « ⌚ la montre »', (await page.$$('[data-seance][data-id="hc_1"] [data-trace] circle')).length === 2 && await page.isVisible('[data-seance][data-id="hc_1"] [data-profil-altitude] polyline') && /20 à 32 m/.test(tr) && /la montre/.test(tr), tr.slice(0, 200));
     await page.click('[data-seance][data-id="hc_2"] button');
     v('  → une séance sans montre : « FC non mesurée » dit clairement', await page.isVisible('[data-seance][data-id="hc_2"] [data-seance-sans-fc]'));
+    //  v1.45 — la marche au téléphone seul : des KPI comme Samsung Health, tirés du GPS et dits « d'après le GPS »
+    v('F. v1.45 : la marche au téléphone seul est reçue par le vrai serveur', !!(envoi && envoi.ok) && !!(await page.$('[data-seance][data-id="hc_tel"]')), envoi);
+    await page.click('[data-seance][data-id="hc_tel"] button'); await page.waitForTimeout(250);
+    const tel = '[data-seance][data-id="hc_tel"] ', txt = async (sel) => ((await page.innerText(tel + sel)) || '').replace(/[\s  ]+/g, ' ');
+    const tu = await txt('[data-seance-tuiles]');
+    v('  → six tuiles : durée d’entraînement ≈ 47 min « sur 52:07 au total » (d’après le GPS), vitesse 5,7 km/h et rythme 10’…” /km, FC non mesurée, 406 kcal, 4 734 pas · 100 pas/min, dénivelé',
+      (await page.$$(tel + '[data-tuile]')).length === 6 && /Durée d’entraînement 4[6-8]:\d\d sur 52:07 au total\s*d’après le GPS/.test(tu) && /Vitesse moyenne 5,[5-8] km\/h 10’\d\d” \/km/.test(tu)
+      && /FC non mesurée/.test(tu) && /406 kcal/.test(tu) && /4 734/.test(tu) && /(99|100) pas\/min/.test(tu) && /Dénivelé \+\d+ m/.test(tu), tu);
+    const sec = await txt('[data-seance-sections]');
+    v('  → rubriques : durée totale et pauses, rythme moyen / max, vitesse max CORRIGÉE (pic du GPS), pente en montée / descente, cadence max 119 pas/min, « le téléphone »',
+      /Durée totale 52 min 07 s/.test(sec) && /Pauses \/ arrêts [45]:\d\d/.test(sec) && /Rythme moyen 10’\d\d” \/km/.test(sec) && /Vitesse max [5-7],\d km\/h\s*corrigé/.test(sec)
+      && /En montée 0,\d\d km\s*d’après le GPS/.test(sec) && /En descente/.test(sec) && /Cadence max 119 pas\/min/.test(sec) && /le téléphone/.test(sec), sec);
+    const ctl = await page.$$eval(tel + '[data-controle]', l => l.map(x => x.getAttribute('data-controle')));
+    v('  → « Ce que l’appli a vérifié » : temps d’entraînement d’après le GPS, distance du GPS, pic de vitesse remplacé', ['temps_gps', 'distance_gps', 'vitesse_pic'].every(c => ctl.includes(c)), ctl);
+    const km = await page.$$eval(tel + '[data-seance-km] tbody tr', l => l.map(x => x.innerText.replace(/\s+/g, ' ')));
+    v('  → tours par km d’après le GPS (5 lignes), avec le rythme « 10’…” /km »', km.length === 5 && km.every(x => /1[01]’\d\d” \/km/.test(x)) && /d’après le parcours GPS/.test(await txt('')), km);
+    const boutons = await page.$$eval(tel + '[data-serie-bouton]', l => l.map(x => x.getAttribute('data-serie-bouton')));
+    v('  → graphique : séries vitesse (du GPS), altitude, cadence au choix ; pas de FC ; cadence masquée au départ', JSON.stringify(boutons) === '["vitesse","alt","cadence"]' && !!(await page.$(tel + 'polyline[data-serie="alt"]')) && !(await page.$(tel + 'polyline[data-serie="cadence"]')) && /d’après le parcours GPS/.test(await txt('[data-seance-courbe]')), boutons);
+    await page.click(tel + '[data-serie-bouton="cadence"]'); await page.click(tel + '[data-serie-bouton="vitesse"]'); await page.waitForTimeout(100);
+    v('  → un clic affiche la cadence, un autre masque la vitesse', !!(await page.$(tel + 'polyline[data-serie="cadence"]')) && !(await page.$(tel + 'polyline[data-serie="vitesse"]')));
+    await page.click(tel + '[data-serie-bouton="vitesse"]');
+    await page.waitForSelector(tel + '[data-trace] polyline', { timeout: 8000 });
+    await page.route('https://api.open-meteo.com/**', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ hourly: { temperature_2m: Array(24).fill(11.4), relative_humidity_2m: Array(24).fill(80), weather_code: Array(24).fill(2), wind_speed_10m: Array(24).fill(9) } }) }));
+    let urlMeteo = ''; page.on('request', r => { if (r.url().includes('open-meteo')) urlMeteo = r.url(); });
+    await page.click(tel + '[data-seance-meteo] button'); await page.waitForTimeout(300);
+    v('  → météo à la demande (Open-Meteo, position ARRONDIE à 0,01°) : « partiellement nuageux · 11,4 °C »', /partiellement nuageux · 11,4 °C/.test(await txt('[data-seance-meteo]')) && /latitude=33\.57&longitude=-7\.62&/.test(urlMeteo), urlMeteo + ' ' + await txt('[data-seance-meteo]'));
+    await page.evaluate(() => { const st = document.querySelector('#app').__vue_app__._instance.setupState; st.etat.seances.push({ id: 'hc_sans_gps', date: '2026-11-25', heure: '07:00', nom: 'Marche', duree_s: 1800, kcal: 150, source: 'pont', appareil: 'telephone', parcours_consentement: true }); });
+    await page.click('[data-seance][data-id="hc_sans_gps"] button'); await page.waitForTimeout(150);
+    v('  → séance sans parcours faute d’autorisation : l’explication « Itinéraires d’exercice » EN TÊTE du détail', await page.isVisible('[data-seance][data-id="hc_sans_gps"] [data-seance-consentement]'));
     await page.fill('[data-seances-recherche]', '27 nov');
     v('  → recherche dans les séances (« 27 nov ») : seule la marche du 27/11', JSON.stringify(await page.$$eval('[data-seance]', l => l.map(x => x.dataset.id))) === '["hc_2"]');
     v('D. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));

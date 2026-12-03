@@ -134,7 +134,18 @@ function sante_pont_seances(array &$etat, array $liste): int {
     }
     $kg = null; foreach ((array)($etat['poids'] ?? []) as $p) if (is_array($p) && isset($p['kg'])) $kg = (float)$p['kg'];
     $taille = isset($etat['profil']['taille_cm']) && is_numeric($etat['profil']['taille_cm']) ? (float)$etat['profil']['taille_cm'] : null;
-    $se = []; foreach ((array)($etat['seances'] ?? []) as $x) if (is_array($x) && isset($x['id'])) { if (($x['source'] ?? '') === 'pont') sante_seance_vraisemblance($x, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$x['date']]['samsung'] ?? []]); $se[$x['id']] = $x; }
+    $se = []; foreach ((array)($etat['seances'] ?? []) as $x) if (is_array($x) && isset($x['id'])) {
+        if (($x['source'] ?? '') === 'pont') {
+            //  v1.45 — une séance déjà reçue est remise d'aplomb (moyennes sur le temps d'entraînement, mesures du GPS rangé à part)
+            if (empty($x['mesures_v']) && !empty($x['parcours_n']) && ($f = sante_parcours_fichier((string)($x['parcours_id'] ?? $x['id']))) && is_file($f)) {
+                $g = sante_parcours_mesures((array)json_decode((string)file_get_contents($f), true), (int)$x['duree_s'], (int)($x['fc_pas_s'] ?? 60));
+                $x = (sante_norm_seance($x + $g) ?? $x);
+            }
+            sante_seance_enrichir($x);
+            sante_seance_vraisemblance($x, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$x['date']]['samsung'] ?? []]);
+        }
+        $se[$x['id']] = $x;
+    }
     $min = fn($s) => !empty($s['heure']) ? intdiv((int)strtotime($s['date'] . ' ' . $s['heure'] . ':00 UTC'), 60) : null;
     $n = 0;
     foreach (array_slice($liste, 0, 300) as $x) {
@@ -159,6 +170,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
             }
             if ($k) $s['par_km'] = $k;
         }
+        sante_seance_enrichir($s);   // v1.45
         sante_seance_vraisemblance($s, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$s['date']]['samsung'] ?? []]);
         if ($fmax && !empty($s['fc_courbe'])) {
             $z = [0, 0, 0, 0, 0];
@@ -171,7 +183,10 @@ function sante_pont_seances(array &$etat, array $liste): int {
         if ($double !== null) {
             $base = $se[$double];
             //  la séance du .zip garde SES vraies valeurs : jamais les estimations du pont (calories / pas « estimés »)
-            $estim = ['kcal_estime', 'kcal_recu', 'kcal_methode', 'pas_estime', 'pas_recu'];
+            $estim = ['kcal_estime', 'kcal_recu', 'kcal_methode', 'pas_estime', 'pas_recu',
+                      //  v1.45 — les contrôles et corrections du pont portent sur SES valeurs, pas sur celles du .zip
+                      'controles', 'vitesse_max_recu', 'cadence_moy', 'distance_src', 'duree_active_src', 'vitesse_max_src', 'mesures_v'];
+            if (($s['duree_active_src'] ?? '') === 'gps') $estim[] = 'duree_active_s';
             foreach ($s as $k => $v) {
                 if (in_array($k, $estim, true) || ($k === 'kcal' && !empty($s['kcal_estime'])) || ($k === 'pas' && !empty($s['pas_estime']))) continue;
                 if (!isset($base[$k]) || in_array($k, ['fc_courbe', 'fc_pas_s', 'vitesse_courbe'], true)) $base[$k] = $v;
@@ -198,7 +213,9 @@ function sante_pont_seances(array &$etat, array $liste): int {
 function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille, array $ctx = []): void {
     $d = (float)($s['distance_m'] ?? 0); $t = (float)($s['duree_s'] ?? 0);
     if ($d <= 0 || $t < 60) return;
-    $v = $d / $t * 60;                                                            // m/min
+    //  v1.45 — vitesse et dépense sur le TEMPS D'ENTRAÎNEMENT (sans les pauses) ; le prorata de la journée, lui, suit la durée totale
+    $ta = !empty($s['duree_active_s']) && $s['duree_active_s'] >= 60 && $s['duree_active_s'] <= $t ? (float)$s['duree_active_s'] : $t;
+    $v = $d / $ta * 60;                                                           // m/min
     if ($v < 25 || $v > 600) return;                                              // < 1,5 km/h ou > 36 km/h : pas une marche ni une course
     $course = $v > 134 || preg_match('/course|run|jog/i', (string)($s['nom'] ?? ''));    // > 8 km/h
     $jour = (array)($ctx['jour'] ?? []);
@@ -215,7 +232,7 @@ function sante_seance_vraisemblance(array &$s, ?float $kg, ?float $taille, array
         $age = $ctx['age'] ?? null; $fc = isset($s['fc_moy']) ? (float)$s['fc_moy'] : null; $femme = ($ctx['sexe'] ?? 'H') === 'F';
         if ($fc && $age) { $kmin = $femme ? (-20.4022 + 0.4472 * $fc - 0.1263 * $kg + 0.074 * $age) / 4.184 : (-55.0969 + 0.6309 * $fc + 0.1988 * $kg + 0.2017 * $age) / 4.184; $methode = 'fc'; }
         else { $kmin = (3.5 + ($course ? 0.2 : 0.1) * $v) * $kg / 1000 * 5; $methode = 'vitesse'; }
-        $attendu = max(0, $kmin) * $t / 60;
+        $attendu = max(0, $kmin) * $ta / 60;
         if ($attendu > 0 && ($recu === null || !empty($s['kcal_estime']) || $recu < 0.4 * $attendu || $prorata($recu, $jour['kcal_actives'] ?? null))) {
             if ($recu !== null) $s['kcal_recu'] = (int)round($recu);
             $s['kcal'] = (int)round($attendu); $s['kcal_estime'] = true; $s['kcal_methode'] = $methode;
@@ -257,5 +274,171 @@ function sante_parcours_ranger(array $x): array {
         if (!isset($x['denivele_m'])) $x['denivele_m'] = round($up);
         $x['denivele_neg'] = round($down);
     }
-    return $x;
+    //  v1.45 — distance, temps sans arrêts, vitesse, temps par km, altitude dans le temps, montée / descente
+    return array_merge($x, sante_parcours_mesures($pts, (int)($x['duree_s'] ?? 0), (int)($x['fc_pas_s'] ?? 60)));
+}
+
+/* ── v1.45 — CE QUE LE PARCOURS GPS DIT DE LA SÉANCE ───────────────────────────────────────────────────────────────────────────
+ * Audit « pas de KPI si je ne mets pas la montre ; des choses non cohérentes » : une séance enregistrée par le téléphone seul n'a
+ * souvent ni courbe de vitesse, ni tours, ni temps actif dans Health Connect — mais elle a son parcours GPS (la carte de Samsung).
+ * On en tire ce que Samsung Health affiche : distance, temps d'entraînement (sans les arrêts), vitesse minute par minute, vitesse
+ * maximale (sur 60 s : pas un pic du GPS), temps par km, altitude dans le temps, distance en montée et en descente. ─────────── */
+function sante_geo_m(float $la1, float $lo1, float $la2, float $lo2): float {
+    $p1 = deg2rad($la1); $p2 = deg2rad($la2); $dp = $p2 - $p1; $dl = deg2rad($lo2 - $lo1);
+    $a = sin($dp / 2) ** 2 + cos($p1) * cos($p2) * sin($dl / 2) ** 2;
+    return 2 * 6371000 * asin(min(1.0, sqrt($a)));
+}
+/**
+ * $pts : [[lat, lon, altitude|null, secondes depuis le début], …] ; $duree : durée totale (s) ; $pasS : pas de temps des courbes.
+ * → distance_gps_m, mouvement_gps_s (arrêt = moins de 1,2 km/h sur une fenêtre d'une minute), vitesse_max_gps_kmh,
+ *   montee_m / descente_m (distance parcourue en pente de plus de 2 %, altitude lissée, par tronçons de 100 m),
+ *   alt_courbe et gps_vitesse_courbe (un point par $pasS secondes), gps_par_km [[km, temps actif, début, fin]].
+ */
+function sante_parcours_mesures(array $pts, int $duree, int $pasS): array {
+    $pts = array_values(array_filter($pts, fn($p) => is_array($p) && is_numeric($p[0] ?? null) && is_numeric($p[1] ?? null) && is_numeric($p[3] ?? null)));
+    usort($pts, fn($a, $b) => $a[3] <=> $b[3]);
+    $n = count($pts);
+    if ($n < 5 || $duree < 60) return [];
+    $pasS = max(10, min(3600, $pasS));
+    $t = array_map(fn($p) => (float)$p[3], $pts);
+    //  la fenêtre d'une minute (plus large si les points sont espacés)
+    $dts = []; for ($i = 1; $i < $n; $i++) $dts[] = $t[$i] - $t[$i - 1];
+    sort($dts); $med = $dts[intdiv(count($dts), 2)] ?? 10;
+    $demi = max(30.0, 2 * $med);
+    $arret = array_fill(0, $n, false);
+    for ($i = 0, $a = 0, $b = 0; $i < $n; $i++) {
+        while ($t[$a] < $t[$i] - $demi) $a++;
+        if ($b < $i) $b = $i;
+        while ($b + 1 < $n && $t[$b + 1] <= $t[$i] + $demi) $b++;
+        $fen = $t[$b] - $t[$a];
+        if ($fen >= $demi * 1.3 && sante_geo_m($pts[$a][0], $pts[$a][1], $pts[$b][0], $pts[$b][1]) / $fen < 0.33) $arret[$i] = true;
+    }
+    $dist = 0.0; $pause = 0.0; $seg = [];
+    for ($i = 1; $i < $n; $i++) {
+        $dt = $t[$i] - $t[$i - 1]; if ($dt <= 0) continue;
+        $d = sante_geo_m($pts[$i - 1][0], $pts[$i - 1][1], $pts[$i][0], $pts[$i][1]);
+        $stop = ($arret[$i] && $arret[$i - 1]) || ($dt > 120 && $d / $dt < 0.33);
+        if ($stop) $pause += $dt; else $dist += $d;
+        $seg[] = ['d' => $stop ? 0.0 : $d, 'dt' => $dt, 't0' => $t[$i - 1], 't1' => $t[$i], 'stop' => $stop];
+    }
+    if ($dist < 50) return [];
+    $o = ['distance_gps_m' => (int)round($dist), 'mouvement_gps_s' => (int)round(max(0, min($duree, $duree - $pause)))];
+    //  vitesse max sur 60 s glissantes (un pic isolé du GPS ne compte pas)
+    $cum = [0.0]; foreach ($seg as $k => $s) $cum[] = $cum[$k] + $s['d'];
+    $vmax = 0.0;
+    for ($i = 0, $j = 0, $m = count($seg); $i < $m; $i++) {
+        if ($j < $i) $j = $i;
+        while ($j < $m && $seg[$j]['t1'] - $seg[$i]['t0'] < 60) $j++;
+        if ($j >= $m) break;
+        $vmax = max($vmax, ($cum[$j + 1] - $cum[$i]) / ($seg[$j]['t1'] - $seg[$i]['t0']) * 3.6);
+    }
+    if ($vmax > 0) $o['vitesse_max_gps_kmh'] = round($vmax, 1);
+    //  vitesse et altitude dans le temps, un point par $pasS secondes
+    $nb = (int)ceil($duree / $pasS);
+    if ($nb >= 2 && $nb <= 400) {
+        //  distance ÷ temps COUVERT dans chaque tranche (pas ÷ $pasS : des points toutes les 8 s donnent 7 ou 8 segments par minute,
+        //  d'où une courbe en dents de scie) ; une tranche sans point reprend la précédente
+        $v = array_fill(0, $nb, 0.0); $tt = array_fill(0, $nb, 0.0);
+        foreach ($seg as $s) {   // chaque segment réparti sur les tranches qu'il traverse, au prorata du temps (un long arrêt : 0 partout)
+            for ($k = max(0, (int)floor($s['t0'] / $pasS)), $kf = min($nb - 1, (int)floor($s['t1'] / $pasS)); $k <= $kf; $k++) {
+                $part = (min($s['t1'], ($k + 1) * $pasS) - max($s['t0'], $k * $pasS)) / $s['dt'];
+                if ($part > 0) { $v[$k] += $s['d'] * $part; $tt[$k] += $s['dt'] * $part; }
+            }
+        }
+        $courbe = []; $prec = 0.0;
+        foreach ($v as $k => $x) { if ($tt[$k] > 0) $prec = round(min(120, $x / $tt[$k] * 3.6), 1); $courbe[] = $prec; }
+        $o['gps_vitesse_courbe'] = $courbe;
+        $somme = array_fill(0, $nb, 0.0); $cpt = array_fill(0, $nb, 0);
+        foreach ($pts as $p) if (isset($p[2]) && is_numeric($p[2])) { $k = min($nb - 1, max(0, (int)floor($p[3] / $pasS))); $somme[$k] += (float)$p[2]; $cpt[$k]++; }
+        if (array_sum($cpt) >= 2) {
+            $alt = []; $prec = null;
+            foreach ($somme as $k => $x) { if ($cpt[$k]) $prec = round($x / $cpt[$k], 1); $alt[] = $prec; }
+            $prem = null; foreach ($alt as $x) if ($x !== null) { $prem = $x; break; }
+            $o['alt_courbe'] = array_map(fn($x) => $x ?? $prem, $alt);
+        }
+    }
+    //  montée / descente : altitude lissée (5 points), pente par tronçons de 100 m parcourus
+    $alts = []; foreach ($pts as $i => $p) if (isset($p[2]) && is_numeric($p[2])) $alts[$i] = (float)$p[2];
+    if (count($alts) >= 5) {
+        $cd = [0.0]; for ($i = 1; $i < $n; $i++) $cd[$i] = $cd[$i - 1] + sante_geo_m($pts[$i - 1][0], $pts[$i - 1][1], $pts[$i][0], $pts[$i][1]);
+        $cles = array_keys($alts); $lis = [];
+        foreach ($cles as $k => $i) { $f = array_slice($cles, max(0, $k - 2), 5); $lis[$i] = array_sum(array_map(fn($x) => $alts[$x], $f)) / count($f); }
+        $up = 0.0; $down = 0.0;
+        for ($k = 0, $c = count($cles); $k < $c - 1; ) {
+            $j = $k + 1; while ($j < $c - 1 && $cd[$cles[$j]] - $cd[$cles[$k]] < 100) $j++;
+            $dd = $cd[$cles[$j]] - $cd[$cles[$k]];
+            if ($dd >= 20) { $g = ($lis[$cles[$j]] - $lis[$cles[$k]]) / $dd; if ($g > 0.02) $up += $dd; elseif ($g < -0.02) $down += $dd; }
+            $k = $j;
+        }
+        $o['montee_m'] = (int)round($up); $o['descente_m'] = (int)round($down);
+    }
+    //  temps par km : le temps ACTIF (sans les arrêts) de chaque kilomètre, et ses bornes (pour la FC du km)
+    $km = []; $acc = 0.0; $act = 0.0; $tDeb = $t[0];
+    foreach ($seg as $s) {
+        $reste = $s['d']; $tCour = $s['t0']; $dtSeg = $s['dt'];
+        while (!$s['stop'] && $acc + $reste >= 1000 && count($km) < 199) {
+            $f = (1000 - $acc) / max(1e-9, $s['d']);
+            $tCroise = $tCour + $f * $dtSeg;
+            $km[] = [1.0, (int)round($act + ($tCroise - $tCour)), (int)round($tDeb), (int)round($tCroise)];
+            $reste -= 1000 - $acc; $acc = 0.0; $act = 0.0; $dtSeg -= $tCroise - $tCour; $tCour = $tCroise; $tDeb = $tCroise;
+            $s['d'] = $reste;
+        }
+        $acc += $reste; if (!$s['stop']) $act += $dtSeg;
+    }
+    if ($acc >= 50 && $act > 0) $km[] = [round($acc / 1000, 3), (int)round($act), (int)round($tDeb), (int)round($t[$n - 1])];
+    if ($km) $o['gps_par_km'] = $km;
+    return $o;
+}
+
+/**
+ * v1.45 — UNE SÉANCE COHÉRENTE, comme Samsung Health : les moyennes se calculent sur le TEMPS D'ENTRAÎNEMENT (sans les pauses),
+ * pas sur la durée totale ; ce qui manque se tire du GPS (dit « d'après le GPS ») ; une valeur invraisemblable est signalée ou
+ * remplacée, jamais en silence (« controles » : ce que l'appli a vérifié ou corrigé, affiché sous la séance).
+ */
+function sante_seance_enrichir(array &$s): void {
+    $c = [];
+    $tot = (int)($s['duree_s'] ?? 0); if ($tot < 60) return;
+    $pont = ($s['source'] ?? '') === 'pont';
+    $min = fn($x) => sprintf('%d min %02d', intdiv((int)$x, 60), (int)$x % 60);
+    //  1. le temps d'entraînement : celui de Health Connect (pauses de la séance), sinon d'après le GPS (arrêts d'une minute)
+    if (empty($s['duree_active_s']) && !empty($s['mouvement_gps_s']) && $tot - $s['mouvement_gps_s'] >= 60) { $s['duree_active_s'] = (int)$s['mouvement_gps_s']; $s['duree_active_src'] = 'gps'; }
+    if (($s['duree_active_src'] ?? '') === 'gps') $c[] = ['code' => 'temps_gps', 'texte' => 'Temps d’entraînement d’après le GPS : ' . $min($tot - $s['duree_active_s']) . ' d’arrêts retirées de la durée totale (Health Connect n’a pas les pauses de cette séance).'];
+    $ta = (int)(!empty($s['duree_active_s']) && $s['duree_active_s'] <= $tot ? $s['duree_active_s'] : $tot);
+    //  2. la distance : celle de Health Connect ; sinon celle du GPS ; un écart de plus de 20 % est dit
+    if (empty($s['distance_m']) && !empty($s['distance_gps_m'])) { $s['distance_m'] = (int)$s['distance_gps_m']; $s['distance_src'] = 'gps'; }
+    if (($s['distance_src'] ?? '') === 'gps') $c[] = ['code' => 'distance_gps', 'texte' => 'Distance mesurée sur le parcours GPS (Samsung ne l’a pas écrite dans Health Connect).'];
+    elseif (!empty($s['distance_m']) && !empty($s['distance_gps_m']) && abs($s['distance_m'] - $s['distance_gps_m']) > 0.2 * $s['distance_m'])
+        $c[] = ['code' => 'distance_ecart', 'texte' => 'Distance de Samsung ' . number_format($s['distance_m'] / 1000, 2, ',', ' ') . ' km, du parcours GPS ' . number_format($s['distance_gps_m'] / 1000, 2, ',', ' ') . ' km : écart de ' . round(100 * abs($s['distance_m'] - $s['distance_gps_m']) / $s['distance_m']) . ' % (celle de Samsung est gardée).'];
+    //  3. vitesse moyenne sur le temps d'entraînement (l'export Samsung la donne déjà ainsi : on n'y touche pas)
+    if ($pont && !empty($s['distance_m'])) $s['vitesse_kmh'] = round($s['distance_m'] / $ta * 3.6, 1);
+    //  4. la courbe de vitesse, la vitesse max : du GPS si Health Connect n'a rien ; un pic du GPS est remplacé (et dit)
+    if (empty($s['vitesse_courbe']) && !empty($s['gps_vitesse_courbe'])) { $s['vitesse_courbe'] = $s['gps_vitesse_courbe']; $s['vitesse_courbe_src'] = 'gps'; }
+    $ref = $s['vitesse_max_gps_kmh'] ?? (!empty($s['vitesse_courbe']) ? max($s['vitesse_courbe']) : null);
+    if ($pont && !empty($s['vitesse_max_kmh']) && !empty($s['vitesse_kmh']) && $ref && !isset($s['vitesse_max_recu'])
+        && $s['vitesse_max_kmh'] > max(2 * $s['vitesse_kmh'], $s['vitesse_kmh'] + 6) && $ref < $s['vitesse_max_kmh']) { $s['vitesse_max_recu'] = $s['vitesse_max_kmh']; $s['vitesse_max_kmh'] = round(max($ref, $s['vitesse_kmh']), 1); }
+    elseif (empty($s['vitesse_max_kmh']) && $ref) { $s['vitesse_max_kmh'] = round(max($ref, $s['vitesse_kmh'] ?? 0), 1); $s['vitesse_max_src'] = 'gps'; }
+    if (isset($s['vitesse_max_recu'])) $c[] = ['code' => 'vitesse_pic', 'texte' => 'Vitesse max reçue ' . number_format($s['vitesse_max_recu'], 1, ',', ' ') . ' km/h : un pic du GPS (plus du double de la moyenne) — remplacée par la meilleure minute, ' . number_format($s['vitesse_max_kmh'], 1, ',', ' ') . ' km/h.'];
+    //  5. le temps par km : les tours de Samsung, sinon d'après le GPS (FC du km lue sur la courbe)
+    if (empty($s['par_km']) && !empty($s['gps_par_km'])) {
+        $k = [];
+        foreach ($s['gps_par_km'] as [$km, $d, $t0, $t1]) {
+            $fc = null;
+            if (!empty($s['fc_courbe'])) { $p = $s['fc_pas_s'] ?? 60; $l = array_slice($s['fc_courbe'], intdiv((int)$t0, $p), max(1, (int)ceil(($t1 - $t0) / $p))); if ($l) $fc = (int)round(array_sum($l) / count($l)); }
+            if ($d > 0) $k[] = ['km' => (float)$km, 'duree_s' => (int)$d, 'fc' => $fc];
+        }
+        if ($k) { $s['par_km'] = $k; $s['par_km_src'] = 'gps'; }
+    }
+    //  6. cadence (pas par minute d'entraînement) ; la max d'après les pas minute par minute (Pont 2.1)
+    if (!empty($s['pas']) && empty($s['pas_estime'])) $s['cadence_moy'] = (int)round($s['pas'] / $ta * 60); else unset($s['cadence_moy']);
+    if (!empty($s['pas_courbe'])) { $p = $s['fc_pas_s'] ?? 60; $s['cadence_max'] = (int)round(max($s['pas_courbe']) * 60 / $p); }
+    //  7. vraisemblance : foulée, dépense horaire, FC
+    $course = (($s['vitesse_kmh'] ?? 0) > 8) || preg_match('/course|run|jog/i', (string)($s['nom'] ?? ''));
+    if (!empty($s['pas']) && empty($s['pas_estime']) && !empty($s['distance_m']) && preg_match('/marche|course|rando|walk|run|hik/i', (string)($s['nom'] ?? ''))) {
+        $f = $s['distance_m'] / $s['pas'];
+        if ($f < 0.35 || $f > ($course ? 2.2 : 1.1)) $c[] = ['code' => 'foulee', 'texte' => 'Longueur de pas de ' . round($f * 100) . ' cm (distance ÷ pas) : peu vraisemblable — la distance ou les pas reçus sont à vérifier.'];
+    }
+    if (!empty($s['kcal']) && $s['kcal'] / $ta * 3600 > 1500) $c[] = ['code' => 'kcal_h', 'texte' => 'Dépense de ' . round($s['kcal'] / $ta * 3600) . ' kcal/h : au-delà de ce qu’un humain dépense — calories à vérifier.'];
+    if (!empty($s['fc_moy']) && !empty($s['fc_max']) && $s['fc_moy'] > $s['fc_max']) $c[] = ['code' => 'fc', 'texte' => 'FC moyenne au-dessus de la FC max : mesures de FC incohérentes.'];
+    if ($c) $s['controles'] = $c; else unset($s['controles']);
+    $s['mesures_v'] = 2;
 }
