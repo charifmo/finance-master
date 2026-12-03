@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.46"></script>
-    <script src="sante_import.js?v=1.46"></script>
-    <script src="sante_samsung.js?v=1.46"></script>
-    <script src="sante_protocole.js?v=1.46"></script>
+    <script src="sante_calculs.js?v=1.47"></script>
+    <script src="sante_import.js?v=1.47"></script>
+    <script src="sante_samsung.js?v=1.47"></script>
+    <script src="sante_protocole.js?v=1.47"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -184,59 +184,7 @@
                 </div>
             </div>
 
-            <!-- v1.20 — la journée heure par heure (comme Samsung Health) : pas par heure et fréquence cardiaque min–max -->
-            <div v-if="journeeHeures.aDonnees" class="carte p-4" data-journee-heures>
-                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-                    <h3 class="font-black text-emerald-900 text-sm">⏱️ {{ dateJour === aujourdhui() ? 'Aujourd’hui' : dateLisible(dateJour) }}, heure par heure</h3>
-                    <span class="text-[11px] text-slate-500" data-derniere-mesure>{{ journeeHeures.derniere ? 'dernière mesure reçue : ' + journeeHeures.derniere : '' }}</span>
-                </div>
-                <div v-show="journeeHeures.aDonnees" class="relative" style="height: 13rem"><canvas id="graphJournee"></canvas></div>
-                <p v-if="!journeeHeures.aDonnees" class="text-xs text-slate-500">Pas encore de mesures détaillées pour ce jour<span v-if="dateJour === aujourdhui()"> : la journée commence, ou le téléphone ne les a pas encore envoyées</span>. Le détail heure par heure est gardé 8 jours.</p>
-            </div>
-
-            <!-- v1.38 — LES COURBES INTERACTIVES : période, regroupement, zoom (glisser), déplacement — les graphes bougent ensemble -->
-            <div class="carte p-3 flex flex-wrap items-center gap-2 text-xs sticky top-0 z-20" data-outils-courbes>
-                <span class="font-bold text-slate-500">Période :</span>
-                    <div class="inline-flex flex-wrap rounded-full border border-slate-200 bg-white p-0.5 font-black" role="group" aria-label="Période des courbes" data-periode>
-                        <button v-for="[p, lib] in PERIODES_PILOTAGE" :key="p" type="button" :data-periode-choix="p" @click="periodePilotage = p" class="px-2.5 py-1 rounded-full" :class="periodePilotage === p ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
-                        <button type="button" data-periode-choix="perso" @click="ouvrirPeriodePerso" class="px-2.5 py-1 rounded-full" :class="periodePilotage === 'perso' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">📅 Dates…</button>
-                    </div>
-                <div v-if="periodePilotage === 'perso'" class="flex items-center gap-1" data-periode-perso>
-                    <label class="font-bold">du <input type="date" v-model="periodePerso.du" :max="periodePerso.au || aujourdhui()" class="border rounded px-1 py-0.5"></label>
-                    <label class="font-bold">au <input type="date" v-model="periodePerso.au" :min="periodePerso.du" :max="aujourdhui()" class="border rounded px-1 py-0.5"></label>
-                </div>
-                <span class="font-bold text-slate-500">Grouper :</span>
-                <div class="inline-flex rounded-full border border-slate-200 p-0.5 font-black" data-groupe>
-                    <button v-for="[g, lib] in GROUPES_PILOTAGE" :key="g" type="button" :data-groupe-choix="g" @click="groupePilotage = g" class="px-2 py-0.5 rounded-full" :class="groupePilotage === g ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
-                </div>
-                <span class="mx-1 h-4 w-px bg-slate-200"></span>
-                <button type="button" data-zoom-moins @click="zoomer(2)" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50" title="Dézoomer">−</button>
-                <button type="button" data-zoom-plus @click="zoomer(0.5)" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50" title="Zoomer">+</button>
-                <button type="button" data-zoom-gauche @click="deplacer(-1)" :disabled="!zoomActif" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50 disabled:opacity-30" title="Plus ancien">◀</button>
-                <button type="button" data-zoom-droite @click="deplacer(1)" :disabled="!zoomActif" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50 disabled:opacity-30" title="Plus récent">▶</button>
-                <button v-if="zoomActif" type="button" data-zoom-reset @click="reinitZoom" class="px-2 py-0.5 rounded bg-emerald-600 text-white font-black">⟲ Toute la période</button>
-                <span class="text-slate-500 tabnum" data-fenetre>{{ fenetrePilotage.texte }}</span>
-                <span class="ml-auto text-slate-400 hidden xl:inline" title="Glissez sur un graphique pour zoomer · double-clic = toute la période">↔ glisser = zoom · double-clic = tout</span>
-            </div>
-            <div class="grid lg:grid-cols-2 gap-4" data-courbes>
-                <div v-for="g in GRAPHES_PILOTAGE" :key="g.id" class="carte p-4">
-                    <div class="flex items-baseline justify-between gap-2 mb-1"><h3 class="font-black text-emerald-900 text-sm">{{ g.titre }}</h3><span class="text-[11px] text-slate-500 tabnum" :data-resume-graphe="g.id">{{ resumesGraphes[g.id] || '' }}</span></div>
-                    <div class="relative select-none" style="height: 16rem"><canvas :id="g.id" style="touch-action: pan-y"></canvas><div class="absolute top-0 bottom-6 bg-emerald-500/15 border-x-2 border-emerald-500 pointer-events-none hidden" :data-selection="g.id"></div></div>
-                </div>
-            </div>
-            <!-- l'explorateur : n'importe quelles mesures, sur la même période -->
-            <div class="carte p-4 space-y-2" data-explorateur>
-                <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="font-black text-emerald-900 text-sm mr-auto">🔬 Explorateur — comparez n’importe quelles mesures</h3>
-                    <span class="text-[11px] text-slate-500">jusqu’à 3 courbes</span>
-                </div>
-                <div class="flex flex-wrap gap-1 text-[11px]">
-                    <button v-for="m in MESURES_EXPLO" :key="m.id" type="button" :data-explo="m.id" @click="basculerExplo(m.id)" class="px-2 py-0.5 rounded-full border font-bold" :class="explo.mesures.includes(m.id) ? 'text-white border-transparent' : 'text-slate-600 border-slate-200 hover:bg-slate-50'" :style="explo.mesures.includes(m.id) ? { background: m.couleur } : {}">{{ m.nom }}</button>
-                </div>
-                <div class="relative select-none" style="height: 18rem"><canvas id="graphExplo" style="touch-action: pan-y"></canvas><div class="absolute top-0 bottom-6 bg-emerald-500/15 border-x-2 border-emerald-500 pointer-events-none hidden" data-selection="graphExplo"></div></div>
-            </div>
-
-            <!-- la journée : le plan (borné en hauteur), la saisie, le bilan, les mesures -->
+            <!-- v1.47 — la journée juste sous les panneaux : le plan (borné en hauteur), la saisie, le bilan, puis le détail reçu -->
             <div class="grid lg:grid-cols-5 gap-5">
                 <div class="carte p-4 space-y-2 lg:col-span-3 min-w-0" data-ma-journee>
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -273,18 +221,6 @@
                     <button v-if="TYPES_PLAN.some(t => suivis[t.id].du_jour.length)" type="button" data-plans-du-jour @click="onglet = 'plans'" class="w-full text-left mt-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100">📋 Plans du jour : <span v-for="(t, n) in TYPES_PLAN.filter(t => suivis[t.id].du_jour.length)" :key="t.id">{{ n ? ' · ' : '' }}{{ t.icone }} {{ suivis[t.id].du_jour.filter(i => i.fait).length }}/{{ suivis[t.id].du_jour.length }}</span> → cocher</button>
                 </div>
                 <div class="space-y-5 lg:col-span-2 min-w-0">
-                    <div class="carte p-4" data-mesures-jour>
-                        <h2 class="font-black text-emerald-900 mb-1">📲 Mesures du jour <span class="text-[11px] font-bold text-slate-500">(Samsung Health)</span></h2>
-                        <table v-if="mesuresJour.length" class="w-full text-sm tabnum"><tbody>
-                            <tr v-for="m in mesuresJour" :key="m.id" :data-mesure="m.id" class="border-b border-slate-100 last:border-0"><td class="py-1">{{ m.icone }} {{ m.label }}</td><td class="py-1 text-right font-bold">{{ m.valeur }}</td></tr>
-                        </tbody></table>
-                        <p v-else class="text-xs text-slate-500">Rien de reçu du téléphone pour ce jour.</p>
-                        <div v-if="jour.nutrition_hc && jour.nutrition_hc.length" class="mt-2" data-aliments-hc>
-                            <p class="text-[11px] font-black text-slate-600">🍽️ Ce que j’ai mangé (noté dans Samsung Health)</p>
-                            <ul class="text-xs divide-y divide-slate-100"><li v-for="(r, i) in jour.nutrition_hc" :key="i" class="py-0.5 flex gap-2"><span class="text-slate-400 tabnum w-10 shrink-0">{{ r.h || '' }}</span><span class="flex-1 min-w-0">{{ r.nom || LIB_MOMENT_HC[r.moment] || 'aliment' }}<span v-if="r.nom && r.moment" class="text-slate-400"> · {{ LIB_MOMENT_HC[r.moment] }}</span></span><span class="tabnum font-bold">{{ r.kcal == null ? '' : fmt(r.kcal) + ' kcal' }}</span></li></ul>
-                        </div>
-                        <p v-if="etat.sync_auto && etat.sync_auto.detail_pas && etat.sync_auto.detail_pas.date === dateJour" class="mt-2 text-[11px] text-slate-600" data-pas-sources>🔎 Pas par source : <span v-for="(n, nom, i) in etat.sync_auto.detail_pas.sources" :key="nom">{{ i ? ' · ' : '' }}{{ nom }} {{ fmt(n) }}</span> → <b>{{ fmt(etat.sync_auto.detail_pas.retenu) }} retenus</b> (les pas comptés à la fois par la montre et le téléphone ne comptent qu’une fois, minute par minute)</p>
-                    </div>
                     <div class="carte p-4">
                         <h2 class="font-black text-emerald-900 mb-2">✍️ Saisie du jour</h2>
                         <div class="grid grid-cols-2 gap-2 text-sm">
@@ -299,25 +235,84 @@
                     <div class="carte p-4" data-energie>
                         <h2 class="font-black text-emerald-900 mb-2">🔥 Bilan énergétique</h2>
                         <table class="w-full text-sm tabnum"><tbody>
-                            <tr><td>Calories ingérées</td><td class="text-right font-bold" data-kcal-ingerees>{{ fmt(kcalJour) }} kcal</td></tr>
+                            <tr><td>Calories ingérées <span v-if="ingereJour && ingereJour.src === 'samsung'" class="text-[10px] text-slate-400">(Samsung Health)</span></td><td class="text-right font-bold" data-kcal-ingerees>{{ ingereJour ? fmt(ingereJour.kcal) + ' kcal' : '—' }}</td></tr>
                             <tr><td>Métabolisme de base <span class="text-[10px] text-slate-400">(Mifflin-St Jeor)</span></td><td class="text-right font-bold">{{ bmr === null ? '—' : fmt(bmr) + ' kcal' }}</td></tr>
                             <tr><td>Calories actives (Samsung Health)</td><td class="text-right font-bold">{{ jour.samsung.kcal_actives == null ? '—' : fmt(jour.samsung.kcal_actives) + ' kcal' }}</td></tr>
                             <tr class="border-t"><td class="font-black">Bilan net</td><td class="text-right font-black" data-bilan-net :class="energie.net === null ? '' : energie.net < 0 ? 'text-emerald-700' : 'text-rose-700'">{{ energie.net === null ? '—' : (energie.net > 0 ? '+' : '') + fmt(energie.net) + ' kcal' }}</td></tr>
                         </tbody></table>
-                        <p v-if="bmr === null" class="text-[11px] text-amber-700 font-bold mt-1">Pour le métabolisme de base : une pesée (onglet Poids) et votre taille (profil, juste en dessous).</p>
+                        <p v-if="bmr === null" class="text-[11px] text-amber-700 font-bold mt-1">Pour le métabolisme de base : une pesée et votre taille (onglet Corps → 👤 Profil).</p>
                         <p v-else-if="energie.net !== null" class="text-[11px] font-bold mt-1" :class="energie.net < 0 ? 'text-emerald-700' : 'text-rose-700'">{{ energie.net < 0 ? 'Déficit de ' + fmt(-energie.net) + ' kcal' : 'Excédent de ' + fmt(energie.net) + ' kcal' }}</p>
+                        <p v-else-if="!ingereJour" class="text-[11px] text-slate-500 mt-1">Rien de mangé noté ce jour (ici ou dans Samsung Health) : le bilan net attend vos repas.</p>
                     </div>
+                    <!-- v1.47 — le détail brut reçu du téléphone : replié (les panneaux en haut disent déjà l'essentiel) -->
+                    <details class="carte p-4" data-mesures-jour>
+                        <summary class="cursor-pointer font-black text-emerald-900">📲 Tout ce que le téléphone a envoyé ce jour <span class="text-[11px] font-bold text-slate-500">({{ mesuresJour.length }} mesure(s){{ (jour.nutrition_hc || []).length ? ', ' + jour.nutrition_hc.length + ' aliment(s)' : '' }})</span></summary>
+                        <div class="mt-2">
+                        <table v-if="mesuresJour.length" class="w-full text-sm tabnum"><tbody>
+                            <tr v-for="m in mesuresJour" :key="m.id" :data-mesure="m.id" class="border-b border-slate-100 last:border-0"><td class="py-1">{{ m.icone }} {{ m.label }}</td><td class="py-1 text-right font-bold">{{ m.valeur }}</td></tr>
+                        </tbody></table>
+                        <p v-else class="text-xs text-slate-500">Rien de reçu du téléphone pour ce jour.</p>
+                        <div v-if="jour.nutrition_hc && jour.nutrition_hc.length" class="mt-2" data-aliments-hc>
+                            <p class="text-[11px] font-black text-slate-600">🍽️ Ce que j’ai mangé (noté dans Samsung Health)</p>
+                            <ul class="text-xs divide-y divide-slate-100"><li v-for="(r, i) in jour.nutrition_hc" :key="i" class="py-0.5 flex gap-2"><span class="text-slate-400 tabnum w-10 shrink-0">{{ r.h || '' }}</span><span class="flex-1 min-w-0">{{ r.nom || LIB_MOMENT_HC[r.moment] || 'aliment' }}<span v-if="r.nom && r.moment" class="text-slate-400"> · {{ LIB_MOMENT_HC[r.moment] }}</span></span><span class="tabnum font-bold">{{ r.kcal == null ? '' : fmt(r.kcal) + ' kcal' }}</span></li></ul>
+                        </div>
+                        <p v-if="etat.sync_auto && etat.sync_auto.detail_pas && etat.sync_auto.detail_pas.date === dateJour" class="mt-2 text-[11px] text-slate-600" data-pas-sources>🔎 Pas par source : <span v-for="(n, nom, i) in etat.sync_auto.detail_pas.sources" :key="nom">{{ i ? ' · ' : '' }}{{ nom }} {{ fmt(n) }}</span> → <b>{{ fmt(etat.sync_auto.detail_pas.retenu) }} retenus</b> (les pas comptés à la fois par la montre et le téléphone ne comptent qu’une fois, minute par minute)</p>
+                        </div>
+                    </details>
                 </div>
             </div>
-            <div class="carte p-4" data-profil id="profil-sante">
-                <h2 class="font-black text-emerald-900 mb-2">👤 Profil</h2>
-                <div class="grid sm:grid-cols-3 gap-2 text-sm">
-                    <label class="flex flex-col"><span class="text-[11px] font-bold text-slate-500">Taille (cm)</span><input type="number" data-profil-taille v-model.lazy="saisie.taille_cm" class="border rounded-lg px-2 py-1"></label>
-                    <label class="flex flex-col"><span class="text-[11px] font-bold text-slate-500">Pression systolique (mmHg, pour SCORE2)</span><input type="number" v-model.lazy="saisie.pas_systolique" class="border rounded-lg px-2 py-1"></label>
-                    <label class="flex items-center gap-2 mt-4"><input type="checkbox" class="w-4 h-4" :checked="etat.profil.fumeur" @change="etat.profil.fumeur = $event.target.checked"> Fumeur</label>
+            <!-- v1.20 — la journée heure par heure (comme Samsung Health) : pas par heure et fréquence cardiaque min–max -->
+            <div v-if="journeeHeures.aDonnees" class="carte p-4" data-journee-heures>
+                <div class="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                    <h3 class="font-black text-emerald-900 text-sm">⏱️ {{ dateJour === aujourdhui() ? 'Aujourd’hui' : dateLisible(dateJour) }}, heure par heure</h3>
+                    <span class="text-[11px] text-slate-500" data-derniere-mesure>{{ journeeHeures.derniere ? 'dernière mesure reçue : ' + journeeHeures.derniere : '' }}</span>
                 </div>
-                <ul class="mt-2 text-xs text-slate-600 list-disc pl-5"><li v-for="t in etat.profil.terrain" :key="t">{{ t }}</li></ul>
+                <div v-show="journeeHeures.aDonnees" class="relative" style="height: 13rem"><canvas id="graphJournee"></canvas></div>
+                <p v-if="!journeeHeures.aDonnees" class="text-xs text-slate-500">Pas encore de mesures détaillées pour ce jour<span v-if="dateJour === aujourdhui()"> : la journée commence, ou le téléphone ne les a pas encore envoyées</span>. Le détail heure par heure est gardé 8 jours.</p>
             </div>
+
+            <!-- v1.38 — LES COURBES INTERACTIVES : période, regroupement, zoom (glisser), déplacement — les graphes bougent ensemble -->
+            <div class="carte p-2 md:p-3 flex flex-nowrap md:flex-wrap items-center gap-2 text-xs sticky top-0 z-20 overflow-x-auto whitespace-nowrap" data-outils-courbes>
+                <span class="hidden sm:inline font-bold text-slate-500">Période :</span>
+                    <div class="inline-flex shrink-0 rounded-full border border-slate-200 bg-white p-0.5 font-black" role="group" aria-label="Période des courbes" data-periode>
+                        <button v-for="[p, lib] in PERIODES_PILOTAGE" :key="p" type="button" :data-periode-choix="p" @click="periodePilotage = p" class="px-2.5 py-1 rounded-full" :class="periodePilotage === p ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
+                        <button type="button" data-periode-choix="perso" @click="ouvrirPeriodePerso" class="px-2.5 py-1 rounded-full" :class="periodePilotage === 'perso' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'">📅 Dates…</button>
+                    </div>
+                <div v-if="periodePilotage === 'perso'" class="flex items-center gap-1" data-periode-perso>
+                    <label class="font-bold">du <input type="date" v-model="periodePerso.du" :max="periodePerso.au || aujourdhui()" class="border rounded px-1 py-0.5"></label>
+                    <label class="font-bold">au <input type="date" v-model="periodePerso.au" :min="periodePerso.du" :max="aujourdhui()" class="border rounded px-1 py-0.5"></label>
+                </div>
+                <span class="hidden sm:inline font-bold text-slate-500">Grouper :</span>
+                <div class="inline-flex shrink-0 rounded-full border border-slate-200 p-0.5 font-black" data-groupe>
+                    <button v-for="[g, lib] in GROUPES_PILOTAGE" :key="g" type="button" :data-groupe-choix="g" @click="groupePilotage = g" class="px-2 py-0.5 rounded-full" :class="groupePilotage === g ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'">{{ lib }}</button>
+                </div>
+                <span class="mx-1 h-4 w-px bg-slate-200"></span>
+                <button type="button" data-zoom-moins @click="zoomer(2)" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50" title="Dézoomer">−</button>
+                <button type="button" data-zoom-plus @click="zoomer(0.5)" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50" title="Zoomer">+</button>
+                <button type="button" data-zoom-gauche @click="deplacer(-1)" :disabled="!zoomActif" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50 disabled:opacity-30" title="Plus ancien">◀</button>
+                <button type="button" data-zoom-droite @click="deplacer(1)" :disabled="!zoomActif" class="px-2 py-0.5 rounded border border-slate-200 font-black hover:bg-slate-50 disabled:opacity-30" title="Plus récent">▶</button>
+                <button v-if="zoomActif" type="button" data-zoom-reset @click="reinitZoom" class="px-2 py-0.5 rounded bg-emerald-600 text-white font-black">⟲ Toute la période</button>
+                <span class="text-slate-500 tabnum" data-fenetre>{{ fenetrePilotage.texte }}</span>
+                <span class="ml-auto text-slate-400 hidden xl:inline" title="Glissez sur un graphique pour zoomer · double-clic = toute la période">↔ glisser = zoom · double-clic = tout</span>
+            </div>
+            <div class="grid lg:grid-cols-2 gap-4" data-courbes>
+                <div v-for="g in GRAPHES_PILOTAGE" :key="g.id" class="carte p-4">
+                    <div class="flex items-baseline justify-between gap-2 mb-1"><h3 class="font-black text-emerald-900 text-sm">{{ g.titre }}</h3><span class="text-[11px] text-slate-500 tabnum" :data-resume-graphe="g.id">{{ resumesGraphes[g.id] || '' }}</span></div>
+                    <div class="relative select-none h-52 lg:h-64"><canvas :id="g.id" style="touch-action: pan-y"></canvas><div class="absolute top-0 bottom-6 bg-emerald-500/15 border-x-2 border-emerald-500 pointer-events-none hidden" :data-selection="g.id"></div></div>
+                </div>
+            </div>
+            <!-- l'explorateur : n'importe quelles mesures, sur la même période -->
+            <div class="carte p-4 space-y-2" data-explorateur>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-black text-emerald-900 text-sm mr-auto">🔬 Explorateur — comparez n’importe quelles mesures</h3>
+                    <span class="text-[11px] text-slate-500">jusqu’à 3 courbes</span>
+                </div>
+                <div class="flex flex-nowrap md:flex-wrap gap-1 text-[11px] overflow-x-auto whitespace-nowrap pb-1">
+                    <button v-for="m in MESURES_EXPLO" :key="m.id" type="button" :data-explo="m.id" @click="basculerExplo(m.id)" class="shrink-0 px-2 py-0.5 rounded-full border font-bold" :class="explo.mesures.includes(m.id) ? 'text-white border-transparent' : 'text-slate-600 border-slate-200 hover:bg-slate-50'" :style="explo.mesures.includes(m.id) ? { background: m.couleur } : {}">{{ m.nom }}</button>
+                </div>
+                <div class="relative select-none h-60 lg:h-72"><canvas id="graphExplo" style="touch-action: pan-y"></canvas><div class="absolute top-0 bottom-6 bg-emerald-500/15 border-x-2 border-emerald-500 pointer-events-none hidden" data-selection="graphExplo"></div></div>
+            </div>
+
         </section>
 
         <!-- ═════ 2. ANALYSES & BIOMARQUEURS ═════ -->
@@ -332,16 +327,16 @@
                 </div>
                 <div class="carte p-4 text-sm tabnum">
                     <p class="text-[11px] font-black uppercase text-slate-500 mb-1">Indicateurs calculés</p>
-                    <p>TG / HDL : <b data-ind-tg-hdl>{{ ind.ratio_tg_hdl ?? 'HDL manquant' }}</b></p>
-                    <p>Non-HDL : <b>{{ ind.non_hdl === null ? 'CT et HDL manquants' : ind.non_hdl + ' g/L' }}</b></p>
-                    <p>HOMA-IR : <b data-ind-homa>{{ ind.homa_ir ?? 'glycémie et insuline manquantes' }}</b></p>
-                    <p>TyG : <b data-ind-tyg>{{ ind.tyg ?? 'glycémie manquante' }}</b></p>
+                    <p>TG / HDL : <b data-ind-tg-hdl>{{ ind.ratio_tg_hdl == null ? 'HDL manquant' : dec(ind.ratio_tg_hdl) }}</b></p>
+                    <p>Non-HDL : <b>{{ ind.non_hdl === null ? 'CT et HDL manquants' : dec(ind.non_hdl) + ' g/L' }}</b></p>
+                    <p>HOMA-IR : <b data-ind-homa>{{ ind.homa_ir == null ? 'glycémie et insuline manquantes' : dec(ind.homa_ir) }}</b></p>
+                    <p>TyG : <b data-ind-tyg>{{ ind.tyg == null ? 'glycémie manquante' : dec(ind.tyg) }}</b></p>
                 </div>
                 <div class="carte p-4 text-sm" data-score2>
                     <p class="text-[11px] font-black uppercase text-slate-500 mb-1">Risque cardiovasculaire (SCORE2, 10 ans)</p>
                     <template v-if="ind.score2.risque !== null">
-                        <p class="text-2xl font-black" :class="ind.score2.niveau === 'faible à modéré' ? 'text-emerald-700' : ind.score2.niveau === 'élevé' ? 'text-amber-600' : 'text-rose-700'">{{ ind.score2.risque }} %</p>
-                        <p class="text-xs font-bold">{{ ind.score2.niveau }} · région {{ ind.score2.region }}</p>
+                        <p class="text-2xl font-black" :class="ind.score2.niveau === 'faible à modéré' ? 'text-emerald-700' : ind.score2.niveau === 'élevé' ? 'text-amber-600' : 'text-rose-700'">{{ dec(ind.score2.risque) }} %</p>
+                        <p class="text-xs font-bold">{{ ind.score2.niveau }} · {{ REGIONS_SCORE2[ind.score2.region] || ind.score2.region }}</p>
                     </template>
                     <p v-else class="text-xs font-bold text-amber-700">{{ ind.score2.raison }}</p>
                 </div>
@@ -357,7 +352,7 @@
                 </div>
                 <div v-if="valeursSuspectes.length" data-suspects class="mb-3 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-900">
                     <p class="font-black">❓ {{ valeursSuspectes.length }} valeur(s) à vérifier : très éloignée(s) de la norme, souvent une unité ou une ligne mal lue — pas une alerte médicale.</p>
-                    <ul class="mt-1 space-y-0.5"><li v-for="x in valeursSuspectes.slice(0, 8)" :key="x.date + x.cle" data-suspect :data-cle="x.cle"><b>{{ x.libelle }}</b> le {{ dateCourte(x.date) }} : {{ x.v }} {{ x.unite }} (norme {{ x.norme || '—' }})</li></ul>
+                    <ul class="mt-1 space-y-0.5"><li v-for="x in valeursSuspectes.slice(0, 8)" :key="x.date + x.cle" data-suspect :data-cle="x.cle"><b>{{ x.libelle }}</b> le {{ dateCourte(x.date) }} : {{ dec(x.v) }} {{ x.unite }} (norme {{ x.norme || '—' }})</li></ul>
                     <p class="mt-1 text-[11px] text-violet-800">Corrigez-la (✎ Modifier), retirez-la, ou réimportez le document : le lecteur a été amélioré (v1.21) et « 🧠 Faire valider par l'IA » relit le document avant l'ajout.</p>
                 </div>
                 <p v-if="editionTable" class="mb-2 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Mode modification : changez une valeur puis sortez de la case. Videz-la ou touchez ✕ pour la supprimer ; remplissez une case vide pour l’ajouter.</p>
@@ -379,7 +374,7 @@
                                 <td v-for="b in etat.bilans" :key="b.id + k" class="px-2 py-1 font-bold text-center whitespace-nowrap border-b border-slate-100" :data-cellule="k + '|' + b.date" :title="sourceValeur(b, k)"
                                     :class="[couleurStatut(C.statut(b, k)), docSurligne && b.valeurs[k] && b.valeurs[k].doc === docSurligne ? 'bg-amber-100 ring-1 ring-amber-300' : marqueurChoisi === k ? 'bg-emerald-50' : 'group-hover:bg-slate-50']">
                                     <span v-if="editionTable" class="inline-flex items-center gap-1" @click.stop><saisie-valeur :bilan="b" :cle="k"></saisie-valeur><button v-if="b.valeurs[k]" type="button" data-supprimer-valeur @click="supprimerValeur(b, k)" class="text-slate-400 hover:text-rose-600 font-black" title="Supprimer cette valeur">✕</button></span>
-                                    <template v-else-if="C.val(b, k) !== null">{{ C.val(b, k) }}<span v-if="C.statut(b, k) === 'haut'" class="text-[10px]"> ▲</span><span v-else-if="C.statut(b, k) === 'bas'" class="text-[10px]"> ▼</span><span v-else-if="C.statut(b, k) === 'suspect'" data-valeur-suspecte class="text-[10px] text-violet-700" title="Très éloignée de la norme : une unité ou une lecture à vérifier, pas une alerte"> ❓</span><sup v-if="b.valeurs[k] && b.valeurs[k].edite" class="text-slate-400" title="corrigée à la main">✎</sup></template>
+                                    <template v-else-if="C.val(b, k) !== null">{{ dec(C.val(b, k)) }}<span v-if="C.statut(b, k) === 'haut'" class="text-[10px]"> ▲</span><span v-else-if="C.statut(b, k) === 'bas'" class="text-[10px]"> ▼</span><span v-else-if="C.statut(b, k) === 'suspect'" data-valeur-suspecte class="text-[10px] text-violet-700" title="Très éloignée de la norme : une unité ou une lecture à vérifier, pas une alerte"> ❓</span><sup v-if="b.valeurs[k] && b.valeurs[k].edite" class="text-slate-400" title="corrigée à la main">✎</sup></template>
                                     <span v-else class="text-slate-300 font-normal">—</span>
                                 </td>
                                 <td class="pl-2 text-[11px] font-bold text-emerald-700 border-b border-slate-100 whitespace-nowrap">{{ cible(k) }}</td>
@@ -389,9 +384,9 @@
                     </table>
                 </div>
                 <p class="mt-2 text-[11px] text-slate-500"><b class="text-rose-700">▲ au-dessus</b> · <b class="text-amber-600">▼ en dessous</b> · <b class="text-emerald-700">dans la norme</b> · <b class="text-violet-700">❓ à vérifier</b> (très éloignée de la norme : unité ou lecture) · ✎ corrigée à la main · survolez une valeur pour voir son document</p>
-                <div v-if="marqueurChoisi" class="mt-4"><canvas id="graphMarqueur" height="90"></canvas></div>
+                <div v-if="marqueurChoisi" class="mt-4 relative" style="height: 14rem"><canvas id="graphMarqueur"></canvas></div>
                 <div v-if="explication" data-explication class="mt-4 rounded-xl border border-purple-200 bg-purple-50 p-3 text-sm space-y-1">
-                    <p class="font-black text-purple-900">🪄 {{ catalogue.marqueurs[marqueurChoisi].libelle }} <span v-if="valeurChoisie !== null">— {{ valeurChoisie }} {{ catalogue.marqueurs[marqueurChoisi].unite }} ({{ C.statut(dernierAvec(marqueurChoisi), marqueurChoisi) }})</span></p>
+                    <p class="font-black text-purple-900">🪄 {{ catalogue.marqueurs[marqueurChoisi].libelle }} <span v-if="valeurChoisie !== null">— {{ dec(valeurChoisie) }} {{ catalogue.marqueurs[marqueurChoisi].unite }} ({{ C.statut(dernierAvec(marqueurChoisi), marqueurChoisi) }})</span></p>
                     <p>{{ explication.role }}</p>
                     <p v-if="explicationStatut" class="font-semibold">{{ explicationStatut }}</p>
                     <ul v-if="explication.leviers" class="list-disc pl-5"><li v-for="l in explication.leviers" :key="l">{{ l }}</li></ul>
@@ -577,9 +572,14 @@
                     <p v-if="repasItems.some(i => !i.connu)" class="text-[11px] text-amber-700 font-bold">Un aliment n’est pas dans la table : choisissez un nom de la liste (le Médecin-Chef IA saura estimer les autres, en phase 2).</p>
                 </div>
             </div>
-            <div class="carte p-4" data-repas-du-jour>
-                <h3 class="font-black text-emerald-900 mb-2">Repas du jour · {{ fmt(kcalJour) }} kcal</h3>
-                <p v-if="!jour.repas.length" class="text-sm text-slate-500">Aucun repas noté.</p>
+            <div class="carte p-4 space-y-2" data-repas-du-jour>
+                <h3 class="font-black text-emerald-900">🍽️ Mangé le {{ dateLisible(dateJour) }} · {{ ingereJour ? fmt(ingereJour.kcal) + ' kcal' : '—' }}<span v-if="ingereJour && ingereJour.src === 'samsung'" class="text-xs font-bold text-slate-500"> (Samsung Health)</span></h3>
+                <!-- v1.47 — la répartition protéines / glucides / lipides (en calories), et les protéines par kilo -->
+                <div v-if="macrosJour.length" class="space-y-1" data-macros-jour>
+                    <div class="flex h-3 rounded-full overflow-hidden bg-slate-100"><span v-for="x in macrosJour" :key="x.nom" :style="{ width: x.pct + '%', background: x.couleur }"></span></div>
+                    <div class="flex flex-wrap gap-x-4 gap-y-0.5 text-xs tabnum"><span v-for="x in macrosJour" :key="x.nom"><span class="inline-block w-2 h-2 rounded-sm mr-1 align-middle" :style="{ background: x.couleur }"></span>{{ x.nom }} <b>{{ fmt(x.g) }} g</b> <span class="text-slate-400">({{ x.pct }} %)</span></span><span v-if="ingereJour.prot && dernierPoids" class="text-slate-500" data-prot-kg>protéines : {{ fmt1(ingereJour.prot / dernierPoids) }} g par kg</span></div>
+                </div>
+                <p v-if="!jour.repas.length && !ingereJour" class="text-sm text-slate-500">Aucun repas noté ici ni reçu de Samsung Health pour ce jour.</p>
                 <div v-for="r in jour.repas" :key="r.id" class="border-t py-2 text-sm flex flex-wrap gap-2 items-center">
                     <span class="font-black w-28">{{ MOMENTS[r.moment] }}</span>
                     <span class="flex-1 text-xs">{{ r.items.map(i => i.nom + ' ' + (i.saisie || i.g + ' g')).join(' → ') }}</span>
@@ -587,6 +587,28 @@
                     <span class="text-xs font-black px-2 py-0.5 rounded-full" :class="r.score >= 65 ? 'bg-emerald-100 text-emerald-800' : r.score >= 45 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'">{{ r.score }}/100</span>
                     <button type="button" @click="retirerRepas(r.id)" class="text-rose-600 font-black">✕</button>
                 </div>
+                <div v-if="jour.samsung.kcal_mangees != null || (jour.nutrition_hc || []).length" class="border-t pt-2 text-sm" data-repas-samsung>
+                    <p class="font-bold text-slate-700">📲 Noté dans Samsung Health<span v-if="jour.samsung.kcal_mangees != null"> : {{ fmt(jour.samsung.kcal_mangees) }} kcal</span><span v-if="jour.samsung.prot_g != null" class="font-normal text-slate-600"> · P {{ fmt(jour.samsung.prot_g) }} g · G {{ fmt(jour.samsung.glu_g) }} g · L {{ fmt(jour.samsung.lip_g) }} g</span><span v-if="jour.repas.length" class="text-[11px] font-normal text-slate-500"> — les repas notés ici comptent en priorité</span></p>
+                    <ul v-if="(jour.nutrition_hc || []).length" class="text-xs divide-y divide-slate-100 mt-1"><li v-for="(r, i) in jour.nutrition_hc" :key="i" class="py-0.5 flex gap-2"><span class="text-slate-400 tabnum w-10 shrink-0">{{ r.h || '' }}</span><span class="flex-1 min-w-0">{{ r.nom || LIB_MOMENT_HC[r.moment] || 'aliment' }}<span v-if="r.nom && r.moment" class="text-slate-400"> · {{ LIB_MOMENT_HC[r.moment] }}</span></span><span class="tabnum font-bold">{{ r.kcal == null ? '' : fmt(r.kcal) + ' kcal' }}</span></li></ul>
+                </div>
+            </div>
+            <!-- v1.47 — les 14 derniers jours : mangé (ici ou Samsung Health), protéines, bilan net — et ce que ça donne en kilos -->
+            <div v-if="nutrition14.jours.some(j => j.n)" class="carte p-4 space-y-2" data-nutrition-histo>
+                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h3 class="font-black text-emerald-900 mr-auto">📅 Les 14 derniers jours</h3>
+                    <p class="text-xs text-slate-600 tabnum" data-nutrition-moyennes>moyenne <b>{{ fmt(nutrition14.kcal) }} kcal/j</b><span v-if="nutrition14.prot"> · protéines <b>{{ fmt(nutrition14.prot) }} g/j</b></span><span v-if="nutrition14.net !== null"> · bilan net <b :class="nutrition14.net < 0 ? 'text-emerald-700' : 'text-rose-700'">{{ (nutrition14.net > 0 ? '+' : '−') + fmt(Math.abs(nutrition14.net)) }} kcal/j</b> ≈ {{ (nutrition14.net > 0 ? '+' : '−') + fmt2(Math.abs(nutrition14.net) * 7 / C.KCAL_PAR_KG) }} kg/semaine</span></p>
+                </div>
+                <div class="text-xs tabnum">
+                    <div class="grid grid-cols-[3.6rem_1fr_3.6rem_3rem_4rem] gap-2 text-[10px] font-bold text-slate-400 pb-0.5"><span>Jour</span><span></span><span class="text-right">kcal</span><span class="text-right">prot.</span><span class="text-right">net</span></div>
+                    <button v-for="j in nutrition14.jours" :key="j.date" type="button" @click="dateJour = j.date" class="w-full grid grid-cols-[3.6rem_1fr_3.6rem_3rem_4rem] items-center gap-2 py-0.5 rounded hover:bg-emerald-50" :class="j.date === dateJour ? 'bg-emerald-50' : ''" :data-nutri-jour="j.date">
+                        <span class="text-left font-bold">{{ dateCourte(j.date) }}</span>
+                        <span class="h-2.5 rounded-full bg-slate-100 overflow-hidden"><span v-if="j.n" class="block h-full rounded-full" :style="{ width: Math.round(100 * j.n.kcal / nutrition14.max) + '%', background: j.n.src === 'samsung' ? '#f0abfc' : '#d946ef' }"></span></span>
+                        <span class="text-right font-bold">{{ j.n ? fmt(j.n.kcal) : '—' }}</span>
+                        <span class="text-right text-slate-500">{{ j.n && j.n.prot ? fmt(j.n.prot) + ' g' : '' }}</span>
+                        <span class="text-right font-bold" :class="j.net === null ? '' : j.net < 0 ? 'text-emerald-700' : 'text-rose-700'">{{ j.net === null ? '' : (j.net > 0 ? '+' : '−') + fmt(Math.abs(j.net)) }}</span>
+                    </button>
+                </div>
+                <p class="text-[10px] text-slate-400">Barre foncée : repas notés ici · claire : Samsung Health. Net = mangé − métabolisme de base − calories actives. Touchez un jour pour l’ouvrir.</p>
             </div>
 
             <div class="carte p-4 space-y-2" data-mes-plats>
@@ -826,24 +848,25 @@
 
         <!-- ═════ 4. SAMSUNG HEALTH & POIDS ═════ -->
         <section v-show="onglet === 'poids'" data-section="poids" class="space-y-5">
-            <div class="grid md:grid-cols-3 gap-4">
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
                 <div class="carte p-4">
                     <p class="text-[11px] font-black uppercase text-slate-500">Poids actuel</p>
-                    <p class="text-3xl font-black tabnum" data-poids-actuel>{{ dernierPoids === null ? '—' : dernierPoids + ' kg' }}</p>
-                    <p class="text-sm">Objectif : <b>{{ etat.objectifs.poids_kg ?? '—' }} kg</b></p>
+                    <p class="text-3xl font-black tabnum" data-poids-actuel>{{ dernierPoids === null ? '—' : fmt1(dernierPoids) + ' kg' }}</p>
+                    <p class="text-sm">Objectif : <b>{{ etat.objectifs.poids_kg == null ? '—' : fmt1(etat.objectifs.poids_kg) + ' kg' }}</b><span v-if="resumePoids.reste !== null" class="text-slate-500"> · reste {{ fmt1(resumePoids.reste) }} kg</span></p>
+                    <p v-if="resumePoids.delta30 !== null || resumePoids.imc !== null" class="text-xs text-slate-500 mt-1 tabnum" data-poids-resume><span v-if="resumePoids.delta30 !== null" :class="resumePoids.delta30 < 0 ? 'text-emerald-700 font-bold' : resumePoids.delta30 > 0.5 ? 'text-rose-700 font-bold' : ''">{{ (resumePoids.delta30 > 0 ? '+' : resumePoids.delta30 < 0 ? '−' : '') + fmt1(Math.abs(resumePoids.delta30)) }} kg en 30 j</span><span v-if="resumePoids.delta30 !== null && resumePoids.imc !== null"> · </span><span v-if="resumePoids.imc !== null">IMC {{ fmt1(resumePoids.imc) }} ({{ resumePoids.classe }})</span></p>
                 </div>
                 <div class="carte p-4" data-projection>
                     <p class="text-[11px] font-black uppercase text-slate-500">Projection</p>
-                    <template v-if="projection.date && !projection.atteint"><p class="text-xl font-black">{{ dateLisible(projection.date) }}</p><p class="text-xs">{{ projection.kg_semaine }} kg/semaine · selon {{ projection.source }}</p></template>
+                    <template v-if="projection.date && !projection.atteint"><p class="text-xl font-black">{{ dateLisible(projection.date) }}</p><p class="text-xs tabnum">{{ (projection.kg_semaine > 0 ? '+' : '−') + fmt2(Math.abs(projection.kg_semaine)) }} kg/semaine · {{ projection.source === 'pesées' ? 'pesées des 4 dernières semaines' : 'selon le déficit calorique moyen' }}</p><p v-if="resumePoids.pente90 !== null" class="text-xs tabnum text-slate-500" data-tendance-3mois>sur 3 mois : {{ (resumePoids.pente90 > 0 ? '+' : '−') + fmt2(Math.abs(resumePoids.pente90)) }} kg/semaine</p></template>
                     <p v-else-if="projection.atteint" class="text-xl font-black text-emerald-700">Objectif atteint 🎉</p>
                     <p v-else class="text-sm font-bold text-amber-700">{{ projection.raison }}</p>
                 </div>
-                <div class="carte p-4 space-y-2">
+                <div class="carte p-4 space-y-2 col-span-2 md:col-span-1">
                     <p class="text-[11px] font-black uppercase text-slate-500">Nouvelle pesée</p>
                     <div class="flex gap-2"><input type="number" step="0.1" v-model="pesee" data-pesee class="border rounded-lg px-2 py-1 w-24" placeholder="kg"><button type="button" data-ajouter-pesee @click="ajouterPesee" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-black text-sm">+ le {{ dateCourte(dateJour) }}</button></div>
                 </div>
             </div>
-            <div class="carte p-4"><canvas id="graphPoids" height="80"></canvas></div>
+            <div class="carte p-4"><div class="relative" style="height: 16rem"><canvas id="graphPoids"></canvas></div></div>
             <!-- v1.26 — COMPOSITION CORPORELLE : poids, muscle squelettique, masse grasse, % de graisse — par jour, semaine ou mois, comme Samsung Health -->
             <div class="carte p-4 space-y-3" data-compo>
                 <div class="flex flex-wrap items-center gap-2">
@@ -865,10 +888,18 @@
                 <div v-show="serieCompo.points.length" class="relative" style="height: 15rem"><canvas id="graphCompo"></canvas></div>
                 <div v-if="derniereCompo" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs" data-compo-derniere>
                     <p class="col-span-2 md:col-span-4 text-[10px] font-black uppercase text-slate-400">Dernière mesure complète · {{ dateLisible(derniereCompo.date) }}</p>
-                    <p v-for="m in MESURES_COMPO_DETAIL.filter(m => derniereCompo[m.id] != null)" :key="m.id" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">{{ m.nom }}</span><br><b class="tabnum text-sm">{{ fmt1(derniereCompo[m.id]) }}</b> {{ m.unite }}</p>
+                    <p v-for="m in MESURES_COMPO_DETAIL.filter(m => derniereCompo[m.id] != null)" :key="m.id" class="rounded-lg bg-slate-50 p-2"><span class="text-slate-500">{{ m.nom }}</span><br><b class="tabnum text-sm">{{ m.unite === 'kcal' || m.unite === 'niveau' ? fmt(derniereCompo[m.id]) : fmt1(derniereCompo[m.id]) }}</b> {{ m.unite }}</p>
                 </div>
             </div>
-            <!-- v1.26 — LES SÉANCES : chacune avec sa distance, sa vitesse, sa FC, ses calories, ses zones de FC et ses temps par km -->
+            <div class="carte p-4" data-profil id="profil-sante">
+                <h2 class="font-black text-emerald-900 mb-2">👤 Profil <span class="text-[11px] font-bold text-slate-500">— taille (métabolisme de base, IMC), tension et tabac (SCORE2)</span></h2>
+                <div class="grid sm:grid-cols-3 gap-2 text-sm">
+                    <label class="flex flex-col"><span class="text-[11px] font-bold text-slate-500">Taille (cm)</span><input type="number" data-profil-taille v-model.lazy="saisie.taille_cm" class="border rounded-lg px-2 py-1"></label>
+                    <label class="flex flex-col"><span class="text-[11px] font-bold text-slate-500">Pression systolique (mmHg, pour SCORE2)</span><input type="number" v-model.lazy="saisie.pas_systolique" class="border rounded-lg px-2 py-1"></label>
+                    <label class="flex items-center gap-2 mt-4"><input type="checkbox" class="w-4 h-4" :checked="etat.profil.fumeur" @change="etat.profil.fumeur = $event.target.checked"> Fumeur</label>
+                </div>
+                <ul class="mt-2 text-xs text-slate-600 list-disc pl-5"><li v-for="t in etat.profil.terrain" :key="t">{{ t }}</li></ul>
+            </div>
         </section>
 
         <!-- ═════ v1.39 — ACTIVITÉ : les séances (marche, course…), le bilan de la période ═════ -->
@@ -1043,7 +1074,7 @@
                     <div class="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-3 space-y-2" data-synchro-auto>
                         <div class="flex flex-wrap items-center gap-2">
                             <p class="w-full font-black text-emerald-900">⚡ 1. Synchro automatique <span class="font-semibold text-emerald-800">— à régler une fois, ensuite plus rien à faire</span></p>
-                            <span v-if="etat.sync_auto" class="text-xs font-black px-2 py-1 rounded-full bg-emerald-600 text-white" data-derniere-synchro>✓ dernière synchro {{ depuisQuand(etat.sync_auto.derniere) }}<span v-if="etat.sync_auto.jours"> · {{ etat.sync_auto.jours }} jour(s)</span></span>
+                            <span v-if="etat.sync_auto || etat.sync_pont" class="text-xs font-black px-2 py-1 rounded-full bg-emerald-600 text-white" data-derniere-synchro>✓ dernière synchro {{ depuisQuand((etat.sync_auto || etat.sync_pont).derniere) }}<span v-if="etat.sync_auto && etat.sync_auto.jours"> · {{ etat.sync_auto.jours }} jour(s)</span></span>
                             <span v-else class="text-xs font-black px-2 py-1 rounded-full bg-amber-100 text-amber-800">pas encore reçue</span>
                             <p v-if="etat.sync_auto && etat.sync_auto.recu && Object.keys(etat.sync_auto.recu).length" class="w-full text-[11px] text-slate-600" data-recu-synchro>📦 Dernier envoi du téléphone : <span v-for="(n, t, i) in etat.sync_auto.recu" :key="t">{{ i ? ' · ' : '' }}{{ LIB_HC[t] || t }} {{ n }}</span><span class="text-slate-400"> (seulement le nouveau depuis l’envoi précédent)</span></p>
                             <p v-if="etat.sync_auto && etat.sync_auto.erreur" class="w-full text-[11px] font-bold text-rose-700 break-words" data-erreur-synchro>⚠️ Dernier envoi : certains jours refusés par le serveur — {{ etat.sync_auto.erreur }}</p>
@@ -1118,7 +1149,7 @@
                             <tbody><tr v-for="h in historiqueHc.slice(0, historiqueVue.n)" :key="h.date" class="border-t border-slate-100 cursor-pointer hover:bg-emerald-50" @click="dateJour = h.date" :data-histo-jour="h.date">
                                 <td class="font-bold">{{ dateCourte(h.date) }}</td><td class="text-right">{{ fmt(h.s.pas) }}</td>
                                 <td>{{ h.s.sommeil_min == null ? '—' : duree(h.s.sommeil_min) }}<span v-if="h.s.sommeil_profond_min != null" class="text-slate-400"> · prof. {{ duree(h.s.sommeil_profond_min) }} · par. {{ duree(h.s.sommeil_rem_min) }}</span></td>
-                                <td class="text-right">{{ h.s.kcal_mangees == null ? '—' : fmt(h.s.kcal_mangees) + ' kcal' }}</td><td class="text-right">{{ h.s.fc_repos ?? (h.s.fc_repos_est != null ? h.s.fc_repos_est + ' (est.)' : '—') }}</td><td class="text-right">{{ h.s.poids == null ? '—' : fmt1(h.s.poids) }}</td></tr></tbody>
+                                <td class="text-right">{{ h.s.kcal_mangees == null ? '—' : fmt(h.s.kcal_mangees) + ' kcal' }}</td><td class="text-right">{{ h.s.fc_repos ?? (h.s.fc_repos_est != null ? h.s.fc_repos_est + ' (est.)' : '—') }}</td><td class="text-right">{{ h.s.poids != null ? fmt1(h.s.poids) : poidsParDate[h.date] != null ? fmt1(poidsParDate[h.date]) : '—' }}</td></tr></tbody>
                         </table></div>
                         <button v-if="historiqueHc.length > historiqueVue.n" type="button" data-histo-plus @click="historiqueVue.n += 60" class="mt-1 text-xs font-black text-emerald-700 underline">Voir 60 jours de plus ({{ historiqueHc.length - historiqueVue.n }} restants)</button>
                         <p class="text-[11px] text-slate-500 mt-1">Cliquez sur un jour pour l’ouvrir (détail des mesures et des aliments).</p>
@@ -1228,7 +1259,7 @@
                             <button v-if="dicteeDispo" type="button" data-cmo-dictee @click="dicterCmo" :title="cmoDictee ? 'Arrêter la dictée' : 'Dicter la question'" :aria-label="cmoDictee ? 'Arrêter la dictée' : 'Dicter la question'"
                                     class="shrink-0 w-10 h-10 mb-0.5 rounded-full flex items-center justify-center" :class="cmoDictee ? 'bg-rose-500 text-white animate-pulse' : 'text-slate-500 hover:bg-slate-100'">🎙️</button>
                             <textarea v-model="cmoQuestion" data-cmo-question rows="1" ref="cmoChamp" @input="grandirChampCmo" @keydown="toucheCmo" :disabled="cmoAttente"
-                                      :placeholder="estMobile ? 'Votre question…' : 'Votre question au Médecin-Chef…  (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)'"
+                                      :placeholder="estMobile ? 'Votre question…' : 'Votre question… (Entrée : envoyer · Maj+Entrée : à la ligne)'"
                                       class="cmo-prompt flex-1 min-w-0 bg-transparent border-0 outline-none text-base leading-relaxed text-slate-800 placeholder:text-slate-400 disabled:opacity-60 py-2 resize-none"></textarea>
                             <button type="button" data-cmo-envoyer @click="envoyerCmo()" :disabled="cmoAttente || !cmoQuestion.trim()" :title="cmoAttente ? 'Réponse en cours…' : 'Envoyer'" aria-label="Envoyer"
                                     class="shrink-0 w-11 h-11 mb-0.5 rounded-full flex items-center justify-center transition-all" :class="cmoAttente || !cmoQuestion.trim() ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow hover:scale-105'">
@@ -1270,7 +1301,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.46';
+        const VERSION = '1.47';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -1391,6 +1422,40 @@ createApp({
         const kcalJour = computed(() => jour.value.repas.reduce((s, r) => s + Number((r.totaux || {}).kcal || 0), 0));
         const pesees = computed(() => etat.poids || []);
         const dernierPoids = computed(() => pesees.value.length ? pesees.value[pesees.value.length - 1].kg : null);
+        //  v1.47 — ce qu'on a mangé un jour : les repas notés ici d'abord, sinon ce que Samsung Health a reçu (calories et macros)
+        const nutritionJour = (d) => {
+            const j = etat.journal[d] || {}, R = j.repas || [], S = j.samsung || {}, som = (k) => R.reduce((t, r) => t + Number((r.totaux || {})[k] || 0), 0);
+            const ici = som('kcal'); if (ici) return { kcal: ici, prot: som('prot'), glu: som('glu'), lip: som('lip'), src: 'ici' };
+            const v = (x) => (x === null || x === undefined || x === '' || Number.isNaN(Number(x))) ? null : Number(x), k = v(S.kcal_mangees);
+            return k ? { kcal: k, prot: v(S.prot_g), glu: v(S.glu_g), lip: v(S.lip_g), src: 'samsung' } : null;
+        };
+        const ingereJour = computed(() => nutritionJour(dateJour.value));
+        const macrosJour = computed(() => {
+            const n = ingereJour.value; if (!n || !(n.prot || n.glu || n.lip)) return [];
+            const l = [['Protéines', n.prot, 4, '#0ea5e9'], ['Glucides', n.glu, 4, '#f59e0b'], ['Lipides', n.lip, 9, '#ef4444']].map(([nom, g, k, couleur]) => ({ nom, g: g || 0, kcal: (g || 0) * k, couleur }));
+            const t = l.reduce((x, m) => x + m.kcal, 0) || 1; return l.map(m => ({ ...m, pct: Math.round(100 * m.kcal / t) }));
+        });
+        const nutrition14 = computed(() => {
+            const jours = []; for (let i = 0; i < 14; i++) { const d = C.decaler(dateJour.value, -i); jours.push({ date: d, n: nutritionJour(d), net: netDuJour(d) }); }
+            const av = jours.filter(j => j.n), moy = (l) => { l = l.filter(x => x); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null; };
+            const nets = jours.map(j => j.net).filter(x => x !== null);
+            return { jours, kcal: moy(av.map(j => j.n.kcal)), prot: moy(av.map(j => j.n.prot)), net: nets.length ? nets.reduce((a, b) => a + b, 0) / nets.length : null, max: Math.max(1, ...av.map(j => j.n.kcal)) };
+        });
+        //  v1.47 — le poids en clair : reste à perdre, variation sur 30 jours, IMC
+        const resumePoids = computed(() => {
+            const P = pesees.value, der = P.length ? P[P.length - 1] : null, c = C.num(etat.objectifs.poids_kg), t = C.num(etat.profil.taille_cm);
+            if (!der) return { reste: null, imc: null, delta30: null, classe: '', pente90: null };
+            const lim = C.decaler(der.date, -30), av = P.filter(p => p.date <= lim), r0 = av.length ? av[av.length - 1] : (P.length > 1 ? P[0] : null), imc = t ? der.kg / (t / 100) ** 2 : null;
+            //  la tendance sur 3 mois (droite des moindres carrés) : moins sensible aux variations d'un jour que la projection sur 4 semaines
+            const r90 = P.filter(p => p.date >= C.decaler(der.date, -90)), xs = r90.map(p => Date.parse(p.date) / 864e5), n = xs.length;
+            let pente90 = null;
+            if (n >= 4 && xs[n - 1] - xs[0] >= 42) { const mx = xs.reduce((a, b) => a + b, 0) / n, my = r90.reduce((a, p) => a + p.kg, 0) / n; let nu = 0, de = 0; r90.forEach((p, i) => { nu += (xs[i] - mx) * (p.kg - my); de += (xs[i] - mx) ** 2; }); if (de > 0) pente90 = 7 * nu / de; }
+            return { pente90, reste: c !== null && der.kg > c ? der.kg - c : null, imc, delta30: r0 && r0 !== der ? der.kg - r0.kg : null, classe: imc === null ? '' : imc < 18.5 ? 'maigreur' : imc < 25 ? 'poids normal' : imc < 30 ? 'surpoids' : 'obésité' };
+        });
+        const poidsParDate = computed(() => Object.fromEntries(pesees.value.map(p => [p.date, p.kg])));
+        //  v1.47 — les nombres des analyses à la française (virgule), sans toucher à leur précision
+        const dec = (x) => x === null || x === undefined || x === '' ? x : /^-?\d+(\.\d+)?$/.test(String(x)) ? String(x).replace('.', ',') : x;
+        const REGIONS_SCORE2 = { low: 'pays à risque faible', moderate: 'pays à risque modéré', high: 'pays à risque élevé', very_high: 'pays à risque très élevé' };
         const bmr = computed(() => C.bmr(dernierPoids.value, C.num(etat.profil.taille_cm), age.value, etat.profil.sexe || 'H'));
         const energie = computed(() => C.bilanEnergie(kcalJour.value || C.num(jour.value.samsung.kcal_mangees) || null, bmr.value, C.num(jour.value.samsung.kcal_actives)));
 
@@ -1407,8 +1472,8 @@ createApp({
         const lignesSysteme = computed(() => Object.keys(catalogue.value.marqueurs || {}).filter(k => catalogue.value.marqueurs[k].systeme === systeme.value && (editionTable.value || etat.bilans.some(b => C.val(b, k) !== null))));
         const nbParSysteme = computed(() => { const o = {}; Object.entries(catalogue.value.marqueurs || {}).forEach(([k, m]) => { if (etat.bilans.some(b => C.val(b, k) !== null)) o[m.systeme] = (o[m.systeme] || 0) + 1; }); return o; });
         const dernierAvec = (k) => [...etat.bilans].reverse().find(b => C.val(b, k) !== null) || {};
-        const normes = (k) => { const [mn, mx] = C.bornes(dernierAvec(k), k); return mn !== null && mx !== null ? mn + ' – ' + mx : mn !== null ? '> ' + mn : mx !== null ? '< ' + mx : ''; };
-        const cible = (k) => { const p = etat.cibles && etat.cibles[k]; if (p && p.op && p.v !== undefined) return p.op + ' ' + p.v; const c = CIBLES[k]; const v = c ? etat.objectifs[c] : null; if (v === null || v === undefined) return ''; return (k === 'vitd' ? '> ' : '< ') + v; };
+        const normes = (k) => { const [mn, mx] = C.bornes(dernierAvec(k), k); return mn !== null && mx !== null ? dec(mn) + ' – ' + dec(mx) : mn !== null ? '> ' + dec(mn) : mx !== null ? '< ' + dec(mx) : ''; };
+        const cible = (k) => { const p = etat.cibles && etat.cibles[k]; if (p && p.op && p.v !== undefined) return p.op + ' ' + dec(p.v); const c = CIBLES[k]; const v = c ? etat.objectifs[c] : null; if (v === null || v === undefined) return ''; return (k === 'vitd' ? '> ' : '< ') + dec(v); };
         const couleurStatut = (s) => s === 'haut' ? 'text-rose-700' : s === 'bas' ? 'text-amber-600' : s === 'normal' ? 'text-emerald-700' : s === 'suspect' ? 'text-violet-700' : 'text-slate-400';
         const cliquerMarqueur = (k) => { marqueurChoisi.value = k; };
         const explication = computed(() => merlin.value && marqueurChoisi.value ? explications.value[marqueurChoisi.value] || { role: 'Pas encore d’explication pour ce biomarqueur.' } : null);
@@ -1432,7 +1497,7 @@ createApp({
             const ds = [{ label: catalogue.value.marqueurs[k].libelle, data: pts.map(b => C.val(b, k)), borderColor: '#059669', backgroundColor: '#059669', tension: 0.2 }];
             if (mx !== null) ds.push({ label: 'norme max', data: pts.map(() => mx), borderColor: '#f43f5e', borderDash: [6, 4], pointRadius: 0 });
             if (mn !== null) ds.push({ label: 'norme min', data: pts.map(() => mn), borderColor: '#f59e0b', borderDash: [6, 4], pointRadius: 0 });
-            graphM = new Chart(cv, { type: 'line', data: { labels: pts.map(b => dateCourte(b.date)), datasets: ds }, options: { animation: false, plugins: { legend: { display: true } } } });
+            graphM = new Chart(cv, { type: 'line', data: { labels: pts.map(b => dateCourte(b.date)), datasets: ds }, options: { animation: false, maintainAspectRatio: false, plugins: { legend: { display: true } } } });
         };
         watch([marqueurChoisi, () => etat.bilans.length, onglet], dessinerMarqueur);
 
@@ -1608,7 +1673,7 @@ createApp({
         const docsOuverts = ref((() => { try { return localStorage.getItem('sante_docs_ouverts') === '1'; } catch (_) { return false; } })());
         const basculerDocs = () => { docsOuverts.value = !docsOuverts.value; try { localStorage.setItem('sante_docs_ouverts', docsOuverts.value ? '1' : '0'); } catch (_) { /* stockage bloqué */ } };
         const nbValeursTotal = computed(() => etat.bilans.reduce((n, b) => n + Object.keys(b.valeurs || {}).length, 0));
-        const bornesTexte = (b, k) => { const [mn, mx] = C.bornes(b, k); return mn !== null && mx !== null ? mn + ' – ' + mx : mn !== null ? '> ' + mn : mx !== null ? '< ' + mx : ''; };
+        const bornesTexte = (b, k) => { const [mn, mx] = C.bornes(b, k); return mn !== null && mx !== null ? dec(mn) + ' – ' + dec(mx) : mn !== null ? '> ' + dec(mn) : mx !== null ? '< ' + dec(mx) : ''; };
         //  une suppression se confirme d'un second clic (5 s)
         const aConfirmer = ref(null); let minuteurConfirmer = null;
         const confirmer = (cle, action) => {
@@ -1810,7 +1875,8 @@ createApp({
         const pesee = ref('');
         const ajouterPesee = () => { const kg = nb(pesee.value); if (kg === null || kg < 20 || kg > 400) return; etat.poids = etat.poids.filter(p => p.date !== dateJour.value || p.source !== 'saisie'); etat.poids.push({ date: dateJour.value, kg, source: 'saisie' }); etat.poids.sort((a, b) => a.date < b.date ? -1 : 1); pesee.value = ''; };
         const deficitMoyen = computed(() => {
-            const nets = Object.keys(etat.journal).sort().slice(-7).map(d => { const j = etat.journal[d], k = (j.repas || []).reduce((s, r) => s + Number((r.totaux || {}).kcal || 0), 0); const e = C.bilanEnergie(k || null, bmr.value, C.num((j.samsung || {}).kcal_actives)); return e.net; }).filter(n => n !== null);
+            //  v1.47 — le mangé de Samsung Health compte aussi (comme dans le bilan du jour)
+            const nets = Object.keys(etat.journal).filter(d => d <= dateJour.value).sort().slice(-7).map(d => netDuJour(d)).filter(n => n !== null);
             return nets.length ? nets.reduce((s, n) => s + n, 0) / nets.length : null;
         });
         const projection = computed(() => C.projectionPoids(pesees.value, C.num(etat.objectifs.poids_kg), deficitMoyen.value, dateJour.value));
@@ -1820,7 +1886,7 @@ createApp({
             const P = pesees.value, cibleKg = C.num(etat.objectifs.poids_kg);
             const ds = [{ label: 'Poids (kg)', data: P.map(p => p.kg), borderColor: '#0d9488', backgroundColor: '#0d9488', tension: 0.2 }];
             if (cibleKg !== null) ds.push({ label: 'Objectif', data: P.map(() => cibleKg), borderColor: '#10b981', borderDash: [6, 4], pointRadius: 0 });
-            graphP = new Chart(cv, { type: 'line', data: { labels: P.map(p => dateCourte(p.date)), datasets: ds }, options: { animation: false } });
+            graphP = new Chart(cv, { type: 'line', data: { labels: P.map(p => dateCourte(p.date)), datasets: ds }, options: { animation: false, maintainAspectRatio: false, elements: { point: { radius: P.length > 40 ? 0 : 3 } }, scales: { x: { ticks: { maxTicksLimit: 7, maxRotation: 0, autoSkipPadding: 16 } } } } });
         };
         watch([() => etat.poids.length, onglet, () => etat.objectifs.poids_kg], dessinerPoids);
         const urlWebhook = computed(() => location.origin + location.pathname.replace(/[^/]*$/, '') + 'sync_samsung.php');
@@ -2465,7 +2531,7 @@ createApp({
                      sous: [dist !== null ? fmt1(dist) + ' km' : null, tot !== null ? fmt(tot) + ' kcal au total' : null, hier.value.kcal !== null ? 'hier ' + fmt(hier.value.kcal) : null, 'moy. 7 j ' + fmt(m.kcal)].filter(Boolean).join(' · '), tendance: tendance(kc, m.kcal, true), spark: sparkline(s.kcal) });
             const n = energie.value.net;
             l.push({ id: 'energie', icone: '⚖️', label: 'Bilan net', valeur: n === null ? '—' : (n > 0 ? '+' : '') + fmt(n), unite: 'kcal', progres: null, etat: n === null ? null : n < 0 ? 'ok' : 'alerte',
-                     sous: bmr.value === null ? 'métabolisme de base : il manque la taille ou une pesée' : (kcalJour.value ? 'ingéré ' + fmt(kcalJour.value) + ' − base ' + fmt(bmr.value) + ' − actif ' + fmt(kc || 0) : 'aucun repas noté ce jour'),
+                     sous: bmr.value === null ? 'métabolisme de base : il manque la taille ou une pesée' : (ingereJour.value ? 'ingéré ' + fmt(ingereJour.value.kcal) + (ingereJour.value.src === 'samsung' ? ' (Samsung)' : '') + ' − base ' + fmt(bmr.value) + ' − actif ' + fmt(kc || 0) : 'aucun repas noté ni reçu ce jour'),
                      tendance: null, spark: sparkline(s.net) });
             const P = pesees.value, der = P.length ? P[P.length - 1] : null;
             let delta = null;
@@ -2483,7 +2549,7 @@ createApp({
                      tendance: tendance(fr, m.fc_repos, false), spark: sparkline(s.fc_repos) });
             const faits = protocole.value ? suiviProto.value.du_jour.filter(i => i.fait).length : checklistFaits.value, total = protocole.value ? suiviProto.value.du_jour.length : CHECKLIST.length;
             l.push({ id: 'protocole', icone: '✅', label: protocole.value ? 'Protocole' : 'Checklist', valeur: faits + '/' + total, unite: 'faits', onglet: protocole.value ? 'plans' : null, progres: tauxJournee.value, etat: total && faits === total ? 'ok' : null,
-                     sous: 'moy. 7 j ' + (m.taux === null ? '—' : Math.round(m.taux) + ' %'), tendance: null, spark: sparkline(s.taux) });
+                     sous: m.taux === null ? 'à cocher dans « Ma journée », juste en dessous' : 'moy. 7 j ' + Math.round(m.taux) + ' %', tendance: null, spark: sparkline(s.taux) });
             const z2 = valeur(jour.value.activite.zone2_min), ex = valeur(J.exercice_min);
             l.push({ id: 'exercice', icone: '🏃', label: 'Exercice', valeur: fmt(z2 || 0), unite: 'min Zone 2', progres: 100 * (z2 || 0) / 40, etat: (z2 || 0) >= 40 ? 'ok' : null,
                      sous: [ex !== null ? fmt(ex) + ' min de séances (montre)' : null, machinesSemaine.value + '/' + (etat.profil.seances_machines_semaine || 2) + ' séances machines'].filter(Boolean).join(' · '), tendance: null, spark: sparkline(s.zone2) });
@@ -2516,9 +2582,10 @@ createApp({
                                  { id: 'seances', nom: 'Temps de séances', v: V('exercice_min'), cible: etat.profil.seance_min_objectif || 30, couleur: '#0ea5e9', texte: (x) => fmt(x) + ' min',
                                    aide: 'Somme des séances du jour (montre ou téléphone). Le « temps d’activité » de Samsung Health (marche détectée hors séance) n’est pas transmis à Health Connect : il ne peut pas apparaître ici.' },
                                  { id: 'kcal', nom: 'Calories actives', v: V('kcal_actives'), cible: etat.profil.kcal_actives_objectif || 500, couleur: '#f97316', texte: (x) => fmt(x) + ' kcal' }],
-                     lignes: lignes([['Distance', V('distance_km') === null ? null : fmt1(V('distance_km')) + ' km'], ['Calories actives', V('kcal_actives') === null ? null : fmt(V('kcal_actives')) + ' kcal'],
-                                     ['Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal'], ['Temps de séances', V('exercice_min') === null ? null : fmt(V('exercice_min')) + ' min'],
-                                     ['Étages montés', V('etages') === null ? null : fmt(V('etages'))], ['Zone 2 (saisie)', K.exercice ? K.exercice.valeur + ' min' : null], ['Séances du jour', seances.length ? seances.map(x => x.nom + ' ' + dureeLisible(x.duree_s, true) + (x.distance_m ? ' · ' + fmt2(x.distance_m / 1000) + ' km' : '')).join(' · ') : null]]) });
+                     //  v1.47 — pas, temps de séances et calories actives sont déjà dans les objectifs juste au-dessus : pas répétés ici
+                     lignes: lignes([['Distance', V('distance_km') === null ? null : fmt1(V('distance_km')) + ' km'],
+                                     ['Calories totales', V('kcal_totales') === null ? null : fmt(V('kcal_totales')) + ' kcal'],
+                                     ['Étages montés', V('etages') === null ? null : fmt(V('etages'))], ['Zone 2 (saisie)', valeur(jour.value.activite.zone2_min) ? fmt(valeur(jour.value.activite.zone2_min)) + ' min' : null], ['Séances du jour', seances.length ? seances.map(x => x.nom + ' ' + dureeLisible(x.duree_s, true) + (x.distance_m ? ' · ' + fmt2(x.distance_m / 1000) + ' km' : '')).join(' · ') : null]]) });
             //  😴 sommeil
             const so = V('sommeil_min');
             L.push({ id: 'sommeil', icone: '😴', titre: 'Sommeil', couleur: '#6366f1', fond: '#e0e7ff', valeur: duree(so), unite: V('coucher_min') !== null && V('reveil_min') !== null ? heureMin(V('coucher_min')) + ' → ' + heureMin(V('reveil_min')) : '', progres: K.sommeil.progres, etat: K.sommeil.etat,
@@ -2599,11 +2666,11 @@ createApp({
             return reste.slice().sort((a, b) => (a.heure || '99:99').localeCompare(b.heure || '99:99')).slice(0, 3).map(i => ({ id: i.id, texte: i.texte, heure: i.heure || '', retard: !!(maintenant && i.heure && i.heure < maintenant) }));
         });
         const fraicheurSync = computed(() => {
-            const s = etat.sync_auto; if (!s || !s.derniere) return { texte: '⚡ Synchro du téléphone : pas encore réglée', classe: 'border-amber-300 bg-amber-50 text-amber-800' };
+            const s = etat.sync_auto || (etat.sync_pont && etat.sync_pont.derniere ? { derniere: etat.sync_pont.derniere } : null); if (!s || !s.derniere) return { texte: '⚡ Synchro du téléphone : pas encore réglée', classe: 'border-amber-300 bg-amber-50 text-amber-800' };
             const min = (Date.now() - Date.parse(s.derniere)) / 60000;
             return { texte: '⚡ Synchro ' + depuisQuand(s.derniere) + (s.erreur ? ' · ⚠️ jours refusés' : ''), classe: s.erreur || min > 24 * 60 ? 'border-rose-300 bg-rose-50 text-rose-800' : min > 3 * 60 ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800' };
         });
-        const allerProfil = async () => { await nextTick(); const e = document.querySelector('[data-profil-taille]'); if (e) { e.scrollIntoView({ behavior: 'smooth', block: 'center' }); e.focus(); } };
+        const allerProfil = async () => { onglet.value = 'poids'; await nextTick(); const e = document.querySelector('[data-profil-taille]'); if (e) { e.scrollIntoView({ behavior: 'smooth', block: 'center' }); e.focus(); } };
         const manquesPilotage = computed(() => {
             const l = [], P = pesees.value, der = P.length ? P[P.length - 1] : null;
             if (!C.num(etat.profil.taille_cm)) l.push({ id: 'taille', texte: 'Taille non renseignée : le métabolisme de base et le bilan net ne peuvent pas se calculer.', bouton: 'Renseigner ma taille', action: allerProfil });
@@ -2959,7 +3026,7 @@ createApp({
         };
         onMounted(charger);
         onMounted(() => { setTimeout(verifierVersion, 2500); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); rechargerEtat(); } }); });
-        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, pctZone, bornesZone, dureeLisible, allure, appareilSeance, fmt2, fmt1, kpiSeance, BADGES_SRC, seriesSeance, meteo, chargerMeteo, rythme, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
+        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, pctZone, bornesZone, dureeLisible, allure, appareilSeance, nutritionJour, ingereJour, macrosJour, nutrition14, resumePoids, poidsParDate, dec, REGIONS_SCORE2, fmt2, fmt1, kpiSeance, BADGES_SRC, seriesSeance, meteo, chargerMeteo, rythme, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
             VERSION, ONGLETS, menuOuvert, erreurSauvegarde, sauver, CHECKLIST, MOMENTS, catalogue, aliments, etat, statut, libelleStatut, onglet, dateJour, vide, chargerDemo, importerDossier, messageImport,
                  fmt, nb, dateLisible, dateCourte, resumeProfil, jour, checklistFaits, majActivite, saisie, pasJour, machinesSemaine, kcalJour, dernierPoids, bmr, energie,
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,

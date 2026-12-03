@@ -25,7 +25,8 @@ const jours = {};
 for (let i = 0; i < 75; i++) { const d = new Date(Date.UTC(2026, 10, 28) - i * 86400000).toISOString().slice(0, 10); jours[d] = { samsung: { pas: 5000 + i } }; }
 jours['2026-11-28'] = { samsung: { pas: 9876, sommeil_min: 401, sommeil_profond_min: 72, sommeil_leger_min: 228, sommeil_rem_min: 101, sommeil_eveil_min: 24, coucher_min: 1395, reveil_min: 420, kcal_mangees: 950, prot_g: 63, glu_g: 40, lip_g: 55 },
     nutrition_hc: [{ h: '08:10', moment: 'petit-dejeuner', nom: 'Omelette', kcal: 310 }, { h: '13:05', moment: 'dejeuner', nom: 'Tajine poulet', kcal: 640 }] };
-fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H', taille_cm: 177 }, journal: jours, seances: [{ id: 'hc_1', date: '2026-11-28', heure: '08:39', nom: 'Marche', duree_s: 1974, distance_m: 2580, fc_moy: 91, fc_max: 103, fc_courbe: [85, 88, 92, 95, 103, 99, 90], vitesse_courbe: [4.2, 4.6, 4.8, 5.1, 4.9, 4.7, 4.4], vitesse_max_kmh: 5.1, pas: 3367, kcal: 265, fc_pas_s: 300, source: 'pont', appli: 'com.sec.android.app.shealth', parcours_n: 5, alt_min: 20, alt_max: 32, denivele_m: 12, denivele_neg: 12, appareil: 'montre' }, { id: 'hc_2', date: '2026-11-27', heure: '18:00', nom: 'Marche', duree_s: 1200, distance_m: 1400, source: 'pont' }], sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
+fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H', taille_cm: 177 }, objectifs: { poids_kg: 85 },
+    poids: [{ date: '2026-10-25', kg: 90, source: 'saisie' }, { date: '2026-11-27', kg: 88.5, source: 'saisie' }], journal: jours, seances: [{ id: 'hc_1', date: '2026-11-28', heure: '08:39', nom: 'Marche', duree_s: 1974, distance_m: 2580, fc_moy: 91, fc_max: 103, fc_courbe: [85, 88, 92, 95, 103, 99, 90], vitesse_courbe: [4.2, 4.6, 4.8, 5.1, 4.9, 4.7, 4.4], vitesse_max_kmh: 5.1, pas: 3367, kcal: 265, fc_pas_s: 300, source: 'pont', appli: 'com.sec.android.app.shealth', parcours_n: 5, alt_min: 20, alt_max: 32, denivele_m: 12, denivele_neg: 12, appareil: 'montre' }, { id: 'hc_2', date: '2026-11-27', heure: '18:00', nom: 'Marche', duree_s: 1200, distance_m: 1400, source: 'pont' }], sync_pont: { derniere: '2026-11-28T10:00:00Z', version: '1.1', appareil: 'SM-TEST', jours: 30 } }));
 fs.mkdirSync(path.join(tmp, 'sante_parcours')); fs.writeFileSync(path.join(tmp, 'sante_parcours', 'hc_1.json'), JSON.stringify([[33.57, -7.59, 20, 0], [33.571, -7.589, 25, 400], [33.572, -7.587, 32, 900], [33.571, -7.586, 26, 1400], [33.57, -7.588, 21, 1974]]));
 const port = 25000 + Math.floor(Math.random() * 3000);
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_SAMSUNG_TOKEN: 'jeton-test' }, stdio: 'ignore' });
@@ -138,6 +139,40 @@ try {
     v('  → le conseil : l’export Samsung Health (.zip) pour le détail complet', /Télécharger les données personnelles/.test(await tv('[data-seance-conseil-zip]')));
     await page.fill('[data-seances-recherche]', '27 nov');
     v('  → recherche dans les séances (« 27 nov ») : seule la marche du 27/11', JSON.stringify(await page.$$eval('[data-seance]', l => l.map(x => x.dataset.id))) === '["hc_2"]');
+    //  v1.47 — REVUE DE FOND : le mangé de Samsung Health compte partout, le tableau de bord sans doublon, la nutrition et le corps plus riches
+    await page.fill('[data-seances-recherche]', '');
+    await page.evaluate(() => { const st = document.querySelector('#app').__vue_app__._instance.setupState; st.dateJour = '2026-11-28'; st.onglet = 'pilotage'; });
+    await page.waitForTimeout(250);
+    const it = async (sel) => ((await page.innerText(sel).catch(() => '')) || '').replace(/[\s  ]+/g, ' ');
+    const ener = await it('[data-energie]');
+    v('I. v1.47 : bilan énergétique — 950 kcal mangées (Samsung Health), plus « 0 kcal » ; bilan net calculé (taille + pesée)',
+      /Calories ingérées \(Samsung Health\) 950 kcal/.test(ener) && /Bilan net −?-?\d{3} kcal/.test(ener), ener);
+    const ordre = await page.evaluate(() => { const y = (s) => document.querySelector(s).getBoundingClientRect().top; return { kpi: y('[data-kpis]'), jour: y('[data-ma-journee]'), courbes: y('[data-courbes]'), mes: document.querySelector('[data-mesures-jour]').tagName, ouvert: document.querySelector('[data-mesures-jour]').open }; });
+    v('  → tableau de bord : panneaux → « Ma journée » → courbes ; le détail reçu du téléphone REPLIÉ (plus de doublon)', ordre.kpi < ordre.jour && ordre.jour < ordre.courbes && ordre.mes === 'DETAILS' && !ordre.ouvert, ordre);
+    const act = await it('[data-kpi="activite"]'), chk = await it('[data-kpi="protocole"]');
+    v('  → panneau Activité sans « Zone 2 (saisie) 0 min » ni lignes répétées ; Checklist sans « moy. 7 j — »',
+      !/Zone 2 \(saisie\)/.test(act) && (act.match(/Calories actives/g) || []).length <= 1 && !/moy\. 7 j —/.test(chk), act + ' | ' + chk);
+    await page.click('[data-onglet="nutrition"]'); await page.waitForTimeout(250);
+    const rep = await it('[data-repas-du-jour]');
+    v('  → Nutrition : « Mangé le 28 nov. 2026 · 950 kcal (Samsung Health) », protéines 28 % / glucides 18 % / lipides 55 %, 0,7 g de protéines par kg, les aliments Samsung',
+      /Mangé le 28 nov\. 2026 · 950 kcal \(Samsung Health\)/.test(rep) && /Protéines 63 g \(28 %\)/.test(rep) && /Glucides 40 g \(18 %\)/.test(rep) && /Lipides 55 g \(55 %\)/.test(rep)
+      && /protéines : 0,7 g par kg/.test(rep) && /Omelette/.test(rep) && /Tajine poulet/.test(rep) && !/Aucun repas/.test(rep), rep);
+    const h14 = await it('[data-nutrition-histo]'), l28 = await it('[data-nutri-jour="2026-11-28"]');
+    v('  → « Les 14 derniers jours » : 14 lignes, le 28/11 à 950 kcal · 63 g · net négatif ; moyenne 950 kcal/j et le rythme en kg/semaine',
+      (await page.$$('[data-nutri-jour]')).length === 14 && /950/.test(l28) && /63 g/.test(l28) && /−\d{3}/.test(l28) && /moyenne 950 kcal\/j/.test(h14) && /kg\/semaine/.test(h14), h14);
+    await page.click('[data-nutri-jour="2026-11-27"]'); await page.waitForTimeout(100);
+    v('  → toucher un jour l’ouvre', await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.dateJour === '2026-11-27'));
+    await page.click('[data-onglet="poids"]'); await page.waitForTimeout(300);
+    const pa = await it('[data-poids-actuel]'), pr = await it('[data-poids-resume]');
+    v('  → Corps : 88,5 kg (virgule), −1,5 kg en 30 j, IMC 28,2 (surpoids), reste 3,5 kg ; le profil (taille) est ici ; la courbe garde sa hauteur',
+      pa === '88,5 kg' && /−1,5 kg en 30 j/.test(pr) && /IMC 28,2 \(surpoids\)/.test(pr) && /reste 3,5 kg/.test(await it('[data-section="poids"]')) && !!(await page.$('[data-section="poids"] [data-profil-taille]'))
+      && (await page.evaluate(() => document.getElementById('graphPoids').getBoundingClientRect().height)) >= 200, pa + ' | ' + pr);
+    await page.click('[data-onglet="synchro"]'); await page.waitForTimeout(200);
+    v('  → Synchro : la pesée du 27/11 dans la colonne Poids de l’historique (avant : « — »)', /88,5$/.test(await it('[data-histo-jour="2026-11-27"]')), await it('[data-histo-jour="2026-11-27"]'));
+    await page.evaluate(() => { const st = document.querySelector('#app').__vue_app__._instance.setupState; st.etat.sync_auto = null; st.etat.sync_pont = { derniere: new Date(Date.now() - 2 * 36e5).toISOString(), version: '2.2', appareil: 'SM-TEST' }; });
+    await page.waitForTimeout(100);
+    v('  → le Pont seul a envoyé : « Synchro il y a 2 h » (avant : « pas encore réglée ») et « ✓ dernière synchro »',
+      /Synchro il y a 2 h/.test(await it('[data-statut-synchro]')) && /dernière synchro il y a 2 h/.test(await it('[data-derniere-synchro]')), await it('[data-statut-synchro]'));
     v('D. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
 finally {

@@ -447,3 +447,31 @@ Corrections :
 - Limite connue : si Samsung n'écrit vraiment pas la distance, les calories ou la carte d'une séance dans Health Connect,
   aucune appli tierce ne peut les lire ; l'inventaire le dira. L'export .zip, lui, contient tout. Le SDK « Samsung Health
   Data » (lecture directe) existe mais demande un partenariat Samsung pour être distribué.
+
+## v1.47 — Revue de fond : plus clair, plus riche, sans incohérence
+
+Revue de chaque onglet, sur ordinateur et téléphone, avec 120 jours de données fictives.
+
+Incohérences corrigées :
+- **Bilan énergétique** : « Calories ingérées 0 kcal » alors que le bilan net comptait les 1 735 kcal reçues de Samsung Health.
+  Le mangé de Samsung Health compte maintenant partout : bilan du jour, panneau Nutrition, déficit moyen (projection du poids).
+- **Synchro** : « Synchro du téléphone : pas encore réglée » alors que le Pont venait d'envoyer : l'envoi du Pont suffit.
+- **Panneaux** : plus de « Zone 2 (saisie) 0 min » ni de « moy. 7 j — » ; pas, temps de séances et calories actives ne sont
+  plus répétés sous les objectifs du panneau Activité.
+- **Virgules françaises** : poids (88,1 kg), analyses (4,76 · 1,64 g/L · 2,8 % · normes et cibles « < 1,5 »), rythme du poids
+  (−0,06 kg/semaine) ; métabolisme de base sans décimale ; SCORE2 « pays à risque modéré » (avant : « région moderate »).
+- **Graphes sur téléphone** : la courbe du poids et celle d'un biomarqueur n'étaient plus qu'une ligne de 80 px ; hauteur fixe.
+
+Plus clair :
+- Tableau de bord : les panneaux, PUIS « Ma journée » (plan, saisie, bilan), PUIS l'heure par heure et les courbes.
+  « Mesures du jour » (qui répétait les panneaux) devient un détail repliable « Tout ce que le téléphone a envoyé ce jour ».
+- Le profil (taille, tension, tabac) passe dans l'onglet Corps ; « Renseigner ma taille » y mène.
+- Sur téléphone : la barre des courbes tient sur une ligne qui défile, les mesures de l'explorateur aussi ; graphes moins
+  hauts ; tableau de bord ≈ 20 % plus court.
+
+Plus riche :
+- Nutrition : « Mangé le … » avec ce que Samsung Health a reçu (calories, macros, aliments), la répartition protéines /
+  glucides / lipides en calories et les protéines par kilo ; « Les 14 derniers jours » (mangé, protéines, bilan net, moyenne
+  et ce qu'elle donne en kg par semaine ; un jour se touche pour l'ouvrir).
+- Corps : reste à perdre, variation sur 30 jours, IMC et sa catégorie, tendance sur 3 mois à côté de la projection.
+- Synchro : la colonne Poids de l'historique reprend les pesées (avant : « — » partout).
