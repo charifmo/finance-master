@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.48"></script>
-    <script src="sante_import.js?v=1.48"></script>
-    <script src="sante_samsung.js?v=1.48"></script>
-    <script src="sante_protocole.js?v=1.48"></script>
+    <script src="sante_calculs.js?v=1.49"></script>
+    <script src="sante_import.js?v=1.49"></script>
+    <script src="sante_samsung.js?v=1.49"></script>
+    <script src="sante_protocole.js?v=1.49"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -1035,10 +1035,10 @@
                             </div>
                             </template>
                             <div v-if="s.zones_s" data-seance-zones>
-                                <p class="text-[10px] font-black uppercase text-slate-400">Zones de fréquence cardiaque <span class="normal-case font-bold">(calculées en % de la FC max {{ s.fc_max_ref }} bpm)</span></p>
+                                <p class="text-[10px] font-black uppercase text-slate-400">Zones de fréquence cardiaque <span class="normal-case font-bold">{{ s.fc_repos_ref ? '(comme Samsung Health : sur la FC de réserve, repos ' + s.fc_repos_ref + ' · max ' + s.fc_max_ref + ' bpm ; minutes à l’arrêt exclues)' : '(calculées en % de la FC max ' + s.fc_max_ref + ' bpm)' }}</span></p>
                                 <!-- v1.40 — une ligne par zone, en colonnes : nom (sans retour à la ligne), barre, TEMPS passé, %, bornes en bpm -->
                                 <div class="mt-1.5 space-y-1">
-                                    <div v-for="(z, i) in ZONES_FC.slice().reverse()" :key="z.n" class="grid grid-cols-[8.5rem_1fr_3.75rem_2.75rem] sm:grid-cols-[13rem_1fr_4.5rem_3rem_7rem] items-center gap-x-3 text-xs" :data-zone="z.n" :class="s.zones_s[z.n - 1] ? '' : 'text-slate-400'">
+                                    <div v-for="(z, i) in zonesDe(s).slice().reverse()" :key="z.n" class="grid grid-cols-[8.5rem_1fr_3.75rem_2.75rem] sm:grid-cols-[13rem_1fr_4.5rem_3rem_7rem] items-center gap-x-3 text-xs" :data-zone="z.n" :class="s.zones_s[z.n - 1] ? '' : 'text-slate-400'">
                                         <span class="flex items-center gap-1.5 min-w-0 whitespace-nowrap"><span class="w-2.5 h-2.5 rounded-sm shrink-0" :style="{ background: z.couleur }"></span><b class="tabnum">{{ z.n }}</b><span class="truncate" :title="z.nom">{{ z.nom }}</span></span>
                                         <span class="h-3 rounded-full bg-slate-100 overflow-hidden"><span class="block h-3 rounded-full" :style="{ width: Math.max(pctZone(s, z.n - 1), s.zones_s[z.n - 1] ? 1.5 : 0) + '%', background: z.couleur }"></span></span>
                                         <span class="text-right tabnum font-black" :class="s.zones_s[z.n - 1] ? 'text-slate-800' : ''" data-zone-temps>{{ s.zones_s[z.n - 1] ? dureeLisible(s.zones_s[z.n - 1], true) : '—' }}</span>
@@ -1303,7 +1303,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.48';
+        const VERSION = '1.49';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -2026,7 +2026,7 @@ createApp({
                         ['fc_courbe', 'vitesse_courbe', 'fc_pas_s', 'appli', 'parcours_n', 'parcours_id', 'parcours_consentement', 'alt_min', 'alt_max', 'denivele_neg', 'duree_active_s', 'appareil', 'tours',
                          //  v1.45 — ce que le Pont a tiré du parcours GPS (le .zip ne l'a pas) ; jamais son temps d'entraînement « d'après le GPS »
                          'alt_courbe', 'pas_courbe', 'montee_m', 'descente_m', 'cadence_max', 'distance_gps_m', 'vitesse_courbe_src', 'par_km', 'par_km_src']
-                            .forEach(k => { if (pont[k] !== undefined && fusion[k] === undefined && !(k === 'duree_active_s' && pont.duree_active_src === 'gps')) fusion[k] = pont[k]; });
+                            .forEach(k => { if (pont[k] !== undefined && fusion[k] === undefined && !(k === 'duree_active_s' && pont.duree_active_src)) fusion[k] = pont[k]; });
                         ['fc_moy', 'fc_min', 'fc_max', 'vitesse_max_kmh', 'denivele_m', 'distance_m', 'pas', 'kcal', 'zones_s', 'fc_max_ref'].forEach(k => { if (fusion[k] === undefined && pont[k] !== undefined && !(k === 'kcal' && pont.kcal_estime) && !(k === 'pas' && pont.pas_estime)) fusion[k] = pont[k]; });
                         delete se[pont.id];
                     }
@@ -2190,7 +2190,13 @@ createApp({
         };
         const courbeFc = (s) => { const c = s.fc_courbe || [], lo = Math.min(...c) - 3, hi = Math.max(...c) + 3; return c.map((v, i) => (i / Math.max(1, c.length - 1) * 300).toFixed(1) + ',' + (70 - (v - lo) / Math.max(1, hi - lo) * 70).toFixed(1)).join(' '); };
         const pctZone = (s, i) => { const t = (s.zones_s || []).reduce((a, x) => a + x, 0); return t ? Math.round(s.zones_s[i] / t * 100) : 0; };
-        const bornesZone = (s, i) => { const z = ZONES_FC[i], f = s.fc_max_ref; if (!f) return ''; return i === 0 ? '< ' + Math.round(f * z.b) + ' bpm' : Math.round(f * z.a) + '-' + (i === 4 ? f : Math.round(f * z.b) - 1) + ' bpm'; };
+        //  v1.49 — les zones de Samsung Health (FC de réserve, Karvonen) quand la FC au repos de référence est connue
+        const ZONES_SAMSUNG = [{ n: 1, nom: 'Minimum ou débutants', couleur: '#60a5fa', a: 0, b: 0.3 }, { n: 2, nom: 'Contrôle du poids', couleur: '#22c55e', a: 0.3, b: 0.4 },
+                               { n: 3, nom: 'Aérobie', couleur: '#eab308', a: 0.4, b: 0.6 }, { n: 4, nom: 'Anaérobie', couleur: '#f97316', a: 0.6, b: 0.9 }, { n: 5, nom: 'Maximum', couleur: '#ef4444', a: 0.9, b: 1 }];
+        const zonesDe = (s) => s && s.fc_repos_ref ? ZONES_SAMSUNG : ZONES_FC;
+        const bornesZone = (s, i) => { if (s.fc_repos_ref && s.fc_max_ref) { const r = s.fc_repos_ref, f = s.fc_max_ref, z = ZONES_SAMSUNG[i], t = (x) => Math.floor(r + x * (f - r));
+            return (i === 0 ? r : t(z.a) + 1) + '-' + (i === 4 ? f : t(z.b)) + ' bpm'; }
+            const z = ZONES_FC[i], f = s.fc_max_ref; if (!f) return ''; return i === 0 ? '< ' + Math.round(f * z.b) + ' bpm' : Math.round(f * z.a) + '-' + (i === 4 ? f : Math.round(f * z.b) - 1) + ' bpm'; };
         const dureeLisible = (s, court) => { s = Math.round(Number(s) || 0); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ' h ' + String(m).padStart(2, '0') : (court ? m + ':' + String(x).padStart(2, '0') : m + ' min ' + String(x).padStart(2, '0') + ' s'); };
         //  v1.39 — le bilan de la période et les séances groupées par semaine (lundi → dimanche)
         const bilanSeances = computed(() => {
@@ -3028,7 +3034,7 @@ createApp({
         };
         onMounted(charger);
         onMounted(() => { setTimeout(verifierVersion, 2500); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); rechargerEtat(); } }); });
-        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, pctZone, bornesZone, dureeLisible, allure, appareilSeance, nutritionJour, ingereJour, macrosJour, nutrition14, resumePoids, poidsParDate, dec, REGIONS_SCORE2, fmt2, fmt1, kpiSeance, BADGES_SRC, seriesSeance, meteo, chargerMeteo, rythme, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
+        return { PERIODES_COMPO, MESURES_COMPO, MESURES_COMPO_DETAIL, compoVue, serieCompo, derniereCompo, seancesVue, typesSeances, seancesListe, dernierVo2, niveauVo2, ZONES_FC, zonesDe, pctZone, bornesZone, dureeLisible, allure, appareilSeance, nutritionJour, ingereJour, macrosJour, nutrition14, resumePoids, poidsParDate, dec, REGIONS_SCORE2, fmt2, fmt1, kpiSeance, BADGES_SRC, seriesSeance, meteo, chargerMeteo, rythme, surTelephone, avantChoixDossier, importInterrompu, marquer,   // v1.26-1.28
             VERSION, ONGLETS, menuOuvert, erreurSauvegarde, sauver, CHECKLIST, MOMENTS, catalogue, aliments, etat, statut, libelleStatut, onglet, dateJour, vide, chargerDemo, importerDossier, messageImport,
                  fmt, nb, dateLisible, dateCourte, resumeProfil, jour, checklistFaits, majActivite, saisie, pasJour, machinesSemaine, kcalJour, dernierPoids, bmr, energie,
                  systeme, merlin, marqueurChoisi, importOuvert, dernierBilan, ind, lignesSysteme, nbParSysteme, dernierAvec, normes, cible, couleurStatut, cliquerMarqueur, explication, valeurChoisie, explicationStatut, impactProtocole,

@@ -151,8 +151,8 @@ object Lecteur {
      * aggregate() quand Samsung n'écrit que des totaux par jour). Par appli d'origine : somme et part de la séance couverte.
      */
     private class Fin(val valeur: Double, val couverture: Double, val origine: String, val n: Int, val nAutour: Int, val origines: Set<String>, val appareil: String = "",
-                      /** v2.1 — chaque enregistrement retenu : son milieu (dans la séance) et sa valeur (pour la courbe de pas) */
-                      val points: List<Pair<Instant, Double>> = emptyList())
+                      /** v2.1 — chaque enregistrement retenu : son début, sa fin et sa valeur (v2.3.2 : réparti sur les minutes qu'il couvre) */
+                      val points: List<Triple<Instant, Instant, Double>> = emptyList())
     /** v2.0 — la taille la plus récente (va au profil) */
     var tailleCm: Double? = null
     /** v2.3 — une seule lecture (±30 min autour de la séance) sert à la lecture fine ET à la lecture chevauchante */
@@ -169,7 +169,7 @@ object Lecteur {
         else Fin(meilleur.value.sumOf(valeur), meilleur.value.sumOf { val (a, b) = bornes(it); Duration.between(a, b).seconds } / total,
                  meilleur.key, meilleur.value.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(),
                  meilleur.value.firstOrNull()?.metadata?.device?.let { d -> listOfNotNull(d.manufacturer, d.model).joinToString(" ").ifEmpty { if (d.type == Device.TYPE_WATCH) "montre" else if (d.type == Device.TYPE_PHONE) "téléphone" else "" } } ?: "",
-                 meilleur.value.map { val (a, b) = bornes(it); a.plusMillis(Duration.between(a, b).toMillis() / 2) to valeur(it) })
+                 meilleur.value.map { val (a, b) = bornes(it); Triple(a, b, valeur(it)) })
     } catch (e: Exception) { erreurLecture = raison(e); null }
     /**
      * v2.1 — AUDIT « pas de KPI si je ne mets pas la montre » : le téléphone écrit ses pas par TRANCHES COURTES (quelques minutes) qui
@@ -189,7 +189,7 @@ object Lecteur {
             val couvert = l.sumOf { dedans(it) }.toDouble()
             if (couvert > total * 1.15) null
             else Fin(l.sumOf { valeur(it) * part(it) }, couvert / total, meilleur.key, l.size, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(), "",
-                     l.map { val (a, b) = bornes(it); val de = maxOf(a, debut); val jusqua = minOf(b, fin); de.plusMillis(Duration.between(de, jusqua).toMillis() / 2) to valeur(it) * part(it) })
+                     l.map { val (a, b) = bornes(it); Triple(maxOf(a, debut), minOf(b, fin), valeur(it) * part(it)) })
         }
     } catch (e: Exception) { erreurLecture = raison(e); null }
     //  un identifiant sans point (« j4fe4b7… ») : l'appareil qui a mesuré (montre ou téléphone Samsung), pas une appli
@@ -324,10 +324,15 @@ object Lecteur {
                 val f = TimeRangeFilter.between(s.startTime, s.endTime)
                 //  v1.3 — chaque mesure demandée À PART : une autorisation manquante (vitesse, dénivelé…) ne vide plus toute la séance
                 //  v2.2 — toutes les mesures en UNE lecture (le quota de Health Connect) ; si une autorisation manque, mesure par mesure
+                //  v2.3.2 — AUDIT : la vitesse max (SPEED_MAX) n'est PAS calculable par le Health Connect de Samsung (« Unsupported aggregation
+                //  type ») : elle faisait échouer la lecture groupée (6 lectures au lieu d'une) et rendait la séance « incomplète », relue à
+                //  chaque synchro. Elle se déduit de la courbe de vitesse, plus bas.
                 val groupe = try { garde(); client.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL, HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN,
-                    HeartRateRecord.BPM_MAX, SpeedRecord.SPEED_MAX, ElevationGainedRecord.ELEVATION_GAINED_TOTAL), f)) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (estQuota(e)) raison(e); null }
+                    HeartRateRecord.BPM_MAX, ElevationGainedRecord.ELEVATION_GAINED_TOTAL), f)) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (estQuota(e)) raison(e); null }
                 suspend fun <T : Any> un(nom: String, m: AggregateMetric<T>): T? = if (groupe != null) groupe[m]
-                    else try { garde(); client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "$nom : ${raison(e)}"; null }
+                    else try { garde(); client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: CancellationException) { throw e }
+                    catch (e: IllegalArgumentException) { x.inventaire += nom to "non calculable par Health Connect sur ce téléphone"; null }   // pas une lecture à refaire
+                    catch (e: Exception) { erreurs += "$nom : ${raison(e)}"; null }
                 x.distanceM = un("Distance", DistanceRecord.DISTANCE_TOTAL)?.inMeters
                 //  v1.6 — pas et calories : seulement ce qui est écrit POUR la séance (couvert à 50 % au moins), jamais une part du jour
                 //  v2.3 — une lecture par mesure (±30 min), partagée par la lecture fine et la lecture chevauchante
@@ -342,7 +347,7 @@ object Lecteur {
                 erreurLecture = null
                 val fTot = fin(autour(client, TotalCaloriesBurnedRecord::class, s.startTime, s.endTime), s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
                 if (fTot == null) erreurs += "Calories totales : ${erreurLecture ?: "?"}" 
-                var pointsPas: List<Pair<Instant, Double>> = emptyList()
+                var pointsPas: List<Triple<Instant, Instant, Double>> = emptyList()
                 var cPas: Fin? = null
                 if (fPas != null && fPas.couverture >= 0.5) { x.pas = Math.round(fPas.valeur); x.pasSeance = true; pointsPas = fPas.points }
                 else {
@@ -376,7 +381,7 @@ object Lecteur {
                         "\nDistance ${x.distanceM?.let { "%.2f km".format(it / 1000) } ?: "—"} (mesure réelle)"
                 }
                 x.fcMoy = un("FC", HeartRateRecord.BPM_AVG); x.fcMin = un("FC", HeartRateRecord.BPM_MIN); x.fcMax = un("FC", HeartRateRecord.BPM_MAX)
-                x.vitesseMaxKmh = un("Vitesse", SpeedRecord.SPEED_MAX)?.inKilometersPerHour; x.deniveleM = un("Dénivelé", ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters
+                x.deniveleM = un("Dénivelé", ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters
                 x.source = s.metadata.dataOrigin.packageName
                 //  v1.8 — l'appareil qui a enregistré (montre ou téléphone)
                 x.appareil = when (s.metadata.device?.type) { Device.TYPE_WATCH -> "montre"; Device.TYPE_PHONE -> "telephone"; null -> ""; else -> "autre" }
@@ -413,7 +418,11 @@ object Lecteur {
                         val duree = Duration.between(s.startTime, s.endTime).seconds
                         val pas = maxOf(60L, (duree + 299) / 300)
                         x.pasSec = pas.toInt()
-                        x.fcCourbe = points.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> l.map { it.beatsPerMinute }.average().toInt() }
+                        //  v2.3.2 — une case par pas de temps : une minute sans mesure prend la valeur d'avant (la courbe reste calée sur l'heure)
+                        val parCase = points.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.mapValues { (_, l) -> l.map { it.beatsPerMinute }.average().toInt() }
+                        val nbCases = ((duree + pas - 1) / pas).toInt().coerceIn(1, 400)
+                        var avant = parCase.toSortedMap().values.first()
+                        x.fcCourbe = (0 until nbCases).map { k -> (parCase[k.toLong()] ?: avant).also { avant = it } }
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "FC minute par minute : ${raison(e)}" }
                 //  v1.3 — la vitesse minute par minute (comme le graphique de Samsung Health)
@@ -422,7 +431,12 @@ object Lecteur {
                         .filter { it.time >= s.startTime && it.time <= s.endTime }.sortedBy { it.time }
                     if (v.isNotEmpty()) {
                         val pas = x.pasSec.toLong()
-                        x.vitesseCourbe = v.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> Math.round(l.map { it.speed.inKilometersPerHour }.average() * 10) / 10.0 }
+                        //  v2.3.2 — une case par pas de temps ; une minute SANS mesure de vitesse = à l'arrêt (Samsung n'en écrit pas pendant une pause) :
+                        //  0 km/h. Le serveur en tire le temps d'entraînement (pauses retirées), comme « Durée entraînement » de Samsung Health.
+                        val parCase = v.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.mapValues { (_, l) -> Math.round(l.map { it.speed.inKilometersPerHour }.average() * 10) / 10.0 }
+                        val nbCases = ((Duration.between(s.startTime, s.endTime).seconds + pas - 1) / pas).toInt().coerceIn(1, 400)
+                        x.vitesseCourbe = (0 until nbCases).map { k -> parCase[k.toLong()] ?: 0.0 }
+                        x.vitesseMaxKmh = parCase.values.maxOrNull()          // la meilleure minute (jamais un pic isolé du GPS)
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "Vitesse minute par minute : ${raison(e)}" }
                 //  v2.1 — les pas par pas de temps (même découpage que la FC) : la cadence minute par minute, donc la cadence max
@@ -430,7 +444,19 @@ object Lecteur {
                     val p = x.pasSec.toLong().coerceAtLeast(1)
                     val nb = ((Duration.between(s.startTime, s.endTime).seconds + p - 1) / p).toInt().coerceIn(1, 400)
                     val tab = DoubleArray(nb)
-                    pointsPas.forEach { (t, v) -> tab[(Duration.between(s.startTime, t).seconds / p).toInt().coerceIn(0, nb - 1)] += v }
+                    //  v2.3.2 — AUDIT « cadence max 200 en marchant » : un enregistrement de 2 min était compté dans UNE minute (celle de son milieu) ;
+                    //  il est maintenant réparti au prorata du temps sur les minutes qu'il couvre (borné à la séance)
+                    pointsPas.forEach { (a0, b0, v) ->
+                        val a = maxOf(a0, s.startTime); val b = minOf(b0, s.endTime)
+                        val d = Duration.between(a, b).seconds
+                        if (d <= 0) { tab[(Duration.between(s.startTime, a).seconds / p).toInt().coerceIn(0, nb - 1)] += v; return@forEach }
+                        var k = Duration.between(s.startTime, a).seconds / p
+                        while (k * p < Duration.between(s.startTime, b).seconds && k < nb) {
+                            val de = maxOf(k * p, Duration.between(s.startTime, a).seconds); val jusqua = minOf((k + 1) * p, Duration.between(s.startTime, b).seconds)
+                            if (jusqua > de) tab[k.toInt().coerceIn(0, nb - 1)] += v * (jusqua - de) / d
+                            k++
+                        }
+                    }
                     x.pasCourbe = tab.map { Math.round(it).toInt() }
                 }
                 //  v2.2 — l'inventaire de ce que Health Connect contient pour la séance (affiché sous la séance dans l'appli Santé)

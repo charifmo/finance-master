@@ -107,9 +107,9 @@ try {
       (await page.$$(tel + '[data-tuile]')).length === 6 && /Durée d’entraînement 4[6-8]:\d\d sur 52:07 au total\s*d’après le GPS/.test(tu) && /Vitesse moyenne 5,[5-8] km\/h 10’\d\d” \/km/.test(tu)
       && /FC non mesurée/.test(tu) && /406 kcal/.test(tu) && /4 734/.test(tu) && /(99|100) pas\/min/.test(tu) && /Dénivelé \+\d+ m/.test(tu), tu);
     const sec = await txt('[data-seance-sections]');
-    v('  → rubriques : durée totale et pauses, rythme moyen / max, vitesse max CORRIGÉE (pic du GPS), pente en montée / descente, cadence max 119 pas/min, « le téléphone »',
+    v('  → rubriques : durée totale et pauses, rythme moyen / max, vitesse max CORRIGÉE (pic du GPS), pente en montée / descente, cadence max 100 pas/min (minute isolée lissée), « le téléphone »',
       /Durée totale 52 min 07 s/.test(sec) && /Pauses \/ arrêts [45]:\d\d/.test(sec) && /Rythme moyen 10’\d\d” \/km/.test(sec) && /Vitesse max [5-7],\d km\/h\s*corrigé/.test(sec)
-      && /En montée 0,\d\d km\s*d’après le GPS/.test(sec) && /En descente/.test(sec) && /Cadence max 119 pas\/min/.test(sec) && /le téléphone/.test(sec), sec);
+      && /En montée 0,\d\d km\s*d’après le GPS/.test(sec) && /En descente/.test(sec) && /Cadence max 100 pas\/min/.test(sec) && /le téléphone/.test(sec), sec);
     const ctl = await page.$$eval(tel + '[data-controle]', l => l.map(x => x.getAttribute('data-controle')));
     v('  → « Ce que l’appli a vérifié » : temps d’entraînement d’après le GPS, distance du GPS, pic de vitesse remplacé', ['temps_gps', 'distance_gps', 'vitesse_pic'].every(c => ctl.includes(c)), ctl);
     const km = await page.$$eval(tel + '[data-seance-km] tbody tr', l => l.map(x => x.innerText.replace(/\s+/g, ' ')));

@@ -174,9 +174,22 @@ function sante_pont_seances(array &$etat, array $liste): int {
         sante_seance_enrichir($s, $taille);   // v1.45
         sante_seance_vraisemblance($s, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$s['date']]['samsung'] ?? []]);
         if ($fmax && !empty($s['fc_courbe'])) {
+            //  v1.49 — AUDIT « 97 % en récupération ici, contrôle du poids chez Samsung » : Samsung Health calcule ses zones sur la FC DE
+            //  RÉSERVE (Karvonen : repos + 30 / 40 / 60 / 90 % de max − repos ; repos 58, max 176 → 93 / 105 / 128 / 164 bpm, ses bornes).
+            //  La FC au repos : la médiane des 30 jours avant la séance ; inconnue → l'ancien calcul (% de la FC max). Les minutes à l'arrêt
+            //  (vitesse nulle, courbes de même longueur) ne comptent pas, comme chez Samsung.
+            $rep = []; $d0 = gmdate('Y-m-d', strtotime($s['date'] . ' -30 days UTC'));
+            foreach ((array)($etat['journal'] ?? []) as $dj => $jj) if (is_string($dj) && $dj >= $d0 && $dj <= $s['date'] && is_numeric($jj['samsung']['fc_repos'] ?? null)) $rep[] = (float)$jj['samsung']['fc_repos'];
+            sort($rep); $repos = $rep ? (int)round($rep[intdiv(count($rep), 2)]) : null;
+            if ($repos !== null && ($repos < 35 || $repos > 100 || $repos >= $fmax - 30)) $repos = null;
+            $vc = (!empty($s['vitesse_courbe']) && count($s['vitesse_courbe']) === count($s['fc_courbe']) && ($s['vitesse_courbe_src'] ?? '') !== 'gps') ? array_values($s['vitesse_courbe']) : null;
             $z = [0, 0, 0, 0, 0];
-            foreach ($s['fc_courbe'] as $b) { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
-            $s['zones_s'] = $z; $s['fc_max_ref'] = $fmax;
+            foreach (array_values($s['fc_courbe']) as $i => $b) {
+                if ($vc && $vc[$i] < 1.0 && $repos !== null) continue;
+                if ($repos !== null) { $r = ($b - $repos) / ($fmax - $repos); $z[$r < 0.3 ? 0 : ($r < 0.4 ? 1 : ($r < 0.6 ? 2 : ($r < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
+                else { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
+            }
+            if (array_sum($z) > 0) { $s['zones_s'] = $z; $s['fc_max_ref'] = $fmax; if ($repos !== null) $s['fc_repos_ref'] = $repos; else unset($s['fc_repos_ref']); }
         }
         $double = null;
         foreach ($se as $id => $y) if ($id !== $s['id'] && ($y['source'] ?? '') !== 'pont' && $y['date'] === $s['date'] && $min($y) !== null && $min($s) !== null
@@ -187,7 +200,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
             $estim = ['kcal_estime', 'kcal_recu', 'kcal_methode', 'pas_estime', 'pas_recu',
                       //  v1.45 — les contrôles et corrections du pont portent sur SES valeurs, pas sur celles du .zip
                       'controles', 'vitesse_max_recu', 'cadence_moy', 'distance_src', 'duree_active_src', 'vitesse_max_src', 'mesures_v'];
-            if (($s['duree_active_src'] ?? '') === 'gps') $estim[] = 'duree_active_s';
+            if (!empty($s['duree_active_src'])) $estim[] = 'duree_active_s';
             foreach ($s as $k => $v) {
                 if (in_array($k, $estim, true) || ($k === 'kcal' && !empty($s['kcal_estime'])) || ($k === 'pas' && !empty($s['pas_estime']))) continue;
                 if (!isset($base[$k]) || in_array($k, ['fc_courbe', 'fc_pas_s', 'vitesse_courbe'], true)) $base[$k] = $v;
@@ -414,7 +427,7 @@ function sante_seance_garder(array &$s, array $a): void {
     if (!isset($s['distance_m']) && isset($a['distance_m']) && empty($a['distance_src'])) $s['distance_m'] = $a['distance_m'];
     if (!isset($s['pas']) && isset($a['pas']) && empty($a['pas_estime'])) { $s['pas'] = $a['pas']; if (!empty($a['pas_seance'])) $s['pas_seance'] = true; }
     if (!isset($s['kcal']) && isset($a['kcal']) && empty($a['kcal_estime'])) { $s['kcal'] = $a['kcal']; if (!empty($a['kcal_type'])) $s['kcal_type'] = $a['kcal_type']; }
-    if (!isset($s['duree_active_s']) && isset($a['duree_active_s']) && ($a['duree_active_src'] ?? '') !== 'gps') $s['duree_active_s'] = $a['duree_active_s'];
+    if (!isset($s['duree_active_s']) && isset($a['duree_active_s']) && empty($a['duree_active_src'])) $s['duree_active_s'] = $a['duree_active_s'];
     if (empty($s['vitesse_courbe']) && !empty($a['vitesse_courbe']) && ($a['vitesse_courbe_src'] ?? '') !== 'gps') $s['vitesse_courbe'] = $a['vitesse_courbe'];
     if (!isset($s['vitesse_max_kmh']) && isset($a['vitesse_max_kmh']) && ($a['vitesse_max_src'] ?? '') !== 'gps') $s['vitesse_max_kmh'] = $a['vitesse_max_recu'] ?? $a['vitesse_max_kmh'];
 }
@@ -426,6 +439,19 @@ function sante_seance_enrichir(array &$s, ?float $taille = null): void {
     $min = fn($x) => sprintf('%d min %02d', intdiv((int)$x, 60), (int)$x % 60);
     //  1. le temps d'entraînement : celui de Health Connect (pauses de la séance), sinon d'après le GPS (arrêts d'une minute)
     if (empty($s['duree_active_s']) && !empty($s['mouvement_gps_s']) && $tot - $s['mouvement_gps_s'] >= 60) { $s['duree_active_s'] = (int)$s['mouvement_gps_s']; $s['duree_active_src'] = 'gps'; }
+    //  v1.49 — AUDIT « 45:44 chez Samsung, 1 h 06 ici » : ni pauses dans Health Connect, ni GPS → les minutes SANS MOUVEMENT de la courbe
+    //  de vitesse (< 1 km/h ; Samsung n'écrit pas de vitesse pendant une pause), sinon de la courbe de pas (< 40 pas/min), sont retirées
+    $pc = max(1, (int)($s['fc_pas_s'] ?? 60));
+    if (empty($s['duree_active_s']) && !empty($s['vitesse_courbe']) && ($s['vitesse_courbe_src'] ?? '') !== 'gps') {
+        $mv = min($tot, count(array_filter($s['vitesse_courbe'], fn($v) => $v >= 1.0)) * $pc);
+        if ($mv >= 120 && $tot - $mv >= 120) { $s['duree_active_s'] = $mv; $s['duree_active_src'] = 'vitesse'; }
+    }
+    if (empty($s['duree_active_s']) && !empty($s['pas_courbe'])) {
+        $mv = min($tot, count(array_filter($s['pas_courbe'], fn($v) => $v * 60 / $pc >= 40)) * $pc);
+        if ($mv >= 120 && $tot - $mv >= 120) { $s['duree_active_s'] = $mv; $s['duree_active_src'] = 'pas'; }
+    }
+    if (in_array($s['duree_active_src'] ?? '', ['vitesse', 'pas'], true)) $c[] = ['code' => 'temps_mouvement', 'texte' => 'Temps d’entraînement d’après ' . ($s['duree_active_src'] === 'vitesse' ? 'la vitesse' : 'les pas')
+        . ' : ' . $min($tot - $s['duree_active_s']) . ' sans mouvement retirées de la durée totale (Health Connect n’a pas les pauses de cette séance) — comme « Durée entraînement » de Samsung Health.'];
     if (($s['duree_active_src'] ?? '') === 'gps') $c[] = ['code' => 'temps_gps', 'texte' => 'Temps d’entraînement d’après le GPS : ' . $min($tot - $s['duree_active_s']) . ' d’arrêts retirées de la durée totale (Health Connect n’a pas les pauses de cette séance).'];
     $ta = (int)(!empty($s['duree_active_s']) && $s['duree_active_s'] <= $tot ? $s['duree_active_s'] : $tot);
     //  2. la distance : celle de Health Connect ; sinon celle du GPS ; un écart de plus de 20 % est dit
@@ -461,7 +487,14 @@ function sante_seance_enrichir(array &$s, ?float $taille = null): void {
     }
     //  6. cadence (pas par minute d'entraînement) ; la max d'après les pas minute par minute (Pont 2.1)
     if (!empty($s['pas']) && empty($s['pas_estime'])) $s['cadence_moy'] = (int)round($s['pas'] / $ta * 60); else unset($s['cadence_moy']);
-    if (!empty($s['pas_courbe'])) { $p = $s['fc_pas_s'] ?? 60; $s['cadence_max'] = (int)round(max($s['pas_courbe']) * 60 / $p); }
+    //  v1.49 — la max après une MÉDIANE sur 3 minutes : une minute isolée à 200 pas/min en marchant (un enregistrement de 2 min rangé dans
+    //  une seule) disparaît ; un effort soutenu (3 min et plus) reste entier
+    if (!empty($s['pas_courbe'])) {
+        $p = max(1, (int)($s['fc_pas_s'] ?? 60)); $pc2 = array_values($s['pas_courbe']); $best = max($pc2);
+        if ($p <= 60 && count($pc2) >= 3) { $best = 0; for ($i = 1; $i + 1 < count($pc2); $i++) { $t3 = [$pc2[$i - 1], $pc2[$i], $pc2[$i + 1]]; sort($t3); $best = max($best, $t3[1]); } }
+        $s['cadence_max'] = (int)round($best * 60 / $p);
+        if (!empty($s['cadence_moy']) && $s['cadence_max'] < $s['cadence_moy']) $s['cadence_max'] = $s['cadence_moy'];
+    }
     //  7. vraisemblance : foulée, dépense horaire, FC
     $course = (($s['vitesse_kmh'] ?? 0) > 8) || preg_match('/course|run|jog/i', (string)($s['nom'] ?? ''));
     if (!empty($s['pas']) && empty($s['pas_estime']) && !empty($s['distance_m']) && preg_match('/marche|course|rando|walk|run|hik/i', (string)($s['nom'] ?? ''))) {

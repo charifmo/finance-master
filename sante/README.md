@@ -448,6 +448,26 @@ Corrections :
   aucune appli tierce ne peut les lire ; l'inventaire le dira. L'export .zip, lui, contient tout. Le SDK « Samsung Health
   Data » (lecture directe) existe mais demande un partenariat Samsung pour être distribué.
 
+## v1.49 — Pont 2.3.2 : la séance comme Samsung Health
+
+Comparaison de la marche du 4/12 (Samsung : 45:44, 5,2 km/h, 455 kcal, 4 571 pas, zones « Contrôle du poids ») avec l'appli :
+
+- **Temps d'entraînement** : Health Connect n'a ni les pauses de la séance ni (sans « Itinéraires d'exercice ») le parcours ; la
+  séance y dure 66 min. Le temps d'entraînement se déduit maintenant des **minutes sans mouvement** de la courbe de vitesse
+  (< 1 km/h ; Samsung n'écrit pas de vitesse pendant une pause), sinon de la courbe de pas (< 40 pas/min) : vitesse, rythme,
+  cadence et kcal/h sont calculés sur ce temps (avant : 3,6 km/h, 69 pas/min, 411 kcal/h ; maintenant ≈ 5,2 km/h, 100 pas/min).
+- **Courbes calées sur l'heure** (Pont) : une case par minute ; une minute sans vitesse = 0 (avant, elle était sautée et la courbe
+  de vitesse glissait par rapport à la FC) ; une minute sans FC reprend la valeur d'avant.
+- **Vitesse max** : « Unsupported aggregation type SpeedSeries_speed_max » sur le Health Connect de Samsung. Elle faisait échouer la
+  lecture groupée et rendait la séance « incomplète », relue à chaque synchro (quota). Elle vient maintenant de la meilleure minute.
+  Une mesure « non calculable » n'est plus une lecture à refaire.
+- **Cadence max 200 en marchant** : un enregistrement de pas de 2 min était rangé dans une seule minute. Le Pont le répartit sur les
+  minutes qu'il couvre ; le serveur prend la max après une médiane sur 3 minutes (corrige aussi les séances déjà reçues).
+- **Zones de FC comme Samsung Health** : sur la FC de réserve (Karvonen : repos + 30 / 40 / 60 / 90 % de max − repos ; repos 58,
+  max 176 → 93 / 105 / 128 / 164 bpm, les bornes de Samsung), FC au repos = médiane des 30 jours avant la séance, minutes à l'arrêt
+  exclues. Sans FC au repos connue : l'ancien calcul (% de la FC max).
+- Les **tours** de Samsung ne sont pas dans Health Connect : avec « Itinéraires d'exercice » autorisé, les temps par km viennent du GPS.
+
 ## v1.48 — Pont Santé 2.3 : audit de la lecture Health Connect
 
 Constat (capture du Pont) : « non lus : … (IllegalStateException) » sur presque toutes les mesures, 57 séances dans une synchro

@@ -47,7 +47,7 @@ function sante_norm_seance($x): ?array {
           'nom' => mb_substr(trim(strip_tags((string)($x['nom'] ?? 'Séance'))), 0, 40) ?: 'Séance', 'duree_s' => (int)round($duree)];
     $t = sante_num($x['type'] ?? null); if ($t !== null) $o['type'] = (int)$t;
     foreach (['distance_m' => [1, 500000, 0], 'kcal' => [1, 10000, 0], 'fc_moy' => [30, 230, 0], 'fc_max' => [30, 240, 0], 'fc_min' => [25, 230, 0], 'vitesse_kmh' => [0.1, 120, 1],
-              'vitesse_max_kmh' => [0.1, 150, 1], 'denivele_m' => [0, 10000, 0], 'pas' => [1, 200000, 0], 'vo2max' => [10, 90, 1], 'fc_max_ref' => [100, 240, 0]] as $k => [$a, $b, $dec]) {
+              'vitesse_max_kmh' => [0.1, 150, 1], 'denivele_m' => [0, 10000, 0], 'pas' => [1, 200000, 0], 'vo2max' => [10, 90, 1], 'fc_max_ref' => [100, 240, 0], 'fc_repos_ref' => [35, 100, 0]] as $k => [$a, $b, $dec]) {
         $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = $dec ? round($v, $dec) : (int)round($v);
     }
     if (is_array($x['zones_s'] ?? null) && count($x['zones_s']) === 5) {
@@ -101,6 +101,7 @@ function sante_norm_seance($x): ?array {
         $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = $dec ? round($v, $dec) : (int)round($v);
     }
     foreach (['distance_src', 'duree_active_src', 'vitesse_courbe_src', 'vitesse_max_src', 'par_km_src'] as $k) if (($x[$k] ?? '') === 'gps') $o[$k] = 'gps';
+    if (in_array($x['duree_active_src'] ?? '', ['vitesse', 'pas'], true)) $o['duree_active_src'] = $x['duree_active_src'];   // v1.49 — pauses déduites de la vitesse / des pas
     if (($x['distance_src'] ?? '') === 'pas') $o['distance_src'] = 'pas';      // v1.46 — distance estimée d'après les pas (ni Samsung, ni GPS)
     //  v1.46 — Pont 2.2 : ce que Health Connect contient pour la séance, une lecture refusée, le modèle de l'appareil
     if (is_array($x['inventaire_hc'] ?? null)) {
