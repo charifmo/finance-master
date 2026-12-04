@@ -99,7 +99,7 @@ object Lecteur {
         var kcalType: String = "", var detailGrossier: Boolean = false, var pasSeance: Boolean = false,
         //  v1.8 — parcours (lat, lon, altitude ou NaN, secondes depuis le début), tours, temps actif, appareil
         var parcours: List<DoubleArray> = emptyList(), var parcoursConsentement: Boolean = false,
-        var tours: List<Triple<Double, Long, Long>> = emptyList(), var dureeActiveS: Long? = null, var appareil: String = "",
+        var tours: List<Triple<Double, Long, Long>> = emptyList(), var dureeActiveS: Long? = null, var mouvementS: Long? = null, var appareil: String = "",
         //  v2.1 — les pas de la séance, un total par pas de temps (comme fcCourbe) : la cadence max ; pas lus en part de tranches courtes
         var pasCourbe: List<Int> = emptyList(),
         //  v2.2 — ce que Health Connect contient pour la séance (affiché dans l'appli Santé), les lectures refusées, le modèle de l'appareil
@@ -437,6 +437,11 @@ object Lecteur {
                         val nbCases = ((Duration.between(s.startTime, s.endTime).seconds + pas - 1) / pas).toInt().coerceIn(1, 400)
                         x.vitesseCourbe = (0 until nbCases).map { k -> parCase[k.toLong()] ?: 0.0 }
                         x.vitesseMaxKmh = parCase.values.maxOrNull()          // la meilleure minute (jamais un pic isolé du GPS)
+                        //  v2.3.3 — le temps EN MOUVEMENT à la seconde : entre deux mesures de vitesse rapprochées (≤ 30 s), compté si ≥ 1 km/h ;
+                        //  un trou (pause : Samsung n'écrit plus de vitesse) ne compte pas. Plus juste que des minutes entières (48:00 au lieu de 45:44).
+                        var mv = 0L
+                        for (i in 0 until v.size - 1) { val dt = Duration.between(v[i].time, v[i + 1].time).seconds; if (dt in 1..30 && v[i].speed.inKilometersPerHour >= 1.0) mv += dt }
+                        if (mv >= 60) x.mouvementS = mv
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "Vitesse minute par minute : ${raison(e)}" }
                 //  v2.1 — les pas par pas de temps (même découpage que la FC) : la cadence minute par minute, donc la cadence max

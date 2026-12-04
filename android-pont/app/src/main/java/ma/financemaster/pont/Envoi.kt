@@ -91,6 +91,7 @@ object Envoi {
                         if (x.pasSeance) put("pas_seance", true)
                         if (x.appareil.isNotEmpty()) put("appareil", x.appareil)
                         x.dureeActiveS?.let { put("duree_active_s", it) }
+                        x.mouvementS?.let { put("mouvement_hc_s", it) }
                         if (x.tours.isNotEmpty()) put("tours", JSONArray().apply { x.tours.forEach { (m, d, t0) -> put(JSONArray().put(Math.round(m)).put(d).put(t0)) } })
                         if (x.parcoursConsentement) put("parcours_consentement", true)
                         //  v2.2 — ce que Health Connect contient pour la séance, les lectures refusées, le modèle de l'appareil
@@ -141,4 +142,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "2.3.2" }
+object BuildConfigVersion { const val NOM = "2.3.3" }

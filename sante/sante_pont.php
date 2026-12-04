@@ -142,6 +142,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
                 $x = (sante_norm_seance($x + $g) ?? $x);
             }
             sante_seance_enrichir($x, $taille);
+            sante_seance_zones($x, $etat, $fmax);   // v1.49.1 — les zones des séances déjà reçues aussi (comme Samsung Health)
             sante_seance_vraisemblance($x, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$x['date']]['samsung'] ?? []]);
         }
         $se[$x['id']] = $x;
@@ -173,24 +174,7 @@ function sante_pont_seances(array &$etat, array $liste): int {
         }
         sante_seance_enrichir($s, $taille);   // v1.45
         sante_seance_vraisemblance($s, $kg, $taille, ['age' => $age ?? null, 'sexe' => $etat['profil']['sexe'] ?? 'H', 'jour' => $etat['journal'][$s['date']]['samsung'] ?? []]);
-        if ($fmax && !empty($s['fc_courbe'])) {
-            //  v1.49 — AUDIT « 97 % en récupération ici, contrôle du poids chez Samsung » : Samsung Health calcule ses zones sur la FC DE
-            //  RÉSERVE (Karvonen : repos + 30 / 40 / 60 / 90 % de max − repos ; repos 58, max 176 → 93 / 105 / 128 / 164 bpm, ses bornes).
-            //  La FC au repos : la médiane des 30 jours avant la séance ; inconnue → l'ancien calcul (% de la FC max). Les minutes à l'arrêt
-            //  (vitesse nulle, courbes de même longueur) ne comptent pas, comme chez Samsung.
-            $rep = []; $d0 = gmdate('Y-m-d', strtotime($s['date'] . ' -30 days UTC'));
-            foreach ((array)($etat['journal'] ?? []) as $dj => $jj) if (is_string($dj) && $dj >= $d0 && $dj <= $s['date'] && is_numeric($jj['samsung']['fc_repos'] ?? null)) $rep[] = (float)$jj['samsung']['fc_repos'];
-            sort($rep); $repos = $rep ? (int)round($rep[intdiv(count($rep), 2)]) : null;
-            if ($repos !== null && ($repos < 35 || $repos > 100 || $repos >= $fmax - 30)) $repos = null;
-            $vc = (!empty($s['vitesse_courbe']) && count($s['vitesse_courbe']) === count($s['fc_courbe']) && ($s['vitesse_courbe_src'] ?? '') !== 'gps') ? array_values($s['vitesse_courbe']) : null;
-            $z = [0, 0, 0, 0, 0];
-            foreach (array_values($s['fc_courbe']) as $i => $b) {
-                if ($vc && $vc[$i] < 1.0 && $repos !== null) continue;
-                if ($repos !== null) { $r = ($b - $repos) / ($fmax - $repos); $z[$r < 0.3 ? 0 : ($r < 0.4 ? 1 : ($r < 0.6 ? 2 : ($r < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
-                else { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $s['fc_pas_s']; }
-            }
-            if (array_sum($z) > 0) { $s['zones_s'] = $z; $s['fc_max_ref'] = $fmax; if ($repos !== null) $s['fc_repos_ref'] = $repos; else unset($s['fc_repos_ref']); }
-        }
+        sante_seance_zones($s, $etat, $fmax);   // v1.49
         $double = null;
         foreach ($se as $id => $y) if ($id !== $s['id'] && ($y['source'] ?? '') !== 'pont' && $y['date'] === $s['date'] && $min($y) !== null && $min($s) !== null
             && abs($min($y) - $min($s)) <= 2 && abs($y['duree_s'] - $s['duree_s']) <= 120) { $double = $id; break; }
@@ -432,6 +416,32 @@ function sante_seance_garder(array &$s, array $a): void {
     if (!isset($s['vitesse_max_kmh']) && isset($a['vitesse_max_kmh']) && ($a['vitesse_max_src'] ?? '') !== 'gps') $s['vitesse_max_kmh'] = $a['vitesse_max_recu'] ?? $a['vitesse_max_kmh'];
 }
 
+/**
+ * v1.49 — AUDIT « 97 % en récupération ici, contrôle du poids chez Samsung » : Samsung Health calcule ses zones sur la FC DE RÉSERVE
+ * (Karvonen : repos + 30 / 40 / 60 / 90 % de max − repos ; repos 58, max 176 → 93 / 105 / 128 / 164 bpm, ses bornes). La FC au repos :
+ * la médiane des 30 jours avant la séance — la mesurée, sinon (v1.49.1) celle ESTIMÉE par le Pont (Samsung n'écrit pas la FC au repos
+ * dans Health Connect). Inconnue → % de la FC max. Les minutes à l'arrêt (vitesse nulle, courbes de même longueur) ne comptent pas.
+ */
+function sante_seance_zones(array &$s, array $etat, ?int $fmax): void {
+    if (!$fmax || empty($s['fc_courbe']) || empty($s['date'])) return;
+    $rep = []; $est = []; $d0 = gmdate('Y-m-d', strtotime($s['date'] . ' -30 days UTC'));
+    foreach ((array)($etat['journal'] ?? []) as $dj => $jj) if (is_string($dj) && $dj >= $d0 && $dj <= $s['date'] && is_array($jj)) {
+        if (is_numeric($jj['samsung']['fc_repos'] ?? null)) $rep[] = (float)$jj['samsung']['fc_repos'];
+        if (is_numeric($jj['samsung']['fc_repos_est'] ?? null)) $est[] = (float)$jj['samsung']['fc_repos_est'];
+    }
+    $l = $rep ?: $est; sort($l); $repos = $l ? (int)round($l[intdiv(count($l), 2)]) : null;
+    if ($repos !== null && ($repos < 35 || $repos > 100 || $repos >= $fmax - 30)) $repos = null;
+    $pas = max(1, (int)($s['fc_pas_s'] ?? 60));
+    $vc = (!empty($s['vitesse_courbe']) && count($s['vitesse_courbe']) === count($s['fc_courbe']) && ($s['vitesse_courbe_src'] ?? '') !== 'gps') ? array_values($s['vitesse_courbe']) : null;
+    $z = [0, 0, 0, 0, 0];
+    foreach (array_values($s['fc_courbe']) as $i => $b) {
+        if ($vc && $vc[$i] < 1.0) continue;
+        if ($repos !== null) { $r = ($b - $repos) / ($fmax - $repos); $z[$r < 0.3 ? 0 : ($r < 0.4 ? 1 : ($r < 0.6 ? 2 : ($r < 0.9 ? 3 : 4)))] += $pas; }
+        else { $p = $b / $fmax; $z[$p < 0.6 ? 0 : ($p < 0.7 ? 1 : ($p < 0.8 ? 2 : ($p < 0.9 ? 3 : 4)))] += $pas; }
+    }
+    if (array_sum($z) > 0) { $s['zones_s'] = $z; $s['fc_max_ref'] = $fmax; if ($repos !== null) $s['fc_repos_ref'] = $repos; else unset($s['fc_repos_ref']); }
+}
+
 function sante_seance_enrichir(array &$s, ?float $taille = null): void {
     $c = [];
     $tot = (int)($s['duree_s'] ?? 0); if ($tot < 60) return;
@@ -442,6 +452,8 @@ function sante_seance_enrichir(array &$s, ?float $taille = null): void {
     //  v1.49 — AUDIT « 45:44 chez Samsung, 1 h 06 ici » : ni pauses dans Health Connect, ni GPS → les minutes SANS MOUVEMENT de la courbe
     //  de vitesse (< 1 km/h ; Samsung n'écrit pas de vitesse pendant une pause), sinon de la courbe de pas (< 40 pas/min), sont retirées
     $pc = max(1, (int)($s['fc_pas_s'] ?? 60));
+    //  v1.49.1 — le temps en mouvement compté par le Pont 2.3.3 à la seconde (mesures de vitesse brutes) ; sinon minute par minute
+    if (empty($s['duree_active_s']) && !empty($s['mouvement_hc_s']) && $s['mouvement_hc_s'] >= 120 && $tot - $s['mouvement_hc_s'] >= 60) { $s['duree_active_s'] = (int)$s['mouvement_hc_s']; $s['duree_active_src'] = 'vitesse'; }
     if (empty($s['duree_active_s']) && !empty($s['vitesse_courbe']) && ($s['vitesse_courbe_src'] ?? '') !== 'gps') {
         $mv = min($tot, count(array_filter($s['vitesse_courbe'], fn($v) => $v >= 1.0)) * $pc);
         if ($mv >= 120 && $tot - $mv >= 120) { $s['duree_active_s'] = $mv; $s['duree_active_src'] = 'vitesse'; }

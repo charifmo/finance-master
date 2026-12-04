@@ -96,7 +96,7 @@ function sante_norm_seance($x): ?array {
     }
     if (!empty($x['detail_grossier'])) $o['detail_grossier'] = true;
     //  v1.45 — ce que le parcours GPS dit de la séance, la cadence, les contrôles de cohérence (sante_seance_enrichir)
-    foreach (['distance_gps_m' => [1, 500000, 0], 'mouvement_gps_s' => [0, 86400, 0], 'vitesse_max_gps_kmh' => [0.1, 150, 1], 'vitesse_max_recu' => [0.1, 400, 1], 'montee_m' => [0, 500000, 0],
+    foreach (['distance_gps_m' => [1, 500000, 0], 'mouvement_gps_s' => [0, 86400, 0], 'mouvement_hc_s' => [0, 86400, 0], 'vitesse_max_gps_kmh' => [0.1, 150, 1], 'vitesse_max_recu' => [0.1, 400, 1], 'montee_m' => [0, 500000, 0],
               'descente_m' => [0, 500000, 0], 'cadence_moy' => [1, 400, 0], 'cadence_max' => [1, 400, 0], 'mesures_v' => [1, 99, 0]] as $k => [$a, $b, $dec]) {
         $v = sante_num($x[$k] ?? null); if ($v !== null && $v >= $a && $v <= $b) $o[$k] = $dec ? round($v, $dec) : (int)round($v);
     }
