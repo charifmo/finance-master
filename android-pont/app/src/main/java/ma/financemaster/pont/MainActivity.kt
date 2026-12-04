@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
         col.addView(auto)
         col.addView(bouton("Synchroniser maintenant") {
             etat.text = "Synchro en cours…"
-            lifecycleScope.launch { Synchro.lancer(this@MainActivity); rafraichir() }
+            lifecycleScope.launch { if (Synchro.verrou.isLocked) etat.text = "Une lecture est en cours (historique ?) : la synchro suit dès qu'elle finit…"; Synchro.lancer(this@MainActivity, complet = true); rafraichir() }
         })
         col.addView(bouton("Ne pas restreindre la batterie (synchro fiable)") { batterie() })
 
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
         etat.text = (r.dernierEtat.ifEmpty { "Pas encore de synchro" }) + pas
         val iv = r.intervalleMin
         auto.text = "Automatique toutes les " + (if (iv % 60 == 0) "${iv / 60} h" else "$iv min") + " (réglable dans l'appli Santé, onglet Samsung). " +
-            "Le téléphone vérifie toutes les 15 min si le PC demande une synchro. Les 30 derniers jours sont renvoyés à chaque fois : un jour reçu remplace le jour."
+            "Le téléphone vérifie toutes les 15 min si le PC demande une synchro. À chaque synchro : les 3 derniers jours et les NOUVELLES séances ; les 30 derniers jours une fois par jour (Health Connect limite le nombre de lectures)."
         histo.text = r.histoEtat.ifEmpty { "Pas encore récupéré." }
         diag.text = r.diagnostic.ifEmpty { "Pas encore de séance lue." }
         histoTache.text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Synchro.etatTacheHistorique(this@MainActivity) }
@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
         droits.text = (if (manquants.isEmpty()) "✓ Toutes les lectures autorisées (y compris en arrière-plan)"
                       else "À autoriser : " + manquants.joinToString(", ") { it.substringAfterLast('.').removePrefix("READ_").lowercase() }) +
             (if (histoOk) "\n✓ Accès à tout l'historique" else "\n⚠ « Accès à l'historique » non accordé : seulement 30 jours avant l'installation") +
-            (if (Lecteur.PERMISSION_PARCOURS in accordes) "\n✓ Parcours GPS des séances" else "\n⚠ « Itinéraires d'exercice » non accordé : pas de parcours GPS (choisir « Toujours autoriser »)")
+            (if (Lecteur.PERMISSION_PARCOURS in accordes) "\n✓ Parcours GPS des séances" else "\n⚠ « Itinéraires d'exercice » non accordé : pas de parcours GPS. Bouton « Autoriser les parcours GPS », ou Health Connect → Autorisations des applis → Pont Santé → Itinéraires d'exercice → « Toujours autoriser »")
     }
 
     /** v1.9 — la page des autorisations du Pont dans Health Connect (« Itinéraires d'exercice » → « Toujours autoriser ») */
