@@ -514,9 +514,12 @@ object Lecteur {
         var jeton: String? = null
         do {
             garde()
-            val rep = client.readRecords(ReadRecordsRequest(recordType = type, timeRangeFilter = TimeRangeFilter.between(de, a), pageToken = jeton))
+            //  v2.3.1 — pages de 5 000 (le maximum ; 1 000 par défaut) : jusqu'à 5 fois moins de lectures sur les longues périodes
+            val rep = client.readRecords(ReadRecordsRequest(recordType = type, timeRangeFilter = TimeRangeFilter.between(de, a), pageSize = 5000, pageToken = jeton))
             out += rep.records
-            jeton = rep.pageToken
+            //  un jeton de page identique au précédent : Health Connect renverrait la même page sans fin (vu sur Android 13) → on s'arrête
+            val suivant = rep.pageToken
+            jeton = if (suivant == jeton) null else suivant
         } while (!jeton.isNullOrEmpty() && out.size < 20000)
         return out
     }

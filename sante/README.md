@@ -468,6 +468,10 @@ qui en autorise 12, « Itinéraires d'exercice non accordé ».
 - **Ici** (onglet Synchro, ligne du Pont) : « ⏸ Health Connect a limité les lectures… » et « Non lus au dernier envoi : … »
   (`sync_pont.quota`, `reportes`, `manques`, bornés et filtrés par `sante_integrity.php`).
 - **Itinéraires d'exercice** : Health Connect → Autorisations des applis → Pont Santé → Itinéraires d'exercice → « Toujours autoriser ».
+- **Pont 2.3.1** (retours d'autres développeurs, issues GitHub) : Google ne publie pas les chiffres ; un mainteneur cite
+  ~1 000 lectures / 15 min et ~8 000 / 24 h en arrière-plan (le double au premier plan). L'ancien Pont en faisait ~200 par synchro
+  toutes les 15 min (~19 000 / jour) ; le 2.3 environ 20 + les nouvelles séances. Pages de lecture de 5 000 (au lieu de 1 000)
+  et arrêt si Health Connect renvoie le même jeton de page (lecture sans fin vue sur Android 13).
 
 ## v1.47 — Revue de fond : plus clair, plus riche, sans incohérence
 
