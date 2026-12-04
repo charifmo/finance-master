@@ -94,7 +94,7 @@ try {
     $m = $L['hc_abc'] ?? [];
     v('H. une séance du pont : marche 2,58 km, 32 min 54, 3 367 pas, 265 kcal, FC 91 / 103, dénivelé 4 m, vitesse 4,7 km/h, courbe de FC',
       $c === 200 && ($j['seances'] ?? 0) === 2 && $m['distance_m'] == 2580 && $m['duree_s'] == 1974 && $m['pas'] == 3367 && $m['kcal'] == 265 && $m['fc_max'] == 103 && $m['denivele_m'] == 4 && $m['vitesse_kmh'] == 4.7 && count($m['fc_courbe']) === 33, [$c, $j, $m]);
-    v('  → zones de FC calculées depuis la courbe (FC max 220 − âge = 176) : 20 min < 60 % (85 et 100 bpm), 13 min 60-70 % (120 bpm)', ($m['fc_max_ref'] ?? 0) === 176 && $m['zones_s'] === [1200, 780, 0, 0, 0], [$m['fc_max_ref'] ?? null, $m['zones_s'] ?? null]);
+    v('  → zones de FC comme Samsung Health (v1.49 : FC de réserve, repos 58 du journal, max 220 − âge = 176) : 10 min « minimum » (85), 10 min « contrôle du poids » (100), 13 min « aérobie » (120)', ($m['fc_max_ref'] ?? 0) === 176 && ($m['fc_repos_ref'] ?? 0) === 58 && $m['zones_s'] === [600, 600, 780, 0, 0], [$m['fc_max_ref'] ?? null, $m['zones_s'] ?? null]);
     v('  → la même course déjà lue dans le .zip (18:00, 30 min) est COMPLÉTÉE (FC, courbe), pas doublée ; son détail par km reste',
       !isset($L['hc_zip']) && ($L['zip-uuid-1']['fc_moy'] ?? 0) == 150 && count($L['zip-uuid-1']['fc_courbe'] ?? []) === 3 && !empty($L['zip-uuid-1']['par_km']) && $L['zip-uuid-1']['distance_m'] == 5000, $L);
     //  v1.41 — le pont renvoie la course du .zip avec des calories ESTIMÉES (Samsung n'a écrit que des totaux par jour) : le .zip garde les siennes
@@ -176,10 +176,24 @@ try {
     $cote = []; for ($i = 0; $i <= 200; $i++) $cote[] = [33.5 + $i * 10 / 111320, -7.6, $i <= 100 ? $i * 0.4 : 40 - ($i - 100) * 0.4, $i * 7];
     $Q = sante_parcours_mesures($cote, 1400, 60);
     v('  → montée / descente : une côte de 4 % sur 1 km compte ≈ 1 km en montée et ≈ 1 km en descente', abs(($Q['montee_m'] ?? 0) - 1000) <= 150 && abs(($Q['descente_m'] ?? 0) - 1000) <= 150, $Q['montee_m'] ?? null);
-    v('  → la vitesse max reçue (24,8 km/h, un pic du GPS) remplacée par la meilleure minute (≈ 5,7) et DITE ; cadence 100 pas/min (moyenne), 119 (max)',
+    v('  → la vitesse max reçue (24,8 km/h, un pic du GPS) remplacée par la meilleure minute (≈ 5,7) et DITE ; cadence 100 pas/min (moyenne), 100 (max : la dernière minute isolée à 119 ne compte pas seule)',
       ($T['vitesse_max_recu'] ?? 0) == 24.8 && ($T['vitesse_max_kmh'] ?? 99) < 6.5 && ($T['vitesse_max_kmh'] ?? 0) >= 5.6 && in_array('vitesse_pic', array_column($T['controles'] ?? [], 'code'), true)
-      && in_array('temps_gps', array_column($T['controles'] ?? [], 'code'), true) && abs(($T['cadence_moy'] ?? 0) - 100) <= 2 && ($T['cadence_max'] ?? 0) === 119, [$T['vitesse_max_kmh'] ?? null, $T['cadence_moy'] ?? null, $T['cadence_max'] ?? null, $T['controles'] ?? null]);
+      && in_array('temps_gps', array_column($T['controles'] ?? [], 'code'), true) && abs(($T['cadence_moy'] ?? 0) - 100) <= 2 && ($T['cadence_max'] ?? 0) === 100, [$T['vitesse_max_kmh'] ?? null, $T['cadence_moy'] ?? null, $T['cadence_max'] ?? null, $T['controles'] ?? null]);
     v('  → calories et pas de la séance Samsung gardés tels quels (406 kcal, 4 734 pas), jamais « estimés »', ($T['kcal'] ?? 0) === 406 && ($T['pas'] ?? 0) === 4734 && empty($T['kcal_estime']) && empty($T['pas_estime']), $T);
+    //  v1.49 — LA MARCHE DU 4/12 (captures) : Samsung Health dit 45:44 d'entraînement, 5,2 km/h, FC 98, « Contrôle du poids » ; Health Connect
+    //  n'a ni pauses ni parcours ; la séance dure 66 min (07:49 → 08:55). Vitesse : 46 min en marche, 20 min sans mouvement (0).
+    $vit = array_merge(array_fill(0, 40, 5.3), array_fill(0, 6, 0.0), array_fill(0, 6, 5.0), array_fill(0, 14, 0.0));
+    $fcv = array_merge(array_fill(0, 40, 100), array_fill(0, 6, 80), array_fill(0, 6, 101), array_fill(0, 14, 76));
+    $pc = array_merge(array_fill(0, 20, 100), [200, 0], array_fill(0, 18, 100), array_fill(0, 6, 0), array_fill(0, 6, 98), array_fill(0, 14, 0));
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.3.2', 'jours' => [], 'seances' => [['id' => 'hc_4dec', 'date' => '2026-12-04', 'heure' => '07:49', 'nom' => 'Marche', 'duree_s' => 3960,
+        'distance_m' => 4010, 'kcal' => 455, 'kcal_type' => 'seance', 'pas' => 4596, 'pas_seance' => true, 'fc_pas_s' => 60, 'fc_courbe' => $fcv, 'vitesse_courbe' => $vit, 'vitesse_max_kmh' => 5.3, 'pas_courbe' => $pc]]]);
+    $Q = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_4dec'))[0] ?? [];
+    v('O. v1.49 — marche du 4/12 : temps d\'entraînement 46 min (20 min sans mouvement retirées, d\'après la vitesse) ; 5,2 km/h ; cadence 100 pas/min (avant : 1 h 06, 3,6 km/h, 69 pas/min)',
+      $c === 200 && ($Q['duree_active_s'] ?? 0) === 2760 && ($Q['duree_active_src'] ?? '') === 'vitesse' && ($Q['vitesse_kmh'] ?? 0) == 5.2 && abs(($Q['cadence_moy'] ?? 0) - 100) <= 1
+      && in_array('temps_mouvement', array_column($Q['controles'] ?? [], 'code'), true), array_intersect_key($Q, array_flip(['duree_active_s', 'duree_active_src', 'vitesse_kmh', 'cadence_moy', 'controles'])));
+    v('  → cadence max 100 (un enregistrement de 2 min rangé dans une minute ne donne plus « 200 pas/min »)', ($Q['cadence_max'] ?? 0) === 100, $Q['cadence_max'] ?? null);
+    v('  → zones comme Samsung Health (FC de réserve, repos 58 / max 176) : les 46 min à 100-101 bpm en « Contrôle du poids » (94-105), les minutes à l\'arrêt exclues',
+      ($Q['fc_repos_ref'] ?? 0) === 58 && ($Q['fc_max_ref'] ?? 0) === 176 && ($Q['zones_s'] ?? []) === [0, 2760, 0, 0, 0], [$Q['fc_repos_ref'] ?? null, $Q['zones_s'] ?? null]);
     //  une séance reçue AVANT la v1.45 (vitesse sur la durée totale, rien du GPS) est remise d'aplomb à la synchro suivante
     $E = $lire(); foreach ($E['seances'] as &$x) if ($x['id'] === 'hc_tel') { $x = array_diff_key($x, array_flip(['mesures_v', 'distance_gps_m', 'mouvement_gps_s', 'gps_vitesse_courbe', 'gps_par_km', 'alt_courbe', 'duree_active_s', 'duree_active_src', 'vitesse_courbe', 'vitesse_courbe_src', 'par_km', 'par_km_src', 'controles'])); $x['vitesse_kmh'] = 5.2; } unset($x);
     file_put_contents($data, json_encode($E));
