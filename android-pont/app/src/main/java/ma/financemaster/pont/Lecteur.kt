@@ -159,8 +159,8 @@ object Lecteur {
     private suspend fun <T : Record> autour(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant): List<T>? = try {
         lireTout(client, type, debut.minusSeconds(1800), fin.plusSeconds(1800))
     } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurLecture = raison(e); null }
-    private fun <T : Record> fin(recs0: List<T>?, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
-        val recs = (recs0 ?: return null).filter { val (a, b) = bornes(it); b >= debut.minusSeconds(300) && a <= fin.plusSeconds(300) }
+    private fun <T : Record> fin(recs0: List<T>?, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = if (recs0 == null) null else try {
+        val recs = recs0.filter { val (a, b) = bornes(it); b >= debut.minusSeconds(300) && a <= fin.plusSeconds(300) }
         val dans = recs.filter { val (a, b) = bornes(it); a >= debut.minusSeconds(60) && b <= fin.plusSeconds(60) && b > a }
         val total = Duration.between(debut, fin).seconds.toDouble().coerceAtLeast(1.0)
         val parOrigine = dans.groupBy { it.metadata.dataOrigin.packageName }
@@ -177,8 +177,8 @@ object Lecteur {
      * Ici : les tranches de 30 min au plus qui CHEVAUCHENT la séance, chacune pour la part de son temps passée dans la séance. Jamais un
      * total de la journée (trop long), jamais deux tranches superposées de la même appli (couverture > 115 % : refusé).
      */
-    private fun <T : Record> chevauchant(recs0: List<T>?, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
-        val recs = recs0 ?: return null
+    private fun <T : Record> chevauchant(recs0: List<T>?, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = if (recs0 == null) null else try {
+        val recs = recs0
         val courts = recs.filter { val (a, b) = bornes(it); b > a && Duration.between(a, b).seconds <= 1800 && b > debut && a < fin }
         val total = Duration.between(debut, fin).seconds.toDouble().coerceAtLeast(1.0)
         fun dedans(r: T): Long { val (a, b) = bornes(r); return Duration.between(maxOf(a, debut), minOf(b, fin)).seconds.coerceAtLeast(0) }
