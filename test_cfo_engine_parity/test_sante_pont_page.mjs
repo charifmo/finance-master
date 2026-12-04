@@ -173,6 +173,14 @@ try {
     await page.waitForTimeout(100);
     v('  → le Pont seul a envoyé : « Synchro il y a 2 h » (avant : « pas encore réglée ») et « ✓ dernière synchro »',
       /Synchro il y a 2 h/.test(await it('[data-statut-synchro]')) && /dernière synchro il y a 2 h/.test(await it('[data-derniere-synchro]')), await it('[data-statut-synchro]'));
+    //  v1.48 (Pont 2.3) — le quota de Health Connect et les non-lus du dernier envoi, affichés sur la ligne du Pont
+    await page.evaluate(() => { const st = document.querySelector('#app').__vue_app__._instance.setupState; st.etat.sync_pont = { ...st.etat.sync_pont, version: '2.3', quota: true, reportes: ['poids', 'SpO2'], manques: ['VO2 max (SecurityException)'] }; });
+    await page.waitForTimeout(100);
+    v('J. v1.48 : « ⏸ Health Connect a limité les lectures… poids, SpO2 … rien n’est perdu » et « Non lus : VO2 max »',
+      /limité les lectures.*poids, SpO2.*rien n’est perdu/.test(await it('[data-pont-quota]')) && /Non lus au dernier envoi : VO2 max/.test(await it('[data-pont-manques]')), await it('[data-pont]'));
+    await page.evaluate(() => { const st = document.querySelector('#app').__vue_app__._instance.setupState; st.etat.sync_pont = { ...st.etat.sync_pont, quota: false, reportes: [], manques: [] }; });
+    await page.waitForTimeout(100);
+    v('  → envoi complet : les deux lignes disparaissent', !(await page.$('[data-pont-quota]')) && !(await page.$('[data-pont-manques]')));
     v('D. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('exécution sans exception', false, String(e && e.stack || e)); }
 finally {

@@ -57,6 +57,16 @@ try {
       ($e['sync_pont']['version'] ?? '') === '1.0' && ($e['sync_pont']['appareil'] ?? '') === 'SM-S926B' && ($e['sync_auto']['source'] ?? '') === 'Pont Android 1.0' && ($e['sync_auto']['jours'] ?? 0) === 2, [$e['sync_pont'] ?? null, $e['sync_auto'] ?? null]);
     [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '1.0', 'jours' => [['date' => '2026-11-28', 'pas' => 11020]]]);
     v('D. le même jour renvoyé une heure plus tard (11 020) : remplacé, jamais additionné', ($lire()['journal']['2026-11-28']['samsung']['pas'] ?? 0) == 11020, $lire()['journal']['2026-11-28']['samsung'] ?? null);
+    //  v1.48 (Pont 2.3) — ce qui n'a pas pu être lu et le quota de Health Connect, gardés pour l'appli Santé (bornés)
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.3', 'jours' => [['date' => '2026-11-28', 'pas' => 11020]], 'quota' => true,
+        'manques' => array_merge(['VO2 max (SecurityException)', ['pas une chaîne']], array_fill(0, 40, str_repeat('x', 300))), 'reportes' => ['poids', 'SpO2']]);
+    $sp = $lire()['sync_pont'] ?? [];
+    v('D2. Pont 2.3 : « quota » noté, les mesures reportées (poids, SpO2) et les non-lus gardés — 30 au plus, 120 caractères, rien que du texte',
+      $c === 200 && ($sp['quota'] ?? false) === true && ($sp['reportes'] ?? []) === ['poids', 'SpO2'] && ($sp['manques'][0] ?? '') === 'VO2 max (SecurityException)'
+      && count($sp['manques'] ?? []) === 30 && mb_strlen($sp['manques'][1] ?? '') === 120, $sp);
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.3', 'jours' => [['date' => '2026-11-28', 'pas' => 11020]]]);
+    $sp = $lire()['sync_pont'] ?? [];
+    v('  → l\'envoi suivant, complet : plus de quota ni de non-lus affichés', $c === 200 && ($sp['quota'] ?? true) === false && ($sp['manques'] ?? [1]) === [] && ($sp['reportes'] ?? [1]) === [], $sp);
     //  HC Webhook, encore installé, envoie des morceaux : ignoré tant que le pont a envoyé dans les 48 h
     [$c, $j] = $post(['timestamp' => gmdate('c'), 'app_version' => '1.9', 'timezone' => 'Africa/Casablanca', 'steps' => [['count' => 13, 'start_time' => '2026-11-28T00:00:00+01:00', 'end_time' => '2026-11-28T23:59:00+01:00']]]);
     v('E. HC Webhook encore installé : son envoi est accepté (200) mais IGNORÉ — le pont fait foi (11 020 reste)', $c === 200 && !empty($j['ignore']) && ($lire()['journal']['2026-11-28']['samsung']['pas'] ?? 0) == 11020, [$c, $j]);

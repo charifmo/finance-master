@@ -28,6 +28,8 @@ import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.aggregate.AggregateMetric
+import androidx.health.connect.client.aggregate.AggregationResultGroupedByPeriod
+import kotlinx.coroutines.CancellationException
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -115,15 +117,29 @@ object Lecteur {
     var dejaLues: Map<String, Long> = emptyMap()
     val luesCompletes = mutableMapOf<String, Long>()
     private var erreurLecture: String? = null
+    /**
+     * v2.3 — AUDIT « IllegalStateException partout » : la bibliothèque Health Connect transforme le refus pour QUOTA DÉPASSÉ
+     * (ERROR_RATE_LIMIT_EXCEEDED) en IllegalStateException ; le message le dit. Dès le premier refus de ce type, plus aucune
+     * lecture n'est tentée pendant cette synchro (toutes échoueraient) : ce qui manque est relu à la synchro suivante.
+     */
+    var quotaAtteint = false; private set
+    /** les lectures remises à plus tard à cause du quota (dites à l'écran et à l'appli Santé) */
+    val reportes = mutableListOf<String>()
+    fun estQuota(e: Throwable): Boolean {
+        val m = (e.message ?: "").lowercase()
+        return "quota" in m || "rate limit" in m || "rate-limit" in m || "ratelimit" in m || "rate_limit" in m || (e is IllegalStateException && "exceeded" in m)
+    }
     /** une lecture refusée, en clair (le quota de Health Connect, une autorisation…) */
     fun raison(e: Exception): String {
         val m = (e.message ?: "").lowercase()
         return when {
-            "quota" in m || "rate limit" in m || "rate-limit" in m || "ratelimit" in m -> "limite de lectures de Health Connect atteinte (relu à la prochaine synchro)"
+            estQuota(e) -> { quotaAtteint = true; "limite de lectures de Health Connect atteinte (relu à la prochaine synchro)" }
             e is SecurityException -> "autorisation refusée dans Health Connect"
             else -> e.javaClass.simpleName + (e.message?.let { " : " + it.take(80) } ?: "")
         }
     }
+    /** avant chaque appel à Health Connect : quota déjà atteint → on n'insiste pas */
+    private fun garde() { if (quotaAtteint) throw IllegalStateException("rate limit : quota déjà atteint pendant cette synchro") }
     /** v1.6 — ce que Health Connect contient vraiment pour la dernière séance lue (affiché dans le Pont) */
     var diagnostic: String = ""
     /** v1.9 — la séance la plus récente dont Health Connect demande l'accord pour le parcours (pour ouvrir sa fenêtre d'accord) */
@@ -139,8 +155,12 @@ object Lecteur {
                       val points: List<Pair<Instant, Double>> = emptyList())
     /** v2.0 — la taille la plus récente (va au profil) */
     var tailleCm: Double? = null
-    private suspend fun <T : Record> fin(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
-        val recs = lireTout(client, type, debut.minusSeconds(300), fin.plusSeconds(300))
+    /** v2.3 — une seule lecture (±30 min autour de la séance) sert à la lecture fine ET à la lecture chevauchante */
+    private suspend fun <T : Record> autour(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant): List<T>? = try {
+        lireTout(client, type, debut.minusSeconds(1800), fin.plusSeconds(1800))
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurLecture = raison(e); null }
+    private fun <T : Record> fin(recs0: List<T>?, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = if (recs0 == null) null else try {
+        val recs = recs0.filter { val (a, b) = bornes(it); b >= debut.minusSeconds(300) && a <= fin.plusSeconds(300) }
         val dans = recs.filter { val (a, b) = bornes(it); a >= debut.minusSeconds(60) && b <= fin.plusSeconds(60) && b > a }
         val total = Duration.between(debut, fin).seconds.toDouble().coerceAtLeast(1.0)
         val parOrigine = dans.groupBy { it.metadata.dataOrigin.packageName }
@@ -157,8 +177,8 @@ object Lecteur {
      * Ici : les tranches de 30 min au plus qui CHEVAUCHENT la séance, chacune pour la part de son temps passée dans la séance. Jamais un
      * total de la journée (trop long), jamais deux tranches superposées de la même appli (couverture > 115 % : refusé).
      */
-    private suspend fun <T : Record> chevauchant(client: HealthConnectClient, type: KClass<T>, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = try {
-        val recs = lireTout(client, type, debut.minusSeconds(1800), fin.plusSeconds(1800))
+    private fun <T : Record> chevauchant(recs0: List<T>?, debut: Instant, fin: Instant, bornes: (T) -> Pair<Instant, Instant>, valeur: (T) -> Double): Fin? = if (recs0 == null) null else try {
+        val recs = recs0
         val courts = recs.filter { val (a, b) = bornes(it); b > a && Duration.between(a, b).seconds <= 1800 && b > debut && a < fin }
         val total = Duration.between(debut, fin).seconds.toDouble().coerceAtLeast(1.0)
         fun dedans(r: T): Long { val (a, b) = bornes(r); return Duration.between(maxOf(a, debut), minOf(b, fin)).seconds.coerceAtLeast(0) }
@@ -199,54 +219,54 @@ object Lecteur {
     /** Ce qui n'a pas pu être lu (autorisation refusée…) : dit à l'écran, jamais caché. */
     val manques = mutableListOf<String>()
 
-    suspend fun lire(client: HealthConnectClient, nbJours: Int = 30): List<Jour> {
+    /** v2.3 — nbJours : les totaux du jour ; joursSeances : la fenêtre des séances (seules les nouvelles sont lues en détail) */
+    suspend fun lire(client: HealthConnectClient, nbJours: Int = 30, joursSeances: Int = 30): List<Jour> {
         val aujourdhui = LocalDate.now(ZoneId.systemDefault())
-        return lire(client, aujourdhui.minusDays((nbJours - 1).toLong()), aujourdhui)
+        return lire(client, aujourdhui.minusDays((nbJours - 1).toLong()), aujourdhui, aujourdhui.minusDays((joursSeances - 1).toLong()))
     }
     /** v2.2 — le nombre de séances lues en détail par lire() (les autres : à la synchro suivante) ; l'historique en lit plus */
     var budgetSeances = 12
 
     /** v1.1 — une période quelconque (l'historique est lu par tranches de 30 jours, du plus récent au plus ancien). */
-    suspend fun lire(client: HealthConnectClient, debut: LocalDate, fin: LocalDate): List<Jour> {
-        manques.clear(); luesCompletes.clear()
+    suspend fun lire(client: HealthConnectClient, debut: LocalDate, fin: LocalDate, debutSeances: LocalDate = debut): List<Jour> {
+        manques.clear(); luesCompletes.clear(); reportes.clear(); quotaAtteint = false; seances.clear()
+        //  v2.3 — sans « Itinéraires d'exercice », la lecture du parcours (une par séance) est inutile : sautée
+        val accordes = try { client.permissionController.getGrantedPermissions() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptySet() }
+        val parcoursPermis = PERMISSION_PARCOURS in accordes
         val zone = ZoneId.systemDefault()
         val aujourdhui = fin
         val nbJours = java.time.temporal.ChronoUnit.DAYS.between(debut, fin).toInt() + 1
         val jours = (0 until nbJours).associate { val d = debut.plusDays(it.toLong()); d to Jour(d) }
         val filtreLocal = TimeRangeFilter.between(debut.atStartOfDay(), aujourdhui.plusDays(1).atStartOfDay())
 
-        suspend fun parJour(nom: String, bloc: suspend () -> Unit) { try { bloc() } catch (e: Exception) { manques += "$nom (${e.javaClass.simpleName})" } }
+        //  v2.3 — la raison en clair (avant : le seul nom de l'exception) ; quota atteint → remis à la synchro suivante, sans essayer
+        suspend fun parJour(nom: String, bloc: suspend () -> Unit) {
+            if (quotaAtteint) { reportes += nom; return }
+            try { bloc() } catch (e: CancellationException) { throw e } catch (e: Exception) { val r = raison(e); if (quotaAtteint) reportes += nom else manques += "$nom ($r)" }
+        }
 
-        //  les totaux, jour par jour, dédoublonnés par Health Connect
-        parJour("pas") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(StepsRecord.COUNT_TOTAL), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.pas = g.result[StepsRecord.COUNT_TOTAL] }
+        //  v2.3 — les totaux du jour en UNE lecture (avant : 9 lectures, une par mesure) ; si une autorisation manque, mesure par mesure
+        val toutes: Set<AggregateMetric<*>> = setOf(StepsRecord.COUNT_TOTAL, DistanceRecord.DISTANCE_TOTAL, ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
+            TotalCaloriesBurnedRecord.ENERGY_TOTAL, HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX, RestingHeartRateRecord.BPM_AVG,
+            ExerciseSessionRecord.EXERCISE_DURATION_TOTAL, HydrationRecord.VOLUME_TOTAL, FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL)
+        fun poser(g: AggregationResultGroupedByPeriod) { jours[g.startTime.toLocalDate()]?.apply {
+            val r = g.result
+            r[StepsRecord.COUNT_TOTAL]?.let { pas = it }; r[DistanceRecord.DISTANCE_TOTAL]?.let { distanceM = it.inMeters }
+            r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { kcalActives = it.inKilocalories }; r[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { kcalTotales = it.inKilocalories }
+            r[HeartRateRecord.BPM_AVG]?.let { fcMoy = it }; r[HeartRateRecord.BPM_MIN]?.let { fcMin = it }; r[HeartRateRecord.BPM_MAX]?.let { fcMax = it }
+            r[RestingHeartRateRecord.BPM_AVG]?.let { fcRepos = it }; r[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.let { exerciceMin = it.toMinutes() }
+            r[HydrationRecord.VOLUME_TOTAL]?.let { hydratationMl = it.inMilliliters }; r[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.let { etages = it }
+        } }
+        var groupeOk = false
+        parJour("totaux du jour") {
+            try { garde(); client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(toutes, filtreLocal, Period.ofDays(1))).forEach { poser(it) }; groupeOk = true }
+            catch (e: CancellationException) { throw e } catch (e: Exception) { if (estQuota(e)) throw e }      // autre refus : mesure par mesure, ci-dessous
         }
-        parJour("distance") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(DistanceRecord.DISTANCE_TOTAL), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.distanceM = g.result[DistanceRecord.DISTANCE_TOTAL]?.inMeters }
-        }
-        parJour("calories actives") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.kcalActives = g.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories }
-        }
-        parJour("calories totales") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.kcalTotales = g.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories }
-        }
-        parJour("fréquence cardiaque") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.apply {
-                    fcMoy = g.result[HeartRateRecord.BPM_AVG]; fcMin = g.result[HeartRateRecord.BPM_MIN]; fcMax = g.result[HeartRateRecord.BPM_MAX] } }
-        }
-        parJour("FC au repos") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(RestingHeartRateRecord.BPM_AVG), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.fcRepos = g.result[RestingHeartRateRecord.BPM_AVG] }
-        }
-        parJour("séances") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.exerciceMin = g.result[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.toMinutes() }
-        }
+        if (!groupeOk) for ((nom, m) in listOf("pas" to setOf(StepsRecord.COUNT_TOTAL), "distance" to setOf(DistanceRecord.DISTANCE_TOTAL),
+                "calories actives" to setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), "calories totales" to setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL),
+                "fréquence cardiaque" to setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX), "FC au repos" to setOf(RestingHeartRateRecord.BPM_AVG),
+                "durée des séances" to setOf(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL), "eau bue" to setOf(HydrationRecord.VOLUME_TOTAL), "étages" to setOf(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL)))
+            parJour(nom) { garde(); client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(m, filtreLocal, Period.ofDays(1))).forEach { poser(it) } }
 
         //  mesure par mesure (sur la même période, un jour de marge pour la nuit d'avant)
         val de = debut.minusDays(1).atStartOfDay(zone).toInstant()
@@ -277,8 +297,9 @@ object Lecteur {
         }
         parJour("alimentation") {
             val moments = mapOf(1 to "petit-dejeuner", 2 to "dejeuner", 3 to "diner", 4 to "collation")
+            val lus = lireTout(client, NutritionRecord::class, debut.atStartOfDay(zone).toInstant(), a)
             jours.values.forEach { it.repas = mutableListOf() }        // lue sans erreur : un jour sans aliment est un jour sans aliment
-            lireTout(client, NutritionRecord::class, debut.atStartOfDay(zone).toInstant(), a).sortedBy { it.startTime }.forEach { n ->
+            lus.sortedBy { it.startTime }.forEach { n ->
                 val t = n.startTime.atZone(zone)
                 val j = jours[t.toLocalDate()] ?: return@forEach
                 val r = Repas("%02d:%02d".format(t.hour, t.minute), moments[n.mealType] ?: "", n.name ?: "",
@@ -290,12 +311,12 @@ object Lecteur {
             }
         }
         parJour("séances") {
-            seances.clear()
             var budget = budgetSeances
-            lireTout(client, ExerciseSessionRecord::class, debut.atStartOfDay(zone).toInstant(), a).sortedByDescending { it.startTime }.forEach { s ->
+            lireTout(client, ExerciseSessionRecord::class, debutSeances.atStartOfDay(zone).toInstant(), a).sortedByDescending { it.startTime }.forEach { s ->
                 if (Duration.between(s.startTime, s.endTime).seconds < 60) return@forEach
                 val modif = s.metadata.lastModifiedTime.toEpochMilli()
                 if (dejaLues[s.metadata.id] == modif) return@forEach          // déjà lue en entier : le serveur la garde
+                if (quotaAtteint) return@forEach                                // v2.3 — quota atteint : la suite à la prochaine synchro
                 if (budget-- <= 0) return@forEach                               // la suite à la prochaine synchro
                 val erreurs = mutableListOf<String>()
                 val nom = s.title?.takeIf { it.isNotBlank() } ?: NOMS_SEANCE[s.exerciseType] ?: "Séance"
@@ -303,20 +324,23 @@ object Lecteur {
                 val f = TimeRangeFilter.between(s.startTime, s.endTime)
                 //  v1.3 — chaque mesure demandée À PART : une autorisation manquante (vitesse, dénivelé…) ne vide plus toute la séance
                 //  v2.2 — toutes les mesures en UNE lecture (le quota de Health Connect) ; si une autorisation manque, mesure par mesure
-                val groupe = try { client.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL, HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN,
-                    HeartRateRecord.BPM_MAX, SpeedRecord.SPEED_MAX, ElevationGainedRecord.ELEVATION_GAINED_TOTAL), f)) } catch (e: Exception) { null }
+                val groupe = try { garde(); client.aggregate(AggregateRequest(setOf(DistanceRecord.DISTANCE_TOTAL, HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN,
+                    HeartRateRecord.BPM_MAX, SpeedRecord.SPEED_MAX, ElevationGainedRecord.ELEVATION_GAINED_TOTAL), f)) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (estQuota(e)) raison(e); null }
                 suspend fun <T : Any> un(nom: String, m: AggregateMetric<T>): T? = if (groupe != null) groupe[m]
-                    else try { client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: Exception) { erreurs += "$nom : ${raison(e)}"; null }
+                    else try { garde(); client.aggregate(AggregateRequest(setOf(m), f))[m] } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "$nom : ${raison(e)}"; null }
                 x.distanceM = un("Distance", DistanceRecord.DISTANCE_TOTAL)?.inMeters
                 //  v1.6 — pas et calories : seulement ce qui est écrit POUR la séance (couvert à 50 % au moins), jamais une part du jour
+                //  v2.3 — une lecture par mesure (±30 min), partagée par la lecture fine et la lecture chevauchante
                 erreurLecture = null
-                val fPas = fin(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
+                val recPas = autour(client, StepsRecord::class, s.startTime, s.endTime)
+                val fPas = fin(recPas, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
                 if (fPas == null) erreurs += "Pas : ${erreurLecture ?: "?"}"
                 erreurLecture = null
-                val fAct = fin(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                val recAct = autour(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime)
+                val fAct = fin(recAct, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
                 if (fAct == null) erreurs += "Calories actives : ${erreurLecture ?: "?"}"
                 erreurLecture = null
-                val fTot = fin(client, TotalCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                val fTot = fin(autour(client, TotalCaloriesBurnedRecord::class, s.startTime, s.endTime), s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
                 if (fTot == null) erreurs += "Calories totales : ${erreurLecture ?: "?"}" 
                 var pointsPas: List<Pair<Instant, Double>> = emptyList()
                 var cPas: Fin? = null
@@ -324,7 +348,7 @@ object Lecteur {
                 else {
                     //  v2.1 — téléphone seul : la part des tranches courtes passée dans la séance
                     erreurLecture = null
-                    cPas = chevauchant(client, StepsRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
+                    cPas = chevauchant(recPas, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.count.toDouble() })
                     erreurLecture?.let { erreurs += "Pas (tranches) : $it" }
                     val c = cPas
                     if (c != null && c.couverture >= 0.7) { x.pas = Math.round(c.valeur); x.pasSeance = true; pointsPas = c.points }
@@ -339,7 +363,7 @@ object Lecteur {
                 if (x.kcal == null) {
                     //  v2.1 — même lecture « en part de tranches courtes » pour les calories actives
                     erreurLecture = null
-                    val cAct = chevauchant(client, ActiveCaloriesBurnedRecord::class, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
+                    val cAct = chevauchant(recAct, s.startTime, s.endTime, { it.startTime to it.endTime }, { it.energy.inKilocalories })
                     erreurLecture?.let { erreurs += "Calories (tranches) : $it" }
                     if (cAct != null && cAct.couverture >= 0.7) { x.kcal = cAct.valeur; x.kcalType = "actives" }
                 }
@@ -362,7 +386,12 @@ object Lecteur {
                 if (s.segments.isNotEmpty()) x.dureeActiveS = Duration.between(s.startTime, s.endTime).seconds - pauses
                 x.tours = s.laps.mapNotNull { l -> l.length?.inMeters?.let { m -> Triple(m, Duration.between(l.startTime, l.endTime).seconds, Duration.between(s.startTime, l.startTime).seconds) } }
                 //  v1.8 — le parcours GPS : lu séance par séance (readRecord), allégé à 400 points au plus
-                try {
+                if (!parcoursPermis) {
+                    //  v2.3 — « Itinéraires d'exercice » non accordé : pas de lecture inutile (le Pont propose l'accord pour la plus récente)
+                    if (seanceSansParcours == null || s.startTime > seanceSansParcoursDebut) { seanceSansParcours = s.metadata.id; seanceSansParcoursDebut = s.startTime }
+                    x.inventaire += "Parcours GPS" to "non lu : « Itinéraires d'exercice » non accordé au Pont dans Health Connect"
+                } else try {
+                    garde()
                     val complet = client.readRecord(ExerciseSessionRecord::class, s.metadata.id).record
                     when (val rr = complet.exerciseRouteResult) {
                         is ExerciseRouteResult.Data -> {
@@ -374,7 +403,7 @@ object Lecteur {
                         is ExerciseRouteResult.ConsentRequired -> { x.parcoursConsentement = true; if (seanceSansParcours == null || s.startTime > seanceSansParcoursDebut) { seanceSansParcours = s.metadata.id; seanceSansParcoursDebut = s.startTime } }
                         else -> x.inventaire += "Parcours GPS" to "aucun parcours écrit dans Health Connect par ${appli(s.metadata.dataOrigin.packageName)}"
                     }
-                } catch (e: Exception) { erreurs += "Parcours : ${raison(e)}" }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "Parcours : ${raison(e)}" }
                 x.pasSec = maxOf(60L, (Duration.between(s.startTime, s.endTime).seconds + 299) / 300).toInt()
                 //  la FC minute par minute (au plus 300 points : au-delà de 5 h, par tranches plus longues)
                 try {
@@ -386,7 +415,7 @@ object Lecteur {
                         x.pasSec = pas.toInt()
                         x.fcCourbe = points.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> l.map { it.beatsPerMinute }.average().toInt() }
                     }
-                } catch (e: Exception) { erreurs += "FC minute par minute : ${raison(e)}" }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "FC minute par minute : ${raison(e)}" }
                 //  v1.3 — la vitesse minute par minute (comme le graphique de Samsung Health)
                 try {
                     val v = lireTout(client, SpeedRecord::class, s.startTime, s.endTime).flatMap { it.samples }
@@ -395,7 +424,7 @@ object Lecteur {
                         val pas = x.pasSec.toLong()
                         x.vitesseCourbe = v.groupBy { Duration.between(s.startTime, it.time).seconds / pas }.toSortedMap().values.map { l -> Math.round(l.map { it.speed.inKilometersPerHour }.average() * 10) / 10.0 }
                     }
-                } catch (e: Exception) { erreurs += "Vitesse minute par minute : ${raison(e)}" }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { erreurs += "Vitesse minute par minute : ${raison(e)}" }
                 //  v2.1 — les pas par pas de temps (même découpage que la FC) : la cadence minute par minute, donc la cadence max
                 if (pointsPas.isNotEmpty()) {
                     val p = x.pasSec.toLong().coerceAtLeast(1)
@@ -427,8 +456,9 @@ object Lecteur {
                 seances += x
             }
         }
-        parJour("FC au repos estimée") {
-            lireTout(client, HeartRateRecord::class, debut.atStartOfDay(zone).toInstant(), a).flatMap { it.samples }
+        val sansRepos = jours.values.filter { it.fcRepos == null && it.fcMoy != null }.map { it.date }
+        if (sansRepos.isNotEmpty()) parJour("FC au repos estimée") {
+            lireTout(client, HeartRateRecord::class, sansRepos.min().atStartOfDay(zone).toInstant(), minOf(a, sansRepos.max().plusDays(1).atStartOfDay(zone).toInstant())).flatMap { it.samples }
                 .groupBy { it.time.atZone(zone).toLocalDate() }
                 .forEach { (d, l) -> if (l.size >= 10) { val tri = l.map { it.beatsPerMinute }.sorted(); val n = maxOf(3, tri.size / 10); jours[d]?.fcReposEst = Math.round(tri.take(n).average()) } }
         }
@@ -448,14 +478,6 @@ object Lecteur {
         parJour("tension") {
             lireTout(client, BloodPressureRecord::class, de, a).groupBy { it.time.atZone(zone).toLocalDate() }.forEach { (d, l) ->
                 jours[d]?.apply { tensionSys = l.map { it.systolic.inMillimetersOfMercury }.average(); tensionDia = l.map { it.diastolic.inMillimetersOfMercury }.average() } }
-        }
-        parJour("eau bue") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(HydrationRecord.VOLUME_TOTAL), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.hydratationMl = g.result[HydrationRecord.VOLUME_TOTAL]?.inMilliliters }
-        }
-        parJour("étages") {
-            client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(setOf(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL), filtreLocal, Period.ofDays(1)))
-                .forEach { g -> jours[g.startTime.toLocalDate()]?.etages = g.result[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL] }
         }
         parJour("taille") { lireTout(client, HeightRecord::class, de, a).maxByOrNull { it.time }?.let { tailleCm = it.height.inMeters * 100 } }
         parJour("poids") {
@@ -491,6 +513,7 @@ object Lecteur {
         val out = mutableListOf<T>()
         var jeton: String? = null
         do {
+            garde()
             val rep = client.readRecords(ReadRecordsRequest(recordType = type, timeRangeFilter = TimeRangeFilter.between(de, a), pageToken = jeton))
             out += rep.records
             jeton = rep.pageToken

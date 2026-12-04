@@ -35,6 +35,9 @@ class Reglages(context: Context) {
     var seancesLues: Map<String, Long>
         get() = (p.getString("seances_lues", "") ?: "").split(';').mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (k, v) -> v.toLongOrNull()?.let { k to it } } }.toMap()
         set(v) = p.edit().putString("seances_lues", v.entries.toList().takeLast(800).joinToString(";") { "${it.key}=${it.value}" }).apply()
+    /** v2.3 — le dernier essai (réussi ou non) et la dernière relecture complète des 30 jours */
+    var derniereTentativeMs: Long get() = p.getLong("derniere_tentative_ms", 0); set(v) = p.edit().putLong("derniere_tentative_ms", v).apply()
+    var dernierCompletMs: Long get() = p.getLong("dernier_complet_ms", 0); set(v) = p.edit().putLong("dernier_complet_ms", v).apply()
     val pret: Boolean get() = adresse.startsWith("https://") || adresse.startsWith("http://")
 }
 
@@ -42,7 +45,7 @@ class Reglages(context: Context) {
 object Envoi {
     const val FORMAT = "fm_pont_1"
 
-    fun corps(jours: List<Lecteur.Jour>, test: Boolean = false, seances: List<Lecteur.Seance> = emptyList()): String {
+    fun corps(jours: List<Lecteur.Jour>, test: Boolean = false, seances: List<Lecteur.Seance> = emptyList(), manques: List<String> = emptyList(), reportes: List<String> = emptyList()): String {
         val liste = JSONArray()
         jours.forEach { j ->
             val o = JSONObject().put("date", j.date.toString())
@@ -69,7 +72,9 @@ object Envoi {
             if (o.length() > 1) liste.put(o)
         }
         return JSONObject().put("format", FORMAT).put("version", BuildConfigVersion.NOM).put("appareil", Build.MODEL ?: "").apply { Lecteur.tailleCm?.let { put("taille_cm", Math.round(it * 10) / 10.0) } }
-            .put("fuseau", ZoneId.systemDefault().id).put("test", test).put("jours", liste).put("seances", JSONArray().apply { seances.forEach { x ->
+            .put("fuseau", ZoneId.systemDefault().id).put("test", test).put("jours", liste)
+            //  v2.3 — ce qui n'a pas pu être lu (affiché dans l'appli Santé) ; « quota » : la limite de lectures de Health Connect atteinte
+            .put("manques", JSONArray(manques.take(30).map { it.take(120) })).put("reportes", JSONArray(reportes.take(30).map { it.take(60) })).put("quota", reportes.isNotEmpty()).put("seances", JSONArray().apply { seances.forEach { x ->
                 val z = x.debut.atZone(ZoneId.systemDefault())
                 put(JSONObject().put("id", "hc_" + x.id.take(56)).put("date", z.toLocalDate().toString()).put("heure", "%02d:%02d".format(z.hour, z.minute))
                     .put("nom", x.nom).put("type", x.type).put("duree_s", java.time.Duration.between(x.debut, x.fin).seconds).apply {
@@ -136,4 +141,4 @@ object Envoi {
 }
 
 /** La version affichée et envoyée (gardée à la main, comme versionName dans build.gradle.kts). */
-object BuildConfigVersion { const val NOM = "2.2" }
+object BuildConfigVersion { const val NOM = "2.3" }

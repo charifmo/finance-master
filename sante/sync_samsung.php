@@ -68,7 +68,10 @@ if (sante_pont_est($p)) {
     //  v1.36 — les séances (marche, course…), avec leur détail et la courbe de FC
     $nbSeances = is_array($p['seances'] ?? null) ? sante_pont_seances($courant, $p['seances']) : 0;
     $quand = gmdate('Y-m-d\TH:i:s\Z'); $ver = mb_substr((string)($p['version'] ?? ''), 0, 20);
-    $courant['sync_pont'] = ['derniere' => $quand, 'version' => $ver, 'appareil' => mb_substr((string)($p['appareil'] ?? ''), 0, 40), 'jours' => $appliques];
+    //  v1.48 (Pont 2.3) — ce que le téléphone n'a pas pu lire, et les mesures reportées faute de quota Health Connect
+    $liste = fn($v, $n) => array_values(array_slice(array_map(fn($x) => mb_substr((string)$x, 0, $n), array_filter(is_array($v) ? $v : [], 'is_scalar')), 0, 30));
+    $courant['sync_pont'] = ['derniere' => $quand, 'version' => $ver, 'appareil' => mb_substr((string)($p['appareil'] ?? ''), 0, 40), 'jours' => $appliques,
+                             'manques' => $liste($p['manques'] ?? [], 120), 'reportes' => $liste($p['reportes'] ?? [], 60), 'quota' => !empty($p['quota'])];
     $courant['sync_auto'] = ['derniere' => $quand, 'source' => trim('Pont Android ' . $ver), 'jours' => $appliques] + ($refus ? ['erreur' => mb_substr(implode(' ; ', $refus), 0, 400)] : []);
     $w = sante_ecrire($courant);
     $tout_refuse = $r['calls'] && !$appliques;

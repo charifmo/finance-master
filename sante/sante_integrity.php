@@ -343,7 +343,10 @@ function sante_normaliser($e): array {
     //  v1.32 — le mini-pont Android : sa dernière synchro (tant qu'elle a moins de 48 h, HC Webhook est ignoré)
     if (is_array($e['sync_pont'] ?? null) && is_string($e['sync_pont']['derniere'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}T[\d:]{8}/', $e['sync_pont']['derniere']))
         $o['sync_pont'] = ['derniere' => substr($e['sync_pont']['derniere'], 0, 30), 'version' => mb_substr((string)($e['sync_pont']['version'] ?? ''), 0, 20),
-                           'appareil' => mb_substr((string)($e['sync_pont']['appareil'] ?? ''), 0, 40), 'jours' => (int)($e['sync_pont']['jours'] ?? 0)];
+                           'appareil' => mb_substr((string)($e['sync_pont']['appareil'] ?? ''), 0, 40), 'jours' => (int)($e['sync_pont']['jours'] ?? 0),
+                           'manques' => array_values(array_slice(array_map(fn($x) => mb_substr((string)$x, 0, 120), array_filter((array)($e['sync_pont']['manques'] ?? []), 'is_scalar')), 0, 30)),
+                           'reportes' => array_values(array_slice(array_map(fn($x) => mb_substr((string)$x, 0, 60), array_filter((array)($e['sync_pont']['reportes'] ?? []), 'is_scalar')), 0, 30)),
+                           'quota' => !empty($e['sync_pont']['quota'])];
     $pl = is_array($e['plans'] ?? null) ? $e['plans'] : [];
     $o['plans'] = new stdClass();
     foreach (['nutrition', 'exercice', 'protocole'] as $t) if (($n = sante_norm_plan($pl[$t] ?? null, $t)) !== null) { $o['plans'] = (array)$o['plans']; $o['plans'][$t] = $n; }

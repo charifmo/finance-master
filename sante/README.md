@@ -448,6 +448,27 @@ Corrections :
   aucune appli tierce ne peut les lire ; l'inventaire le dira. L'export .zip, lui, contient tout. Le SDK « Samsung Health
   Data » (lecture directe) existe mais demande un partenariat Samsung pour être distribué.
 
+## v1.48 — Pont Santé 2.3 : audit de la lecture Health Connect
+
+Constat (capture du Pont) : « non lus : … (IllegalStateException) » sur presque toutes les mesures, 57 séances dans une synchro
+qui en autorise 12, « Itinéraires d'exercice non accordé ».
+
+- **IllegalStateException = quota de Health Connect.** La bibliothèque Jetpack transforme l'erreur « limite de lectures atteinte »
+  en IllegalStateException. Le Pont lisait bien trop : 30 jours complets toutes les 15 min, ~14 lectures par séance, chaque
+  mesure en appel séparé, et un « réessayer » immédiat après chaque échec.
+- **Deux lectures en même temps.** La synchro de fond, le bouton et l'historique partageaient la même mémoire du lecteur : l'un
+  envoyait les séances de l'autre (d'où 57) et ils épuisaient le quota ensemble. → **une seule lecture à la fois** (verrou).
+- **Moins de lectures** : les 3 derniers jours à chaque synchro, les 30 derniers une fois par jour (ou sur demande) ; pas, distance,
+  calories, FC, durée d'exercice, eau bue et étages en **un seul** appel groupé ; chaque séance lue une fois (pas et calories
+  partagés) ; parcours GPS non demandé s'il n'est pas autorisé ; FC au repos estimée seulement pour les jours qui en manquent.
+- **Quota atteint** : le Pont s'arrête de lire tout de suite (avant : chaque mesure suivante échouait aussi), envoie ce qu'il a lu,
+  et la liste des mesures reportées. Plus de « réessayer » immédiat ; après un échec, pas de nouvel essai avant 30 min.
+  L'historique fait une pause de 16 min puis reprend **la même tranche** (avant : relue 15 s après).
+- **Alimentation** : la liste des aliments du jour n'est plus vidée si sa lecture échoue (le serveur l'aurait remplacée par du vide).
+- **Ici** (onglet Synchro, ligne du Pont) : « ⏸ Health Connect a limité les lectures… » et « Non lus au dernier envoi : … »
+  (`sync_pont.quota`, `reportes`, `manques`, bornés et filtrés par `sante_integrity.php`).
+- **Itinéraires d'exercice** : Health Connect → Autorisations des applis → Pont Santé → Itinéraires d'exercice → « Toujours autoriser ».
+
 ## v1.47 — Revue de fond : plus clair, plus riche, sans incohérence
 
 Revue de chaque onglet, sur ordinateur et téléphone, avec 120 jours de données fictives.
