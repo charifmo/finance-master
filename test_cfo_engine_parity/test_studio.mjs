@@ -1,0 +1,139 @@
+/**
+ * Mes applis · BUDGET DU STUDIO — l'appli (studio/index.html) et son stockage (studio/studio_api.php), servis par PHP (php -S).
+ *   A. le stockage : vide au départ, état normalisé (rien d'aberrant écrit), 409 si un autre appareil a écrit entre-temps, copies
+ *   B. la page : choix → total ; gardé sur le SERVEUR (un autre navigateur le retrouve) ; acheté ; article ajouté rangé dans sa pièce ;
+ *      plafond ; pistes d'économie ; reste à choisir ; conflit ; export ; téléphone sans défilement horizontal ; aucune erreur JS
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ICI = path.dirname(fileURLToPath(import.meta.url));
+const RACINE = path.resolve(ICI, '..');
+let ko = 0;
+const v = (t, ok, d = '') => { if (!ok) ko++; console.log(`  ${ok ? '✅' : '❌'} ${t.padEnd(64)} ${ok ? '' : (typeof d === 'string' ? d : JSON.stringify(d)).slice(0, 400)}`); };
+console.log('\n  🛋️  MES APPLIS — BUDGET DU STUDIO\n  ' + '─'.repeat(80));
+
+const apps = JSON.parse(fs.readFileSync(path.join(RACINE, 'apps.json'), 'utf8'));
+const st = apps.applis.find(a => a.id === 'studio');
+v('0. apps.json : la tuile « Studio » 🛋️ → studio/ ; les données jamais commitées (.gitignore)', !!st && st.url === 'studio/' && !st.bientot
+  && /studio\/studio_data\.json/.test(fs.readFileSync(path.join(RACINE, '.gitignore'), 'utf8')) && /pending\/studio_data\.json/.test(fs.readFileSync(path.join(RACINE, '.gitignore'), 'utf8')));
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-'));
+const DATA = path.join(tmp, 'studio_data.json');
+const port = 28000 + Math.floor(Math.random() * 3000);
+const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, STUDIO_DATA_FILE: DATA }, stdio: 'ignore' });
+const U = `http://127.0.0.1:${port}/`;
+const API = U + 'studio/studio_api.php';
+for (let i = 0; i < 50; i++) { try { await fetch(U + 'apps.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+const poster = async (corps) => { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) }); return [r.status, await r.json().catch(() => null)]; };
+
+try {
+    //  ── A. le stockage ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+    let r = await fetch(API), j = await r.json();
+    v('A. au départ : 200, état vide, une version', r.status === 200 && j.ok && Object.keys(j.etat).length === 0 && typeof j.version === 'string', j);
+    const v0 = j.version;
+    let [c, k] = await poster({ base: v0, etat: { plafond: 'abc', cur: 3, ch: { '0': { k: 'mid' }, '1': { k: 'own', v: '4 200' }, '2': { k: 'pirate' }, '../x': { k: 'lo' }, '3': { k: 'own', v: -5 } },
+        of: { '4': { p: 2300, s: 'Souk <b>' + 'x'.repeat(200) } }, paye: { '0': { v: 9800, s: 'Kitea', d: '2026-12-04' }, '5': { v: 'cher' } },
+        perso: [{ id: 'p1', room: 'Salon', name: 'Lampadaire', lo: 900, hi: 600 }, { id: 'zz', room: 'Salon', name: 'Pirate', lo: 1, hi: 2 }, { id: 'p2', name: '', lo: 1, hi: 2 }], intrus: 'non' } });
+    const e1 = JSON.parse(fs.readFileSync(DATA, 'utf8'));
+    v('  → écriture : 200 ; plafond illisible → 80 000 ; choix inconnus, identifiants douteux et montants négatifs écartés ; « 4 200 » lu 4200',
+      c === 200 && k.ok && e1.plafond === 80000 && e1.ch['0'].k === 'mid' && e1.ch['1'].v === 4200 && !e1.ch['2'] && !e1.ch['../x'] && !e1.ch['3'] && !('intrus' in e1), e1);
+    v('  → offre : texte borné à 80 caractères ; payé illisible écarté ; article ajouté : bornes remises dans l\'ordre, sans nom ou mal nommé écarté',
+      e1.of['4'].s.length === 80 && e1.paye['0'].v === 9800 && !e1.paye['5'] && e1.perso.length === 1 && e1.perso[0].lo === 600 && e1.perso[0].hi === 900, [e1.of, e1.paye, e1.perso]);
+    [c, k] = await poster({ base: v0, etat: { ch: { '0': { k: 'hi' } } } });
+    v('  → un autre appareil avait écrit (version périmée) : 409, l\'état du serveur renvoyé, RIEN d\'écrasé', c === 409 && k.conflit && k.etat.ch['0'].k === 'mid' && JSON.parse(fs.readFileSync(DATA, 'utf8')).ch['0'].k === 'mid', k);
+    const vCour = k.version;
+    [c, k] = await poster({ base: vCour, etat: { ...e1, plafond: 75000 } });
+    v('  → avec la bonne version : écrit (plafond 75 000) ; l\'ancien gardé en copie (studio_backups/)', c === 200 && JSON.parse(fs.readFileSync(DATA, 'utf8')).plafond === 75000
+      && fs.readdirSync(path.join(tmp, 'studio_backups')).length >= 1, k);
+    [c, k] = await poster({ nimporte: 1 });
+    v('  → un corps sans « etat » : 400', c === 400, k);
+    fs.writeFileSync(DATA, '');
+} catch (e) { v('A. stockage : sans exception', false, String(e && e.stack || e)); }
+
+//  ── B. la page ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+const require = createRequire(import.meta.url);
+const pw = (() => { try { return require('playwright-core'); } catch { return null; } })();
+const chromium = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
+if (!pw || !fs.existsSync(chromium)) console.log('  ⏭️  partie navigateur ignorée (playwright-core ou Chromium absent)');
+else {
+    const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--no-sandbox'] });
+    const erreurs = [];
+    const ouvrir = async (opts = {}) => {
+        const ctx = await browser.newContext({ acceptDownloads: true, ...opts });
+        const page = await ctx.newPage();
+        page.on('pageerror', e => erreurs.push(String(e)));
+        await page.route(/^https:\/\//, rt => rt.fulfill({ body: '', contentType: 'text/css' }));
+        await page.goto(U + 'studio/');
+        await page.waitForFunction(() => /à jour|enregistré/.test(document.getElementById('sync').textContent), null, { timeout: 8000 });
+        return { ctx, page };
+    };
+    const txt = async (page, s) => ((await page.textContent(s)) || '').replace(/[\s  ]+/g, ' ').trim();
+    const attendreEnregistre = (page) => page.waitForFunction(() => /✓ enregistré/.test(document.getElementById('sync').textContent), null, { timeout: 8000 });
+    try {
+        const { ctx, page } = await ouvrir();
+        v('B. la page s\'ouvre : 38 articles, « 0 MAD », un bouton 🧩 Mes applis (lanceur)', /0 article/.test(await txt(page, '#sub')) && (await page.$$('.it')).length === 38
+          && /^0 MAD/.test(await txt(page, '#tot')) && !!(await page.$('[data-lanceur]')) && await page.evaluate(() => !!window.Lanceur));
+        await page.click('.opt[data-k="mid"]');
+        await page.waitForTimeout(400);
+        v('  → canapé « Moyen » : total 10 000 MAD, la carte passe à l\'article 2', /^10 000 MAD/.test(await txt(page, '#tot')) && /Article 2 sur 38/.test(await txt(page, '#stepTxt')), await txt(page, '#tot'));
+        await attendreEnregistre(page);
+        v('  → « ✓ enregistré » : écrit sur le serveur', JSON.parse(fs.readFileSync(DATA, 'utf8')).ch['0'].k === 'mid');
+        const { ctx: ctx2, page: p2 } = await ouvrir();
+        v('  → un AUTRE navigateur (PC / téléphone) retrouve le même choix : 10 000 MAD', /^10 000 MAD/.test(await txt(p2, '#tot')), await txt(p2, '#tot'));
+        await ctx2.close();
+        //  acheté
+        await page.click('.it[data-id="0"]');
+        await page.fill('#pyV', '9500'); await page.fill('#pyS', 'Kitea'); await page.click('#pyBtn');
+        await page.waitForTimeout(200);
+        v('  → acheté 9 500 chez Kitea : il remplace l\'estimation (total 9 500), « ✓ Acheté » sur la carte et « Payé » dans la liste, reste à payer 0',
+          /^9 500 MAD/.test(await txt(page, '#tot')) && /✓ Acheté 9 500 MAD chez Kitea/.test(await txt(page, '#payeOk')) && /Payé 9 500 MAD · Kitea/.test(await txt(page, '.it[data-id="0"]'))
+          && /reste à payer 0 MAD/.test(await txt(page, '#verd')), await txt(page, '#verd'));
+        v('  → reste à choisir : 37 articles, total final entre … et …', /Reste à choisir : 37 articles → total final entre \d[\d ]* MAD et \d[\d ]* MAD/.test(await txt(page, '#reste')), await txt(page, '#reste'));
+        //  article ajouté
+        await page.selectOption('#adR', 'Salon'); await page.fill('#adN', 'Lampadaire arc'); await page.fill('#adLo', '900'); await page.fill('#adHi', '1500'); await page.click('#addForm button');
+        await page.waitForTimeout(200);
+        const ordre = await page.$$eval('.grp, .it', els => els.map(e => e.classList.contains('grp') ? '#' + e.firstElementChild.textContent : e.querySelector('.n').textContent));
+        const iL = ordre.indexOf('Lampadaire arc'), iC = ordre.indexOf('#Cuisine');
+        v('  → « Lampadaire arc » ajouté : rangé dans le Salon (avant la Cuisine), ouvert sur la carte, avec « Supprimer »', iL > 0 && iL < iC && /Lampadaire arc/.test(await txt(page, '#q')) && await page.isVisible('#del'), ordre.slice(0, 14));
+        await page.click('.opt[data-k="hi"]'); await page.waitForTimeout(400);
+        //  plafond et pistes d'économie
+        await page.click('.it[data-id="5"]'); await page.click('.opt[data-k="hi"]'); await page.waitForTimeout(400);    // TV 55 : 7 000
+        await page.click('.it[data-id="17"]'); await page.click('.opt[data-k="hi"]'); await page.waitForTimeout(400);   // matelas : à ne pas sacrifier
+        await page.fill('#capIn', '15000'); await page.dispatchEvent('#capIn', 'change'); await page.waitForTimeout(200);
+        const eco = await txt(page, '#eco');
+        v('  → plafond 15 000 : dépassé, « Pour rentrer dans le budget » propose TV et lampadaire (jamais le matelas « à ne pas sacrifier » ni le canapé acheté)',
+          /au-dessus/.test(await txt(page, '#verd')) && /Pour rentrer dans le budget/.test(eco) && /TV 55/.test(eco) && /Lampadaire arc/.test(eco) && !/Matelas/.test(eco) && !/Canapé/.test(eco), eco);
+        const avant = await page.evaluate(() => window.__studio.totals().t);
+        await page.click('#eco [data-bas="5"]'); await page.waitForTimeout(200);
+        v('  → « −2 000 MAD » sur la TV : passée en bas, le total baisse de 2 000', (await page.evaluate(() => window.__studio.totals().t)) === avant - 2000);
+        await attendreEnregistre(page);
+        //  conflit : un autre appareil écrit entre-temps
+        const srv = await (await fetch(API)).json();
+        await poster({ base: srv.version, etat: { ...srv.etat, plafond: 99000 } });
+        await page.click('.it[data-id="12"]'); await page.click('.opt[data-k="lo"]');
+        await page.waitForFunction(() => /autre appareil/.test(document.getElementById('sync').textContent), null, { timeout: 8000 });
+        v('  → un autre appareil a écrit entre-temps : la page le dit et recharge (plafond 99 000), rien n\'est écrasé', /autre appareil/.test(await txt(page, '#sync')) && (await page.inputValue('#capIn')) === '99000'
+          && JSON.parse(fs.readFileSync(DATA, 'utf8')).plafond === 99000, await txt(page, '#sync'));
+        //  export
+        const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
+        const csv = fs.readFileSync(await dl.path(), 'utf8');
+        v('  → « Exporter (Excel) » : un CSV (séparateur ;) avec les articles, le payé et le total', /^﻿"Pièce";"Article"/.test(csv) && /"Canapé d'angle";"Moyen";"10000";"9500";"Kitea"/.test(csv) && /"Total"/.test(csv), csv.slice(0, 300));
+        await ctx.close();
+        //  téléphone
+        const { ctx: ctx3, page: p3 } = await ouvrir({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+        const large = await p3.evaluate(() => document.documentElement.scrollWidth);
+        v('  → téléphone (390 px) : aucun défilement horizontal ; les choix du serveur sont là', large <= 391 && /MAD/.test(await txt(p3, '#tot')), large);
+        await ctx3.close();
+        v('C. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
+    } catch (e) { v('B. page : sans exception', false, String(e && e.stack || e)); }
+    await browser.close();
+}
+php.kill();
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(ko === 0 ? '  ✅ TOUT PASSE — 0 contrôle(s) en échec' : `  ❌ ÉCHEC — ${ko} contrôle(s) en échec`);
+process.exit(ko === 0 ? 0 : 1);

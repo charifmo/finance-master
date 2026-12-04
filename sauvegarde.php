@@ -50,10 +50,19 @@ function sv_fichier_sante(): string {
     usort($c, fn($a, $b) => filemtime($b) <=> filemtime($a));
     return $c[0] ?? __DIR__ . '/sante/sante_data.json';
 }
+/** Le budget du studio (Mes applis, studio/studio_api.php) : un fichier, studio/ ou pending/ — le plus récent. */
+function sv_fichier_studio(): string {
+    if ($e = getenv('STUDIO_DATA_FILE')) return $e;
+    $c = array_values(array_filter([__DIR__ . '/studio/studio_data.json', __DIR__ . '/pending/studio_data.json'], 'is_file'));
+    usort($c, fn($a, $b) => filemtime($b) <=> filemtime($a));
+    return $c[0] ?? __DIR__ . '/studio/studio_data.json';
+}
 function sv_sources(): array {
+    $studio = sv_fichier_studio();
     return [
         'finance' => sv_lire('finance_state', getenv('FM_FINANCE_FICHIER') ?: __DIR__ . '/finance_data.json'),
         'sante'   => sv_lire('sante_state', sv_fichier_sante()),
+        'studio'  => is_file($studio) && trim((string)file_get_contents($studio)) !== '' ? [(string)file_get_contents($studio), 'fichier'] : [null, 'absent'],
     ];
 }
 /** Envoi Telegram (sendMessage / sendDocument). */
@@ -80,7 +89,7 @@ function sv_quotidienne(): array {
         $d = json_decode($t, true);
         if (!is_array($d)) return sv_ecrire_etat(['derniere' => ['ok' => false, 'quand' => date('c'), 'erreur' => "$nom : JSON illisible"]])['derniere'];
         $paquet[$nom] = $d;
-        $resume[] = $nom === 'finance' ? 'Finance (' . count((array)($d['comptes'] ?? [])) . ' comptes, ' . count((array)($d['donneesAnnuelles'] ?? [])) . ' années)' : 'Santé (' . count((array)($d['bilans'] ?? [])) . ' bilans)';
+        $resume[] = $nom === 'finance' ? 'Finance (' . count((array)($d['comptes'] ?? [])) . ' comptes, ' . count((array)($d['donneesAnnuelles'] ?? [])) . ' années)' : ($nom === 'studio' ? 'Studio (' . count((array)($d['ch'] ?? [])) . ' choix, ' . count((array)($d['paye'] ?? [])) . ' achats)' : 'Santé (' . count((array)($d['bilans'] ?? [])) . ' bilans)');
     }
     if (count($paquet) <= 2) return sv_ecrire_etat(['derniere' => ['ok' => false, 'quand' => date('c'), 'erreur' => 'aucune donnée à sauvegarder']])['derniere'];
     @mkdir($c['dossier'], 0700, true);
@@ -102,7 +111,7 @@ function sv_quotidienne(): array {
 function sv_surveillance(?int $maintenant = null): array {
     $c = sv_conf(); $maintenant = $maintenant ?? time(); $pb = [];
     foreach (sv_sources() as $nom => [$t, $src]) {
-        if ($nom === 'sante' && $t === null) continue;                 // Santé Master pas encore utilisé
+        if (($nom === 'sante' || $nom === 'studio') && $t === null) continue;   // appli pas encore utilisée
         if ($t === null || !is_array(json_decode($t, true))) $pb[$nom] = "les données de $nom ne se lisent plus ($src)";
     }
     $e = is_file(sv_etat_fichier()) ? (json_decode((string)file_get_contents(sv_etat_fichier()), true) ?: []) : [];

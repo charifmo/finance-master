@@ -55,10 +55,11 @@ const domaineFichier = (f) => {
     if (NOYAU.test(f)) return 'noyau';
     if (/\.md$/.test(f) || /^fix_version_\d+\.mjs$/.test(f) || /^migrations\//.test(f)) return 'doc';
     if (/^sante\//.test(f) || /test_sante/.test(f)) return 'sante';
+    if (/^studio\//.test(f) || /test_studio/.test(f)) return 'studio';   // Budget du studio (Mes applis) : sa seule suite (ci-dessous)
     if (/^(cfo_veille_|veille_|install_veille\.sh)/.test(f) || /test_veille/.test(f)) return 'veille';
     return 'finance';
 };
-const parDomaine = { finance: [], sante: [], veille: [], noyau: [], doc: [] };
+const parDomaine = { finance: [], sante: [], veille: [], noyau: [], doc: [], studio: [] };
 changes.forEach(f => parDomaine[domaineFichier(f)].push(f));
 const nbLignes = (f) => { const t = (base ? git(['diff', '--numstat', base, '--', f]) : '') || git(['diff', '--numstat', 'HEAD', '--', f]) || ''; return t.split('\n').filter(Boolean).reduce((a, l) => { const [x, y] = l.split('\t'); return a + (Number(x) || 0) + (Number(y) || 0); }, 0); };
 
@@ -158,6 +159,8 @@ else {
         if (n === 1) raisons.push(dom + ' : niveau 1 — ' + choisies.length + ' suite(s) sur ' + duDomaine.length + ' (fichiers et identifiants touchés' + (ids.length ? ' : ' + ids.slice(0, 6).join(', ') + (ids.length > 6 ? '…' : '') : '') + ' + socle)');
     }
     //  les suites communes : seulement si le noyau est touché (niveau 3) — jamais pour un changement d'un seul domaine
+    //  Budget du studio (studio/) : sa suite, et elle seule
+    if (parDomaine.studio.length) { const st_ = suites.filter(s => /test_studio\./.test(s.l)); st_.forEach(s => garder.add(s)); raisons.push('studio : ' + st_.length + ' suite (Budget du studio)'); }
 }
 const niveauAffiche = niveau || Math.max(...raisons.map(r => (r.match(/niveau (\d)/) || [0, /: moyen/.test(r) ? 2 : 1])[1]).map(Number), 1);
 fs.writeFileSync(fichier, suites.filter(s => garder.has(s)).map(s => s.l).join('\n') + (garder.size ? '\n' : ''));
