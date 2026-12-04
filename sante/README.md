@@ -448,6 +448,16 @@ Corrections :
   aucune appli tierce ne peut les lire ; l'inventaire le dira. L'export .zip, lui, contient tout. Le SDK « Samsung Health
   Data » (lecture directe) existe mais demande un partenariat Samsung pour être distribué.
 
+## v1.49.1 — Pont 2.3.3 : durée à la seconde, zones avec la FC au repos estimée
+
+Après la v1.49, la marche du 4/12 affichait 48:00 (Samsung : 45:44) et les zones restaient « % de la FC max » :
+- **Zones** : Samsung n'écrit pas la FC au repos dans Health Connect ; le journal n'a que l'**estimation** du Pont (`fc_repos_est`),
+  maintenant utilisée (médiane des 30 jours). Les zones sont aussi recalculées pour les séances **déjà reçues** (`sante_seance_zones`).
+- **Durée** : le Pont 2.3.3 compte le temps en mouvement **à la seconde** (entre deux mesures de vitesse à ≤ 30 s, si ≥ 1 km/h),
+  envoyé en `mouvement_hc_s` ; avant, une minute à moitié en marche comptait entière.
+- **Liste des séances et totaux de la semaine** : le temps d'entraînement (pauses retirées), comme Samsung, plus la durée totale.
+- **Courbe de cadence** lissée comme la cadence max (médiane sur 3 minutes).
+
 ## v1.49 — Pont 2.3.2 : la séance comme Samsung Health
 
 Comparaison de la marche du 4/12 (Samsung : 45:44, 5,2 km/h, 455 kcal, 4 571 pas, zones « Contrôle du poids ») avec l'appli :

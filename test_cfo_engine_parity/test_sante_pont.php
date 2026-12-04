@@ -194,6 +194,15 @@ try {
     v('  → cadence max 100 (un enregistrement de 2 min rangé dans une minute ne donne plus « 200 pas/min »)', ($Q['cadence_max'] ?? 0) === 100, $Q['cadence_max'] ?? null);
     v('  → zones comme Samsung Health (FC de réserve, repos 58 / max 176) : les 46 min à 100-101 bpm en « Contrôle du poids » (94-105), les minutes à l\'arrêt exclues',
       ($Q['fc_repos_ref'] ?? 0) === 58 && ($Q['fc_max_ref'] ?? 0) === 176 && ($Q['zones_s'] ?? []) === [0, 2760, 0, 0, 0], [$Q['fc_repos_ref'] ?? null, $Q['zones_s'] ?? null]);
+    //  v1.49.1 — le Pont 2.3.3 compte le temps en mouvement à la seconde : 45:44, comme Samsung (la courbe minute par minute donnait 46:00 / 48:00)
+    [$c, $j] = $post(['format' => 'fm_pont_1', 'version' => '2.3.3', 'jours' => [], 'seances' => [['id' => 'hc_4dec', 'date' => '2026-12-04', 'heure' => '07:49', 'nom' => 'Marche', 'duree_s' => 3960,
+        'distance_m' => 4010, 'kcal' => 455, 'kcal_type' => 'seance', 'pas' => 4596, 'pas_seance' => true, 'fc_pas_s' => 60, 'fc_courbe' => $fcv, 'vitesse_courbe' => $vit, 'pas_courbe' => $pc, 'mouvement_hc_s' => 2744]]]);
+    $Q = array_values(array_filter($lire()['seances'], fn($x) => $x['id'] === 'hc_4dec'))[0] ?? [];
+    v('  → Pont 2.3.3 : temps d\'entraînement 45:44 (2 744 s, compté à la seconde sur les mesures de vitesse), 5,3 km/h', $c === 200 && ($Q['duree_active_s'] ?? 0) === 2744 && ($Q['vitesse_kmh'] ?? 0) == 5.3, [$Q['duree_active_s'] ?? null, $Q['vitesse_kmh'] ?? null]);
+    //  Samsung n'écrit pas la FC au repos dans Health Connect : seule l'ESTIMATION du Pont est au journal → zones façon Samsung quand même
+    $Z = ['date' => '2026-12-04', 'fc_pas_s' => 60, 'fc_courbe' => [100, 100, 120, 80], 'vitesse_courbe' => [5, 5, 5, 0]];
+    sante_seance_zones($Z, ['journal' => ['2026-12-01' => ['samsung' => ['fc_repos_est' => 57]], '2026-12-02' => ['samsung' => ['fc_repos_est' => 58]], '2026-12-03' => ['samsung' => ['fc_repos_est' => 60]]]], 176);
+    v('  → zones avec la seule FC au repos ESTIMÉE (médiane 58) : 2 min « contrôle du poids », 1 min « aérobie », la minute à l\'arrêt exclue', ($Z['fc_repos_ref'] ?? 0) === 58 && ($Z['zones_s'] ?? []) === [0, 120, 60, 0, 0], $Z);
     //  une séance reçue AVANT la v1.45 (vitesse sur la durée totale, rien du GPS) est remise d'aplomb à la synchro suivante
     $E = $lire(); foreach ($E['seances'] as &$x) if ($x['id'] === 'hc_tel') { $x = array_diff_key($x, array_flip(['mesures_v', 'distance_gps_m', 'mouvement_gps_s', 'gps_vitesse_courbe', 'gps_par_km', 'alt_courbe', 'duree_active_s', 'duree_active_src', 'vitesse_courbe', 'vitesse_courbe_src', 'par_km', 'par_km_src', 'controles'])); $x['vitesse_kmh'] = 5.2; } unset($x);
     file_put_contents($data, json_encode($E));
