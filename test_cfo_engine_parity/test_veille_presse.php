@@ -435,6 +435,25 @@ v('  → au circuit des annonces : les 2 terrains (la villa écartée), celui du
 v('  → une page sans annonce reconnue : « vide » (dit) ; la sonde montre alors ses liens les plus fréquents (/fr/a ×…)',
   cfo_vp_bilan($port[0], ['http' => 200, 'corps' => '<html><body><div>rien</div></body></html>', 'erreur' => ''], $cfg)['statut'] === 'vide'
   && (cfo_vp_chemins_frequents($pageM, $port[0]['url'])['/fr/a'] ?? 0) === 6, $j(cfo_vp_chemins_frequents($pageM, $port[0]['url'])));
+/* ── 5d. v37.177 : les AUTRES portails (Sarouty, Agenz, Marocannonces) — motif des annonces deviné, données Next.js, liens « terrain » ── */
+$carteA = fn($id, $t, $p) => '<div class="card"><a href="/annonce/terrain-a-vendre-marrakech-' . $id . '.html"><h3>' . $t . '</h3></a><b>' . $p . '</b> 600 m² Targa</div>';
+$pageA = '<html><body><nav><a href="/categorie/12/terrains.html">Terrains</a><a href="tel:0612345678">appel</a><a href="/img/1234567.jpg">i</a></nav>'
+  . $carteA(1234567, 'Terrain résidentiel de 600 m²', '1 500 000 DH') . $carteA(2345678, 'Terrain titré route Ourika', '900 000 DH') . $carteA(3456789, 'Lot de villa Targa', '2 100 000 DH') . '</body></html>';
+$motA = cfo_vp_motif_auto($pageA, 'https://www.marocannonces.com/categorie/12/terrains.html');
+$luA = cfo_vp_lire_portail($pageA, ['url' => 'https://www.marocannonces.com/categorie/12/terrains.html', 'portail' => 'auto:marocannonces.com', 'domaine' => 'marocannonces.com'], $cfg);
+v('v37.177 : un portail SANS motif connu — le motif deviné (le chemin aux numéros les plus nombreux : /annonce/…-<n°>), images et téléphone ignorés ; 3 annonces, chacune avec son prix',
+  $motA !== null && str_contains($motA, 'marocannonces\.com/annonce') && count($luA) === 3 && $luA[1]['titre'] === 'Terrain titré route Ourika'
+  && str_contains($luA[1]['extrait'], '900 000 DH') && !str_contains($luA[1]['extrait'], '1 500 000') && $luA[0]['url'] === 'https://www.marocannonces.com/annonce/terrain-a-vendre-marrakech-1234567.html', $j([$motA, $luA]));
+v('  → moins de 3 numéros différents : pas de motif (une page d\'accueil ne passe pas pour une liste)', cfo_vp_motif_auto('<a href="/annonce/x-1234567">a</a><a href="/annonce/x-1234567?p=2">b</a>', 'https://agenz.ma/') === null);
+$nx = ['props' => ['pageProps' => ['listings' => [['title' => 'Terrain villa route de l\'Ourika', 'price' => ['value' => 900000, 'currency' => 'MAD'], 'share_url' => 'https://www.sarouty.ma/fr/annonce/terrain-111.html', 'area' => ['value' => 700], 'location' => ['full_name' => 'Ourika, Marrakech']],
+                                                 ['title' => 'Terrain titré à Tamansourt', 'price' => 450000, 'url' => '/fr/annonce/terrain-222.html']]]]];
+$luN = cfo_vp_lire_portail('<html><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">' . json_encode($nx) . '</script></body></html>', ['url' => 'https://www.sarouty.ma/acheter/terrains-a-vendre', 'portail' => 'auto:sarouty.ma'], $cfg);
+v('  → page Next.js (Sarouty) : les annonces lues dans __NEXT_DATA__ (titre, prix, surface, lieu ; adresse rendue absolue), dans l\'ordre de la page',
+  count($luN) === 2 && $luN[0]['titre'] === 'Terrain villa route de l\'Ourika' && $luN[0]['extrait'] === '900 000 DH · 700 m² · Ourika, Marrakech' && $luN[1]['url'] === 'https://www.sarouty.ma/fr/annonce/terrain-222.html', $j($luN));
+$lt = cfo_vp_liens_terrains('<html><a href="/acheter/terrains-a-vendre">Terrains</a><a href="/louer/terrains-a-louer">Terrains</a><a href="/acheter/marrakech/terrains-a-vendre">Terrains à Marrakech</a>'
+  . '<a href="/fr/a/1234567/terrain">une annonce</a><a href="https://autre.ma/terrains">ailleurs</a><a href="/acheter/appartements">Appartements</a></html>', 'https://www.sarouty.ma/');
+v('  → la sonde : sur une page d\'accueil, les listes « terrain » du site (Marrakech d\'abord ; ni location, ni annonce seule, ni autre site)',
+  $lt === ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'https://www.sarouty.ma/acheter/terrains-a-vendre'], $j($lt));
 v('  → Bing (web) interrogé SANS « cc=MA » (la sonde : 0 résultat avec, 10 sans)', !array_filter($R, fn($r) => $r['canal'] === 'bing_web' && str_contains($r['url'], 'cc=MA')));
 v('  → annonces : Avito, Mubawab, Sarouty, Yakeey, Agenz, Marocannonces', str_starts_with($ann[0]['q'] ?? '', '(site:avito.ma OR site:mubawab.ma OR site:sarouty.ma OR site:yakeey.com OR site:agenz.ma OR site:marocannonces.com) '), $ann[0]['q'] ?? '');
 $nat = array_values(array_filter($R, fn($r) => $r['libelle'] === 'presse nationale'));
