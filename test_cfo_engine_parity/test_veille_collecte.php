@@ -40,10 +40,9 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
     /* ── 1. La Recherche Éclair enregistre ses requêtes (et leurs jumelles Brave) ── */
     $rv = vc_revue($pdo, $lieux, $sujets, $R, [], $cfg, $T0);
     $nReq = (int)$pdo->query('SELECT COUNT(*) FROM veille_requetes')->fetchColumn();
-    $nBrave = count(array_unique(array_filter(array_map(fn($r) => ($b = vc_requete_brave($r)) ? $b['langue'] . '|' . $b['q'] : null, $R))));
-    $sansWhen = !array_filter($pdo->query('SELECT req FROM veille_requetes')->fetchAll(PDO::FETCH_COLUMN), fn($q) => (json_decode($q, true)['type'] ?? '') === 'brave' && str_contains(json_decode($q, true)['q'], 'when:'));
-    v('1. la Recherche Éclair enregistre SES ' . count($R) . ' requêtes pour le bien (+ ' . $nBrave . ' jumelles Brave, sans « when: ») — rien à écrire à la main',
-      $nReq === count($R) + $nBrave && $rv['etat']['requetes'] === $nReq && $sansWhen && $rv['corpus'] === [], $j([$nReq, count($R), $nBrave, $rv['etat']]));
+    $nJum = (int)$pdo->query("SELECT COUNT(*) FROM veille_requetes WHERE req LIKE '%\"type\":\"brave\"%'")->fetchColumn();
+    v('1. la Recherche Éclair enregistre SES ' . count($R) . ' requêtes pour le bien — v37.182 : plus de « jumelles » Brave (14 par bien, rejouées chaque jour) — rien à écrire à la main',
+      $nReq === count($R) && $nJum === 0 && $rv['etat']['requetes'] === $nReq && $rv['corpus'] === [], $j([$nReq, count($R), $nJum, $rv['etat']]));
     vc_revue($pdo, $lieux, $sujets, $R, [], $cfg, $T0 + 60);
     v('  → refaite : aucune requête en double', (int)$pdo->query('SELECT COUNT(*) FROM veille_requetes')->fetchColumn() === $nReq);
 
@@ -130,30 +129,57 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
     $pdo->exec("DELETE FROM veille_hits WHERE article_id IN (SELECT id FROM veille_articles WHERE url = 'https://news.google.com/rss/articles/XYZ?oc=5')");
     $pdo->exec("DELETE FROM veille_articles WHERE url = 'https://news.google.com/rss/articles/XYZ?oc=5'");
 
-    /* ── 6. Le lendemain : les requêtes reviennent (sauf celle en pause), Brave avec une clé, dans son plafond ── */
+    /* ── 6. Le lendemain : les requêtes reviennent (sauf celle en pause) ; v37.182 : les requêtes Brave tous les 3 jours, dans le plafond ── */
     //  (les deux biens — Ouahat Sidi Brahim et Tamansourt — sont collectés ; la requête en pause attend)
     $tot = (int)$pdo->query('SELECT COUNT(*) FROM veille_requetes')->fetchColumn();
-    $nBrave = (int)$pdo->query("SELECT COUNT(*) FROM veille_requetes WHERE req LIKE '%\"type\":\"brave\"%'")->fetchColumn();
+    $nJum = (int)$pdo->query("SELECT COUNT(*) FROM veille_requetes WHERE req LIKE '%\"type\":\"brave\"%'")->fetchColumn();
     $p3 = vc_planifier($pdo, true, $T0 + 86400 + 3600);
-    v('6. le lendemain avec une clé Brave : toutes les requêtes des deux biens (' . ($tot - 1) . ', dont ' . $nBrave . ' Brave) — sauf celle en pause',
-      $p3 === $tot - 1 && $nBrave > 0, $j([$p3, $tot, $nBrave]));
-    $pdo->exec("UPDATE veille_jobs SET statut = 'fait' WHERE statut = 'attente' AND requete_id IN (SELECT id FROM veille_requetes WHERE req NOT LIKE '%\"type\":\"brave\"%')");
+    v('6. le lendemain : toutes les requêtes des deux biens (' . ($tot - 1) . ') — sauf celle en pause ; aucune jumelle Brave', $p3 === $tot - 1 && $nJum === 0, $j([$p3, $tot, $nJum]));
+    $pdo->exec("UPDATE veille_jobs SET statut = 'fait' WHERE statut = 'attente'");
+    //  4 requêtes web Brave (réseaux, forums, annonces…) mémorisées par une revue avec Brave
+    $RB = array_merge($R, array_map(fn($k) => ['type' => 'moteur', 'canal' => 'brave_web', 'nom' => 'Brave Search', 'libelle' => 'web ' . $k, 'q' => '(site:x' . $k . '.ma) "Ouahat Sidi Brahim"',
+        'langue' => '*', 'specifique' => true, 'format' => 'brave_json', 'url' => 'https://api.search.brave.com/res/v1/web/search?count=20&q=' . $k], range(1, 4)));
+    $idsB = array_slice(vc_memoriser($pdo, $bien, $lieux, $sujets, $RB, $T0 + 86400 + 3700), -4);
+    $parJour = [];
+    foreach ([2, 3, 4] as $d) {
+        vc_planifier($pdo, true, $T0 + $d * 86400 + 3600);
+        $parJour[] = (int)$pdo->query("SELECT COUNT(*) FROM veille_jobs WHERE statut = 'attente' AND requete_id IN (" . implode(',', $idsB) . ")")->fetchColumn();
+        $pdo->exec("UPDATE veille_jobs SET statut = 'fait' WHERE statut = 'attente'");
+    }
+    v('  → v37.182 : une requête Brave (payante) est rejouée tous les 3 JOURS — en 3 jours, chacune des 4 une seule fois (étalées)', array_sum($parJour) === 4 && max($parJour) < 4, $j($parJour));
+    $pdo->exec("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE requete_id IN (" . implode(',', $idsB) . ")");
+    $pdo->exec("DELETE FROM veille_budget");
     $appels = [];
-    $braveFaux = function (string $q, string $lg, array $brave) use (&$appels) {
-        $appels[] = [$q, $lg, $brave['cle']];
-        return ['http' => 200, 'erreur' => '', 'corps' => json_encode(['web' => ['results' => [
-            ['title' => 'Plan de mobilité du Grand Marrakech : les axes prioritaires', 'url' => 'https://ledesk.ma/encontinu/plan-mobilite-grand-marrakech/', 'description' => 'Le plan…', 'page_age' => '2026-11-05T10:00:00'],
-            ['title' => 'Sans date', 'url' => 'https://exemple-brave.ma/x', 'description' => '']]]])];
+    $fauxB = function (array $reqs, int $delai, int $budget) use (&$appels) {
+        $out = [];
+        foreach ($reqs as $i => $r) { $appels[] = $r['format'] ?? '';
+            $out[$i] = ['http' => 200, 'erreur' => '', 'corps' => json_encode(['web' => ['results' => [
+                ['title' => 'Plan de mobilité du Grand Marrakech : les axes prioritaires', 'url' => 'https://ledesk.ma/encontinu/plan-mobilite-grand-marrakech/', 'description' => 'Le plan…', 'page_age' => '2026-11-05T10:00:00'],
+                ['title' => 'Sans date', 'url' => 'https://exemple-brave.ma/x', 'description' => '']]]])]; }
+        return $out;
     };
-    $b2 = vc_collecter($pdo, $cfg, ['lot' => 200, 'maintenant' => $T0 + 86400 + 4000, 'telecharger' => $faux, 'brave' => ['cle' => 'CLE-TEST', 'max_mois' => 2, 'quota_jour' => 99], 'brave_http' => $braveFaux]);
+    $braveT = ['cle' => 'CLE-TEST', 'max_mois' => 2, 'quota_jour' => 99];
+    $b2 = vc_collecter($pdo, $cfg, ['lot' => 2, 'maintenant' => $T0 + 86400 + 4000, 'telecharger' => $fauxB, 'brave' => $braveT]);
+    $b3 = vc_collecter($pdo, $cfg, ['lot' => 2, 'maintenant' => $T0 + 86400 + 4100, 'telecharger' => $fauxB, 'brave' => $braveT]);
     $desk = $pdo->query("SELECT ts FROM veille_articles WHERE url = 'https://ledesk.ma/encontinu/plan-mobilite-grand-marrakech/'")->fetchColumn();
     $sansDate = $pdo->query("SELECT ts FROM veille_articles WHERE url = 'https://exemple-brave.ma/x'")->fetchColumn();
     $budget = (int)$pdo->query("SELECT appels FROM veille_budget WHERE mois = '" . gmdate('Y-m', $T0 + 86400) . "'")->fetchColumn();
-    v('  → Brave (plafond 2 appels / mois) : 2 appels seulement, la clé envoyée en en-tête, le reste attend le mois suivant ; l\'article du Desk daté par Brave (page_age), l\'autre SANS date inventée',
-      count($appels) === 2 && $appels[0][2] === 'CLE-TEST' && $b2['brave_appels'] === 2 && $budget === 2 && ($b2['statuts']['budget'] ?? 0) === $nBrave - 2
-      && (int)$desk === strtotime('2026-11-05T10:00:00') && $sansDate === null, $j([$b2, $budget, $desk, $sansDate, count($appels)]));
+    v('  → Brave (plafond 2 appels / mois) : 2 appels seulement, puis le plafond ; l\'article du Desk daté par Brave (page_age), l\'autre SANS date inventée',
+      count($appels) === 2 && $b2['brave_appels'] === 2 && $b3['brave_appels'] === 0 && $b3['taches'] === 0 && $budget === 2
+      && (int)$desk === strtotime('2026-11-05T10:00:00') && $sansDate === null, $j([$b2, $b3, $budget, $desk, $sansDate, count($appels)]));
     $attente = (int)$pdo->query("SELECT COUNT(*) FROM veille_jobs WHERE statut = 'attente'")->fetchColumn();
-    v('  → les Brave hors plafond restent EN ATTENTE (pas perdues, pas appelées)', $attente === $nBrave - 2, (string)$attente);
+    v('  → les Brave hors plafond restent EN ATTENTE (pas perdues, pas appelées)', $attente === 2, (string)$attente);
+    //  v37.182 — la revue suivante (moins de 24 h) ne relance pas une requête Brave déjà lue ; au-delà, si
+    $rec = vc_brave_recents($pdo, $RB, $T0 + 86400 + 8000); $rec2 = vc_brave_recents($pdo, $RB, $T0 + 3 * 86400);
+    v('  → v37.182 : à la revue, les 2 requêtes Brave lues il y a moins de 24 h ne repartent pas (leurs articles sont au corpus) ; 2 jours plus tard, si',
+      count($rec) === 2 && $rec2 === [], $j([array_keys($rec), $rec2]));
+    //  v37.182 — une revue sans une ancienne requête du bien (autre version) la désactive ; une revue qui la reprend la réactive
+    vc_memoriser($pdo, $bien, $lieux, $sujets, $R, $T0 + 86400 + 9000);
+    $act = (int)$pdo->query('SELECT COUNT(*) FROM veille_requetes WHERE actif = 1 AND id IN (' . implode(',', $idsB) . ')')->fetchColumn();
+    vc_memoriser($pdo, $bien, $lieux, $sujets, $RB, $T0 + 86400 + 9100);
+    $act2 = (int)$pdo->query('SELECT COUNT(*) FROM veille_requetes WHERE actif = 1 AND id IN (' . implode(',', $idsB) . ')')->fetchColumn();
+    $corpus = count(vc_articles_bien($pdo, $bien, $T0 + 86400 + 9200));
+    v('  → v37.182 : les requêtes qu\'une revue n\'utilise plus ne sont plus rejouées (4 → 0 actives), reprises → réactivées ; le corpus du bien reste', $act === 0 && $act2 === 4 && $corpus >= 3, $j([$act, $act2, $corpus]));
 
     /* ── 7b. v37.137 : le plafond se réserve d'un bloc, en entiers (SQLite comparait un calcul à du texte : toujours « vrai ») ── */
     $pdo->exec('DELETE FROM veille_budget');
@@ -181,15 +207,16 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
     $reqW = ['type' => 'moteur', 'canal' => 'brave_web', 'nom' => 'Brave Search', 'libelle' => 'réseaux sociaux', 'q' => '(site:facebook.com) "Ouahat Sidi Brahim"', 'langue' => '*',
              'specifique' => true, 'format' => 'brave_json', 'url' => 'https://api.search.brave.com/res/v1/web/search?count=20&q=x'];
     $idsW = vc_memoriser($pdo, vc_cle_bien($lieux), $lieux, $sujets, [$reqW], $T0 + 3 * 86400);
+    $Tw = $T0 + 3 * 86400; while ((intdiv($Tw, 86400) + (int)$idsW[0]) % VC_JOURS_BRAVE !== 0) $Tw += 86400;   // v37.182 : son jour (tous les 3 jours)
     $pdo->exec('DELETE FROM veille_budget'); $pdo->exec("UPDATE veille_jobs SET statut = 'fait' WHERE statut = 'attente'");
-    $sansCle = vc_planifier($pdo, false, $T0 + 3 * 86400 + 60);
+    $sansCle = vc_planifier($pdo, false, $Tw + 60);
     $jw = (int)$pdo->query('SELECT COUNT(*) FROM veille_jobs WHERE requete_id = ' . (int)$idsW[0])->fetchColumn();
-    $avecCle = vc_planifier($pdo, true, $T0 + 3 * 86400 + 120);
+    $avecCle = vc_planifier($pdo, true, $Tw + 120);
     $pdo->exec("UPDATE veille_jobs SET statut = 'fait' WHERE statut = 'attente' AND requete_id <> " . (int)$idsW[0]);
     $vusW = [];
     $fauxW = function (array $reqs, int $d, int $b) use (&$vusW) { $o = []; foreach ($reqs as $i => $r) { $vusW[] = $r['format'] ?? '';
         $o[$i] = ['http' => 200, 'erreur' => '', 'corps' => json_encode(['web' => ['results' => [['title' => 'Ouahat Sidi Brahim : réunion des ayants droit', 'url' => 'https://www.facebook.com/groups/ouahat/posts/88', 'description' => 'RN9']]]])]; } return $o; };
-    $bw = vc_collecter($pdo, $cfg, ['lot' => 10, 'maintenant' => $T0 + 3 * 86400 + 200, 'telecharger' => $fauxW, 'brave' => ['cle' => 'K', 'max_mois' => 10]]);
+    $bw = vc_collecter($pdo, $cfg, ['lot' => 10, 'maintenant' => $Tw + 200, 'telecharger' => $fauxW, 'brave' => ['cle' => 'K', 'max_mois' => 10]]);
     $fb = (int)$pdo->query("SELECT COUNT(*) FROM veille_articles WHERE url = 'https://www.facebook.com/groups/ouahat/posts/88'")->fetchColumn();
     v('  → la requête « réseaux sociaux » de Brave : pas planifiée sans clé ; avec clé, rejouée, comptée dans le plafond (1 appel), le post Facebook rangé',
       $jw === 0 && $avecCle >= 1 && $vusW === ['brave_json'] && $bw['brave_appels'] === 1 && (int)$pdo->query('SELECT appels FROM veille_budget')->fetchColumn() === 1 && $fb === 1,
@@ -198,11 +225,11 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
     //  v37.174 : Brave répond 429 (trop vite pour 1 requête / s) → la tâche revient en attente, la requête n'est PAS mise en pause 24 h
     $pdo->exec("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE requete_id = " . (int)$idsW[0]);
     $f429 = function (array $reqs, int $d, int $b) { $o = []; foreach ($reqs as $i => $r) $o[$i] = ['http' => 429, 'erreur' => 'HTTP 429', 'corps' => '']; return $o; };
-    $b429 = vc_collecter($pdo, $cfg, ['lot' => 10, 'maintenant' => $T0 + 3 * 86400 + 400, 'telecharger' => $f429, 'brave' => ['cle' => 'K', 'max_mois' => 10, 'quota_jour' => 10], 'brave_pause_s' => 0]);
+    $b429 = vc_collecter($pdo, $cfg, ['lot' => 10, 'maintenant' => $Tw + 400, 'telecharger' => $f429, 'brave' => ['cle' => 'K', 'max_mois' => 10, 'quota_jour' => 10], 'brave_pause_s' => 0]);
     $st429 = $pdo->query('SELECT statut FROM veille_jobs WHERE requete_id = ' . (int)$idsW[0])->fetchColumn();
     $pause429 = (int)$pdo->query('SELECT pause_jusqu FROM veille_requetes WHERE id = ' . (int)$idsW[0])->fetchColumn();
     v('  → Brave « 429 trop de requêtes » : la tâche revient EN ATTENTE (passage suivant), pas de pause de 24 h',
-      $st429 === 'attente' && $pause429 <= $T0 + 3 * 86400 + 400 && ($b429['statuts']['debit'] ?? 0) === 1, $j([$st429, $pause429, $b429]));
+      $st429 === 'attente' && $pause429 <= $Tw + 400 && ($b429['statuts']['debit'] ?? 0) === 1, $j([$st429, $pause429, $b429]));
     $pdo->exec("UPDATE veille_jobs SET statut = 'fait' WHERE requete_id = " . (int)$idsW[0]);
     $pdo->exec("DELETE FROM veille_budget"); $pdo->exec("INSERT INTO veille_budget (mois, appels) VALUES ('" . gmdate('Y-m', $T0 + 86400) . "', 2)");
 
