@@ -415,7 +415,7 @@ $ann = array_values(array_filter($web, fn($r) => $r['groupe'] === 'annonces'));
 /* ── 5c. v37.175 : la liste des terrains de Mubawab, lue DIRECTEMENT (la sonde du serveur : HTTP 200, des prix ; aucun moteur ne la rend) ── */
 $port = array_values(array_filter($R, fn($r) => $r['canal'] === 'portail'));
 v('v37.175 : une requête « liste des terrains » Mubawab (page, format portail, groupe annonces), sans exiger le lieu',
-  count($port) === 2 && $port[1]["portail"] === "agenz" && $port[0]["url"] === "https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre" && $port[0]['type'] === 'page' && $port[0]['format'] === 'portail'
+  count($port) === 4 && $port[1]["portail"] === "agenz" && $port[3]["media"] === "Marocannonces (fermes et terrains agricoles)" && $port[0]["url"] === "https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre" && $port[0]['type'] === 'page' && $port[0]['format'] === 'portail'
   && $port[0]['groupe'] === 'annonces' && !$port[0]['specifique'] && $port[0]['domaine'] === 'mubawab.ma', $j($port));
 $carteM = fn($id, $titre, $prix, $lieu, $surf) => '<li class="listingBox w100" linkref="https://www.mubawab.ma/fr/a/' . $id . '/terrain-x?ref=liste">'
   . '<div class="photoBox"><a href="/fr/a/' . $id . '/terrain-x"><img src="x.jpg"></a></div><div class="contentBox"><span class="priceTag">' . $prix . '</span>'
@@ -455,15 +455,32 @@ $lt = cfo_vp_liens_terrains('<html><a href="/acheter/terrains-a-vendre">Terrains
 v('  → la sonde : sur une page d\'accueil, les listes « terrain » du site (Marrakech d\'abord ; ni location, ni annonce seule, ni autre site)',
   $lt === ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'https://www.sarouty.ma/acheter/terrains-a-vendre'], $j($lt));
 /* ── 5e. v37.178 : ce que la sonde du serveur a montré — Agenz (titres « Voir l'annonce 1 / 2 Déjà Vu… »), liste nationale, Sarouty (nouveau routeur Next.js) ── */
-$carteZ = fn($id, $ville, $prix) => '<article><a href="/fr/annonces/terrain-' . $id . '" aria-label="Voir l\'annonce"><div>Voir l\'annonce</div><span>1 / 2</span><span>Déjà Vu</span><span>Vérifié par agenz</span><b>' . $prix . '</b></a>'
-  . '<a href="/fr/annonces/terrain-' . $id . '"><h3>Terrain ' . $id . ' m² à ' . $ville . '</h3></a><p>' . $ville . ' · titre foncier</p></article>';
+$carteZ = fn($id, $ville, $prix) => '<article><a href="/fr/annonces/immo-x/vente-terrains/q/' . $id . '" aria-label="Voir l\'annonce"><div>Voir l\'annonce</div><span>1 / 2</span><span>Déjà Vu</span><span>Vérifié par agenz</span><b>' . $prix . '</b></a>'
+  . '<a href="/fr/annonces/immo-x/vente-terrains/q/' . $id . '"><h3>Terrain ' . $id . ' m² à ' . $ville . '</h3></a><p>' . $ville . ' · titre foncier</p></article>';
 $pageZ = '<html><body>' . $carteZ(10001, 'Marrakech, Targa', '1 400 000 DH') . $carteZ(10002, 'Casablanca, Anfa', '18 750 000 DH') . $carteZ(10003, 'Marrakech, Route d\'Amizmiz', '900 000 DH') . '</body></html>';
-$reqZ = ['url' => 'https://agenz.ma/fr/acheter/vente-terrains', 'portail' => 'agenz', 'domaine' => 'agenz.ma'];
-$luZ = cfo_vp_lire_portail($pageZ, $reqZ, $cfg);
+$cfgZ = $cfg; $cfgZ['portails'] = [['id' => 'agenz_maroc', 'domaine' => 'agenz.ma', 'url' => 'https://agenz.ma/fr/acheter/vente-terrains', 'exige' => 'marrakech|مراكش']];
+$luZ = cfo_vp_lire_portail($pageZ, ['url' => 'https://agenz.ma/fr/acheter/vente-terrains', 'portail' => 'agenz_maroc', 'domaine' => 'agenz.ma'], $cfgZ);
 v('v37.178 : Agenz — le titre de la carte (h3), sans « Voir l\'annonce 1 / 2 Déjà Vu Vérifié par agenz » ; le prix dans l\'extrait ; liste nationale : seules les cartes de Marrakech (« exige »)',
   count($luZ) === 2 && $luZ[0]['titre'] === 'Terrain 10001 m² à Marrakech, Targa' && str_contains($luZ[0]['extrait'], '1 400 000 DH') && !str_contains($luZ[0]['titre'], 'Voir')
-  && $luZ[1]['url'] === 'https://agenz.ma/fr/annonces/terrain-10003', $j($luZ));
+  && $luZ[1]['url'] === 'https://agenz.ma/fr/annonces/immo-x/vente-terrains/q/10003', $j($luZ));
 v('  → un titre fait de vitrine seulement est nettoyé (« Voir l\'annonce 1 / 1 Déjà Vu Vérifié par agenz 1 400 000 DH » → vide)', cfo_vp_titre_carte('Voir l\'annonce 1 / 1 Déjà Vu Vérifié par agenz 1 400 000 DH') === '');
+/* v37.179 : la vraie page Agenz de Marrakech (sonde : titres « ProjectImages », extraits vides) et Marocannonces (dates dans le titre) */
+$carteG = fn($id, $q, $prix) => '<div><a href="/fr/annonces/immo-marrakech/vente-terrains/' . $q . '/' . $id . '"><img alt="ProjectImages" src="x.jpg"><span>Voir l\'annonce</span><span>1 / 1</span><span>Déjà Vu</span></a><span>' . $prix . '</span></div>';
+$pageG = '<html><body>' . $carteG(85799, 'route-de-casablanca', 'Agence partenaire 2 400 000 DH') . $carteG(380229, 'amelkis', '') . $carteG(753526, 'amelkis', '') . '</body></html>';
+$luG = cfo_vp_lire_portail($pageG, ['url' => 'https://agenz.ma/fr/acheter/immo-marrakech/vente-terrains', 'portail' => 'agenz', 'domaine' => 'agenz.ma'], $cfg);
+v('v37.179 : Agenz (Marrakech) — « ProjectImages » n\'est pas un titre : le titre vient de l\'adresse (ville, rubrique, quartier) ; le prix dans l\'extrait, Marrakech ajoutée',
+  count($luG) === 3 && $luG[0]['titre'] === 'Marrakech · Vente terrains · Route de casablanca' && str_contains($luG[0]['extrait'], '2 400 000 DH') && $luG[1]['titre'] === 'Marrakech · Vente terrains · Amelkis', $j($luG));
+v('  → Marocannonces : la date de parution retirée du titre (« Aujourd\'hui 15:44 », « 17 Nov 2026 17:36 »)',
+  cfo_vp_titre_carte('Terrain Casablanca / Franceville Aujourd\'hui 15:44') === 'Terrain Casablanca / Franceville' && cfo_vp_titre_carte('أرض للبيع Marrakech 17 Nov 2026 17:36') === 'أرض للبيع Marrakech');
+v('  → deux listes Marocannonces (même site) : chacune retrouve SA configuration (par son id)', (cfo_vp_portail($cfg, ['portail' => 'marocannonces_agricoles', 'domaine' => 'marocannonces.com'])['nom'] ?? '') === 'Marocannonces (fermes et terrains agricoles)');
+$ddgR = array_values(array_filter($R, fn($r) => ($r['format'] ?? '') === 'html_ddg'));
+v('v37.179 : DuckDuckGo SANS « site: » (sonde : 3 recherches lues, la 4e avec « site: » → page anti-robot) — « avito.ma » en mot, le filtre des sites gardé à part',
+  $ddgR && !array_filter($ddgR, fn($r) => str_contains($r['q'], 'site:') || str_contains($r['url'], 'site%3A')) && in_array('avito.ma', array_merge(...array_map(fn($r) => $r['filtre_sites'] ?? [], $ddgR)), true)
+  && array_filter($R, fn($r) => ($r['canal'] ?? '') === 'bing_web' && str_contains($r['q'], 'site:avito.ma')), $j(array_column($ddgR, 'q')));
+$pageD = '<html><body><div class="results">' . implode('', array_map(fn($u) => '<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=' . rawurlencode($u) . '">Terrain à vendre Marrakech ' . $u . '</a></div>',
+  ['https://www.avito.ma/fr/marrakech/terrains/x_123.htm', 'https://autre-site.com/terrain', 'https://www.facebook.com/groups/123456/posts/9', 'https://www.facebook.com/autre/posts/1'])) . '</div></body></html>';
+$luD = cfo_vp_lire_ddg($pageD, ['format' => 'html_ddg', 'filtre_sites' => ['avito.ma', 'facebook.com/groups/123456']], $cfg);
+v('  → les résultats d\'autres sites sont écartés (le « site: » appliqué à la lecture, chemin de groupe compris)', count($luD) === 2 && $luD[0]['domaine'] === 'avito.ma' && str_contains($luD[1]['url'], 'groups/123456'), $j($luD));
 $rsc = '0:["$","div",null,{}]' . "\n" . '1a:{"searchResult":{"listings":[{"property":{"title":"Terrain de 1200 m² à Marrakech","price":{"value":2400000},"share_url":"https://www.sarouty.ma/fr/annonce/terrain-555.html","size":{"value":1200},"location":{"full_name":"Tamansourt, Marrakech"}}}]}}' . "\n";
 $pageS = '<html><body><div>Terrains à vendre</div><script>self.__next_f.push([1,' . json_encode(substr($rsc, 0, 40)) . '])</script><script>self.__next_f.push([1,' . json_encode(substr($rsc, 40)) . '])</script></body></html>';
 $luS = cfo_vp_lire_portail($pageS, ['url' => 'https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'portail' => 'auto:sarouty.ma'], $cfg);
@@ -507,7 +524,7 @@ v('un résultat facebook.com/groups/123456/posts/9 → le groupe ; facebook.com/
   (cfo_vp_media($cfgG, 'www.facebook.com', '/groups/123456/posts/9')['nom'] ?? '') === 'Groupe Ouahat' && (cfo_vp_media($cfgG, 'm.facebook.com', '/autre')['nom'] ?? '') === 'Facebook (pages et groupes publics)'
   && (cfo_vp_media($cfgG, 'facebook.com', '/groups/1234567')['nom'] ?? '') === 'Facebook (pages et groupes publics)');
 //  DuckDuckGo (HTML)
-$reqD = $grp[1];
+$reqD = array_diff_key($grp[1], ['filtre_sites' => 1]);   // v37.179 : sans le filtre des sites (couvert en 5e) — la lecture seule
 $ddg = '<html><body><div class="results">'
      . '<div class="result results_links"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.facebook.com%2Fgroups%2F123456%2Fposts%2F9&amp;rut=abc">Lotissement à Ouahat Sidi Brahim : les prix</a>'
      . '<a class="result__snippet" href="#">Terrain de 5 000 m² à <b>Ouahat Sidi Brahim</b>, 450 DH le m²…</a></div>'
