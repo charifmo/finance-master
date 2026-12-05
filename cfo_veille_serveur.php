@@ -112,7 +112,7 @@ function cfo_vp_telecharger(array $requetes, int $delai, int $budget = 20): arra
     //  v37.174 — « LA RECHERCHE NE RAMÈNE RIEN » : les appels Brave partaient TOUS en même temps ; l'abonnement gratuit en permet UN par
     //  seconde — les autres revenaient en HTTP 429, comptés dans le plafond du mois pour rien. Ils partent maintenant à la file (1,1 s
     //  d'écart), les autres sources en parallèle comme avant ; un 429 de Brave est retenté une fois, en fin de file.
-    $mh = curl_multi_init(); $poignees = []; $out = []; $file = []; $essais = [];
+    $mh = curl_multi_init(); $poignees = []; $out = []; $essais = [];
     $creer = function (int $i) use ($requetes, $delai, $mh, &$poignees) {
         $r = $requetes[$i];
         $ch = curl_init($r['url']);
@@ -122,29 +122,38 @@ function cfo_vp_telecharger(array $requetes, int $delai, int $budget = 20): arra
             CURLOPT_HTTPHEADER => cfo_vp_entetes($r)]);
         curl_multi_add_handle($mh, $ch); $poignees[$i] = $ch;
     };
-    foreach ($requetes as $i => $r) { if (($r['format'] ?? '') === 'brave_json') $file[] = $i; else $creer($i); }
-    $pas = $file ? cfo_vp_brave_pas() : 0.0; $dernier = -INF; $debut = microtime(true);
+    //  v37.175 — DuckDuckGo aussi à la file : seul, il répond depuis le serveur (sonde : 10 résultats) ; 5 d'un coup → page anti-robot
+    $files = ['brave' => [], 'ddg' => []];
+    foreach ($requetes as $i => $r) { $f = cfo_vp_famille_file($r); if ($f !== null) $files[$f][] = $i; else $creer($i); }
+    $pasF = ['brave' => $files['brave'] ? cfo_vp_brave_pas() : 0.0, 'ddg' => $files['ddg'] ? cfo_vp_ddg_pas() : 0.0];
+    $dernierF = ['brave' => -INF, 'ddg' => -INF]; $debut = microtime(true);
     // En mode parallèle, curl_error() reste vide : la cause se lit dans curl_multi_info_read.
     $codes = [];
-    $lire = function () use ($mh, &$codes, &$poignees, &$file, &$essais, $requetes) {
+    $lire = function () use ($mh, &$codes, &$poignees, &$files, &$essais, $requetes) {
         while ($info = curl_multi_info_read($mh)) {
             $codes[spl_object_id($info['handle'])] = (int)$info['result'];
             $i = array_search($info['handle'], $poignees, true);
             if ($i !== false && ($requetes[$i]['format'] ?? '') === 'brave_json' && (int)curl_getinfo($info['handle'], CURLINFO_HTTP_CODE) === 429 && empty($essais[$i])) {
-                $essais[$i] = true; curl_multi_remove_handle($mh, $info['handle']); curl_close($info['handle']); unset($poignees[$i]); $file[] = $i;
+                $essais[$i] = true; curl_multi_remove_handle($mh, $info['handle']); curl_close($info['handle']); unset($poignees[$i]); $files['brave'][] = $i;
             }
         }
     };
+    $attente = function () use (&$files, &$pasF, &$dernierF): ?float {   // le temps avant le prochain départ d'une file (null : files vides)
+        $t = null;
+        foreach ($files as $f => $l) if ($l) { $w = max(0.0, $pasF[$f] - (microtime(true) - $dernierF[$f])); $t = $t === null ? $w : min($t, $w); }
+        return $t;
+    };
     do {
-        if ($file && microtime(true) - $dernier >= $pas) {
-            if (microtime(true) - $debut > $budget + $delai) { foreach ($file as $i) $out[$i] = ['corps' => '', 'http' => 0, 'saute' => true, 'erreur' => 'non interrogée : temps total épuisé']; $file = []; }
-            else { $creer(array_shift($file)); $dernier = microtime(true); }
+        foreach (array_keys($files) as $f) if ($files[$f] && microtime(true) - $dernierF[$f] >= $pasF[$f]) {
+            if (microtime(true) - $debut > $budget + $delai) { foreach ($files[$f] as $i) $out[$i] = ['corps' => '', 'http' => 0, 'saute' => true, 'erreur' => 'non interrogée : temps total épuisé']; $files[$f] = []; }
+            else { $creer(array_shift($files[$f])); $dernierF[$f] = microtime(true); }
         }
         $st = curl_multi_exec($mh, $actifs);
         $lire();
-        if ($actifs) curl_multi_select($mh, $file ? max(0.05, min(1.0, $pas - (microtime(true) - $dernier))) : 1.0);
-        elseif ($file) usleep((int)max(0, ($pas - (microtime(true) - $dernier)) * 1e6));
-    } while (($actifs || $file) && $st === CURLM_OK);
+        $w = $attente();
+        if ($actifs) curl_multi_select($mh, $w !== null ? max(0.05, min(1.0, $w)) : 1.0);
+        elseif ($w !== null) usleep((int)($w * 1e6));
+    } while (($actifs || $attente() !== null) && $st === CURLM_OK);
     $lire();
     foreach ($poignees as $i => $ch) {
         $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -185,6 +194,16 @@ function cfo_vp_brave_pas(): float {
     if ($t !== false && $t !== '') return max(0.0, (float)$t / 1000);
     $b = cfo_vp_brave_config();
     return 1.1 / (float)($b['qps'] ?? 1.0);
+}
+/** v37.175 — la file d'attente d'une requête : Brave (1 requête/s) et DuckDuckGo (une à la fois, sinon page anti-robot) ; null = en parallèle. */
+function cfo_vp_famille_file(array $r): ?string {
+    $f = (string)($r['format'] ?? '');
+    return $f === 'brave_json' ? 'brave' : ($f === 'html_ddg' ? 'ddg' : null);
+}
+/** v37.175 — l'écart entre deux appels DuckDuckGo (secondes) : 1,5 s. FM_DDG_PAS_MS : tests. */
+function cfo_vp_ddg_pas(): float {
+    $t = getenv('FM_DDG_PAS_MS');
+    return ($t !== false && $t !== '') ? max(0.0, (float)$t / 1000) : 1.5;
 }
 /** v37.137 — le moteur « web » Brave (réseaux sociaux, forums, annonces), à la place de DuckDuckGo qui bloque les serveurs. */
 function cfo_vp_moteur_brave(): array {

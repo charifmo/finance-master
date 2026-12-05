@@ -269,6 +269,17 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
             }
         }
     }
+    //  v37.175 — « TRAVAILLE SUR LA RECHERCHE SÉRIEUSEMENT » : la sonde du serveur a montré que la liste des terrains de Mubawab RÉPOND
+    //  (HTTP 200, des prix en DH) alors qu'aucun moteur ne la rend (« site:mubawab.ma » : 0). Elle est lue directement, chaque annonce
+    //  avec son prix, sa surface et son quartier ; le circuit des annonces trie ensuite (terrains de Marrakech, lieu du bien d'abord).
+    $portails = [];
+    if ($tousLieux) foreach ($cfg['portails'] ?? [] as $pt) {
+        if (($pt['actif'] ?? true) === false || empty($pt['url']) || empty($pt['domaine']) || !preg_match('#^https?://#', (string)$pt['url'])) continue;
+        $portails[] = ['type' => 'page', 'canal' => 'portail', 'format' => 'portail', 'nom' => (string)($pt['nom'] ?? $pt['domaine']),
+                       'libelle' => 'annonces · terrains à vendre' . (!empty($pt['ville']) ? ' (' . $pt['ville'] . ')' : '') . ' — liste du site', 'q' => '', 'langue' => 'fr',
+                       'specifique' => false, 'url' => (string)$pt['url'], 'domaine' => (string)$pt['domaine'], 'media' => (string)($pt['nom'] ?? $pt['domaine']) . ' (liste des terrains)',
+                       'groupe' => 'annonces', 'portail' => (string)($pt['id'] ?? $pt['domaine'])];
+    }
     //  v37.166 — BRAVE (le moteur qui répond) AUSSI POUR LE LIEU : il ne servait qu'aux réseaux sociaux, forums et annonces ; Bing ne rend rien.
     //  Le lieu dans toutes ses graphies, recherche web et recherche d'actualités — deux appels de plus (dans le plafond du mois).
     $braveLieu = [];
@@ -326,7 +337,7 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
             'libelle' => 'zone · grands projets (Bing)', 'q' => $q, 'langue' => 'fr', 'specifique' => false, 'url' => cfo_vp_url($m['gabarit'], $q)];
     }
     if ($suj['ar']) $zone[] = $moteur('ar', 'مراكش ' . cfo_vp_ou($suj['ar']), false, 'zone (مراكش)');
-    return array_slice(array_values(array_filter(array_merge($strict, $theme, $braveLieu, $vid, $projets, $catal, $webGroupes, $pages, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
+    return array_slice(array_values(array_filter(array_merge($strict, $theme, $braveLieu, $vid, $portails, $projets, $catal, $webGroupes, $pages, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
 }
 
 /** v37.42 : l'adresse de recherche d'un site, sans demande de flux (« &feed=rss2 », « /feed/ », « format=rss ») — on lit la PAGE. */
@@ -953,6 +964,7 @@ function cfo_vp_lire_reponse(string $corps, array $req, array $cfg): array {
     if (($req['format'] ?? '') === 'youtube_html') { $d = cfo_vp_lire_youtube($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
     if (($req['format'] ?? '') === 'html_ddg') { $d = cfo_vp_lire_ddg($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
     if (($req['format'] ?? '') === 'brave_json') { $d = cfo_vp_lire_brave($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
+    if (($req['format'] ?? '') === 'portail') { $d = cfo_vp_lire_portail($corps, $req, $cfg); return ['mode' => $d === null ? null : 'page', 'articles' => $d]; }
     if (($req['type'] ?? '') === 'page') {
         if (cfo_vp_est_flux($corps)) return ['mode' => null, 'articles' => null, 'raison' => 'flux'];
         $h = cfo_vp_lire_html($corps, $req, $cfg, (string)($req['url'] ?? ''));
@@ -1064,6 +1076,116 @@ function cfo_vp_lire_brave(string $corps, array $req, array $cfg): ?array {
     return $out;
 }
 
+/** v37.175 — le texte lisible d'un morceau de HTML (scripts et styles retirés), espaces resserrés. */
+function cfo_vp_texte_html(string $h): string {
+    $h = (string)preg_replace('#<(script|style|noscript|svg)\b.*?</\1>#is', ' ', $h);
+    $h = (string)preg_replace('#<(br|/p|/div|/li|/h\d|/span)\b[^>]*>#i', ' $0', $h);
+    return trim((string)preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($h), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+}
+
+/** v37.175 — le portail d'une requête (veille_sources.json › portails), par son id ou son domaine. */
+function cfo_vp_portail(array $cfg, array $req): ?array {
+    foreach ($cfg['portails'] ?? [] as $p) if (is_array($p) && (($p['id'] ?? null) === ($req['portail'] ?? '') || ($p['domaine'] ?? null) === ($req['domaine'] ?? ''))) return $p;
+    return null;
+}
+
+/**
+ * v37.175 — LA LISTE D'ANNONCES D'UN PORTAIL (Mubawab…) → une « annonce » par lien d'annonce (motif du portail, « /fr/a/<n°> »).
+ * La carte d'une annonce = le HTML entre son premier lien et le premier lien de l'annonce suivante : on y lit le titre (le texte de
+ * son lien le plus parlant, ou son h2/h3), et un extrait (prix, surface, quartier) que le circuit des annonces sait lire. La ville du
+ * portail est ajoutée si la carte ne la nomme pas. Les données structurées (JSON-LD) servent aussi quand la page en a.
+ * null si ce n'est pas du HTML ; [] si aucune annonce n'est reconnue (la sonde montre alors les liens de la page).
+ */
+function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
+    if (stripos($html, '<html') === false && stripos($html, '<body') === false && stripos($html, '<div') === false) return null;
+    $pt = cfo_vp_portail($cfg, $req) ?? [];
+    $motif = (string)($pt['motif'] ?? '');
+    $ville = (string)($pt['ville'] ?? '');
+    $base = (string)($req['url'] ?? '');
+    $out = []; $vus = [];
+    $ajouter = function (string $url, string $titre, string $ex) use (&$out, &$vus, $cfg, $req, $ville) {
+        $titre = trim((string)preg_replace('/\s+/u', ' ', $titre));
+        if ($titre === '' || !preg_match('#^https?://#i', $url) || isset($vus[$url])) return;
+        $vus[$url] = true;
+        if ($ville !== '' && mb_stripos($titre . ' ' . $ex, $ville) === false) $ex = trim($ex . ' · ' . $ville);
+        $hote = (string)parse_url($url, PHP_URL_HOST);
+        $media = cfo_vp_media($cfg, $hote, (string)parse_url($url, PHP_URL_PATH));
+        $out[] = ['titre' => mb_substr($titre, 0, 200), 'url' => $url, 'source' => $media['nom'] ?? (string)($req['nom'] ?? $hote), 'domaine' => (string)preg_replace('/^www\./', '', strtolower($hote)),
+                  'portee' => $media['portee'] ?? 'annonces', 'ts' => null, 'date' => null,
+                  'extrait' => mb_strlen($ex) > 280 ? rtrim(mb_substr($ex, 0, 277)) . '…' : $ex, 'specifique' => false, 'langue' => 'fr'];
+    };
+    $absolue = function (string $h) use ($base): string {
+        $h = html_entity_decode(trim($h), ENT_QUOTES, 'UTF-8');
+        if (preg_match('#^https?://#i', $h)) return $h;
+        $p = parse_url($base);
+        if (!is_array($p) || empty($p['host'])) return $h;
+        return ($p['scheme'] ?? 'https') . '://' . $p['host'] . (str_starts_with($h, '/') ? $h : '/' . $h);
+    };
+    //  1) les liens d'annonce (href, linkref, data-href…), dans l'ordre de la page, groupés par numéro d'annonce
+    if ($motif !== '' && @preg_match('#' . str_replace('#', '\#', $motif) . '#', '') !== false) {
+        $re = '#(?:href|linkref|data-href|data-url)\s*=\s*["\']([^"\']+)["\']#i';
+        preg_match_all($re, $html, $m, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+        $cartes = [];   // n° → [url, début]
+        foreach ($m as $x) {
+            $u = $absolue($x[1][0]);
+            if (!preg_match('#' . str_replace('#', '\#', $motif) . '#', $u, $id)) continue;
+            $n = $id[1] ?? $u;
+            if (!isset($cartes[$n])) $cartes[$n] = ['url' => (string)preg_replace('/[?#].*$/', '', $u), 'debut' => $x[0][1]];
+        }
+        $liste = array_values($cartes);
+        foreach ($liste as $k => $c) {
+            //  la carte va de la balise qui porte son premier lien à celle qui porte le premier lien de l'annonce suivante
+            $ouvre = fn(int $pos): int => ($o = strrpos(substr($html, 0, $pos), '<')) !== false ? $o : $pos;
+            $deb = $ouvre($c['debut']);
+            $fin = isset($liste[$k + 1]) ? $ouvre($liste[$k + 1]['debut']) : $c['debut'] + 6000;
+            $bloc = substr($html, $deb, min(8000, max(0, $fin - $deb)));
+            $titre = '';
+            if (preg_match_all('#<a\b[^>]*href\s*=\s*["\'][^"\']*' . preg_quote((string)parse_url($c['url'], PHP_URL_PATH), '#') . '[^"\']*["\'][^>]*>(.*?)</a>#is', $bloc, $as))
+                foreach ($as[1] as $t) { $t = cfo_vp_texte_html($t); if (mb_strlen($t) > mb_strlen($titre)) $titre = $t; }
+            if (mb_strlen($titre) < 8 && preg_match('#<h[1-4]\b[^>]*>(.*?)</h[1-4]>#is', $bloc, $h)) $titre = cfo_vp_texte_html($h[1]);
+            $texte = cfo_vp_texte_html($bloc);
+            if (mb_strlen($titre) < 8) $titre = mb_substr($texte, 0, 120);
+            $ex = trim(str_replace($titre, '', $texte));
+            $ajouter($c['url'], $titre, $ex);
+            if (count($out) >= 40) break;
+        }
+    }
+    //  2) les données structurées (JSON-LD) : offres, annonces, listes
+    if (!$out && preg_match_all('#<script[^>]*application/ld\+json[^>]*>(.*?)</script>#is', $html, $js)) {
+        $pile = [];
+        foreach ($js[1] as $j) { $d = json_decode(html_entity_decode(trim($j), ENT_QUOTES, 'UTF-8'), true); if (is_array($d)) $pile[] = $d; }
+        while ($pile && count($out) < 40) {
+            $n = array_pop($pile);
+            if (!is_array($n)) continue;
+            $url = (string)($n['url'] ?? ($n['item']['url'] ?? '')); $nom = (string)($n['name'] ?? ($n['headline'] ?? ($n['item']['name'] ?? '')));
+            $prix = $n['offers']['price'] ?? ($n['price'] ?? null);
+            if ($url !== '' && $nom !== '' && $url !== $base && ($prix !== null || $motif === '' || preg_match('#' . str_replace('#', '\#', $motif) . '#', $absolue($url)))) {
+                $surf = $n['floorSize']['value'] ?? null;
+                $ajouter($absolue($url), $nom, trim(($prix !== null ? number_format((float)$prix, 0, ',', ' ') . ' DH ' : '') . ($surf ? $surf . ' m² ' : '') . (string)($n['description'] ?? '')));
+            }
+            foreach ($n as $v) if (is_array($v)) $pile[] = $v;
+        }
+    }
+    return $out;
+}
+
+/** v37.175 — pour la sonde : les chemins de liens les plus fréquents d'une page (2 premiers segments), pour trouver le motif des annonces. */
+function cfo_vp_chemins_frequents(string $html, string $base, int $n = 8): array {
+    $hote = (string)parse_url($base, PHP_URL_HOST); $c = [];
+    preg_match_all('#href\s*=\s*["\']([^"\']+)["\']#i', $html, $m);
+    foreach ($m[1] as $h) {
+        $h = html_entity_decode($h, ENT_QUOTES, 'UTF-8');
+        $p = parse_url($h); if (!is_array($p)) continue;
+        if (!empty($p['host']) && strcasecmp(preg_replace('/^www\./', '', $p['host']), preg_replace('/^www\./', '', $hote)) !== 0) continue;
+        $seg = array_slice(array_values(array_filter(explode('/', (string)($p['path'] ?? '')))), 0, 2);
+        if (!$seg) continue;
+        $k = '/' . implode('/', array_map(fn($x) => preg_match('/^\d+$/', $x) ? '<n°>' : (mb_strlen($x) > 24 ? '…' : $x), $seg));
+        $c[$k] = ($c[$k] ?? 0) + 1;
+    }
+    arsort($c);
+    return array_slice($c, 0, $n, true);
+}
+
 /**
  * v37.111 — la page de résultats de DuckDuckGo (version HTML, sans JavaScript) → articles. Les liens passent par
  * « //duckduckgo.com/l/?uddg=<adresse> » : on rend l'adresse d'origine. null si ce n'est pas une page de résultats
@@ -1106,7 +1228,7 @@ function cfo_vp_est_flux(string $corps): bool {
 
 /** Le nom d'une porte, pour l'écran : le moteur, ou la page du journal. */
 function cfo_vp_nom_canal(array $r): string {
-    $n = ['recherche' => 'page de recherche du site', 'accueil' => "page d'accueil"][$r['canal'] ?? ''] ?? (string)($r['nom'] ?? '');
+    $n = ['recherche' => 'page de recherche du site', 'accueil' => "page d'accueil", 'portail' => 'liste des terrains du site (lue directement)'][$r['canal'] ?? ''] ?? (string)($r['nom'] ?? '');
     if (!empty($r['axe'])) return $n . ' (terrains de l’axe)';   // v37.169
     return str_contains((string)($r['libelle'] ?? ''), 'autre orthographe') ? $n . ' (autre orthographe)' : $n;   // v37.139
 }

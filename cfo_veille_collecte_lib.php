@@ -59,6 +59,17 @@ function vc_brave_utilises(PDO $pdo, ?int $maintenant = null): int {
     $s = $pdo->prepare('SELECT appels FROM veille_budget WHERE mois = ?'); $s->execute([gmdate('Y-m', $maintenant ?? time())]);
     return (int)($s->fetchColumn() ?: 0);
 }
+/**
+ * v37.175 — Brave peut-il encore servir à la collecte AUJOURD'HUI ? (une clé, le mois pas épuisé, la part du jour pas épuisée)
+ * Sinon ses tâches ne sont même pas prises : elles bouchaient la file (voir vc_collecter).
+ */
+function vc_brave_disponible(PDO $pdo, ?array $brave, ?int $maintenant = null, ?int $quotaJour = null): bool {
+    if (!$brave || empty($brave['cle'])) return false;
+    $now = $maintenant ?? time(); $max = (int)($brave['max_mois'] ?? 1000);
+    $q = $quotaJour ?? (int)($brave['quota_jour'] ?? vc_quota_jour_brave($max, $now));
+    $s = $pdo->prepare('SELECT appels FROM veille_budget WHERE mois = ?'); $s->execute(['c:' . gmdate('Y-m-d', $now)]);
+    return vc_brave_utilises($pdo, $now) < $max && (int)($s->fetchColumn() ?: 0) < $q;
+}
 /** Un compteur (mois « 2026-12 » ou jour de collecte « c:2026-12-05 ») augmenté de $n s'il reste sous $max. */
 function vc_compter_brave(PDO $pdo, string $cle, int $n, int $max): bool {
     $pdo->prepare('INSERT INTO veille_budget (mois, appels) VALUES (?, 0) ON CONFLICT DO NOTHING')->execute([$cle]);
@@ -205,6 +216,10 @@ function vc_stocker(PDO $pdo, int $requeteId, array $articles, array $cfg, ?int 
 /** Planifie les requêtes du jour (une fois par requête et par jour). → nombre de tâches ajoutées */
 function vc_planifier(PDO $pdo, bool $braveActif, ?int $maintenant = null): int {
     $now = $maintenant ?? time(); $jour = gmdate('Y-m-d', $now);
+    //  v37.175 — les tâches d'un JOUR PASSÉ jamais faites sont remplacées par celles du jour (elles s'empilaient : 463 en attente)
+    $pdo->prepare("UPDATE veille_jobs SET statut = 'expire', fin = ?, erreur = 'remplacée par la tâche du jour' WHERE statut IN ('attente', 'encours') AND jour < ?")->execute([$now, $jour]);
+    //  … et une tâche restée « en cours » plus d'une heure (passage interrompu) revient en attente
+    $pdo->prepare("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE statut = 'encours' AND debut < ?")->execute([$now - 3600]);
     $rows = $pdo->query('SELECT DISTINCT r.id, r.req FROM veille_requetes r JOIN veille_requete_biens rb ON rb.requete_id = r.id
                          JOIN veille_biens b ON b.bien = rb.bien WHERE r.actif = 1 AND r.pause_jusqu <= ' . (int)$now . ' AND b.vu_le >= ' . (int)($now - VC_JOURS_ACTIF * 86400))
                 ->fetchAll(PDO::FETCH_ASSOC);
@@ -251,8 +266,13 @@ function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
     //  v37.174 : la part du jour de la collecte (la moitié du plafond du mois, étalée) ; l'écart entre deux appels (1 requête/s)
     $quota = $brave ? (int)($brave['quota_jour'] ?? vc_quota_jour_brave((int)($brave['max_mois'] ?? 1000), $now)) : 0;
     $pause = (float)($o['brave_pause_s'] ?? ($braveHttp === 'vc_brave_http' && function_exists('cfo_vp_brave_pas') ? cfo_vp_brave_pas() : 0.0)); $dejaBrave = false;
+    //  v37.175 — « LA COLLECTE NE TOURNE PLUS DEPUIS 2 JOURS » (dernier passage le 3, 463 tâches en attente) : plafond Brave atteint, ses
+    //  tâches revenaient « en attente » EN TÊTE de file — chaque passage reprenait les 8 mêmes et ne faisait rien d'autre. Quand Brave
+    //  ne peut pas servir aujourd'hui (mois ou part du jour épuisés), ses tâches ne sont plus prises : les autres passent.
+    $sansBrave = $brave && !empty($brave['cle']) && !vc_brave_disponible($pdo, $brave, $now, $quota);
+    $filtre = $sansBrave ? " AND r.req NOT LIKE '%\"type\":\"brave\"%' AND r.req NOT LIKE '%\"format\":\"brave_json\"%'" : '';
     $jobs = $pdo->query("SELECT j.id, j.requete_id, r.req FROM veille_jobs j JOIN veille_requetes r ON r.id = j.requete_id
-                         WHERE j.statut = 'attente' ORDER BY j.id LIMIT " . $lot)->fetchAll(PDO::FETCH_ASSOC);
+                         WHERE j.statut = 'attente'" . $filtre . " ORDER BY j.id LIMIT " . $lot)->fetchAll(PDO::FETCH_ASSOC);
     $bilan = ['taches' => count($jobs), 'articles' => 0, 'statuts' => [], 'brave_appels' => 0];
     if (!$jobs) return $bilan;
     $marquer = $pdo->prepare("UPDATE veille_jobs SET statut = ?, debut = COALESCE(debut, ?), fin = ?, n = ?, erreur = ? WHERE id = ?");
@@ -403,6 +423,8 @@ function vc_etat(PDO $pdo, ?int $maintenant = null): array {
         'brave_appels_mois' => (int)($col("SELECT appels FROM veille_budget WHERE mois = '" . gmdate('Y-m', $now) . "'") ?: 0),
         'brave_collecte_jour' => (int)($col("SELECT appels FROM veille_budget WHERE mois = 'c:" . gmdate('Y-m-d', $now) . "'") ?: 0),   // v37.174
         //  v37.137 : la preuve que le cron tourne SANS l'appli — l'heure de la dernière tâche traitée, et combien au total
+        //  v37.175 : toute la file (pas seulement le jour) — une file qui grossit sans « dernier passage » récent = collecte bloquée
+        'attente_total' => (int)$col("SELECT COUNT(*) FROM veille_jobs WHERE statut = 'attente'"),
         'dernier_passage_cron' => ($dp = $col("SELECT MAX(fin) FROM veille_jobs WHERE statut NOT IN ('attente', 'encours')")) ? gmdate('Y-m-d H:i', (int)$dp) . ' UTC' : null,
         'taches_traitees' => (int)$col("SELECT COUNT(*) FROM veille_jobs WHERE statut NOT IN ('attente', 'encours')"),
     ];

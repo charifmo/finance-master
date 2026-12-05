@@ -220,6 +220,36 @@ $lite = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMOD
 try { scenario($lite, 'SQLite (en mémoire)', $cfg, $lieux, $sujets, $R, $T0, $rss, $LE360, $j); }
 catch (Throwable $e) { v('SQLite : exécution sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+/* ── 8. v37.175 — « la collecte ne tourne plus depuis 2 jours » : plafond Brave atteint, ses tâches en TÊTE de file bouchaient tout ── */
+try {
+    $p8 = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    vc_schema($p8);
+    $T8 = gmmktime(10, 0, 0, 12, 5, 2026); $hier = gmdate('Y-m-d', $T8 - 86400); $jour8 = gmdate('Y-m-d', $T8);
+    $insR = $p8->prepare('INSERT INTO veille_requetes (cle, req) VALUES (?, ?)'); $insJ = $p8->prepare('INSERT INTO veille_jobs (requete_id, jour) VALUES (?, ?)');
+    $reqs8 = [['type' => 'brave', 'q' => '"Ouahat Sidi Brahim"', 'langue' => 'fr', 'specifique' => true],
+              ['type' => 'moteur', 'canal' => 'brave_web', 'q' => 'x', 'langue' => '*', 'specifique' => true, 'format' => 'brave_json', 'url' => 'https://api.search.brave.com/res/v1/web/search?q=x'],
+              ['type' => 'moteur', 'canal' => 'moteur', 'q' => 'a', 'langue' => 'fr', 'specifique' => true, 'url' => 'https://news.google.com/rss/search?q=a'],
+              ['type' => 'moteur', 'canal' => 'moteur', 'q' => 'b', 'langue' => 'fr', 'specifique' => true, 'url' => 'https://news.google.com/rss/search?q=b']];
+    foreach ($reqs8 as $k => $r) { $insR->execute(['k' . $k, json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]); $insJ->execute([$k + 1, $jour8]); }
+    $insJ->execute([3, $hier]);   // une tâche d'hier jamais faite
+    $p8->exec("INSERT INTO veille_budget (mois, appels) VALUES ('" . gmdate('Y-m', $T8) . "', 1000)");
+    $vus8 = [];
+    $f8 = function (array $reqs) use (&$vus8) { $o = []; foreach ($reqs as $i => $r) { $vus8[] = $r['q']; $o[$i] = ['http' => 200, 'erreur' => '', 'corps' => '<rss><channel></channel></rss>']; } return $o; };
+    $braveB = ['cle' => 'CLE-TEST-123', 'max_mois' => 1000];
+    $dispo = vc_brave_disponible($p8, $braveB, $T8);
+    $n8 = vc_planifier($p8, $dispo, $T8);
+    $exp = $p8->query("SELECT statut FROM veille_jobs WHERE jour = '$hier'")->fetchColumn();
+    $b8 = vc_collecter($p8, $cfg, ['lot' => 2, 'maintenant' => $T8 + 60, 'telecharger' => $f8, 'brave' => $braveB, 'brave_http' => fn() => ['http' => 500]]);
+    $faits = (int)$p8->query("SELECT COUNT(*) FROM veille_jobs WHERE statut IN ('ok', 'vide')")->fetchColumn();
+    v('8. plafond Brave atteint (1000/1000) : Brave non utilisable aujourd\'hui ; la tâche d\'hier jamais faite → « expire » ; les 2 tâches Brave en tête de file ne bouchent plus : les 2 Google passent',
+      $dispo === false && $exp === 'expire' && $b8['taches'] === 2 && $faits === 2 && $vus8 === ['a', 'b'] && $b8['brave_appels'] === 0, $j([$dispo, $n8, $exp, $b8, $faits, $vus8]));
+    $p8->exec("DELETE FROM veille_budget");
+    $b8b = vc_collecter($p8, $cfg, ['lot' => 5, 'maintenant' => $T8 + 120, 'telecharger' => $f8, 'brave' => $braveB + ['quota_jour' => 5], 'brave_http' => fn() => ['http' => 200, 'corps' => '{"web":{"results":[]}}'], 'brave_pause_s' => 0]);
+    v('  → le mois suivant (compteur remis à zéro) : les tâches Brave restées en attente partent', $b8b['brave_appels'] === 2 && $b8b['taches'] === 2, $j($b8b));
+    $e8 = vc_etat($p8, $T8 + 200);
+    v('  → « etat » : la file entière (attente_total)', array_key_exists('attente_total', $e8) && $e8['attente_total'] === 0, $j($e8));
+} catch (Throwable $e) { v('8. collecte débloquée : sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 $dsn = getenv('FM_TEST_PG_DSN');
 if ($dsn) {
     try {
