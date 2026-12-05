@@ -448,6 +448,13 @@ Corrections :
   aucune appli tierce ne peut les lire ; l'inventaire le dira. L'export .zip, lui, contient tout. Le SDK « Samsung Health
   Data » (lecture directe) existe mais demande un partenariat Samsung pour être distribué.
 
+## v1.50 — Audit d'ergonomie (look et praticité)
+
+- **Tableau de bord** : « ⚙️ Personnaliser » rejoint l'en-tête du jour, à côté de la fraîcheur de la synchro (au téléphone, il occupait seul une ligne).
+- **Activité** : le graphique des séances a un titre (« Temps de séance par semaine / par jour »), un axe en `min` / `h` et une bulle lisible (« 5 h 50 cette semaine ») — avant : des nombres sans unité.
+- **Synchro** : l'historique reçu du téléphone montre **14 jours**, puis « voir 60 jours de plus » (il en affichait 60 d'un coup).
+- **Analyses** : sans aucun bilan, l'écran explique quoi faire et propose « 📥 Importer mon premier bilan » au lieu d'un tableau vide.
+
 ## v1.49.1 — Pont 2.3.3 : durée à la seconde, zones avec la FC au repos estimée
 
 Après la v1.49, la marche du 4/12 affichait 48:00 (Samsung : 45:44) et les zones restaient « % de la FC max » :

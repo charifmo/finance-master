@@ -14,6 +14,14 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 - **Offres** : liens de recherche (Kitea, IKEA Maroc, Jumia, Avito, Electroplanet…) et la meilleure offre notée.
 - **Exports** : Excel (CSV `;`), impression, sauvegarde / restauration `.json`.
 
+## v1.1 — Audit d'ergonomie
+
+- **Téléphone** : le bandeau collé en haut passe de ~320 px à ~165 px (total, jauge, marge, plafond). Le détail par pièce et
+  « reste à choisir » s'ouvrent avec « ▾ détail par pièce ».
+- **Pièces cliquables** : chaque pièce du bandeau est un bouton qui ouvre son premier article encore à choisir.
+- **« Prochain à choisir »** : saute au prochain article sans choix ni achat (caché quand tout est choisi).
+- Les raccourcis clavier (← → et 1 2 3) sont écrits sous les boutons (ordinateur).
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce

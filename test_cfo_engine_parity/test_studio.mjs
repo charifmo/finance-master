@@ -128,6 +128,19 @@ else {
         const { ctx: ctx3, page: p3 } = await ouvrir({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
         const large = await p3.evaluate(() => document.documentElement.scrollWidth);
         v('  → téléphone (390 px) : aucun défilement horizontal ; les choix du serveur sont là', large <= 391 && /MAD/.test(await txt(p3, '#tot')), large);
+        //  v1.1 — audit d'ergonomie : bandeau compact, détail par pièce à la demande, pièces cliquables, « prochain à choisir »
+        const hBar = await p3.evaluate(() => Math.round(document.querySelector('.bar').getBoundingClientRect().height));
+        const piecesCachees = await p3.evaluate(() => getComputedStyle(document.getElementById('rooms')).display === 'none');
+        await p3.click('#plus');
+        const piecesVues = await p3.evaluate(() => getComputedStyle(document.getElementById('rooms')).display !== 'none');
+        v('  → téléphone : bandeau collé ≤ 200 px, le détail par pièce s\'ouvre avec « ▾ détail par pièce »', hBar <= 200 && piecesCachees && piecesVues, hBar + ' px');
+        await p3.click('#rooms [data-piece="Chambre"]');
+        const ouvert = await p3.evaluate(() => document.getElementById('room').textContent);
+        v('  → une pièce du bandeau ouvre son premier article à choisir', ouvert === 'Chambre', ouvert);
+        const curAvant = await p3.evaluate(() => window.__studio.st.cur);
+        await p3.click('#todo');
+        const apres = await p3.evaluate(() => { const s = window.__studio.st, id = document.querySelector('.it.cur').dataset.id; return { cur: s.cur, libre: !s.ch[id] && !s.paye[id] }; });
+        v('  → « Prochain à choisir » saute à un article sans choix', apres.cur !== curAvant && apres.libre, JSON.stringify(apres));
         await ctx3.close();
         v('C. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
     } catch (e) { v('B. page : sans exception', false, String(e && e.stack || e)); }
