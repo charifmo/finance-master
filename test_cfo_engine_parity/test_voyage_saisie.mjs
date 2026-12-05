@@ -218,13 +218,15 @@ try {
     await section('B', async () => {
         await page.waitForSelector('[data-saisie-voyage-bandeau]', { state: 'visible', timeout: 5000 });
         const b = (await page.textContent('[data-saisie-voyage-bandeau]')).replace(/\s+/g, ' ');
-        v('B. à la saisie : « ✈️ Vous êtes en voyage — Marrakech (du 11 oct. au 16 oct.) », la case « Dépense du voyage » (décochée d’office)',
-          /✈️ Vous êtes en voyage — Marrakech/.test(b) && /du 11 oct\. au 16 oct\./.test(b) && /Dépense du voyage → « Voyage Marrakech »/.test(b) && !(await page.isChecked('[data-saisie-voyage-bandeau] [data-saisie-voyage]')), b);
+        v('B. à la saisie : « ✈️ Vous êtes en voyage — Marrakech (du 11 oct. au 16 oct.) », la case « Dépense du voyage » (v37.176 : COCHÉE d’office)',
+          /✈️ Vous êtes en voyage — Marrakech/.test(b) && /du 11 oct\. au 16 oct\./.test(b) && /Dépense du voyage → « Voyage Marrakech »/.test(b) && (await page.isChecked('[data-saisie-voyage-bandeau] [data-saisie-voyage]')), b);
     });
     await section('C', async () => {
+        await page.uncheck('[data-saisie-voyage-bandeau] [data-saisie-voyage]');
         await saisir('45 diesel');
         const t = await tx('diesel');
-        v('C. case décochée : « 45 diesel » suit le traitement normal (diesel skoda, par les règles)', t && /diesel_skoda/.test(t.categorieId) && t.categorieSource !== 'voyage', JSON.stringify(t));
+        v('C. case décochée (pour cette saisie) : « 45 diesel » suit le traitement normal (diesel skoda, par les règles)', t && /diesel_skoda/.test(t.categorieId) && t.categorieSource !== 'voyage', JSON.stringify(t));
+        v('  → v37.176 : après l’enregistrement, la case est RECOCHÉE pour la saisie suivante', await page.isChecked('[data-saisie-voyage-bandeau] [data-saisie-voyage]'));
     });
     await section('D', async () => {
         await page.check('[data-saisie-voyage-bandeau] [data-saisie-voyage]');
@@ -252,7 +254,7 @@ try {
         await page.waitForSelector('[data-ruban-voyage]', { state: 'visible', timeout: 5000 });
         const t1 = await texte();
         v('R. en voyage : le ruban en tête — « ✈️ En voyage — Marrakech · jour 3/6 », 180 / 3 000 DH prévus (6 %), reste 2 820, dans le rythme (1 500 prévus à ce jour), aujourd’hui 180',
-          /✈️ En voyage — Marrakech · jour 3\/6/.test(t1) && /180 \/ 3\s000 DH prévus \(6 %\)/.test(t1) && /reste 2\s820 DH/.test(t1) && /dans le rythme \(1\s500 prévus à ce jour\)/.test(t1) && /aujourd’hui 180 DH/.test(t1)
+          /✈️ Tu es en voyage — Marrakech · jour 3\/6/.test(t1) && /180 \/ 3\s000 DH prévus \(6 %\)/.test(t1) && /reste 2\s820 DH/.test(t1) && /dans le rythme \(1\s500 prévus à ce jour\)/.test(t1) && /aujourd’hui 180 DH/.test(t1)
           && await page.getAttribute('[data-ruban-voyage]', 'data-etat') === 'ok', t1);
         const place = await page.evaluate(() => { const r = document.querySelector('[data-ruban-voyage]'), b = r.getBoundingClientRect(), tete = r.parentElement;
             const sous = r.nextElementSibling ? r.nextElementSibling.getBoundingClientRect() : null;
@@ -361,13 +363,15 @@ try {
         //  l'IA (le CFO) range « zqrv tbkl » dans le voyage : le compte suit
         await page.unroute('**/webhook/**');
         await page.route('**/webhook/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ output: JSON.stringify({ id: AG, confiance: 'haute', raison: 'hébergement pendant le voyage' }) }) }));
+        await page.evaluate((ST) => { eval(ST).saisieVoyageCoche = false; }, ST);
         await saisir('250 zqrv tbkl');
         await page.waitForFunction((ST) => { const t = eval(ST).donneesAnnuelles[2026].transactionsReelles.filter(x => x.libelle === 'zqrv tbkl').pop(); return t && t.categorieSource === 'ia'; }, ST, { timeout: 10000 });
         const riad = await tx('zqrv tbkl');
         v('  → saisie inconnue, rangée ensuite par l’IA du CFO dans « Voyage Agadir » : le compte passe du courant au Compte Voyage',
           riad.categorieId === AG && riad.categorieSource === 'ia' && String(riad.compteId) === '2' && riad.compteAuto === '2', JSON.stringify(riad));
         //  un compte choisi à la main n'est jamais déplacé
-        await page.evaluate((ST) => { const st = eval(ST); st.saisieForm.compteId = 1; st.compteSaisieModifie(); }, ST);
+        //  v37.176 : la case est recochée après chaque saisie — décochée ici pour CETTE saisie (l'IA la range)
+        await page.evaluate((ST) => { const st = eval(ST); st.saisieVoyageCoche = false; st.saisieForm.compteId = 1; st.compteSaisieModifie(); }, ST);
         await saisir('90 wxmj pqzd');
         await page.waitForFunction((ST) => { const t = eval(ST).donneesAnnuelles[2026].transactionsReelles.filter(x => x.libelle === 'wxmj pqzd').pop(); return t && t.categorieSource === 'ia'; }, ST, { timeout: 10000 });
         const souk = await tx('wxmj pqzd');
@@ -414,6 +418,46 @@ try {
         await page.evaluate((ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026]; st.effacerVoyage(); d.depensesIrregulieres = d.depensesIrregulieres.filter(x => ![7701, 7702, 7703].includes(x.id)); }, ST);
         v('  → premier voyage sans compte retenu : « payé par » propose d’office le compte de vos dépenses exceptionnelles (Compte Voyage), pas le courant',
           fes[0] === 'cpt_2' && fes[1] === 'cpt_2', JSON.stringify(fes));
+        //  v37.176 — « IL FAUT TRIER PAR DATE LE FLUX » : par mois puis par jour (sans jour : en fin de mois), au téléphone comme sur ordinateur
+        const tri = await page.evaluate((ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026];
+            d.depensesIrregulieres.push({ id: 8801, nom: 'Z déc', mois: 12, jourPrevu: 5, montant: 10 }, { id: 8802, nom: 'Z nov 20', mois: 11, jourPrevu: 20, montant: 10 },
+                                        { id: 8803, nom: 'Z nov sans jour', mois: 11, montant: 10 }, { id: 8804, nom: 'Z nov 3', mois: 11, jourPrevu: 3, montant: 10 });
+            const r = { tout: st.fluxTrie(2026).map(x => x.nom).filter(n => /^Z /.test(n)), nov: st.getDepensesMois(11, 2026).map(x => x.nom).filter(n => /^Z /.test(n)) };
+            d.depensesIrregulieres = d.depensesIrregulieres.filter(x => ![8801, 8802, 8803, 8804].includes(x.id)); return r; }, ST);
+        v('V1. v37.176 le Flux trié par date : novembre (le 3, le 20, sans jour) puis décembre ; dans le mois, par jour',
+          JSON.stringify(tri.tout) === JSON.stringify(['Z nov 3', 'Z nov 20', 'Z nov sans jour', 'Z déc']) && JSON.stringify(tri.nov) === JSON.stringify(['Z nov 3', 'Z nov 20', 'Z nov sans jour']), JSON.stringify(tri));
+        //  v37.176 — le bandeau ne compte que CE voyage (une dépense d'un voyage précédent sur la même ligne n'y est plus) ; la frise montre le voyage
+        const vy = await page.evaluate(async (ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026];
+            st.setVoyage('voyageDebut', '2026-10-12'); st.setVoyage('voyageFin', '2026-10-14'); st.setVoyage('voyageDestination', 'Tanger'); st.setVoyage('voyageBudget', '500');
+            const dep = d.depensesIrregulieres.find(x => x.nom === 'Voyage Tanger'), cat = dep.categorieId;
+            d.transactionsReelles.push({ id: 8811, datetime: '2026-08-01T10:00', date: '2026-08-01', mois: 8, libelle: 'voyage d’août', montant: 999, categorieId: cat, compteId: 1, source: 'manuel' },
+                                       { id: 8812, datetime: '2026-10-05T10:00', date: '2026-10-05', mois: 10, libelle: 'billet', montant: 100, categorieId: cat, compteId: 1, source: 'manuel' },
+                                       { id: 8813, datetime: '2026-10-13T10:00', date: '2026-10-13', mois: 10, libelle: 'taxi', montant: 50, categorieId: cat, compteId: 1, source: 'manuel' });
+            st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
+            const r = st.rubanVoyage, fc = st.friseCycle;
+            const out = { depense: r && r.depense, avant: r && r.avant, fv: fc.voyage && fc.voyage.jours, morceauxV: fc.morceaux.filter(m => m.voyage > 0).length,
+                          catsV: fc.categories.filter(c => c.voyage === 3).map(c => c.label), casesV: fc.categories.flatMap(c => c.lignes.flatMap(l => (l.cellules || []).filter(x => x.voyage > 0))).length,
+                          etat: st.etatVoyage && st.etatVoyage.statut, coche: st.saisieVoyageCoche };
+            await Vue.nextTick(); out.dom = !!document.querySelector('[data-frise-voyage]') && !!document.querySelector('[data-frise-bande-voyage]');
+            st.friseOuverte = false; return out; }, ST);
+        v('V2. le bandeau compte CE voyage : 150 DH (taxi + billet 7 j avant), « dont 100 avant le départ » ; le voyage d’août sur la même ligne (999) n’y est plus',
+          vy.depense === 150 && vy.avant === 100, JSON.stringify(vy));
+        v('  → la frise : « ✈️ Voyage à Tanger » en tête (3 j), sa bande sur l’axe, ✈️ sur les cases des catégories suspendues (« ✈️ suspendu 3 j »)',
+          vy.fv === 3 && vy.morceauxV >= 1 && vy.catsV.length >= 1 && vy.casesV >= 1 && vy.dom, JSON.stringify(vy));
+        v('  → en cours, et la case « Dépense du voyage » cochée d’office', vy.etat === 'encours' && vy.coche === true, JSON.stringify(vy));
+        //  v37.176 — la ligne déplacée dans le Flux déplace le voyage (même durée) ; un voyage proche s'annonce en haut ; l'état en toutes lettres
+        const mv = await page.evaluate(async (ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026], dep = d.depensesIrregulieres.find(x => x.nom === 'Voyage Tanger');
+            dep.jourPrevu = 20; await Vue.nextTick(); await Vue.nextTick();
+            return { du: st.soldesInitiaux.voyageDebut, au: st.soldesInitiaux.voyageFin, etat: st.etatVoyage, r: st.rubanVoyage, coche: st.saisieVoyageCoche }; }, ST);
+        v('V3. la ligne « Voyage Tanger » déplacée au 20 dans le Flux : le voyage devient 20 → 22 oct. (même durée)', mv.du === '2026-10-20' && mv.au === '2026-10-22', JSON.stringify(mv));
+        v('  → la carte le dit en clair : « Du mardi 20 octobre au jeudi 22 octobre 2026 (3 j) — départ dans 7 j »',
+          mv.etat && mv.etat.statut === 'avenir' && /Du mardi 20 octobre au jeudi 22 octobre 2026 \(3 j\) — départ dans 7 j/.test(mv.etat.texte), JSON.stringify(mv.etat));
+        await page.waitForSelector('[data-ruban-voyage-avenir]', { state: 'attached', timeout: 5000 }).catch(() => {});
+        const rav = await page.evaluate(() => { const e = document.querySelector('[data-ruban-voyage-avenir]'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
+        v('  → le bandeau en haut l’annonce : « 🧳 Voyage à Tanger dans 7 j · du 20 oct. au 22 oct. · budget 500 DH » ; hors du voyage, la case n’est plus cochée',
+          mv.r && mv.r.avenir && mv.r.dans === 7 && /🧳 Voyage à Tanger dans 7 j/.test(rav) && /du 20 oct\. au 22 oct\./.test(rav) && /budget 500 DH/.test(rav) && mv.coche === false, JSON.stringify([mv.r, rav]));
+        await page.evaluate((ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026]; d.transactionsReelles = d.transactionsReelles.filter(t => ![8811, 8812, 8813].includes(t.id)); st.effacerVoyage();
+            d.depensesIrregulieres = d.depensesIrregulieres.filter(x => x.nom !== 'Voyage Tanger'); st.calculationTick++; }, ST);
         v('aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
     });
     await section('V', async () => {

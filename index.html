@@ -3887,7 +3887,7 @@
                     </div>
                     <!-- Items -->
                     <template v-if="donneesAnnuelles[anneeAffichage] && Array.isArray(donneesAnnuelles[anneeAffichage].depensesIrregulieres)">
-                        <div v-for="(choc, i) in donneesAnnuelles[anneeAffichage].depensesIrregulieres" :key="choc.id || i" :data-dep-id="choc.id"
+                        <div v-for="(choc, i) in fluxTrie(anneeAffichage)" :key="choc.id || i" :data-dep-id="choc.id" data-flux-carte
                              :class="['rounded-2xl border p-3 mb-3 shadow-sm', choc.montant < 0 ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200']">
                             <div class="mb-2">
                                 <div class="flex items-center gap-2 mb-1">
@@ -5762,6 +5762,10 @@
                                     {{ voyageJoursDuMois.total }} j sur ce cycle ({{ cycleLabel }}) · {{ voyageDetailMois }} · {{ voyageJoursDuMois.weekend }} we · {{ voyageJoursDuMois.semaine }} sem · présence {{ Math.round(facteurPresence * 100) }} %
                                 </p>
                                 <p v-else-if="voyageJoursDuMois.saisi" class="text-[10px] font-bold text-slate-500">Aucun jour de ce voyage ne tombe sur le cycle affiché ({{ cycleLabel }}).</p>
+                                <!-- v37.176 : les dates en toutes lettres et l'état — un voyage passé ou mal daté se voit tout de suite -->
+                                <p v-if="etatVoyage" data-voyage-etat :data-statut="etatVoyage.statut" :class="['text-[11px] font-black', etatVoyage.statut === 'encours' ? 'text-sky-300' : (etatVoyage.statut === 'passe' ? 'text-amber-300' : 'text-indigo-200')]">
+                                    📅 {{ etatVoyage.texte }}<template v-if="etatVoyage.statut === 'passe'"> · pour un nouveau voyage, changez les dates (ou déplacez la ligne du voyage dans le Flux)</template>
+                                </p>
                                 <div>
                                     <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Pendant l'absence</p>
                                     <div class="flex flex-wrap gap-1.5">
@@ -8048,6 +8052,11 @@
                         <p class="text-[10px] font-black uppercase tracking-widest text-rose-700">À surveiller</p>
                         <p v-for="(a, i) in friseCycle.alertes" :key="'fa' + i" data-frise-alerte class="text-[11px] md:text-xs font-bold text-rose-900 leading-snug">{{ a }}</p>
                     </div>
+                    <p v-if="friseCycle.voyage" data-frise-voyage class="rounded-xl bg-indigo-50 ring-1 ring-indigo-200 px-3 py-2 text-[11px] md:text-xs font-bold text-indigo-900 leading-snug">
+                        ✈️ Voyage{{ friseCycle.voyage.dest ? ' à ' + friseCycle.voyage.dest : '' }} {{ friseCycle.voyage.periode }} : {{ friseCycle.voyage.jours }} j sur ce cycle.
+                        <template v-if="friseCycle.voyage.suspendues.length"> Suspendus (prévu réduit, ✈️ sur les cases) : {{ friseCycle.voyage.suspendues.join(', ') }}.</template>
+                        <template v-if="friseCycle.voyage.maintenues.length"> Maintenus : {{ friseCycle.voyage.maintenues.join(', ') }}.</template>
+                    </p>
                     <p v-if="friseCycle.quinzaine" data-frise-quinzaine class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-[11px] md:text-xs font-bold text-amber-900 leading-snug">{{ friseCycle.quinzaine }}</p>
                     <p v-if="!friseCycle.alertes.length" data-frise-rien class="rounded-xl bg-emerald-50 ring-1 ring-emerald-200 px-3 py-2 text-[11px] md:text-xs font-bold text-emerald-800">✓ Aucun dépassement ce cycle.</p>
                     <div class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-1 items-center" data-frise-axe-ligne>
@@ -8055,7 +8064,8 @@
                         <div class="relative flex h-8 rounded-lg overflow-hidden ring-1 ring-slate-200" data-frise-axe>
                             <div v-for="m in friseCycle.morceaux" :key="'fm' + m.debut" data-frise-morceau :data-debut="m.debut" :data-coupe="m.coupe ? '1' : null" :title="m.titre" :style="{ width: m.part + '%' }"
                                  :class="['flex items-center justify-center text-[9px] md:text-[10px] font-black border-r border-white leading-none text-center',
-                                          m.coupe ? 'bg-amber-100 text-amber-900' : (m.etat === 'passe' ? 'bg-slate-200 text-slate-600' : (m.etat === 'encours' ? 'bg-sky-200 text-sky-900' : 'bg-slate-50 text-slate-500')), m.etat === 'encours' ? 'ring-2 ring-inset ring-sky-500' : '']"><span class="relative z-10">{{ m.coupe ? '✂️' : '' }}{{ m.label }}</span></div>
+                                          m.coupe ? 'bg-amber-100 text-amber-900' : (m.etat === 'passe' ? 'bg-slate-200 text-slate-600' : (m.etat === 'encours' ? 'bg-sky-200 text-sky-900' : 'bg-slate-50 text-slate-500')), m.etat === 'encours' ? 'ring-2 ring-inset ring-sky-500' : '']"><span class="relative z-10">{{ m.coupe ? '✂️' : '' }}{{ m.voyage ? '✈️' : '' }}{{ m.label }}</span></div>
+                            <span v-if="friseCycle.voyage" data-frise-bande-voyage class="absolute bottom-0 h-1.5 bg-indigo-500/70 rounded-full" :style="{ left: friseCycle.voyage.debut + '%', width: friseCycle.voyage.part + '%' }" :title="'✈️ Voyage ' + friseCycle.voyage.periode"></span>
                             <span data-frise-auj class="absolute inset-y-0 w-0.5 bg-rose-500/60" :style="{ left: friseCycle.aujPct + '%' }" title="Aujourd’hui"></span>
                         </div>
                     </div>
@@ -8064,7 +8074,7 @@
                         <div v-if="friseCycle.semCourante" data-frise-semaine-courante aria-hidden="true" class="pointer-events-none absolute inset-y-1 z-20 rounded-md bg-sky-400/10 ring-2 ring-sky-400/60 [--fn:0px] md:[--fn:11.5rem] [--pad:0.5rem] md:[--pad:0.625rem]"
                              :style="{ left: 'calc(var(--pad) + var(--fn) + (100% - 2 * var(--pad) - var(--fn)) * ' + (friseCycle.semCourante.debut / 100) + ')', width: 'calc((100% - 2 * var(--pad) - var(--fn)) * ' + (friseCycle.semCourante.part / 100) + ')' }"></div>
                         <div class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-1 items-center">
-                            <p class="min-w-0 flex items-baseline justify-between gap-2 md:block"><span class="block md:truncate text-[13px] font-black text-slate-800">{{ c.label }}</span>
+                            <p class="min-w-0 flex items-baseline justify-between gap-2 md:block"><span class="block md:truncate text-[13px] font-black text-slate-800">{{ c.label }}<span v-if="c.voyage" data-frise-cat-voyage class="ml-1 align-middle text-[10px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200" :title="'Suspendu pendant le voyage : ' + c.voyage + ' j retirés du prévu'">✈️ suspendu {{ c.voyage }} j</span></span>
                                <span :class="['block text-[10px] font-bold tabular-nums', c.depasse ? 'text-rose-600' : 'text-slate-500']" data-frise-cat-total>{{ formatMAD(c.engage) }} / {{ formatMAD(c.budget) }}{{ c.estime ? ' (estimé)' : '' }}</span></p>
                             <div class="relative h-3 rounded-full bg-slate-100 overflow-hidden" :title="'Engagé ' + c.pct + ' % du budget' + (c.pctAttendu !== null ? ' ; rythme attendu à ce jour : ' + c.pctAttendu + ' %' : '')">
                                 <span :class="['absolute inset-y-0 left-0 rounded-full', c.depasse ? 'bg-rose-400' : 'bg-emerald-400']" :style="{ width: c.pct + '%' }"></span>
@@ -8074,9 +8084,9 @@
                         <div v-for="l in c.lignes" :key="'fl' + l.cle" data-frise-ligne :data-poste="l.cle" :data-unite="l.unite" class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 items-center pt-1 md:pt-0 border-t border-slate-100 md:border-0">
                             <p class="min-w-0 md:truncate text-[12px] md:text-[11px] font-semibold text-slate-700 md:text-slate-600 pl-1 cursor-pointer select-none leading-snug" data-frise-nom @dblclick="ouvrirPrevuFrise(c, l)" title="Double-clic (ou ✏️) : changer le prévu de cette ligne"><button type="button" @click.stop="ouvrirPrevuFrise(c, l)" data-frise-vers-prevu class="mr-0.5 opacity-50 hover:opacity-100" title="Changer le prévu (Budget Structurel ou Calendrier Pluriannuel)" aria-label="Changer le prévu">✏️</button>{{ l.emoji }} {{ l.nom }} <span class="text-slate-400">{{ l.unite === 'semaine' ? '/ sem' : (l.unite === 'quinzaine' ? '/ 15 j' : '/ cycle') }}</span><span v-if="l.compte" data-frise-compte :title="'Prélevé sur ' + l.compte + (l.compteRegle ? ' — ' + l.compteRegle : '')" class="ml-1 inline-block align-middle max-w-[9rem] truncate px-1.5 rounded-full bg-slate-100 ring-1 ring-slate-200 text-[10px] font-bold text-slate-600">💳 {{ l.compte }}</span></p>
                             <div v-if="l.cellules" class="flex rounded-md overflow-hidden ring-1 ring-slate-200">
-                                <span v-for="(x, i) in l.cellules" :key="'fx' + i" data-frise-case role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, x)" @keydown.enter="ouvrirApercuFrise(c, l, x)" :data-etat="x.depasse && !x.avenir ? 'depasse' : (x.avenir ? 'avenir' : (x.auPrevu ? 'auprevu' : (x.encours ? 'encours' : 'tenu')))" :style="{ width: x.part + '%' }" :title="x.titre + ' : ' + x.reel + ' / ' + x.prevu + ' DH' + (x.auPrevu ? ' (au prévu, rien tapé)' : '')"
+                                <span v-for="(x, i) in l.cellules" :key="'fx' + i" data-frise-case role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, x)" @keydown.enter="ouvrirApercuFrise(c, l, x)" :data-etat="x.depasse && !x.avenir ? 'depasse' : (x.avenir ? 'avenir' : (x.auPrevu ? 'auprevu' : (x.encours ? 'encours' : 'tenu')))" :style="{ width: x.part + '%' }" :data-voyage="x.voyage ? x.voyage : null" :title="x.titre + ' : ' + x.reel + ' / ' + x.prevu + ' DH' + (x.auPrevu ? ' (au prévu, rien tapé)' : '') + (x.voyage ? ' — ✈️ ' + x.voyage + ' j de voyage : prévu réduit' : '')"
                                       :class="['h-7 md:h-6 flex items-center justify-center text-[11px] md:text-[10px] font-bold tabular-nums border-r border-white leading-none cursor-pointer hover:brightness-95 hover:ring-2 hover:ring-inset hover:ring-blue-400',
-                                               x.clos && !x.depasse ? 'bg-slate-200 text-slate-700 ring-2 ring-inset ring-slate-500' : (x.avenir ? 'bg-slate-50 text-slate-400' : (x.depasse ? 'bg-rose-200 text-rose-900' : (x.auPrevu ? 'bg-emerald-50 text-emerald-700 italic' : (x.encours ? 'bg-sky-100 text-sky-900' : 'bg-emerald-200 text-emerald-900'))))]" :data-clos="x.clos ? 'oui' : 'non'">{{ x.clos ? '🔒 ' : '' }}{{ x.avenir ? x.prevu : x.reel + '/' + x.prevu }}</span>
+                                               x.clos && !x.depasse ? 'bg-slate-200 text-slate-700 ring-2 ring-inset ring-slate-500' : (x.avenir ? 'bg-slate-50 text-slate-400' : (x.depasse ? 'bg-rose-200 text-rose-900' : (x.auPrevu ? 'bg-emerald-50 text-emerald-700 italic' : (x.encours ? 'bg-sky-100 text-sky-900' : 'bg-emerald-200 text-emerald-900'))))]" :data-clos="x.clos ? 'oui' : 'non'">{{ x.clos ? '🔒 ' : '' }}{{ x.voyage ? '✈️' : '' }}{{ x.avenir ? x.prevu : x.reel + '/' + x.prevu }}</span>
                             </div>
                             <div v-else class="min-w-0">
                                 <div class="flex items-stretch gap-1">
@@ -8833,11 +8843,14 @@
                 fmt(n) { return Math.round(Number(n) || 0).toLocaleString('fr-FR'); },
                 reduire(oui) { this.reduit = oui; try { if (oui) localStorage.setItem('fm_ruban_voyage_reduit', String(this.r.cle)); else localStorage.removeItem('fm_ruban_voyage_reduit'); } catch (_) { } },
             },
-            template: `<div v-if="r" data-ruban-voyage :data-etat="r.depasse ? 'depasse' : (r.enAvance ? 'avance' : 'ok')"
+            template: `<div v-if="r && r.avenir" data-ruban-voyage data-etat="avenir" class="w-full text-[11px] leading-tight border-b bg-indigo-50 text-indigo-900 border-indigo-200">
+                <button type="button" @click="$emit('voir')" data-ruban-voyage-avenir class="px-3 md:px-6 py-1 w-full text-left font-black hover:underline" title="Ouvrir le voyage (Pilotage)">🧳 Voyage{{ r.dest ? ' à ' + r.dest : '' }} {{ r.dans === 0 ? 'aujourd’hui' : (r.dans === 1 ? 'demain' : 'dans ' + r.dans + ' j') }} <span class="font-semibold opacity-70">· {{ r.periode }}<template v-if="r.budget"> · budget {{ fmt(r.budget) }} DH</template> — vos saisies de ces jours iront d’office sur le voyage</span></button>
+            </div>
+            <div v-else-if="r" data-ruban-voyage :data-etat="r.depasse ? 'depasse' : (r.enAvance ? 'avance' : 'ok')"
                  :class="['w-full text-[11px] leading-tight border-b', r.depasse ? 'bg-rose-50 text-rose-900 border-rose-200' : (r.enAvance ? 'bg-amber-50 text-amber-900 border-amber-200' : 'bg-sky-50 text-sky-900 border-sky-200')]">
                 <div v-if="!reduit" class="px-3 md:px-6 py-1 flex items-center gap-x-3 gap-y-0.5 flex-wrap">
-                    <button type="button" @click="$emit('voir')" data-ruban-voyage-titre class="font-black whitespace-nowrap hover:underline" title="Ouvrir le voyage (Pilotage)">✈️ En voyage{{ r.dest ? ' — ' + r.dest : '' }} <span class="font-semibold opacity-70">· jour {{ r.jour }}/{{ r.jours }}</span></button>
-                    <span data-ruban-voyage-etat class="tabular-nums font-bold whitespace-nowrap">{{ fmt(r.depense) }}<template v-if="r.budget"> / {{ fmt(r.budget) }} DH prévus ({{ r.pct }} %)</template><template v-else> DH dépensés (aucun budget prévu)</template></span>
+                    <button type="button" @click="$emit('voir')" data-ruban-voyage-titre class="font-black whitespace-nowrap hover:underline" title="Ouvrir le voyage (Pilotage)">✈️ Tu es en voyage{{ r.dest ? ' — ' + r.dest : '' }} <span class="font-semibold opacity-70">· jour {{ r.jour }}/{{ r.jours }} · conso suspendue, saisies sur le voyage</span></button>
+                    <span data-ruban-voyage-etat class="tabular-nums font-bold whitespace-nowrap">{{ fmt(r.depense) }}<template v-if="r.budget"> / {{ fmt(r.budget) }} DH prévus ({{ r.pct }} %)</template><template v-else> DH dépensés (aucun budget prévu)</template><span v-if="r.avant" data-ruban-voyage-avant class="font-semibold opacity-70"> · dont {{ fmt(r.avant) }} avant le départ</span></span>
                     <span v-if="r.budget" data-ruban-voyage-barre class="relative flex-1 min-w-[40px] max-w-[220px] h-1.5 rounded-full bg-white ring-1 ring-black/10 overflow-hidden" :title="fmt(r.prevuAce) + ' DH prévus à ce jour'">
                         <span :class="['absolute inset-y-0 left-0 rounded-full', r.depasse ? 'bg-rose-500' : (r.enAvance ? 'bg-amber-500' : 'bg-sky-500')]" :style="{ width: Math.min(100, r.pct) + '%' }"></span>
                         <span class="absolute inset-y-0 w-px bg-slate-700/60" :style="{ left: Math.min(100, Math.round(r.prevuAce / r.budget * 100)) + '%' }"></span>
@@ -9889,8 +9902,16 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.175 La collecte repart";
+                    const CURRENT_VERSION = "37.176 Le voyage se voit partout";
                     const CHANGELOG = [
+        { version: "37.176 Le voyage se voit partout", date: "2026-12-05", changes: [
+            "✈️ « QUAND JE SUIS EN VOYAGE, RIEN N'EST SUSPENDU SUR LA FRISE, OÙ EST LE BANDEAU ? » — le voyage était daté du 7 au 11 novembre alors que sa ligne du Flux était au 5 décembre : deux dates pour le même voyage. Déplacer la ligne du voyage dans le Flux déplace maintenant le voyage (même durée), et la carte Voyage écrit les dates en toutes lettres avec son état (« terminé il y a 24 j », « départ dans 3 j », « en cours »).",
+            "📈 La frise montre le voyage : une ligne « ✈️ Voyage à Marrakech du … au … » (catégories suspendues et maintenues), une bande sur l'axe des semaines, ✈️ sur les semaines touchées, « ✈️ suspendu N j » sur chaque catégorie suspendue et ✈️ sur ses cases (leur prévu est réduit des jours d'absence).",
+            "🧳 Le bandeau du haut : « Tu es en voyage — conso suspendue, saisies sur le voyage » pendant le voyage ; et dès 14 jours avant : « 🧳 Voyage à Marrakech dans 3 j · du … au … ».",
+            "☑️ À la saisie, pendant le voyage, la case « Dépense du voyage » est COCHÉE d'office et recochée après chaque saisie ; la décocher ne vaut que pour la saisie en cours.",
+            "🧮 Le bandeau comptait toutes les dépenses de la ligne « Voyage Marrakech » depuis toujours (3 262 DH dès le jour 1 : celles d'un voyage précédent sur la même ligne). Il compte maintenant de 14 jours avant le départ (billets, réservations, dits « avant le départ ») jusqu'au retour.",
+            "📅 « IL FAUT TRIER PAR DATE LE FLUX » : les dépenses exceptionnelles sont triées par mois puis par jour (sans jour : en fin de mois), au téléphone comme sur ordinateur.",
+        ] },
         { version: "37.175 La collecte repart", date: "2026-12-05", changes: [
             "🛠️ La sonde lancée sur votre serveur a montré la vraie panne : la collecte de fond était BLOQUÉE depuis le 3 décembre (463 tâches en attente). Plafond Brave atteint, ses tâches revenaient en tête de file et chaque passage reprenait les 8 mêmes sans rien faire d'autre. Maintenant, quand Brave ne peut plus servir aujourd'hui, ses tâches ne sont plus prises : Google, Bing, DuckDuckGo et les journaux passent. Les tâches d'un jour passé jamais faites sont remplacées par celles du jour.",
             "🔎 Bing (web) répondait VIDE à cause du réglage « pays = Maroc » (0 résultat avec, 10 sans) : il est retiré. Les réseaux sociaux, forums et annonces ont de nouveau des résultats quand Brave est épuisé.",
@@ -12636,6 +12657,8 @@
                             + (dt.slice(0, 10) !== _nowLocalDateTime().slice(0, 10) ? ' · ' + dt.slice(8, 10) + '/' + dt.slice(5, 7) : '') });
                         saisieAnnonce.minuterie = setTimeout(_fermerAnnonce, 6000);
                         resetSaisieForm();
+                        //  v37.176 : en voyage, la case « ✈️ Dépense du voyage » est RECOCHÉE pour la saisie suivante (décochable à chaque saisie)
+                        if (voyageSaisie.value.actif) saisieVoyageCoche.value = true;
                         return true;
                     };
 
@@ -13650,6 +13673,9 @@
                     // === v12.2 : Responsive Hybride ===
                     const isMobile = ref(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
                     const activeMobileTab = ref('bilan');
+                    //  v37.176 : chaque ouverture d'un écran recalcule l'ordre (par date) du Flux — figé pendant qu'on y modifie
+                    const fluxVue = ref(0);
+                    watch(() => [appMode.value, activeTab.value, activeMobileTab.value], () => { fluxVue.value++; });
                     const mobileMonthOpen = refUI('mobile.moisOuverts', {}); // accordéon détails mois — v37.32 : mémorisé
                     const toggleMobileMonth = (key) => { mobileMonthOpen.value[key] = !mobileMonthOpen.value[key]; };
                     let _resizeHandler = null;
@@ -19605,8 +19631,24 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     
                     const getDepensesMois = (m, a) => {
                         if (!donneesAnnuelles.value[a]) return [];
-                        return (donneesAnnuelles.value[a].depensesIrregulieres || []).filter(d => d.mois === m);
+                        //  v37.176 — « IL FAUT TRIER PAR DATE LE FLUX » : dans le mois, par jour prévu (sans jour : à la fin), puis l'ordre de saisie
+                        return _parRangFlux(a, (donneesAnnuelles.value[a].depensesIrregulieres || []).filter(d => d.mois === m));
                     };
+                    //  v37.176 — les dépenses exceptionnelles d'une année, triées par date (mois, puis jour ; sans jour : en fin de mois)
+                    const _triFlux = (arr) => (arr || []).map((d, i) => [d, i])
+                        .sort((x, y) => ((Number(x[0] && x[0].mois) || 0) - (Number(y[0] && y[0].mois) || 0)) || ((Number(x[0] && x[0].jourPrevu) || 32) - (Number(y[0] && y[0].jourPrevu) || 32)) || (x[1] - y[1]))
+                        .map(x => x[0]);
+                    //  L'ordre est FIGÉ pendant qu'on modifie (taper un jour ne fait pas sauter la carte sous le doigt) : il est recalculé
+                    //  quand on ouvre le Flux, change d'année, ajoute ou supprime une ligne.
+                    let _rangsFlux = { cle: '', rangs: {} };
+                    const _parRangFlux = (a, liste) => {
+                        const tout = ((donneesAnnuelles.value || {})[a] || {}).depensesIrregulieres || [];
+                        const cle = a + '|' + tout.map(d => d && d.id).join(',') + '|' + fluxVue.value;
+                        if (_rangsFlux.cle !== cle) { const r = {}; _triFlux(tout).forEach((d, i) => { if (d) r[d.id] = i; }); _rangsFlux = { cle, rangs: r }; }
+                        const R = _rangsFlux.rangs;
+                        return liste.map((d, i) => [d, i]).sort((x, y) => ((R[x[0] && x[0].id] ?? 1e9) - (R[y[0] && y[0].id] ?? 1e9)) || (x[1] - y[1])).map(x => x[0]);
+                    };
+                    const fluxTrie = (a) => _parRangFlux(a, ((donneesAnnuelles.value || {})[a] || {}).depensesIrregulieres || []);
                     // v24.50 Pilotage-Sync : filtre cycle-aware avec règle du 27
                     // Un item avec jourPrevu >= jourDePaie appartient au cycle SUIVANT (mois+1)
                     const getDepensesCycle = (cycleM, cycleA) => {
@@ -24841,12 +24883,14 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                      label: m.debut.getDate() + (m.jours > 1 ? '–' + m.fin.getDate() : '') + ' ' + _MOIS_COURTS[m.fin.getMonth()],
                                      titre: (m.jours > 1 ? 'Du ' + lib(m.debut) + ' au ' + lib(m.fin) : 'Le ' + lib(m.debut)) + ' · ' + m.jours + ' j' + (m.coupe ? ' (coupé par la paie)' : ''),
                                      etat: f < aujIso ? 'passe' : (iso > aujIso ? 'avenir' : 'encours'),
-                                     vals: _valeursSemaine(iso), T: _lireTickets(iso, f), defs: defautsSemaine(iso), m };
+                                     vals: _valeursSemaine(iso), T: _lireTickets(iso, f), defs: defautsSemaine(iso), m,
+                                     voyage: joursVoyageEntre(iso, f) };   // v37.176 : les jours de voyage de ce morceau
                         });
                         const alertes = [];
                         const categories = (L.categories || []).map(c => {
                             const cv = (d.chargesVariables || {})[c.key] || {};
                             const budget = Math.round(budgetCategorieRevise(cv));
+                            const suspendueV = estSuspendableAbsence(cv);   // v37.176 : ✈️ suspendue pendant le voyage
                             const prevus = morceaux.map(m => prevuHebdoLignes(c.key, cv, budget, nSem, m.m));
                             const cellule = (cle, catId, i) => {
                                 const m = morceaux[i], g = m.T.parCle[c.key] || { total: 0, parPoste: {} };
@@ -24858,7 +24902,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 //  v37.143 — la case close pour SA semaine (le 🔒 de la Météo) : la frise le montre, et la case close vide vaut 0
                                 const clos = !!(_cloturesConso.value['S' + m.debut] || {})[cle];
                                 const auP = auPrevu && !clos, reelC = clos && auPrevu ? Math.round(Math.max(sai, tk)) : reel;
-                                return { prevu, reel: reelC, auPrevu: auP, clos, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
+                                return { voyage: suspendueV ? m.voyage : 0, prevu, reel: reelC, auPrevu: auP, clos, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
                             };
                             const lignes = [];
                             //  v37.128 — AUDIT Réalisé ↔ frise : une sous-catégorie cochée (ou « + ajouter ») dans le Réalisé, sans semaine.
@@ -24905,7 +24949,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             lignes.forEach(l => (l.cellules || []).forEach(x => { if (x.depasse && x.etat !== 'avenir' && !x.auPrevu) alertes.push('🟠 ' + l.nom + ' : ' + x.reel + ' DH pour ' + x.prevu + ' prévus (' + x.titre + ')'); }));
                             const engage = Math.round(c.engage || 0);
                             if (engage > c.budget) alertes.unshift('🔴 ' + c.label + ' : ' + engage + ' DH engagés pour un budget de ' + c.budget + ' DH — dépassement de ' + (engage - c.budget) + ' DH');
-                            return { key: c.key, label: c.label, budget: c.budget, engage, estime: !c.declare && !L.declare,
+                            return { key: c.key, label: c.label, budget: c.budget, engage, estime: !c.declare && !L.declare, voyage: suspendueV ? morceaux.reduce((t, m) => t + m.voyage, 0) : 0,
                                      pct: c.budget > 0 ? Math.min(100, Math.round(engage / c.budget * 100)) : 0,
                                      pctAttendu: c.budget > 0 ? Math.min(100, Math.round((c.theorique || 0) / c.budget * 100)) : 0,
                                      depasse: engage > c.budget, lignes };
@@ -25048,7 +25092,20 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         }
                         let cumul = 0, semCourante = null;
                         morceaux.forEach(m => { if (m.etat === 'encours' && !semCourante) semCourante = { debut: cumul, part: m.part, label: m.label }; cumul += m.part; });
-                        return { du: lib(debut), au: lib(fin), jours: J, aujJ, aujPct, morceaux: morceaux.map(({ vals, T, defs, m, ...x }) => x), categories, alertes, quinzaine, semCourante };
+                        //  v37.176 — « QUAND JE SUIS EN VOYAGE, RIEN N'EST SUSPENDU SUR LA FRISE » : le voyage dit en tête, sa bande sur l'axe,
+                        //  et ✈️ sur les cases des catégories suspendues (leur prévu y est déjà réduit des jours d'absence)
+                        let voyage = null;
+                        const nV = morceaux.reduce((t, m) => t + m.voyage, 0);
+                        if (nV > 0) {
+                            const si = soldesInitiaux.value || {}, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
+                            let cp = 0, deb = null, fin2 = 0;
+                            morceaux.forEach(m => { if (m.voyage > 0) { const avant = Math.max(0, Math.round((d1 - _decaler(m.debut, 0)) / 864e5)); if (deb === null) deb = cp + Math.min(m.jours, avant) / m.jours * m.part; const apres = Math.max(0, Math.round((_decaler(m.fin, 0) - d2) / 864e5)); fin2 = cp + m.part - Math.min(m.jours, apres) / m.jours * m.part; } cp += m.part; });
+                            const sus = (L.categories || []).filter(c => estSuspendableAbsence((d.chargesVariables || {})[c.key] || {})).map(c => c.label);
+                            const mnt = (L.categories || []).filter(c => !estSuspendableAbsence((d.chargesVariables || {})[c.key] || {})).map(c => c.label);
+                            voyage = { jours: nV, debut: deb || 0, part: Math.max(1, fin2 - (deb || 0)), dest: String(si.voyageDestination || '').trim(),
+                                       periode: d1 && d2 ? 'du ' + lib(d1) + ' au ' + lib(d2) : '', suspendues: sus, maintenues: mnt };
+                        }
+                        return { du: lib(debut), au: lib(fin), jours: J, aujJ, aujPct, morceaux: morceaux.map(({ vals, T, defs, m, ...x }) => x), categories, alertes, quinzaine, semCourante, voyage };
                     });
                     const friseCycle = computed(() => friseOuverte.value ? _friseCalc.value : null);
 
@@ -25950,8 +26007,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         calculationTick.value++;
                         handleDataChange();
                     };
-                    //  Pendant le voyage (la date de la saisie tombe dedans) : un rappel, et la case « ✈️ Dépense du voyage ». Elle reste
-                    //  comme vous l'avez laissée d'une saisie à l'autre (pas besoin de la recocher à chaque dépense).
+                    //  Pendant le voyage (la date de la saisie tombe dedans) : un rappel, et la case « ✈️ Dépense du voyage ».
+                    //  v37.176 — « UNE OPTION PAR DÉFAUT ACTIVE, DÉCOCHABLE À CHAQUE ENTRÉE » : cochée d'office dès que la saisie tombe
+                    //  dans le voyage, et recochée après chaque enregistrement ; la décocher ne vaut que pour la saisie en cours.
                     const saisieVoyageCoche = ref(false);
                     const voyageSaisie = computed(() => {
                         calculationTick.value;
@@ -25961,6 +26019,36 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const f = saisieForm.value, jour = (f.dateFixee && f.datetime) ? String(f.datetime).slice(0, 10) : _ymd(new Date());
                         const du = _ymd(d1), au = _ymd(d2), lib = (iso) => Number(iso.slice(8, 10)) + ' ' + _MOIS_COURTS[Number(iso.slice(5, 7)) - 1];
                         return { actif: jour >= du && jour <= au, nom: String(x.dep.nom || '').trim(), catId: x.dep.categorieId, dest: String(si.voyageDestination || '').trim(), du, au, periode: 'du ' + lib(du) + ' au ' + lib(au) };
+                    });
+                    watch(() => voyageSaisie.value.actif, (actif) => { saisieVoyageCoche.value = !!actif; }, { immediate: true });
+                    //  v37.176 — LA LIGNE DU VOYAGE DANS LE FLUX ET LES DATES DU VOYAGE NE FONT QU'UN : la ligne était posée à la date du
+                    //  départ, mais la déplacer dans le Flux (« Décembre, le 5 ») ne changeait pas les dates du voyage (restées en novembre) :
+                    //  rien n'était suspendu, aucun bandeau. Déplacer la ligne déplace maintenant le voyage (même durée).
+                    watch(() => { const x = _voyageDep(); return x ? [Number(x.dep.annee || x.an), Number(x.dep.mois), Number(x.dep.jourPrevu)].join('-') : ''; }, (cle) => {
+                        if (!cle) return;
+                        const [a, m, j] = cle.split('-').map(Number), si = soldesInitiaux.value || {};
+                        const d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
+                        if (!a || !m || !j || !d1 || !d2) return;
+                        const nouveau = new Date(a, m - 1, Math.min(j, joursDuMoisCal(m, a)), 12);
+                        if (_ymd(nouveau) === _ymd(d1)) return;
+                        const duree = Math.round((d2 - d1) / 864e5), fin = new Date(nouveau); fin.setDate(fin.getDate() + duree);
+                        si.voyageDebut = _ymd(nouveau); si.voyageFin = _ymd(fin);
+                        calculationTick.value++;
+                        handleDataChange();
+                    }, { immediate: true });
+                    //  v37.176 — l'état du voyage en clair (dates longues, passé / en cours / à venir) : on voit tout de suite s'il est hors du cycle
+                    const etatVoyage = computed(() => {
+                        calculationTick.value;
+                        const si = soldesInitiaux.value || {}, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
+                        if (!d1 || !d2 || d2 < d1) return null;
+                        const J = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+                        const long = (d) => J[d.getDay()] + ' ' + d.getDate() + ' ' + _MOIS_FR[d.getMonth()].toLowerCase();
+                        const auj = new Date(); auj.setHours(12, 0, 0, 0);
+                        const avant = Math.round((d1 - auj) / 864e5), apres = Math.round((auj - d2) / 864e5);
+                        const statut = avant > 0 ? 'avenir' : (apres > 0 ? 'passe' : 'encours');
+                        return { statut, du: _ymd(d1), au: _ymd(d2), jours: Math.round((d2 - d1) / 864e5) + 1,
+                                 texte: 'Du ' + long(d1) + ' au ' + long(d2) + ' ' + d2.getFullYear() + ' (' + (Math.round((d2 - d1) / 864e5) + 1) + ' j) — '
+                                      + (statut === 'avenir' ? 'départ dans ' + avant + ' j' : (statut === 'passe' ? 'terminé il y a ' + apres + ' j' : 'en cours (jour ' + (Math.round((auj - d1) / 864e5) + 1) + ')')) };
                     });
                     //  v37.112 : la case cochée (ou décochée) change le compte affiché tout de suite — celui de la ligne du voyage
                     watch(() => [saisieVoyageCoche.value, voyageSaisie.value.actif, voyageSaisie.value.catId], ([coche, actif, cat]) => {
@@ -25978,21 +26066,35 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
                         if (!x || !d1 || !d2) return null;
                         const auj = _ymd(new Date()), du = _ymd(d1), au = _ymd(d2);
-                        if (auj < du || auj > au) return null;
+                        //  v37.176 : un voyage qui commence dans 14 jours ou moins s'annonce déjà en haut de l'écran
+                        if (auj < du) {
+                            const dans = Math.round((d1 - _dateVoyage(auj)) / 864e5);
+                            const lib = (d) => d.getDate() + ' ' + _MOIS_COURTS[d.getMonth()];
+                            return dans <= 14 ? { avenir: true, cle: 'av_' + String(x.dep.id) + '_' + du, dest: String(si.voyageDestination || '').trim(), dans, periode: 'du ' + lib(d1) + ' au ' + lib(d2), budget: Math.max(0, Math.round(Number(x.dep.montant) || 0)) } : null;
+                        }
+                        if (auj > au) return null;
                         const cat = x.dep.categorieId;
-                        let depense = 0, aujourdhui = 0;
+                        //  v37.176 — « 3 262 / 1 500 DH DÈS LE JOUR 1 » : toutes les opérations de la ligne, depuis toujours, étaient comptées —
+                        //  celles d'un voyage précédent sur la même ligne (« Voyage Marrakech » de novembre) comprises. Maintenant : de 14 jours
+                        //  avant le départ (billets, réservations) jusqu'au retour ; ce qui précède le départ est dit à part.
+                        const dAvant = new Date(d1); dAvant.setDate(dAvant.getDate() - 14);
+                        const depuis = _ymd(dAvant);
+                        let depense = 0, aujourdhui = 0, avant = 0;
                         for (const d of Object.values(donneesAnnuelles.value || {}))
                             for (const t of (d && Array.isArray(d.transactionsReelles) ? d.transactionsReelles : [])) {
                                 if (!t || !cat || t.categorieId !== cat) continue;
+                                const dt = String(t.date || String(t.datetime || '').slice(0, 10));
+                                if (dt && (dt < depuis || dt > au)) continue;
                                 const m = Math.abs(Number(t.montant) || 0);
                                 depense += m;
+                                if (dt && dt < du) avant += m;
                                 if ((t.date || String(t.datetime || '').slice(0, 10)) === auj) aujourdhui += m;
                             }
                         const budget = Math.max(0, Math.round(Number(x.dep.montant) || 0));
                         const jours = Math.round((d2 - d1) / 864e5) + 1, jour = Math.round((_dateVoyage(auj) - d1) / 864e5) + 1;
                         const prevuAce = budget ? Math.round(budget * jour / jours) : 0;
                         depense = Math.round(depense * 100) / 100;
-                        return { cle: String(x.dep.id), dest: String(si.voyageDestination || '').trim(), nom: String(x.dep.nom || '').trim(), jour, jours,
+                        return { cle: String(x.dep.id), avant: Math.round(avant), dest: String(si.voyageDestination || '').trim(), nom: String(x.dep.nom || '').trim(), jour, jours,
                                  depense, aujourdhui: Math.round(aujourdhui * 100) / 100, budget, pct: budget ? Math.round(depense / budget * 100) : null,
                                  reste: Math.round(budget - depense), depasse: budget > 0 && depense > budget + 0.5, prevuAce, enAvance: budget > 0 && depense > prevuAce + 0.5 };
                     });
@@ -26227,6 +26329,13 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  jours d'absence eux-mêmes : les semaines sans voyage gardent leurs 200, celle du voyage perd ses jours absents.
                     //  Poids d'un morceau, en part du cycle : ses jours / jours du cycle, moins chaque jour d'absence au taux de l'économie
                     //  (linéaire, ou pondérée week-end pour les loisirs). null : rien à répartir autrement (pas d'absence, pas suspendue).
+                    //  v37.176 — combien de jours du voyage tombent entre deux dates (ISO, bornes comprises)
+                    const joursVoyageEntre = (du, au) => {
+                        const si = soldesInitiaux.value || {}, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin), a = _dateVoyage(du), b = _dateVoyage(au);
+                        if (!d1 || !d2 || !a || !b || d2 < d1) return 0;
+                        const x = Math.max(d1.getTime(), a.getTime()), y = Math.min(d2.getTime(), b.getTime());
+                        return y < x ? 0 : Math.round((y - x) / 864e5) + 1;
+                    };
                     const poidsAbsenceMorceau = (cv, mo) => {
                         if (!estSuspendableAbsence(cv) || !(voyageJoursDuMois.value.total > 0) || !mo || !mo.bornes) return null;
                         const si = soldesInitiaux.value || {}, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
@@ -30013,7 +30122,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         saisieCatSource, saisieCatSuggestions, choisirCategorieSaisie, categoriesLesPlusUtilisees,
                         // v37.49 : catégorisation — règles, IA, À catégoriser
                         categoriserLibelle, saisieCatStatut, saisieCatRaison, SOURCES_CATEGORIE, iaCategorisation, demanderCategorieIA,
-                        aCategoriser, estACategoriser, estNonCategorise, groupesFiltreJournal, voirOperationJournal, trierNonCategorises, rangerTransaction, voyageSaisie, saisieVoyageCoche, synchroniserVoyage, realignerComptesSaisies, voyageCompteCle, setVoyageCompte, rubanVoyage, allerAuVoyage, allerLigneVoyageFlux, allerAuPrevuFrise, apercuAjout, apercuCategorieAjout, ouvrirAjoutApercu, ajouterDepuisApercu, getExportData, executerImportFusion, voyageBudgetLigne, habitudesSaisie, suggestionsSaisie, montantHabituelSaisie, utiliserHabitude, completerSaisie, appliquerMontantHabituel, compteDeLaCategorie, retenirCompteCategorie, compteBrouillonModifie, oublierCompteAppris, saisieCompteCat, rangerDepensesExceptionnelles, appliquerSuggestionsSures, demanderIAPourTout, editionCategorieTx, reglesCategorisation, categoriesPourRanger,
+                        aCategoriser, estACategoriser, estNonCategorise, groupesFiltreJournal, voirOperationJournal, trierNonCategorises, rangerTransaction, voyageSaisie, saisieVoyageCoche, fluxTrie, etatVoyage, synchroniserVoyage, realignerComptesSaisies, voyageCompteCle, setVoyageCompte, rubanVoyage, allerAuVoyage, allerLigneVoyageFlux, allerAuPrevuFrise, apercuAjout, apercuCategorieAjout, ouvrirAjoutApercu, ajouterDepuisApercu, getExportData, executerImportFusion, voyageBudgetLigne, habitudesSaisie, suggestionsSaisie, montantHabituelSaisie, utiliserHabitude, completerSaisie, appliquerMontantHabituel, compteDeLaCategorie, retenirCompteCategorie, compteBrouillonModifie, oublierCompteAppris, saisieCompteCat, rangerDepensesExceptionnelles, appliquerSuggestionsSures, demanderIAPourTout, editionCategorieTx, reglesCategorisation, categoriesPourRanger,
                         transactionsReellesTriees, supprimerTransactionReelle, ajouterTransactionReelle,
                         journal, journalToutes, journalFiltrees, journalResume, journalParDate, journalParCategorie, journalLecons, journalComptes, journalSources,
                         ouvrirOperation, enregistrerOperation, supprimerOperation, ressaisirOperation, filtrerJournalCategorie, filtrerJournalLibelle, effacerFiltresJournal,

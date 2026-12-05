@@ -99,8 +99,9 @@ try {
             const badges = [...document.querySelectorAll('[data-jour-cycle-suivant]')].filter(e => e.offsetParent !== null);
             return { cases: cases.map(c => [c.value, c.max]), badges: badges.map(b => [b.textContent.trim(), b.getAttribute('title')]) }; });
         const L = await lire();
-        v('B. novembre : 3 cases (2 chocs, 1 virement), le 28 affiché, les autres vides, max 30',
-          JSON.stringify(L.cases) === JSON.stringify([['', '30'], ['28', '30'], ['', '30']]), JSON.stringify(L.cases));
+        //  v37.176 : le Flux est trié par date — « Billets avion » (le 28) avant « Vidange » (sans jour)
+        v('B. novembre : 3 cases (2 chocs triés par date, 1 virement), le 28 affiché en premier, les autres vides, max 30',
+          JSON.stringify(L.cases) === JSON.stringify([['28', '30'], ['', '30'], ['', '30']]), JSON.stringify(L.cases));
         v('  → « Billets avion » le 28 : « après paie → Décembre » (règle du jour de paie expliquée)',
           L.badges.length === 1 && L.badges[0][0] === 'après paie → Décembre' && /Le 28 tombe après la paie \(le 27\)/.test(L.badges[0][1]), JSON.stringify(L.badges));
         const E0 = await etat();
@@ -108,19 +109,19 @@ try {
           E0.c11.includes(501) && !E0.c11.includes(502) && E0.c12.includes(502), JSON.stringify(E0));
 
         const saisir = async (i, val) => { const c = page.locator('input[data-jour-exact]:visible').nth(i); await c.fill(String(val)); await c.dispatchEvent('change'); await page.waitForTimeout(150); };
-        await saisir(0, 31);
+        await saisir(1, 31);   // la Vidange (2ᵉ case : l'ordre reste figé pendant qu'on modifie)
         let E = await etat(), L2 = await lire();
-        v('  → « Vidange » : 31 saisi en novembre → le 30 (mois de 30 jours), la case l\'affiche',
-          E.dep[0][1] === 30 && L2.cases[0][0] === '30' && E.statut === 'modified', JSON.stringify([E.dep, L2.cases, E.statut]));
+        v('  → « Vidange » : 31 saisi en novembre → le 30 (mois de 30 jours), la case l\'affiche (et ne change pas de place)',
+          E.dep[0][1] === 30 && L2.cases[1][0] === '30' && E.statut === 'modified', JSON.stringify([E.dep, L2.cases, E.statut]));
         v('  → et la Vidange passe au cycle de décembre, avec son badge', E.c12.includes(501) && L2.badges.length === 2, JSON.stringify([E.c12, L2.badges.length]));
-        await saisir(0, 5);
+        await saisir(1, 5);
         E = await etat();
         v('  → « 5 » : reste dans le cycle de novembre', E.dep[0][1] === 5 && E.c11.includes(501) && !E.c12.includes(501), JSON.stringify(E));
-        await saisir(1, '');
+        await saisir(0, '');
         E = await etat(); L2 = await lire();
         v('  → case vidée : plus de jour précis (champ retiré), retour au cycle du mois',
-          E.dep[1][1] === null && E.c11.includes(502) && L2.cases[1][0] === '' && L2.badges.length === 0, JSON.stringify([E.dep, L2]));
-        await saisir(1, 0);
+          E.dep[1][1] === null && E.c11.includes(502) && L2.cases[0][0] === '' && L2.badges.length === 0, JSON.stringify([E.dep, L2]));
+        await saisir(0, 0);
         E = await etat();
         v('  → 0 ou négatif : rien d\'enregistré', E.dep[1][1] === null, JSON.stringify(E.dep));
         await saisir(2, 10);
