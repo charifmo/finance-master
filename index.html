@@ -8025,30 +8025,83 @@
         </div>
 
         <!-- 📈 v37.66 : LA FRISE DU CYCLE, à la demande — l'avancement de chaque catégorie et de chaque poste, morceau par morceau -->
-        <div v-if="friseOuverte && friseCycle" data-frise class="fixed inset-0 bg-black/50 z-[10000] flex items-center justify-center p-2 md:p-4" @click.self="friseOuverte = false; fermerApercuFrise()">
-            <div class="bg-white rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col">
-                <div class="flex items-start justify-between gap-3 px-3 md:px-5 py-3 border-b border-slate-100">
+        <div v-if="friseOuverte && friseCycle" data-frise class="fixed inset-0 bg-black/50 z-[10000] flex items-center justify-center p-0 sm:p-2 md:p-4" @click.self="friseOuverte = false; fermerApercuFrise()">
+            <div class="bg-white sm:rounded-2xl shadow-2xl max-w-5xl w-full h-full sm:h-auto max-h-full sm:max-h-[92vh] flex flex-col">
+                <div class="flex items-start justify-between gap-3 px-3 md:px-5 py-2.5 md:py-3 border-b border-slate-100">
                     <div class="min-w-0">
                         <p class="text-sm md:text-base font-black text-slate-800" data-frise-titre>📈 Frise du cycle · {{ friseCycle.du }} → {{ friseCycle.au }} ({{ friseCycle.jours }} j)</p>
-                        <p class="text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Une colonne = un morceau de semaine (lundi → dimanche) ; ✂️ = coupé par la paie. Chaque case : réel / prévu — touchez-la pour voir ce qui a été saisi.</p>
+                        <!-- v37.183 : deux vues — tout le cycle, ou une semaine en grand (le zoom) -->
+                        <div class="mt-1.5 inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] md:text-xs font-black" data-frise-vue>
+                            <button type="button" data-frise-vue-cycle @click="zoomerFrise(null)" :aria-pressed="friseZoom === null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom === null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">📅 Tout le cycle</button>
+                            <button type="button" data-frise-vue-semaine @click="friseZoom === null && zoomerFriseCourante()" :aria-pressed="friseZoom !== null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom !== null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">🔍 Une semaine</button>
+                        </div>
+                        <p v-if="friseZoom === null" class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Une colonne = un morceau de semaine (lundi → dimanche) ; ✂️ = coupé par la paie. Chaque case : réel / prévu — touchez-la pour voir ce qui a été saisi. Touchez une semaine sur l’axe pour la voir en grand 🔍.</p>
                     </div>
                     <button type="button" data-frise-fermer @click="friseOuverte = false" aria-label="Fermer la frise" class="shrink-0 w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black">✕</button>
                 </div>
-                <div class="overflow-y-auto px-2 md:px-5 py-3 space-y-3">
-                    <!-- v37.162 — le réglage des bouts de semaine coupés par la paie -->
-                    <div class="rounded-xl border px-3 py-2 text-[11px] space-y-1.5" :class="modeJourHebdo() ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'" data-reglage-semaine>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="font-black text-slate-700">Bouts de semaine coupés par la paie :</span>
-                            <div class="inline-flex rounded-full border border-slate-200 bg-white p-0.5 font-black">
-                                <button type="button" data-mode-semaine="jour" @click="basculerModeSemaine('jour')" class="px-2.5 py-0.5 rounded-full" :class="modeJourHebdo() ? 'bg-emerald-600 text-white' : 'text-slate-600'">au jour habituel</button>
-                                <button type="button" data-mode-semaine="prorata" @click="basculerModeSemaine('prorata')" class="px-2.5 py-0.5 rounded-full" :class="!modeJourHebdo() ? 'bg-slate-800 text-white' : 'text-slate-600'">au prorata des jours</button>
+                <!-- v37.183 — LE ZOOM SUR UNE SEMAINE : la semaine en grand, ◀ ▶ (ou glisser) pour changer -->
+                <div v-if="friseZoomVue" data-frise-zoom :data-rang="friseZoomVue.i" class="overflow-y-auto px-2 md:px-5 pb-4 space-y-3" @touchstart.passive="friseToucheDebut" @touchend.passive="friseToucheFin">
+                    <div class="sticky top-0 z-30 -mx-2 md:-mx-5 px-2 md:px-5 pt-2.5 pb-2 bg-white/95 backdrop-blur border-b border-slate-100 space-y-2">
+                        <div class="flex items-center gap-2">
+                            <button type="button" data-frise-zoom-prec :disabled="!friseZoomVue.prec" @click="friseZoomPas(-1)" aria-label="Semaine précédente" class="shrink-0 w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-lg font-black disabled:opacity-30">‹</button>
+                            <div class="flex-1 min-w-0 text-center">
+                                <p data-frise-zoom-titre class="text-[15px] md:text-base font-black text-slate-800 leading-tight">{{ friseZoomVue.titre }}</p>
+                                <p class="text-[11px] font-bold text-slate-500 leading-snug">Semaine {{ friseZoomVue.i + 1 }} / {{ friseZoomVue.n }} · {{ friseZoomVue.m.jours }} j · {{ friseZoomVue.etatLib }}<span v-if="friseZoomVue.m.coupe"> · ✂️ coupée par la paie</span><span v-if="friseZoomVue.m.voyage" class="text-indigo-700"> · ✈️ {{ friseZoomVue.m.voyage }} j de voyage</span></p>
                             </div>
-                            <span v-if="modeJourHebdo()" class="flex items-center gap-1 font-bold text-slate-600">jour par défaut
-                                <select data-jour-hebdo-defaut :value="jourHebdoDefaut()" @change="choisirJourHebdoDefaut(Number($event.target.value))" class="border rounded px-1 py-0.5 bg-white"><option v-for="(j, i) in JOURS_HEBDO" :key="i" :value="i">{{ j }}</option></select></span>
+                            <button type="button" data-frise-zoom-suiv :disabled="!friseZoomVue.suiv" @click="friseZoomPas(1)" aria-label="Semaine suivante" class="shrink-0 w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-lg font-black disabled:opacity-30">›</button>
                         </div>
-                        <p class="text-slate-600">{{ modeJourHebdo() ? 'Une dépense « / sem » tombe un jour, entière : le bout de semaine qui contient ce jour prend tout, l’autre rien. Un cycle compte le nombre réel de ces jours (4 ou 5). Le jour se règle ligne par ligne (double-clic sur un nom, ou 📅 dans la configuration des charges).' : 'Au prorata : 3 jours de semaine = 3/7 du prévu (ex. 171 sur 400). Passez « au jour habituel » pour qu’une course ou un psy tombe entier.' }}</p>
+                        <div class="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]" data-frise-zoom-semaines>
+                            <button v-for="(mm, k) in friseCycle.morceaux" :key="'zs' + mm.debut" type="button" data-frise-zoom-semaine :data-rang="k" @click="zoomerFrise(k)" :title="mm.titre"
+                                    :class="['shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black whitespace-nowrap transition', k === friseZoomVue.i ? 'bg-slate-800 text-white' : (mm.etat === 'encours' ? 'bg-sky-100 text-sky-900 ring-1 ring-sky-300' : (mm.etat === 'passe' ? 'bg-slate-100 text-slate-600' : 'bg-white text-slate-500 ring-1 ring-slate-200'))]">{{ mm.coupe ? '✂️' : '' }}{{ mm.voyage ? '✈️' : '' }}{{ mm.label }}</button>
+                        </div>
                     </div>
-                    <div v-if="friseCycle.alertes.length" data-frise-alertes class="rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 space-y-0.5">
+                    <div class="grid grid-cols-7 gap-1" data-frise-zoom-jours>
+                        <div v-for="j in friseZoomVue.jours" :key="'zj' + j.iso" data-frise-zoom-jour :data-auj="j.auj ? '1' : null" :data-voyage="j.voyage && !j.hors ? '1' : null"
+                             :class="['rounded-xl py-1.5 text-center leading-none', j.hors ? 'bg-slate-50 text-slate-300' : (j.auj ? 'bg-rose-500 text-white shadow' : (j.voyage ? 'bg-indigo-100 text-indigo-900 ring-1 ring-indigo-200' : 'bg-slate-100 text-slate-700'))]">
+                            <p class="text-[10px] font-bold uppercase opacity-80">{{ j.nom }}</p>
+                            <p class="mt-1 text-[15px] font-black tabular-nums">{{ j.num }}</p>
+                            <p class="mt-0.5 h-3 text-[10px]">{{ j.voyage && !j.hors ? '✈️' : (j.auj ? 'auj.' : '') }}</p>
+                        </div>
+                    </div>
+                    <div data-frise-zoom-total :class="['rounded-2xl p-3 ring-1', friseZoomVue.depasse ? 'bg-rose-50 ring-rose-200' : 'bg-gradient-to-br from-slate-50 to-sky-50 ring-slate-200']">
+                        <div class="flex items-baseline justify-between gap-2">
+                            <p class="text-[10px] md:text-[11px] font-black uppercase tracking-widest text-slate-500">Postes de la semaine</p>
+                            <p class="text-lg md:text-xl font-black tabular-nums text-slate-800" data-frise-zoom-somme>{{ formatMAD(friseZoomVue.reel) }} <span class="text-sm font-bold text-slate-400">/ {{ formatMAD(friseZoomVue.prevu) }}</span></p>
+                        </div>
+                        <div class="mt-2 h-3 rounded-full bg-white ring-1 ring-slate-200 overflow-hidden"><span :class="['block h-full rounded-full transition-all', friseZoomVue.depasse ? 'bg-rose-400' : 'bg-emerald-400']" :style="{ width: friseZoomVue.pct + '%' }"></span></div>
+                        <p :class="['mt-1.5 text-[12px] font-black', friseZoomVue.depasse ? 'text-rose-700' : 'text-emerald-700']" data-frise-zoom-reste>{{ friseZoomVue.depasse ? '🔴 Dépassé de ' + formatMAD(-friseZoomVue.reste) : '✓ Reste ' + formatMAD(friseZoomVue.reste) }}<span v-if="friseZoomVue.aVenir" class="font-bold text-slate-500"> · dont {{ formatMAD(friseZoomVue.aVenir) }} pas encore commencés</span></p>
+                    </div>
+                    <div v-for="z in friseZoomVue.cats" :key="'zc' + z.c.key" data-frise-zoom-categorie :data-cat="z.c.key" class="rounded-2xl ring-1 ring-slate-200 overflow-hidden bg-white">
+                        <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
+                            <p class="min-w-0 text-[13px] font-black text-slate-800 leading-snug">{{ z.c.label }}<span v-if="z.voyage" class="ml-1 align-middle text-[10px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200">✈️ suspendu {{ z.voyage }} j</span></p>
+                            <p :class="['shrink-0 text-[12px] font-black tabular-nums', z.depasse ? 'text-rose-600' : 'text-slate-600']">{{ z.reel }} / {{ z.prevu }} DH</p>
+                        </div>
+                        <div class="md:grid md:grid-cols-2 md:divide-x md:divide-slate-100">
+                        <button v-for="y in z.lignes" :key="'zl' + y.l.cle" type="button" data-frise-zoom-ligne :data-poste="y.l.cle" @click="ouvrirApercuFrise(z.c, y.l, y.x)"
+                                :data-etat="y.depasse ? 'depasse' : (y.x.avenir ? 'avenir' : (y.x.auPrevu ? 'auprevu' : (y.x.encours ? 'encours' : 'tenu')))"
+                                class="block w-full text-left px-3 py-2.5 border-b border-slate-100 hover:bg-slate-50 active:bg-slate-100 transition">
+                            <span class="flex items-baseline justify-between gap-2">
+                                <span class="min-w-0 text-[13px] font-bold text-slate-700 leading-snug">{{ y.l.emoji ? y.l.emoji + ' ' : '' }}{{ y.l.nom }}<span v-if="y.x.clos"> 🔒</span><span v-if="y.x.voyage" class="ml-1 text-[10px] font-black text-indigo-700">✈️ {{ y.x.voyage }} j</span></span>
+                                <span class="shrink-0 text-[14px] font-black tabular-nums text-slate-800" data-frise-zoom-chiffres><template v-if="y.x.avenir"><span class="text-slate-400 font-bold text-[12px]">prévu</span> {{ y.x.prevu }}</template><template v-else>{{ y.x.auPrevu ? '–' : y.x.reel }} <span class="text-slate-400 font-bold text-[12px]">/ {{ y.x.prevu }}</span></template></span>
+                            </span>
+                            <span class="mt-1.5 block h-2.5 rounded-full bg-slate-100 overflow-hidden"><span :class="['block h-full rounded-full', y.depasse ? 'bg-rose-400' : (y.x.clos ? 'bg-slate-400' : (y.x.encours ? 'bg-sky-400' : 'bg-emerald-400'))]" :style="{ width: y.pct + '%' }"></span></span>
+                            <span :class="['mt-1 block text-[11px] font-semibold', y.depasse ? 'text-rose-600' : (y.x.avenir ? 'text-slate-400' : (y.x.auPrevu ? 'text-emerald-700 italic' : 'text-slate-500'))]">{{ y.x.clos ? '🔒 Clôturée pour cette semaine' : (y.depasse ? '+' + (-y.reste) + ' DH au-delà du prévu' : (y.x.avenir ? 'À venir' : (y.x.auPrevu ? 'Rien tapé — compté au prévu (' + y.x.defaut + ' DH)' : (y.reste > 0 ? 'Reste ' + y.reste + ' DH' : 'Pile au prévu')))) }}</span>
+                        </button>
+                        </div>
+                    </div>
+                    <div v-if="friseZoomVue.echeances.length" data-frise-zoom-echeances class="rounded-2xl ring-1 ring-violet-200 bg-violet-50/60 p-3 space-y-1.5">
+                        <p class="text-[10px] md:text-[11px] font-black uppercase tracking-widest text-violet-700">📌 Cette semaine aussi</p>
+                        <button v-for="(e, k) in friseZoomVue.echeances" :key="'ze' + k" type="button" data-frise-zoom-echeance :data-poste="e.l.cle" @click="ouvrirApercuFrise(e.c, e.l, null)"
+                                class="w-full flex items-center justify-between gap-2 text-left text-[12px] rounded-xl bg-white px-2.5 py-2 ring-1 ring-violet-100 hover:ring-violet-300">
+                            <span class="min-w-0 leading-snug"><span class="font-black text-slate-800">{{ e.s.etat === 'paye' ? '✅' : '⏳' }} {{ e.l.nom }}</span> <span class="text-slate-500 font-semibold">· {{ e.c.label }}</span></span>
+                            <span class="shrink-0 text-right font-bold tabular-nums text-slate-600 leading-tight">{{ e.s.etat === 'paye' ? 'payé le' : 'prévu ≈' }} {{ e.s.quand }}<span class="block text-[10px] text-slate-400">{{ e.l.engage }} / {{ e.l.enveloppe }} DH</span></span>
+                        </button>
+                    </div>
+                    <p v-if="!friseZoomVue.cats.length && !friseZoomVue.echeances.length" data-frise-zoom-vide class="rounded-xl bg-slate-50 px-3 py-4 text-center text-[12px] font-bold text-slate-500">Rien de prévu cette semaine.</p>
+                    <p class="text-[10px] font-semibold text-slate-400 text-center leading-relaxed">Touchez une ligne : ses opérations, le montant tapé, la clôture. Glissez à gauche ou à droite pour changer de semaine.</p>
+                </div>
+                <div v-else class="overflow-y-auto px-2 md:px-5 py-3 space-y-3">
+<div v-if="friseCycle.alertes.length" data-frise-alertes class="rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 space-y-0.5">
                         <p class="text-[10px] font-black uppercase tracking-widest text-rose-700">À surveiller</p>
                         <p v-for="(a, i) in friseCycle.alertes" :key="'fa' + i" data-frise-alerte class="text-[11px] md:text-xs font-bold text-rose-900 leading-snug">{{ a }}</p>
                     </div>
@@ -8059,11 +8112,11 @@
                     </p>
                     <p v-if="friseCycle.quinzaine" data-frise-quinzaine class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-[11px] md:text-xs font-bold text-amber-900 leading-snug">{{ friseCycle.quinzaine }}</p>
                     <p v-if="!friseCycle.alertes.length" data-frise-rien class="rounded-xl bg-emerald-50 ring-1 ring-emerald-200 px-3 py-2 text-[11px] md:text-xs font-bold text-emerald-800">✓ Aucun dépassement ce cycle.</p>
-                    <div class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-1 items-center" data-frise-axe-ligne>
-                        <span class="hidden md:block"></span>
-                        <div class="relative flex h-8 rounded-lg overflow-hidden ring-1 ring-slate-200" data-frise-axe>
-                            <div v-for="m in friseCycle.morceaux" :key="'fm' + m.debut" data-frise-morceau :data-debut="m.debut" :data-coupe="m.coupe ? '1' : null" :title="m.titre" :style="{ width: m.part + '%' }"
-                                 :class="['flex items-center justify-center text-[9px] md:text-[10px] font-black border-r border-white leading-none text-center',
+                    <div class="sticky -top-3 z-30 -mx-2 md:-mx-5 px-2 md:px-5 py-1.5 bg-white/95 backdrop-blur grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-1 items-center" data-frise-axe-ligne>
+                        <span class="hidden md:block text-[10px] font-black uppercase tracking-widest text-slate-400">🔍 touchez une semaine</span>
+                        <div class="relative flex h-9 md:h-8 rounded-lg overflow-hidden ring-1 ring-slate-200" data-frise-axe>
+                            <div v-for="(m, im) in friseCycle.morceaux" :key="'fm' + m.debut" data-frise-morceau data-frise-zoomer role="button" tabindex="0" @click="zoomerFrise(im)" @keydown.enter="zoomerFrise(im)" :data-debut="m.debut" :data-coupe="m.coupe ? '1' : null" :title="m.titre + ' — touchez pour la voir en grand'" :style="{ width: m.part + '%' }"
+                                 :class="['flex items-center justify-center text-[9px] md:text-[10px] font-black border-r border-white leading-none text-center cursor-pointer hover:brightness-95 active:brightness-90',
                                           m.coupe ? 'bg-amber-100 text-amber-900' : (m.etat === 'passe' ? 'bg-slate-200 text-slate-600' : (m.etat === 'encours' ? 'bg-sky-200 text-sky-900' : 'bg-slate-50 text-slate-500')), m.etat === 'encours' ? 'ring-2 ring-inset ring-sky-500' : '']"><span class="relative z-10">{{ m.coupe ? '✂️' : '' }}{{ m.voyage ? '✈️' : '' }}{{ m.label }}</span></div>
                             <span v-if="friseCycle.voyage" data-frise-bande-voyage class="absolute bottom-0 h-1.5 bg-indigo-500/70 rounded-full" :style="{ left: friseCycle.voyage.debut + '%', width: friseCycle.voyage.part + '%' }" :title="'✈️ Voyage ' + friseCycle.voyage.periode"></span>
                             <span data-frise-auj class="absolute inset-y-0 w-0.5 bg-rose-500/60" :style="{ left: friseCycle.aujPct + '%' }" title="Aujourd’hui"></span>
@@ -8129,7 +8182,20 @@
                             <p v-if="l.ecartRealise" data-frise-ecart-realise class="md:col-start-2 text-[10px] font-bold text-violet-700 leading-snug">🟣 Réalisé : {{ l.realise }} DH réglés — dont {{ l.ecartRealise }} DH cochés sans semaine (absents des cases)</p>
                         </div>
                     </div>
-                    <p class="text-[10px] font-semibold text-slate-500 leading-relaxed" data-frise-legende>
+                    <!-- v37.162 — le réglage des bouts de semaine coupés par la paie -->
+                    <div class="rounded-xl border px-3 py-2 text-[11px] space-y-1.5" :class="modeJourHebdo() ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'" data-reglage-semaine>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-black text-slate-700">Bouts de semaine coupés par la paie :</span>
+                            <div class="inline-flex rounded-full border border-slate-200 bg-white p-0.5 font-black">
+                                <button type="button" data-mode-semaine="jour" @click="basculerModeSemaine('jour')" class="px-2.5 py-0.5 rounded-full" :class="modeJourHebdo() ? 'bg-emerald-600 text-white' : 'text-slate-600'">au jour habituel</button>
+                                <button type="button" data-mode-semaine="prorata" @click="basculerModeSemaine('prorata')" class="px-2.5 py-0.5 rounded-full" :class="!modeJourHebdo() ? 'bg-slate-800 text-white' : 'text-slate-600'">au prorata des jours</button>
+                            </div>
+                            <span v-if="modeJourHebdo()" class="flex items-center gap-1 font-bold text-slate-600">jour par défaut
+                                <select data-jour-hebdo-defaut :value="jourHebdoDefaut()" @change="choisirJourHebdoDefaut(Number($event.target.value))" class="border rounded px-1 py-0.5 bg-white"><option v-for="(j, i) in JOURS_HEBDO" :key="i" :value="i">{{ j }}</option></select></span>
+                        </div>
+                        <p class="text-slate-600">{{ modeJourHebdo() ? 'Une dépense « / sem » tombe un jour, entière : le bout de semaine qui contient ce jour prend tout, l’autre rien. Un cycle compte le nombre réel de ces jours (4 ou 5). Le jour se règle ligne par ligne (double-clic sur un nom, ou 📅 dans la configuration des charges).' : 'Au prorata : 3 jours de semaine = 3/7 du prévu (ex. 171 sur 400). Passez « au jour habituel » pour qu’une course ou un psy tombe entier.' }}</p>
+                    </div>
+                                        <p class="text-[10px] font-semibold text-slate-500 leading-relaxed" data-frise-legende>
                         <span class="inline-block w-3 h-3 align-middle rounded bg-emerald-200"></span> tenu ·
                         <span class="inline-block w-3 h-3 align-middle rounded bg-sky-100"></span> en cours ·
                         <span class="inline-block w-3 h-3 align-middle rounded bg-emerald-50 ring-1 ring-emerald-200"></span> au prévu (rien tapé, morceau écoulé) ·
@@ -9902,8 +9968,15 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.182 Brave économe";
+                    const CURRENT_VERSION = "37.183 Frise zoom semaine";
                     const CHANGELOG = [
+        { version: "37.183 Frise zoom semaine", date: "2026-12-05", changes: [
+            "📈 Frise : nouveau ZOOM SUR UNE SEMAINE — « 🔍 Une semaine » (ou touchez une semaine sur l'axe) : ses 7 jours (aujourd'hui, ✈️), le total réel / prévu de la semaine, chaque poste en grand avec ce qui reste ou le dépassement, et « 📌 Cette semaine aussi » (séances, charges fixes, revenus qui tombent ces jours-là). ‹ › ou glisser le doigt pour changer de semaine.",
+            "📱 Au téléphone, la frise s'ouvre d'office sur la semaine en cours, en plein écran (« 📅 Tout le cycle » pour la vue entière — retenu pour la prochaine fois).",
+            "📈 Vue du cycle : l'axe des semaines reste collé en haut quand on fait défiler, chaque semaine se touche pour zoomer ; le réglage « bouts de semaine coupés » descend en bas.",
+            "✈️ Corrigé : une ligne avec un jour habituel (ex. courses le samedi) affichait 333 partout pendant le voyage au lieu de 400 — l'économie du voyage était étalée sur tout le cycle. Les semaines sans voyage gardent leur montant entier, celles du voyage perdent leurs jours d'absence.",
+            "🧠 Veille : quand une requête n'est pas envoyée, la vraie raison est affichée (« DuckDuckGo vient de bloquer le serveur », « déjà lue il y a moins de 24 h ») au lieu de « temps épuisé » ; la page anti-robot de DuckDuckGo (HTTP 202) est dite « DuckDuckGo bloque le serveur ».",
+        ] },
         { version: "37.182 Brave économe", date: "2026-12-05", changes: [
             "Veille — « PAS BESOIN DE CENTAINES DE RECHERCHES PAR JOUR » : la collecte de fond rejouait 21 recherches Brave par bien et par jour (dont 14 « jumelles » qui refaisaient sur Brave les recherches de Google Actualités), plus les anciennes versions jamais oubliées — des centaines par jour. Corrigé :",
             "• plus de jumelles Brave (Google Actualités les fait déjà, 98 résultats) ;",
@@ -15699,7 +15772,8 @@
                                 const t = (x) => x.statut === 'ok' ? (x.canal === 'accueil' ? n(x, 'titre') + ' lu' + (x.n > 1 ? 's' : '') + ' à la une'
                                                                       : n(x, x.canal === 'recherche' ? 'résultat' : 'article') + (x.canal === 'recherche' ? ' (page lue, sans RSS)' : ''))
                                     : x.statut === 'vide' ? (x.canal === 'accueil' ? 'page lue, aucun titre' : (x.canal === 'recherche' ? 'page lue, aucun résultat' : 'aucun article'))
-                                    : x.statut === 'saute' ? 'non interrogée (temps épuisé)'
+                                    //  v37.183 : la vraie raison (« DuckDuckGo vient de bloquer le serveur », « déjà lue il y a moins de 24 h »…), plus toujours « temps épuisé »
+                                    : x.statut === 'saute' ? String(x.erreur || 'non interrogée (temps épuisé)').replace(/^non interrogée : temps total épuisé.*$/, 'non interrogée (temps épuisé)')
                                     : 'échec (' + (x.erreur || x.statut) + ')';
                                 return { nom: String(c.nom || c.domaine || ''), domaine: String(c.domaine || ''), retenus: Number(c.retenus) || 0, groupe: String(c.groupe || ''),
                                          texte: (c.canaux || []).map(x => String(x.nom || x.canal) + ' : ' + t(x)).join(' · ') };
@@ -20583,7 +20657,22 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  (le total se répartit à parts égales sur les morceaux qui contiennent ce jour, arrondi par les plus forts restes)
                     const partJourHebdo = (total, d, cv, mo, poids = null) => {
                         const ms = morceauxEntre(mo.bornes.debut, mo.bornes.fin), j = jourHebdo(d, cv);
-                        const porte = ms.map(m => joursHebdoEntre(j, m.debut, m.fin) > 0 && !(poids && !(Number(poids(m)) > 0)));
+                        //  v37.183 — « ✈️ 0 / 333 PENDANT LE VOYAGE » : avec un jour habituel, l'économie du voyage était étalée sur TOUTES
+                        //  les semaines (333 au lieu de 400 partout) et les semaines du voyage gardaient tout. Chaque fois porte maintenant
+                        //  1, moins la part du cycle que retirent les jours d'absence de SON morceau (en fois : N × part retirée) ; le
+                        //  total (déjà révisé du voyage) se répartit là-dessus : hors voyage, la semaine garde son montant entier.
+                        if (poids) {
+                            const occ = ms.map(m => joursHebdoEntre(j, m.debut, m.fin)), N = occ.reduce((a, b) => a + b, 0), J = Math.max(1, Number(ms[0] && ms[0].total) || 1);
+                            const w = ms.map((m, k) => occ[k] > 0 ? Math.max(0, occ[k] - N * (m.jours / J - Math.max(0, Number(poids(m)) || 0))) : 0);
+                            const W = w.reduce((a, b) => a + b, 0), i = ms.findIndex(m => m.avant === mo.avant);
+                            if (!(W > 0) || i < 0 || !(w[i] > 0)) return 0;
+                            const t = Math.round(Number(total) || 0);
+                            const x = w.map(v => { const y = t * v / W; return Math.abs(y - Math.round(y)) < 1e-6 ? Math.round(y) : y; }), base = x.map(v => Math.floor(v));
+                            let reste = t - base.reduce((a, b) => a + b, 0);
+                            x.map((v, k) => [v - base[k], k]).filter(([f]) => f > 1e-9).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, k]) => { if (reste > 0) { base[k]++; reste--; } });
+                            return base[i];
+                        }
+                        const porte = ms.map(m => joursHebdoEntre(j, m.debut, m.fin) > 0);
                         const k = porte.filter(Boolean).length, i = ms.findIndex(m => m.avant === mo.avant);
                         if (!k || i < 0 || !porte[i]) return 0;
                         const t = Math.round(Number(total) || 0), base = Math.floor(t / k), reste = t - base * k;
@@ -24921,7 +25010,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                      titre: (m.jours > 1 ? 'Du ' + lib(m.debut) + ' au ' + lib(m.fin) : 'Le ' + lib(m.debut)) + ' · ' + m.jours + ' j' + (m.coupe ? ' (coupé par la paie)' : ''),
                                      etat: f < aujIso ? 'passe' : (iso > aujIso ? 'avenir' : 'encours'),
                                      vals: _valeursSemaine(iso), T: _lireTickets(iso, f), defs: defautsSemaine(iso), m,
-                                     voyage: joursVoyageEntre(iso, f) };   // v37.176 : les jours de voyage de ce morceau
+                                     voyage: joursVoyageEntre(iso, f), j0: m.avant };   // v37.176 : les jours de voyage de ce morceau ; v37.183 : son 1er jour (rang)
                         });
                         const alertes = [];
                         const categories = (L.categories || []).map(c => {
@@ -25145,6 +25234,73 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         return { du: lib(debut), au: lib(fin), jours: J, aujJ, aujPct, morceaux: morceaux.map(({ vals, T, defs, m, ...x }) => x), categories, alertes, quinzaine, semCourante, voyage };
                     });
                     const friseCycle = computed(() => friseOuverte.value ? _friseCalc.value : null);
+                    /*  v37.183 — « LA FRISE EST UN ÉLÉMENT IMPORTANT… ZOOMER SUR UN SOUS-CYCLE, SURTOUT EN PORTABLE CAR C'EST TROP PETIT » :
+                        LE ZOOM SUR UNE SEMAINE. friseZoom = le rang du morceau zoomé (null : tout le cycle). La semaine en grand : ses jours
+                        (aujourd'hui, ✈️), son total réel / prévu, chaque poste / sem avec une grande barre (reste ou dépassement), et ce qui
+                        tombe cette semaine-là (séances, échéances des postes du cycle, charges fixes, revenus). ◀ ▶ ou un glissement du
+                        doigt : la semaine d'avant / d'après. Au téléphone, la frise s'ouvre d'office sur la semaine en cours. */
+                    const friseZoom = ref(null);
+                    const _FRISE_VUE = 'fm_frise_vue';
+                    const _lireVueFrise = () => { try { return localStorage.getItem(_FRISE_VUE) || ''; } catch { return ''; } };
+                    const _ecrireVueFrise = (v) => { try { localStorage.setItem(_FRISE_VUE, v); } catch { /* stockage indisponible */ } };
+                    const _rangSemaineCourante = (F) => { const ms = (F && F.morceaux) || []; const i = ms.findIndex(m => m.etat === 'encours'); return i >= 0 ? i : (ms.length && ms[0].etat === 'avenir' ? 0 : Math.max(0, ms.length - 1)); };
+                    const zoomerFrise = (i) => {
+                        const F = friseCycle.value; if (!F || !F.morceaux.length) return;
+                        friseZoom.value = i === null || i === undefined ? null : Math.max(0, Math.min(F.morceaux.length - 1, Number(i) || 0));
+                        _ecrireVueFrise(friseZoom.value === null ? 'cycle' : 'semaine');
+                    };
+                    const zoomerFriseCourante = () => zoomerFrise(_rangSemaineCourante(friseCycle.value));
+                    const friseZoomPas = (k) => { if (friseZoom.value === null) return; zoomerFrise(friseZoom.value + k); };
+                    let _friseToucheX = null, _friseToucheY = null;
+                    const friseToucheDebut = (e) => { const t = e && e.changedTouches && e.changedTouches[0]; _friseToucheX = t ? t.clientX : null; _friseToucheY = t ? t.clientY : null; };
+                    const friseToucheFin = (e) => {
+                        const t = e && e.changedTouches && e.changedTouches[0]; if (!t || _friseToucheX === null) return;
+                        const dx = t.clientX - _friseToucheX, dy = t.clientY - _friseToucheY; _friseToucheX = null;
+                        if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) friseZoomPas(dx < 0 ? 1 : -1);
+                    };
+                    watch(friseOuverte, (o) => {
+                        if (!o) { friseZoom.value = null; return; }
+                        //  au téléphone : la semaine en cours d'office (sauf si « Tout le cycle » a été choisi la dernière fois)
+                        if (isMobile.value && _lireVueFrise() !== 'cycle') nextTick(() => { if (friseOuverte.value && friseCycle.value) friseZoom.value = _rangSemaineCourante(friseCycle.value); });
+                    });
+                    const friseZoomVue = computed(() => {
+                        const F = friseCycle.value, i = friseZoom.value;
+                        if (!F || i === null || !F.morceaux[i]) return null;
+                        const m = F.morceaux[i], J = Math.max(1, F.jours), n = F.morceaux.length;
+                        //  les jours de la semaine : lun → dim (hors du cycle : grisés), aujourd'hui, ✈️
+                        const si = soldesInitiaux.value || {}, v1 = _dateVoyage(si.voyageDebut), v2 = _dateVoyage(si.voyageFin);
+                        const d0 = _decaler(m.debut, 0), lundi = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7), 12);
+                        const aujIso = _ymd(new Date()), fIso = m.fin;
+                        const jours = [0, 1, 2, 3, 4, 5, 6].map(k => {
+                            const d = new Date(lundi.getFullYear(), lundi.getMonth(), lundi.getDate() + k, 12), iso = _ymd(d);
+                            return { iso, nom: JOURS_HEBDO[k].slice(0, 3), num: d.getDate(), hors: iso < m.debut || iso > fIso, auj: iso === aujIso,
+                                     voyage: !!(v1 && v2 && d.getTime() >= v1.getTime() - 432e5 && d.getTime() <= v2.getTime() + 432e5) };
+                        });
+                        const dansSemaine = (pos) => { const j = Math.floor(Number(pos) * J / 100 + 1e-6); return j >= m.j0 && j < m.j0 + m.jours; };
+                        let R = 0, P = 0, AV = 0;
+                        const cats = [], echeances = [];
+                        (F.categories || []).forEach(c => {
+                            const lignes = [];
+                            (c.lignes || []).forEach(l => {
+                                if (l.cellules && l.cellules[i]) {
+                                    const x = l.cellules[i], compte = x.avenir || x.auPrevu ? 0 : x.reel;
+                                    lignes.push({ l, x, compte, pct: x.prevu > 0 ? Math.min(100, Math.round(compte / x.prevu * 100)) : (compte > 0 ? 100 : 0),
+                                                  reste: Math.round(x.prevu - compte), depasse: !x.avenir && !x.auPrevu && x.depasse });
+                                } else if (!l.cellules) {
+                                    (l.seances || []).filter(s => s.etat !== 'suivant' && dansSemaine(s.pos)).forEach(s => echeances.push({ c, l, s }));
+                                }
+                            });
+                            if (!lignes.length) return;
+                            const r = lignes.reduce((t, y) => t + y.compte, 0), p = lignes.reduce((t, y) => t + y.x.prevu, 0);
+                            R += r; P += p; AV += lignes.reduce((t, y) => t + (y.x.avenir ? y.x.prevu : 0), 0);
+                            cats.push({ c, lignes, reel: r, prevu: p, depasse: r > p + 0.5, pct: p > 0 ? Math.min(100, Math.round(r / p * 100)) : (r > 0 ? 100 : 0),
+                                        voyage: lignes.some(y => y.x.voyage) ? m.voyage : 0 });
+                        });
+                        const etatLib = m.etat === 'encours' ? 'en cours' : (m.etat === 'passe' ? 'écoulée' : 'à venir');
+                        return { i, n, m, jours, cats, echeances, reel: R, prevu: P, reste: Math.round(P - R), aVenir: AV, depasse: R > P + 0.5,
+                                 pct: P > 0 ? Math.min(100, Math.round(R / P * 100)) : (R > 0 ? 100 : 0), etatLib,
+                                 titre: m.titre.replace(/ · .*$/, ''), prec: i > 0 ? F.morceaux[i - 1].label : null, suiv: i < n - 1 ? F.morceaux[i + 1].label : null };
+                    });
 
                     /*  v37.100 — UNE CASE DE LA FRISE → LES OPÉRATIONS DERRIÈRE CE CHIFFRE (modifier, supprimer sur place). */
                     const apercuFrise = ref(null);
@@ -30265,7 +30421,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire

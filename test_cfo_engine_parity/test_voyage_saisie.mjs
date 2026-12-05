@@ -491,6 +491,41 @@ try {
         await page.evaluate((ST) => { const st = eval(ST), d = st.donneesAnnuelles[2026]; st.effacerVoyage(); d.depensesIrregulieres = d.depensesIrregulieres.filter(x => x.nom !== 'Voyage Fès'); }, ST);
         v('  → aucune erreur JavaScript (V)', erreurs.length === 0, erreurs[0] || '');
     });
+    await section('Z', async () => {
+        //  v37.183 — « ✈️ 0 / 333 pendant le voyage » : une ligne avec un jour habituel (samedi) garde son montant ENTIER hors du voyage,
+        //  la semaine du voyage perd ses jours d'absence ; puis le ZOOM sur une semaine (◀ ▶, jours, ✈️), d'office au téléphone
+        const r = await page.evaluate(async (ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation;
+            cv.suspendreAbsence = true; const kh = cv.details.find(x => x.nom === 'kfta'); kh.jour = 5;
+            st.setVoyage('voyageDebut', '2026-10-14'); st.setVoyage('voyageFin', '2026-10-16'); st.setVoyage('voyageDestination', 'Fès');
+            st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
+            const fc = st.friseCycle, l = fc.categories.find(c => c.key === 'alimentation').lignes.find(x => x.nom === 'kfta');
+            return { cle: l.cle, labels: fc.morceaux.map(m => m.label), cases: l.cellules.map(x => [x.prevu, x.voyage]) }; }, ST);
+        const iV = r.cases.findIndex(([, vj]) => vj > 0), hors = r.cases.filter(([p, vj], i) => i !== iV && p > 0).map(([p]) => p);
+        v('Z. kfta 150 / sem le samedi, voyage 14 → 16 oct. : 150 pile les semaines sans voyage, moins la semaine du voyage (plus étalé sur tout le cycle)',
+          iV >= 0 && hors.length === 3 && hors.every(p => p === 150) && r.cases[iV][0] > 0 && r.cases[iV][0] < 150, JSON.stringify(r));
+        await page.click('[data-frise-morceau] >> nth=' + iV);
+        await page.waitForSelector('[data-frise-zoom]', { state: 'visible', timeout: 5000 });
+        const z = await page.evaluate((cle) => { const q = (s) => document.querySelector(s), t = (s) => (q(s)?.textContent || '').replace(/\s+/g, ' ').trim();
+            return { rang: q('[data-frise-zoom]').dataset.rang, titre: t('[data-frise-zoom-titre]'), jours: document.querySelectorAll('[data-frise-zoom-jour]').length,
+                     voyage: document.querySelectorAll('[data-frise-zoom-jour][data-voyage]').length, auj: !!q('[data-frise-zoom-jour][data-auj]'),
+                     kfta: t('[data-frise-zoom-ligne][data-poste="' + cle + '"] [data-frise-zoom-chiffres]'), somme: t('[data-frise-zoom-somme]'), cycle: !!q('[data-frise-categorie]') }; }, r.cle);
+        v('  → une semaine de l’axe touchée : le ZOOM — « Du 12 oct. au 18 oct. », 7 jours (3 ✈️, aujourd’hui marqué), kfta en grand, le total de la semaine ; la grille du cycle s’efface',
+          z.rang === String(iV) && /Du 12 oct\. au 18 oct\./.test(z.titre) && z.jours === 7 && z.voyage === 3 && z.auj && new RegExp('/ ' + r.cases[iV][0] + '$').test(z.kfta) && /DH/.test(z.somme) && !z.cycle, JSON.stringify(z));
+        await page.click('[data-frise-zoom-prec]');
+        const z2 = await page.evaluate(() => ({ rang: document.querySelector('[data-frise-zoom]').dataset.rang, titre: document.querySelector('[data-frise-zoom-titre]').textContent.trim() }));
+        await page.click('[data-frise-vue-cycle]');
+        const z3 = await page.evaluate((ST) => ({ zoom: eval(ST).friseZoom, cycle: !!document.querySelector('[data-frise-categorie]'), pref: localStorage.getItem('fm_frise_vue') }), ST);
+        v('  → ‹ : la semaine d’avant (5 → 11 oct.) ; « 📅 Tout le cycle » : retour à la frise entière (retenu)',
+          z2.rang === String(iV - 1) && /Du 5 oct\. au 11 oct\./.test(z2.titre) && z3.zoom === null && z3.cycle && z3.pref === 'cycle', JSON.stringify([z2, z3]));
+        const tel = await page.evaluate(async (ST) => { const st = eval(ST), att = () => new Promise(res => setTimeout(res, 80));
+            st.friseOuverte = false; await Vue.nextTick(); st.isMobile = true; localStorage.removeItem('fm_frise_vue');
+            st.friseOuverte = true; await Vue.nextTick(); await att(); const a = st.friseZoom;
+            st.friseOuverte = false; await Vue.nextTick(); localStorage.setItem('fm_frise_vue', 'cycle'); st.friseOuverte = true; await Vue.nextTick(); await att(); const b = st.friseZoom;
+            st.friseOuverte = false; st.isMobile = false; localStorage.removeItem('fm_frise_vue'); await Vue.nextTick(); return { a, b }; }, ST);
+        v('  → au téléphone, la frise s’ouvre d’office sur la semaine en cours (12 → 18 oct.) ; « Tout le cycle » choisi la dernière fois : le cycle', tel.a === iV && tel.b === null, JSON.stringify(tel));
+        await page.evaluate((ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation; delete cv.suspendreAbsence; delete cv.details.find(x => x.nom === 'kfta').jour; st.effacerVoyage(); st.calculationTick++; }, ST);
+        v('  → aucune erreur JavaScript (Z)', erreurs.length === 0, erreurs[0] || '');
+    });
 } catch (e) {
     v('exécution sans exception', false, String(e && e.stack || e).slice(0, 400));
 } finally {
