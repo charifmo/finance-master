@@ -1496,6 +1496,8 @@ function cfo_vp_bilan(array $r, array $x, array $cfg): array {
     if (!empty($x['saute'])) return ['statut' => 'saute', 'erreur' => (string)($x['erreur'] ?? '') ?: 'non interrogée', 'articles' => []];
     $http = (int)($x['http'] ?? 0);
     if ($http < 200 || $http >= 300) return ['statut' => 'erreur', 'erreur' => (string)($x['erreur'] ?? '') ?: cfo_vp_http_texte($http), 'articles' => []];
+    //  v37.183 — DuckDuckGo répond par sa page anti-robot en HTTP 202 (un « succès ») : c'est un blocage, dit comme tel
+    if ($http === 202 && ($r['format'] ?? '') === 'html_ddg') return ['statut' => 'erreur', 'erreur' => 'DuckDuckGo bloque le serveur (page anti-robot, HTTP 202)', 'articles' => []];
     $lu = cfo_vp_lire_reponse((string)($x['corps'] ?? ''), $r, $cfg);
     if ($lu['articles'] === null) {
         $e = ($r['type'] ?? '') !== 'page' ? 'réponse du moteur illisible (page de consentement ou de blocage ?)'

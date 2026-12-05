@@ -648,6 +648,10 @@ $vieux = cfo_vp_memoire_maj($m1, [], $now + 181 * 86400);
 $beaucoup = cfo_vp_memoire_maj([], array_map(fn($i) => ['titre' => "Article $i", 'url' => "https://x.ma/$i", 'ts' => $now - $i], range(1, 260)), $now);
 v('  → 180 jours sans être revu : oublié ; 200 articles au plus (les plus récents)', $vieux === [] && count($beaucoup) === 200 && $beaucoup[0]['url'] === 'https://x.ma/1', (string)count($beaucoup));
 
+//  v37.183 — la page anti-robot de DuckDuckGo arrive en HTTP 202 : un blocage, dit comme tel (plus « réponse illisible »)
+$b202 = cfo_vp_bilan($reqD, ['http' => 202, 'corps' => '<html><body>anomaly</body></html>'], $cfgG);
+v('DuckDuckGo en HTTP 202 (page anti-robot) : « DuckDuckGo bloque le serveur », pas « réponse illisible »', $b202['statut'] === 'erreur' && str_contains($b202['erreur'], 'DuckDuckGo bloque le serveur'), $j($b202));
+
 echo "  " . str_repeat('─', 86) . "\n";
 echo $ko === 0 ? "  ✅ TOUT PASSE — $n contrôles\n" : "  ❌ $ko contrôle(s) en échec sur $n\n";
 exit($ko === 0 ? 0 : 1);
