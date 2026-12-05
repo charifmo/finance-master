@@ -65,7 +65,7 @@ if ($cmd === 'sonde') {
         ['DuckDuckGo 2/4 (à la file)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode($q . ' prix'), 'moteur', 'html_ddg'],
         //  v37.178 : la 3e SANS « site: », la 4e avec — la sonde dira si DuckDuckGo bloque au 3e appel ou à cause de « site: »
         ['DuckDuckGo 3/4 (sans site:)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode($q . ' titre foncier'), 'moteur', 'html_ddg'],
-        ['DuckDuckGo 4/4 (site:avito.ma)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode('site:avito.ma ' . $q), 'moteur', 'html_ddg'],
+        ['DuckDuckGo 4/4 (site:, plus envoyé)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode('site:avito.ma ' . $q), 'moteur', 'html_ddg'],
         ['YouTube', 'https://www.youtube.com/results?search_query=' . $u . '&hl=fr&gl=MA', 'moteur', 'youtube_html'],
         ['Avito (terrains Marrakech)', 'https://www.avito.ma/fr/marrakech/terrains_et_fermes-%C3%A0_vendre', 'page', ''],
         ['Marocannonces', 'https://www.marocannonces.com/', 'page', ''],

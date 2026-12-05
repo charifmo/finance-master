@@ -654,6 +654,15 @@ function cfo_vp_annonces(array $articles, array $lieux, ?int $maintenant = null)
         foreach (['appartement' => '/appartement|studio|شقة/u', 'villa' => '/\bvilla\b|فيلا/u', 'maison' => '/\bmaison\b|riad|منزل|دار\b/u', 'local' => '/\blocal\b|entrepot|depot|مستودع|محل/u',
                   'ferme' => '/\bferme\b|exploitation agricole|ضيعة/u', 'terrain' => '/terrain|\blot\b|lotissement|parcelle|أرض|ارض|بقعة|قطعة/u'] as $k => $re)
             if (preg_match($re, $txt)) { $type = $k; break; }
+        //  v37.180 — « Terrain de 813 m² pour votre villa familiale », « LOT DE VILLA », « projet de villa jumelée » : un TERRAIN — le titre qui
+        //  nomme le terrain avant tout bâti l'emporte sur la villa citée comme projet (ces annonces étaient écartées comme des villas)
+        if (in_array($type, ['villa', 'maison', 'appartement'], true)) {
+            $tt = cfo_vp_norm((string)($a['titre'] ?? ''));
+            if (preg_match('/terrain|\blot\b|lotissement|parcelle|أرض|ارض|بقعة|قطعة/u', $tt, $mt, PREG_OFFSET_CAPTURE)) {
+                $bati = preg_match('/appartement|studio|\bvilla\b|\bmaison\b|riad|شقة|فيلا|منزل/u', $tt, $mb, PREG_OFFSET_CAPTURE) ? $mb[0][1] : PHP_INT_MAX;
+                if ($mt[0][1] < $bati) $type = preg_match('/\bferme\b|ضيعة/u', $tt) ? 'ferme' : 'terrain';
+            }
+        }
         //  v37.141 — « CES RÉSULTATS SONT NULS : MAISONS, APPARTEMENTS… » : le circuit des annonces ne garde que les TERRAINS (terrain, lot, ferme) ;
         //  un bien bâti, ou une annonce sans type reconnu, n'est pas un prix de terrain — écarté (ce n'est même pas une indication utile)
         if (!in_array($type, ['terrain', 'ferme'], true)) continue;
@@ -1195,6 +1204,23 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
     }
     //  3) v37.177 — les données d'une page Next.js : « __NEXT_DATA__ » (ancien routeur) ou, v37.178, les morceaux « self.__next_f.push »
     //  (nouveau routeur, Sarouty : la liste n'est pas dans les liens de la page) — tout objet qui a un titre, un prix et une adresse
+    //  v37.180 — LES DONNÉES CACHÉES DANS LA PAGE (Agenz : chaque annonce en JSON dans un script — « prix », « surface », « Description »,
+    //  « url » —, ses cartes n'affichant qu'une galerie). Prises quand le portail le demande (« donnees »: « json ») ou quand les cartes
+    //  lues par les liens sont pauvres (la moitié sans extrait) ; elles remplacent alors les cartes.
+    $pauvres = count(array_filter($out, fn($a) => mb_strlen(trim((string)preg_replace('/\s*·?\s*' . preg_quote($ville, '/') . '$/u', '', (string)$a['extrait']), " ·")) < 25));
+    if (($pt['donnees'] ?? '') === 'json' || !$out || $pauvres * 2 >= count($out)) {
+        $dj = [];
+        foreach (cfo_vp_json_page($html) as $d) foreach (cfo_vp_objets_annonce($d, 60) as $o) {
+            $u = $absolue($o['url']);
+            if ($motif !== '' && !preg_match('#' . str_replace('#', '\#', $motif) . '#', $u)) continue;
+            if ($exige !== '' && !preg_match('/' . str_replace('/', '\/', $exige) . '/iu', $o['titre'] . ' ' . $o['extrait'] . ' ' . $u)) continue;
+            $dj[$u] = $o;
+        }
+        if (count($dj) >= max(1, (int)ceil(count($out) / 2))) {
+            $out = []; $vus = [];
+            foreach ($dj as $u => $o) { $ajouter($u, $o['titre'], $o['extrait']); if (count($out) >= 40) break; }
+        }
+    }
     if (!$out) {
         foreach (cfo_vp_json_next($html) as $d) {
             foreach (cfo_vp_objets_annonce($d) as $o) {
@@ -1243,6 +1269,42 @@ function cfo_vp_json_next(string $html): array {
     return $out;
 }
 
+/**
+ * v37.180 — les données JSON d'une page : les scripts (« application/json », « window.X = {…} », Astro) et les attributs « props »
+ * (Astro, encodés) qui parlent de prix — chaque objet ou tableau JSON équilibré qu'on y trouve. Le reste de la page n'est pas lu.
+ */
+function cfo_vp_json_page(string $html, int $max = 12): array {
+    $sources = [];
+    if (preg_match_all('#<script\b[^>]*>(.*?)</script>#is', $html, $sc)) foreach ($sc[1] as $c) if (preg_match('/"(?:prix|price)"\s*:/', $c) && str_contains($c, '"url"')) $sources[] = [$c, false];
+    if (preg_match_all('#\s(?:props|data-props|data-[a-z-]+)\s*=\s*"([^"]*&quot;(?:prix|price)&quot;[^"]*)"#i', $html, $at)) foreach ($at[1] as $c) $sources[] = [html_entity_decode($c, ENT_QUOTES, 'UTF-8'), true];
+    $out = []; $budget = 4000000;
+    foreach ($sources as [$c, $astro]) {
+        $n = strlen($c); $i = 0;
+        while ($i < $n && count($out) < $max && $budget > 0) {
+            $a = strpos($c, '[{', $i); $b = strpos($c, '{"', $i);
+            $p = $a === false ? $b : ($b === false ? $a : min($a, $b));
+            if ($p === false) break;
+            $prof = 0; $dans = false; $esc = false;
+            for ($k = $p; $k < $n; $k++) {
+                $ch = $c[$k];
+                if ($dans) { if ($esc) $esc = false; elseif ($ch === '\\') $esc = true; elseif ($ch === '"') $dans = false; continue; }
+                if ($ch === '"') $dans = true; elseif ($ch === '{' || $ch === '[') $prof++; elseif ($ch === '}' || $ch === ']') { if (--$prof === 0) break; }
+            }
+            $budget -= $k - $p;
+            $d = $prof === 0 && $k < $n ? json_decode(substr($c, $p, $k - $p + 1), true) : null;
+            if (is_array($d) && preg_match('/"(?:prix|price)"/', substr($c, $p, $k - $p + 1))) { $out[] = $astro ? cfo_vp_astro_deballer($d) : $d; $i = $k + 1; }
+            else $i = $p + 1;
+        }
+    }
+    return $out;
+}
+/** v37.180 — les props d'Astro rangent chaque valeur en [type, valeur] : rendues telles quelles. */
+function cfo_vp_astro_deballer($v) {
+    if (!is_array($v)) return $v;
+    if (array_is_list($v) && count($v) === 2 && is_int($v[0]) && $v[0] >= 0 && $v[0] <= 11) return cfo_vp_astro_deballer($v[1]);
+    return array_map('cfo_vp_astro_deballer', $v);
+}
+
 /** v37.178 — dans des données JSON, les objets « annonce » : un titre, un prix et une adresse (clés usuelles) → [titre, url, extrait] */
 function cfo_vp_objets_annonce(array $d, int $max = 40): array {
     $out = []; $pile = [$d]; $vus = [];
@@ -1250,15 +1312,21 @@ function cfo_vp_objets_annonce(array $d, int $max = 40): array {
     while ($pile && count($out) < $max) {
         $n = array_shift($pile);
         if (!is_array($n)) continue;
-        $nom = null; foreach (['title', 'titre', 'name', 'headline'] as $k) if (isset($n[$k]) && is_string($n[$k]) && mb_strlen($n[$k]) >= 8) { $nom = $n[$k]; break; }
-        $prix = null; foreach (['price', 'prix', 'priceValue'] as $k) if (isset($n[$k])) { $prix = $val($n[$k]); break; }
+        $nom = null; foreach (['title', 'titre', 'name', 'headline', 'seo_title_fr', 'titre_fr', 'title_fr', 'seo_title'] as $k) if (isset($n[$k]) && is_string($n[$k]) && mb_strlen($n[$k]) >= 8) { $nom = $n[$k]; break; }
+        $prix = null; foreach (['price', 'prix', 'priceValue'] as $k) if (array_key_exists($k, $n)) { $prix = $val($n[$k]) ?? 0; break; }
         $url = null; foreach (['share_url', 'url', 'link', 'href', 'details_path', 'path', 'slug_url'] as $k) if (isset($n[$k]) && is_string($n[$k]) && preg_match('#^(?:https?://|/)#', $n[$k])) { $url = $n[$k]; break; }
+        $surf = null; foreach (['area', 'surface', 'size', 'superficie'] as $k) if (isset($n[$k])) { $surf = $val($n[$k]); break; }
+        //  v37.180 — sans titre (Agenz : « seo_title_ar/en/es » seulement), le type, la surface et l'adresse en tiennent lieu
+        if ($nom === null && $prix !== null && $url !== null && (isset($n['type']) || $surf !== null) && !preg_match('#^https?://[^/]+/?$#', $url))
+            $nom = trim((is_string($n['type'] ?? null) ? $n['type'] : 'Bien') . (is_numeric($surf) && $surf > 0 ? ' de ' . number_format((float)$surf, 0, ',', ' ') . ' m²' : '')
+                 . ((string)($t = cfo_vp_titre_adresse($url)) !== '' ? ' — ' . $t : ''));
         if ($nom !== null && $prix !== null && is_scalar($prix) && $url !== null && !isset($vus[$url])) {
             $vus[$url] = true;
-            $surf = null; foreach (['area', 'surface', 'size', 'superficie'] as $k) if (isset($n[$k])) { $surf = $val($n[$k]); break; }
             $lieu = null; foreach (['location', 'quartier', 'city', 'ville'] as $k) if (isset($n[$k])) { $lieu = $val($n[$k]); break; }
-            $out[] = ['titre' => $nom, 'url' => $url, 'extrait' => trim((is_numeric($prix) ? number_format((float)$prix, 0, ',', ' ') . ' DH' : (string)$prix)
-                . (is_scalar($surf) && $surf !== '' ? ' · ' . $surf . ' m²' : '') . (is_string($lieu) && $lieu !== '' ? ' · ' . $lieu : ''))];
+            $desc = ''; foreach (['description', 'Description', 'desc', 'texte'] as $k) if (isset($n[$k]) && is_string($n[$k])) { $desc = trim((string)preg_replace('/\s+/u', ' ', strip_tags($n[$k]))); break; }
+            $out[] = ['titre' => $nom, 'url' => $url, 'extrait' => trim((is_numeric($prix) ? ((float)$prix > 0 ? number_format((float)$prix, 0, ',', ' ') . ' DH' : 'Prix à consulter') : (string)$prix)
+                . (is_numeric($surf) && $surf > 0 ? ' · ' . number_format((float)$surf, 0, ',', ' ') . ' m²' : (is_string($surf) && $surf !== '' ? ' · ' . $surf . ' m²' : ''))
+                . (is_string($lieu) && $lieu !== '' ? ' · ' . $lieu : '') . ($desc !== '' ? ' · ' . mb_substr($desc, 0, 160) : ''))];
             continue;
         }
         foreach ($n as $v) if (is_array($v)) $pile[] = $v;
