@@ -1101,6 +1101,9 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
     $pt = cfo_vp_portail($cfg, $req) ?? [];
     $motif = (string)($pt['motif'] ?? '');
     $ville = (string)($pt['ville'] ?? '');
+    //  v37.178 — « exige » : une liste nationale (Agenz) ne garde que les cartes qui nomment la ville (« Marrakech|مراكش »)
+    $exige = (string)($pt['exige'] ?? '');
+    if ($exige !== '' && @preg_match('/' . str_replace('/', '\/', $exige) . '/iu', '') === false) $exige = '';
     $base = (string)($req['url'] ?? '');
     $out = []; $vus = [];
     $ajouter = function (string $url, string $titre, string $ex) use (&$out, &$vus, $cfg, $req, $ville) {
@@ -1142,13 +1145,24 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
             $deb = $ouvre($c['debut']);
             $fin = isset($liste[$k + 1]) ? $ouvre($liste[$k + 1]['debut']) : $c['debut'] + 6000;
             $bloc = substr($html, $deb, min(8000, max(0, $fin - $deb)));
+            //  v37.178 — le titre : le titre de la carte (h1-h4), sinon le texte de son lien le plus parlant, sinon le « title »/« alt » —
+            //  chacun débarrassé des mentions de vitrine (Agenz : « Voir l'annonce 1 / 2 Déjà Vu Vérifié par agenz 1 400 000 DH »)
+            $cands = [];
+            if (preg_match_all('#<h[1-4]\b[^>]*>(.*?)</h[1-4]>#is', $bloc, $hs)) foreach ($hs[1] as $t) $cands[] = cfo_vp_titre_carte(cfo_vp_texte_html($t));
+            $liens = [];
+            if (preg_match_all('#<a\b([^>]*href\s*=\s*["\'][^"\']*' . preg_quote((string)parse_url($c['url'], PHP_URL_PATH), '#') . '[^"\']*["\'][^>]*)>(.*?)</a>#is', $bloc, $as, PREG_SET_ORDER))
+                foreach ($as as $a) {
+                    $liens[] = cfo_vp_titre_carte(cfo_vp_texte_html($a[2]));
+                    if (preg_match('#\b(?:title|aria-label)\s*=\s*["\']([^"\']{8,})["\']#i', $a[1], $tt)) $liens[] = cfo_vp_titre_carte(html_entity_decode($tt[1], ENT_QUOTES, 'UTF-8'));
+                }
+            usort($liens, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+            if (preg_match('#<img\b[^>]*\balt\s*=\s*["\']([^"\']{12,})["\']#i', $bloc, $im)) $liens[] = cfo_vp_titre_carte(html_entity_decode($im[1], ENT_QUOTES, 'UTF-8'));
             $titre = '';
-            if (preg_match_all('#<a\b[^>]*href\s*=\s*["\'][^"\']*' . preg_quote((string)parse_url($c['url'], PHP_URL_PATH), '#') . '[^"\']*["\'][^>]*>(.*?)</a>#is', $bloc, $as))
-                foreach ($as[1] as $t) { $t = cfo_vp_texte_html($t); if (mb_strlen($t) > mb_strlen($titre)) $titre = $t; }
-            if (mb_strlen($titre) < 8 && preg_match('#<h[1-4]\b[^>]*>(.*?)</h[1-4]>#is', $bloc, $h)) $titre = cfo_vp_texte_html($h[1]);
+            foreach (array_merge($cands, $liens) as $t) if (mb_strlen($t) >= 10 && preg_match('/\p{L}{3,}/u', $t)) { $titre = $t; break; }
             $texte = cfo_vp_texte_html($bloc);
-            if (mb_strlen($titre) < 8) $titre = mb_substr($texte, 0, 120);
-            $ex = trim(str_replace($titre, '', $texte));
+            if ($titre === '') $titre = mb_substr(cfo_vp_titre_carte($texte), 0, 120);
+            $ex = trim(str_replace($titre, '', cfo_vp_titre_carte($texte, false)));
+            if ($exige !== '' && !preg_match('/' . str_replace('/', '\/', $exige) . '/iu', $titre . ' ' . $texte . ' ' . $c['url'])) continue;
             $ajouter($c['url'], $titre, $ex);
             if (count($out) >= 40) break;
         }
@@ -1169,26 +1183,66 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
             foreach ($n as $v) if (is_array($v)) $pile[] = $v;
         }
     }
-    //  3) v37.177 — les données d'une page Next.js (« __NEXT_DATA__ », Sarouty…) : tout objet qui a un titre, un prix et une adresse
-    if (!$out && preg_match('#<script[^>]*id=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>#is', $html, $nx)) {
-        $d = json_decode($nx[1], true);
-        $pile = is_array($d) ? [$d] : [];
-        $val = fn($v) => is_array($v) ? ($v['value'] ?? ($v['amount'] ?? ($v['name'] ?? ($v['full_name'] ?? null)))) : $v;
-        while ($pile && count($out) < 40) {
-            $n = array_pop($pile);
-            $nom = null; foreach (['title', 'titre', 'name', 'headline'] as $k) if (isset($n[$k]) && is_string($n[$k]) && mb_strlen($n[$k]) >= 8) { $nom = $n[$k]; break; }
-            $prix = null; foreach (['price', 'prix', 'priceValue'] as $k) if (isset($n[$k])) { $prix = $val($n[$k]); break; }
-            $url = null; foreach (['share_url', 'url', 'link', 'href', 'path', 'details_path'] as $k) if (isset($n[$k]) && is_string($n[$k]) && $n[$k] !== '') { $url = $n[$k]; break; }
-            if ($nom !== null && $prix !== null && is_scalar($prix) && $url !== null) {
-                $surf = null; foreach (['area', 'surface', 'size', 'superficie'] as $k) if (isset($n[$k])) { $surf = $val($n[$k]); break; }
-                $lieu = null; foreach (['location', 'quartier', 'city', 'ville'] as $k) if (isset($n[$k])) { $lieu = $val($n[$k]); break; }
-                $ajouter($absolue($url), $nom, trim((is_numeric($prix) ? number_format((float)$prix, 0, ',', ' ') . ' DH' : (string)$prix)
-                    . (is_scalar($surf) && $surf !== '' ? ' · ' . $surf . ' m²' : '') . (is_string($lieu) && $lieu !== '' ? ' · ' . $lieu : '')));
-                continue;
+    //  3) v37.177 — les données d'une page Next.js : « __NEXT_DATA__ » (ancien routeur) ou, v37.178, les morceaux « self.__next_f.push »
+    //  (nouveau routeur, Sarouty : la liste n'est pas dans les liens de la page) — tout objet qui a un titre, un prix et une adresse
+    if (!$out) {
+        foreach (cfo_vp_json_next($html) as $d) {
+            foreach (cfo_vp_objets_annonce($d) as $o) {
+                if ($exige !== '' && !preg_match('/' . str_replace('/', '\/', $exige) . '/iu', $o['titre'] . ' ' . $o['extrait'] . ' ' . $o['url'])) continue;
+                $ajouter($absolue($o['url']), $o['titre'], $o['extrait']);
+                if (count($out) >= 40) break 2;
             }
-            foreach ($n as $v) if (is_array($v)) $pile[] = $v;
         }
-        $out = array_reverse($out);
+    }
+    return $out;
+}
+
+/** v37.178 — un titre de carte sans ses mentions de vitrine (« Voir l'annonce », « 1 / 2 », « Déjà vu », « Vérifié par … », « Nouveau »…) ;
+ *  $sansPrix : le prix aussi (il reste dans l'extrait). */
+function cfo_vp_titre_carte(string $t, bool $sansPrix = true): string {
+    $t = (string)preg_replace(['/voir (?:l\'|l’)?annonce|voir (?:le )?détail|déjà vu|vérifiée? par \S+|\bnouveau(?:té)?\b|\bexclusivité\b|\bsponsoris[ée]e?\b|\bà la une\b|\bpremium\b|\btop annonce\b/iu',
+                               '/(?<!\d)\d{1,2}\s*\/\s*\d{1,2}(?!\d)/u'], ' ', $t);
+    if ($sansPrix) $t = (string)preg_replace('/\d[\d\s.\x{202F}\x{00A0}]*\s?(?:DH|MAD|Dhs)\b|prix à consulter/iu', ' ', $t);
+    return trim((string)preg_replace('/\s+/u', ' ', $t), " \t·-–—|,");
+}
+
+/** v37.178 — les données JSON d'une page Next.js : « __NEXT_DATA__ », et les morceaux « self.__next_f.push([1,"…"]) » décodés,
+ *  coupés en lignes « id:JSON ». → tableaux PHP */
+function cfo_vp_json_next(string $html): array {
+    $out = [];
+    if (preg_match('#<script[^>]*id=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>#is', $html, $nx) && is_array($d = json_decode($nx[1], true))) $out[] = $d;
+    if (preg_match_all('#self\.__next_f\.push\(\[\d+\s*,\s*("(?:[^"\\\\]|\\\\.)*")\]\)#s', $html, $m)) {
+        $flux = '';
+        foreach ($m[1] as $chaine) { $c = json_decode($chaine); if (is_string($c)) $flux .= $c; }
+        foreach (preg_split('/\n(?=[0-9a-f]{1,6}:)/', $flux) as $ligne) {
+            $j = (string)preg_replace('/^[0-9a-f]{1,6}:/', '', $ligne, 1);
+            if ($j === '' || ($j[0] !== '[' && $j[0] !== '{')) continue;
+            $d = json_decode($j, true);
+            if (is_array($d)) $out[] = $d;
+        }
+    }
+    return $out;
+}
+
+/** v37.178 — dans des données JSON, les objets « annonce » : un titre, un prix et une adresse (clés usuelles) → [titre, url, extrait] */
+function cfo_vp_objets_annonce(array $d, int $max = 40): array {
+    $out = []; $pile = [$d]; $vus = [];
+    $val = fn($v) => is_array($v) ? ($v['value'] ?? ($v['amount'] ?? ($v['name'] ?? ($v['full_name'] ?? null)))) : $v;
+    while ($pile && count($out) < $max) {
+        $n = array_shift($pile);
+        if (!is_array($n)) continue;
+        $nom = null; foreach (['title', 'titre', 'name', 'headline'] as $k) if (isset($n[$k]) && is_string($n[$k]) && mb_strlen($n[$k]) >= 8) { $nom = $n[$k]; break; }
+        $prix = null; foreach (['price', 'prix', 'priceValue'] as $k) if (isset($n[$k])) { $prix = $val($n[$k]); break; }
+        $url = null; foreach (['share_url', 'url', 'link', 'href', 'details_path', 'path', 'slug_url'] as $k) if (isset($n[$k]) && is_string($n[$k]) && preg_match('#^(?:https?://|/)#', $n[$k])) { $url = $n[$k]; break; }
+        if ($nom !== null && $prix !== null && is_scalar($prix) && $url !== null && !isset($vus[$url])) {
+            $vus[$url] = true;
+            $surf = null; foreach (['area', 'surface', 'size', 'superficie'] as $k) if (isset($n[$k])) { $surf = $val($n[$k]); break; }
+            $lieu = null; foreach (['location', 'quartier', 'city', 'ville'] as $k) if (isset($n[$k])) { $lieu = $val($n[$k]); break; }
+            $out[] = ['titre' => $nom, 'url' => $url, 'extrait' => trim((is_numeric($prix) ? number_format((float)$prix, 0, ',', ' ') . ' DH' : (string)$prix)
+                . (is_scalar($surf) && $surf !== '' ? ' · ' . $surf . ' m²' : '') . (is_string($lieu) && $lieu !== '' ? ' · ' . $lieu : ''))];
+            continue;
+        }
+        foreach ($n as $v) if (is_array($v)) $pile[] = $v;
     }
     return $out;
 }
@@ -1227,7 +1281,7 @@ function cfo_vp_motif_auto(string $html, string $base): ?string {
  * v37.177 — pour la sonde : sur la page d'accueil d'un portail, les liens qui mènent à ses listes de TERRAINS (Marrakech en tête),
  * à essayer ensuite comme liste d'annonces. → adresses absolues, les plus prometteuses d'abord.
  */
-function cfo_vp_liens_terrains(string $html, string $base, int $max = 3): array {
+function cfo_vp_liens_terrains(string $html, string $base, int $max = 3, string $mots = 'terrain|ارض|أرض'): array {
     $p0 = parse_url($base); $hote = (string)preg_replace('/^www\./', '', strtolower((string)($p0['host'] ?? '')));
     if ($hote === '') return [];
     preg_match_all('#<a\b[^>]*href\s*=\s*["\']([^"\']+)["\'][^>]*>(.*?)</a>#is', $html, $m, PREG_SET_ORDER);
@@ -1239,7 +1293,7 @@ function cfo_vp_liens_terrains(string $html, string $base, int $max = 3): array 
         $u = !empty($p['host']) ? $h : (($p0['scheme'] ?? 'https') . '://' . $p0['host'] . (str_starts_with($h, '/') ? $h : '/' . $h));
         $u = (string)preg_replace('/#.*$/', '', $u);
         $l = mb_strtolower(rawurldecode($u));
-        if (!preg_match('/terrain|ارض|أرض/u', $l . ' ' . $t) || preg_match('/(?<!\d)\d{5,}(?!\d)/', (string)($p['path'] ?? ''))) continue;   // une liste, pas une annonce
+        if (!preg_match('/' . $mots . '/u', $l . ' ' . $t) || preg_match('/(?<!\d)\d{5,}(?!\d)/', (string)($p['path'] ?? ''))) continue;   // une liste, pas une annonce
         $n = 2 + (str_contains($l . ' ' . $t, 'marrakech') ? 3 : 0) + (preg_match('/vend|achat|acheter|vente/', $l . ' ' . $t) ? 1 : 0) - (preg_match('/louer|location/', $l) ? 3 : 0);
         if ($n > 0) $notes[$u] = max($notes[$u] ?? 0, $n);
     }

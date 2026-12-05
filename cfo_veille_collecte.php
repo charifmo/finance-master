@@ -61,9 +61,11 @@ if ($cmd === 'sonde') {
         //  v37.175 : Bing web SANS pays (avec « cc=MA » : 0 résultat) ; DuckDuckGo 3 fois d'affilée, à la file (1,5 s d'écart) comme dans la revue
         ['Bing web (RSS, utilisé)', 'https://www.bing.com/search?q=' . $u . '&format=rss', 'moteur', ''],
         ['Bing web (site:mubawab.ma)', 'https://www.bing.com/search?q=' . rawurlencode('site:mubawab.ma ' . $q) . '&format=rss', 'moteur', ''],
-        ['DuckDuckGo 1/3 (à la file)', 'https://html.duckduckgo.com/html/?q=' . $u, 'moteur', 'html_ddg'],
-        ['DuckDuckGo 2/3 (à la file)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode($q . ' prix'), 'moteur', 'html_ddg'],
-        ['DuckDuckGo 3/3 (site:avito.ma)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode('site:avito.ma ' . $q), 'moteur', 'html_ddg'],
+        ['DuckDuckGo 1/4 (à la file)', 'https://html.duckduckgo.com/html/?q=' . $u, 'moteur', 'html_ddg'],
+        ['DuckDuckGo 2/4 (à la file)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode($q . ' prix'), 'moteur', 'html_ddg'],
+        //  v37.178 : la 3e SANS « site: », la 4e avec — la sonde dira si DuckDuckGo bloque au 3e appel ou à cause de « site: »
+        ['DuckDuckGo 3/4 (sans site:)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode($q . ' titre foncier'), 'moteur', 'html_ddg'],
+        ['DuckDuckGo 4/4 (site:avito.ma)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode('site:avito.ma ' . $q), 'moteur', 'html_ddg'],
         ['YouTube', 'https://www.youtube.com/results?search_query=' . $u . '&hl=fr&gl=MA', 'moteur', 'youtube_html'],
         ['Avito (terrains Marrakech)', 'https://www.avito.ma/fr/marrakech/terrains_et_fermes-%C3%A0_vendre', 'page', ''],
         ['Mubawab (liste lue)', 'https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre', 'page', 'portail'],
@@ -107,27 +109,57 @@ if ($cmd === 'sonde') {
     //  v37.177 — LES LISTES DE TERRAINS DES AUTRES PORTAILS, cherchées depuis le serveur : sur leur page d'accueil, les liens « terrain »
     //  (Marrakech en tête), plus quelques adresses probables ; chacune lue comme une liste d'annonces (motif deviné). Ce qui marche
     //  est donné prêt à copier dans veille_sources.json › portails.
-    $cands = ['sarouty.ma' => ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'https://www.sarouty.ma/acheter/terrains-a-vendre'], 'agenz.ma' => [], 'marocannonces.com' => []];
+    //  v37.178 — sur 3 niveaux : accueil → liste « terrain » → sa déclinaison « Marrakech » ; un site sans lien « terrain » à l'accueil
+    //  (Marocannonces) passe par sa rubrique « immobilier ». Une liste lue sans annonce montre ce que la page contient (données, liens à n°).
+    $essayes = []; $parDom = ['sarouty.ma' => [], 'agenz.ma' => [], 'marocannonces.com' => []];
+    $pages = [];   // [domaine, url, corps] des pages déjà lues, d'où tirer les liens du niveau suivant
     foreach ($reqs as $i => $r) {
         $d = (string)preg_replace('/^www\./', '', (string)parse_url($r['url'], PHP_URL_HOST));
-        if (!isset($cands[$d]) || ($reps[$i]['http'] ?? 0) !== 200) continue;
-        $cands[$d] = array_values(array_unique(array_merge(cfo_vp_liens_terrains((string)$reps[$i]['corps'], $r['url'], 3), $cands[$d])));
+        if (isset($parDom[$d]) && ($reps[$i]['http'] ?? 0) === 200) $pages[] = [$d, $r['url'], (string)$reps[$i]['corps']];
     }
-    $reqs2 = [];
-    foreach ($cands as $d => $l) foreach (array_slice($l, 0, 4) as $u)
-        $reqs2[] = ['type' => 'page', 'url' => $u, 'format' => 'portail', 'nom' => $d, 'q' => $q, 'langue' => 'fr', 'specifique' => false, 'domaine' => $d, 'portail' => 'auto:' . $d];
-    if ($reqs2) {
-        echo "\nListes de terrains des autres portails (liens « terrain » de leur page d'accueil, lus comme liste d'annonces) :\n";
+    $suivants = ['sarouty.ma' => ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre'], 'agenz.ma' => [], 'marocannonces.com' => []];
+    echo "\nListes de terrains des autres portails (liens « terrain » de leur page d'accueil, puis « Marrakech », lus comme liste d'annonces) :\n";
+    for ($niveau = 1; $niveau <= 3; $niveau++) {
+        foreach ($pages as [$d, $u, $c]) {
+            $l = cfo_vp_liens_terrains($c, $u, 3);
+            if (!$l && $niveau === 1) $l = cfo_vp_liens_terrains($c, $u, 3, 'immobili|عقار');
+            $suivants[$d] = array_merge($suivants[$d] ?? [], $l);
+        }
+        $reqs2 = [];
+        foreach ($suivants as $d => $l) {
+            $l = array_values(array_filter(array_unique($l), fn($x) => !isset($essayes[rtrim($x, '/')])));
+            usort($l, fn($a, $b) => (int)str_contains(mb_strtolower($b), 'marrakech') <=> (int)str_contains(mb_strtolower($a), 'marrakech'));
+            foreach (array_slice($l, 0, 3) as $u) { $essayes[rtrim($u, '/')] = true;
+                $reqs2[] = ['type' => 'page', 'url' => $u, 'format' => 'portail', 'nom' => $d, 'q' => $q, 'langue' => 'fr', 'specifique' => false, 'domaine' => $d, 'portail' => 'auto:' . $d]; }
+        }
+        $suivants = []; $pages = [];
+        if (!$reqs2) break;
         $reps2 = cfo_vp_telecharger($reqs2, 15, 40);
         foreach ($reqs2 as $i => $r) {
             $x = $reps2[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => '?']; $c = (string)$x['corps'];
-            $arts = ($x['http'] >= 200 && $x['http'] < 300) ? (cfo_vp_lire_portail($c, $r, $cfg) ?? []) : [];
+            $ok = $x['http'] >= 200 && $x['http'] < 300;
+            if ($ok) $pages[] = [$r['nom'], $r['url'], $c];
+            $arts = $ok ? (cfo_vp_lire_portail($c, $r, $cfg) ?? []) : [];
             $motif = $arts ? cfo_vp_motif_auto($c, $r['url']) : null;
-            printf("  %-18s HTTP %3d · %3d annonce(s) · %s\n", $r['nom'], (int)$x['http'], count($arts), $r['url']);
-            foreach (array_slice($arts, 0, 2) as $a) echo '      · ' . mb_substr($a['titre'], 0, 60) . ' — ' . mb_substr((string)$a['extrait'], 0, 90) . "\n";
-            if ($arts) echo '      à retenir : ' . json_encode(['id' => explode('.', $r['nom'])[0], 'domaine' => $r['nom'], 'url' => $r['url'], 'motif' => $motif ?? 'auto'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
-            elseif ($x['http'] === 200 && strlen($c) > 2000 && ($ch = cfo_vp_chemins_frequents($c, $r['url'])))
-                echo '      liens : ' . implode(' · ', array_map(fn($k, $n) => "$k ×$n", array_keys($ch), $ch)) . "\n";
+            $vill = count(array_filter($arts, fn($a) => preg_match('/marrakech|مراكش/iu', $a['titre'] . ' ' . $a['extrait'] . ' ' . $a['url'])));
+            printf("  %-18s HTTP %3d · %3d annonce(s)%s · niv. %d · %s\n", $r['nom'], (int)$x['http'], count($arts), $arts ? " dont $vill à Marrakech" : '', $niveau, $r['url']);
+            foreach (array_slice($arts, 0, 3) as $a) echo '      · ' . mb_substr($a['titre'], 0, 70) . ' — ' . mb_substr((string)$a['extrait'], 0, 90) . ' · ' . mb_substr($a['url'], 0, 90) . "\n";
+            if (count($arts) >= 3) echo '      à retenir : ' . json_encode(['id' => explode('.', $r['nom'])[0], 'domaine' => $r['nom'], 'url' => $r['url'], 'motif' => $motif ?? 'auto'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            elseif ($ok && strlen($c) > 2000) {
+                //  ce que contient la page : données Next.js, JSON-LD, prix, et les adresses à numéro (liens ou scripts) — pour écrire son lecteur
+                $sig = [];
+                if (str_contains($c, '__NEXT_DATA__')) $sig[] = '__NEXT_DATA__';
+                if ($nf = substr_count($c, 'self.__next_f.push')) $sig[] = "__next_f ×$nf";
+                if (preg_match_all('/"@type"\s*:\s*"([A-Za-z]+)"/', $c, $ty)) $sig[] = 'JSON-LD : ' . implode(',', array_slice(array_unique($ty[1]), 0, 5));
+                $sig[] = preg_match_all('/\d[\d\s.\x{202F}\x{00A0}]{2,}\s?(?:DH|MAD|Dhs)\b/iu', $c) . ' prix en DH';
+                $sig[] = substr_count($c, '"price"') . ' « "price" »';
+                echo '      contenu : ' . implode(' · ', $sig) . "\n";
+                $h = preg_quote((string)preg_replace('/^www\./', '', (string)parse_url($r['url'], PHP_URL_HOST)), '#');
+                preg_match_all('#(?:https?:)?(?://(?:www\.)?' . $h . ')?(/[A-Za-z0-9\-_/%.]*?\d{5,}[A-Za-z0-9\-_/%.]*)#', str_replace('\/', '/', $c), $nu);
+                $ex = array_slice(array_values(array_unique(array_filter($nu[1], fn($x) => !preg_match('#\.(?:js|css|png|jpe?g|webp|svg|woff2?)$|/_next/|/static/#i', $x)))), 0, 4);
+                if ($ex) echo '      adresses à n° : ' . implode(' · ', array_map(fn($x) => mb_substr($x, 0, 80), $ex)) . "\n";
+                if ($ch = cfo_vp_chemins_frequents($c, $r['url'])) echo '      liens : ' . implode(' · ', array_map(fn($k, $n) => "$k ×$n", array_keys($ch), $ch)) . "\n";
+            }
         }
     }
     exit(0);
@@ -150,6 +182,13 @@ if ($cmd === 'propositions') {
     exit(0);
 }
 $planifiees = 0;
+//  v37.178 — un passage ne dure jamais plus de 9 minutes : un passage bloqué (réseau) gardait le verrou du cron (« flock -n ») et
+//  tous les suivants s'arrêtaient d'entrée — la collecte s'est tue du 3 au 5 décembre
+if (($cmd === 'tout' || $cmd === 'collecter') && function_exists('pcntl_alarm') && function_exists('pcntl_async_signals')) {
+    pcntl_async_signals(true);
+    pcntl_signal(SIGALRM, function () use ($horo) { fwrite(STDERR, "[$horo] passage arrêté au bout de 9 min (bloqué ?)\n"); exit(3); });
+    pcntl_alarm(540);
+}
 if ($cmd === 'tout') $planifiees = vc_planifier($pdo, vc_brave_disponible($pdo, $brave));   // v37.175 : Brave planifié seulement s'il peut servir aujourd'hui
 if ($cmd === 'tout' || $cmd === 'collecter') {
     $b = vc_collecter($pdo, $cfg, ['lot' => max(1, min(50, (int)($argv[2] ?? VC_LOT))), 'brave' => $brave]);

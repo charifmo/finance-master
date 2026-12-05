@@ -69,7 +69,7 @@ fi
 touch "$LOG"; chown "$U" "$LOG"; chmod 640 "$LOG"
 
 # La tâche planifiée : toutes les 10 minutes, jamais deux à la fois
-LIGNE="*/10 * * * * [ -r $ENVF ] && set -a && . $ENVF && set +a; flock -n /tmp/fm-veille.lock $PHP $SCRIPT >> $LOG 2>&1 $MARQUE"
+LIGNE="*/10 * * * * [ -r $ENVF ] && set -a && . $ENVF && set +a; flock -n /tmp/fm-veille.lock timeout 540 $PHP $SCRIPT >> $LOG 2>&1 $MARQUE"
 { retirer; echo "$LIGNE"; } | crontab -u "$U" -
 echo "✔ tâche planifiée installée pour $U (toutes les 10 minutes)"
 

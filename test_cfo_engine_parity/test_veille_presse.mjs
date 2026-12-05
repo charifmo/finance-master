@@ -214,7 +214,7 @@ src.moteurs = src.moteurs.map(m => ({ ...m, gabarit: m.role === 'site' ? `http:/
 // les sites en http:// (le proxy local les joue) ; Al Marrakchia garde un ancien réglage « &feed=rss2 », qui ne doit jamais partir
 src.sources = src.sources.map(s => s.flux ? { ...s, flux: s.flux.replace('https://', 'http://') + (s.domaine === 'almarrakchia.net' ? '&feed=rss2' : '') } : s);
 //  v37.175 : la liste des terrains de Mubawab, jouée par la presse simulée (une seule annonce, une villa : le circuit des annonces l'écarte)
-src.portails = (src.portails || []).map(p => ({ ...p, url: `http://127.0.0.1:${pPresse}/mubawab` }));
+src.portails = (src.portails || []).filter(p => p.id === 'mubawab').map(p => ({ ...p, url: `http://127.0.0.1:${pPresse}/mubawab` }));
 const ecrireSources = (plus = {}) => fs.writeFileSync(path.join(F, 'veille_sources.json'), JSON.stringify({ ...src, ...plus }));
 ecrireSources();
 fs.copyFileSync(vueJs, path.join(doc, 'vue.js'));
