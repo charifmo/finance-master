@@ -134,7 +134,7 @@ const presse = http.createServer(async (req, res) => {
         return html('<html><body><script>var ytInitialData = ' + JSON.stringify({ contents: { sectionListRenderer: { contents: [{ itemSectionRenderer: { contents: vids } }] } } }) + ';</script></body></html>');
     }
     //  v37.111 — les moteurs du web : DuckDuckGo (page HTML) trouve un post public d'un groupe Facebook ; Bing web, rien
-    if (u.pathname === '/web/ddg') return html(q.includes('site:facebook.com') && q.includes('Ouahat Sidi Brahim')
+    if (u.pathname === '/web/ddg') return html(q.includes('facebook.com') && !q.includes('site:') && q.includes('Ouahat Sidi Brahim')
         ? '<html><body><div class="results"><div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=' + encodeURIComponent('https://www.facebook.com/groups/ouahat/posts/42') + '&amp;rut=x">Ouahat Sidi Brahim : réunion des ayants droit sur la bande RN9</a>'
           + '<a class="result__snippet">Les propriétaires de la bande RN9 se réunissent samedi au douar Oulad Belaagid.</a></div></div></body></html>'
         : '<html><body><div class="no-results">No results.</div></body></html>');

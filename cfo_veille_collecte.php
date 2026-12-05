@@ -68,7 +68,6 @@ if ($cmd === 'sonde') {
         ['DuckDuckGo 4/4 (site:avito.ma)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode('site:avito.ma ' . $q), 'moteur', 'html_ddg'],
         ['YouTube', 'https://www.youtube.com/results?search_query=' . $u . '&hl=fr&gl=MA', 'moteur', 'youtube_html'],
         ['Avito (terrains Marrakech)', 'https://www.avito.ma/fr/marrakech/terrains_et_fermes-%C3%A0_vendre', 'page', ''],
-        ['Mubawab (liste lue)', 'https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre', 'page', 'portail'],
         ['Marocannonces', 'https://www.marocannonces.com/', 'page', ''],
         ['Sarouty', 'https://www.sarouty.ma/', 'page', ''],
         ['Yakeey', 'https://www.yakeey.com/fr-ma/', 'page', ''],
@@ -81,8 +80,11 @@ if ($cmd === 'sonde') {
         if (vc_reserver_brave($pdo, 1, (int)$brave['max_mois'])) $essais[] = ['Brave Search (API, 1 appel)', cfo_vp_url(cfo_vp_moteur_brave()['gabarit'], $q), 'moteur', 'brave_json'];
         else echo "Brave Search : plafond du mois atteint (" . vc_brave_utilises($pdo) . '/' . $brave['max_mois'] . ")\n";
     } else echo "Brave Search : aucune clé lue (BRAVE_API_KEY)\n";
-    $reqs = array_map(fn($e) => ['type' => $e[2], 'url' => $e[1], 'format' => $e[3], 'nom' => $e[0], 'q' => $q, 'langue' => 'fr', 'specifique' => true]
-                               + ($e[3] === 'portail' ? ['portail' => 'mubawab', 'domaine' => 'mubawab.ma'] : []), $essais);
+    $reqs = array_map(fn($e) => ['type' => $e[2], 'url' => $e[1], 'format' => $e[3], 'nom' => $e[0], 'q' => $q, 'langue' => 'fr', 'specifique' => true], $essais);
+    //  v37.179 — chaque liste de portail de veille_sources.json (Mubawab, Agenz, Marocannonces…), lue comme le fait la collecte
+    foreach ($cfg['portails'] ?? [] as $pt) if (!empty($pt['url']) && ($pt['actif'] ?? true) !== false)
+        $reqs[] = ['type' => 'page', 'url' => (string)$pt['url'], 'format' => 'portail', 'nom' => mb_substr((string)($pt['nom'] ?? $pt['domaine']), 0, 26) . ' (liste)', 'q' => $q, 'langue' => 'fr',
+                   'specifique' => false, 'portail' => (string)($pt['id'] ?? ''), 'domaine' => (string)($pt['domaine'] ?? '')];
     $reps = cfo_vp_telecharger($reqs, 15, 40);
     foreach ($reqs as $i => $r) {
         $x = $reps[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => '?'];
@@ -100,7 +102,20 @@ if ($cmd === 'sonde') {
             $prix ? " · $prix prix en DH" : '', $signes ? ' · ' . implode(', ', $signes) : '', $titre !== '' ? " · « $titre »" : '');
         //  v37.175 : ce qui a été lu (3 premiers), ou — page HTML sans rien de lu — ses liens les plus fréquents (pour écrire son lecteur)
         if ($lu && !empty($lu['articles']) && ($r['format'] === 'portail' || $r['type'] === 'page'))
+        {
             foreach (array_slice($lu['articles'], 0, 3) as $a) echo '      · ' . mb_substr($a['titre'], 0, 60) . ' — ' . mb_substr((string)$a['extrait'], 0, 90) . "\n";
+            //  v37.179 — une liste lue dont les cartes ne disent presque rien (Agenz) : le HTML de la 1re carte, pour écrire son lecteur
+            $pauvres = count(array_filter($lu['articles'], fn($a) => mb_strlen(trim((string)$a['extrait'], " ·")) < 25));
+            if ($r['format'] === 'portail' && $pauvres * 2 >= count($lu['articles'])) {
+                $chem = (string)parse_url($lu['articles'][0]['url'], PHP_URL_PATH);
+                $pos = $chem !== '' ? strpos($c, $chem) : false;
+                if ($pos !== false) {
+                    $morceau = substr($c, max(0, $pos - 400), 2600);
+                    $morceau = (string)preg_replace(['#<(script|style|svg)\b.*?</\1>#is', '#\s(?:class|style|srcset|sizes|loading|decoding|width|height|data-astro-[a-z-]+)="[^"]*"#i', '/\s+/'], ['', '', ' '], $morceau);
+                    echo '      carte (HTML) : ' . mb_substr($morceau, 0, 1500) . "\n";
+                }
+            }
+        }
         elseif ($lu && empty($lu['articles']) && $r['type'] === 'page' && strlen($c) > 2000) {
             $ch = cfo_vp_chemins_frequents($c, $r['url']);
             if ($ch) echo '      liens : ' . implode(' · ', array_map(fn($k, $n) => "$k ×$n", array_keys($ch), $ch)) . "\n";
@@ -111,15 +126,15 @@ if ($cmd === 'sonde') {
     //  est donné prêt à copier dans veille_sources.json › portails.
     //  v37.178 — sur 3 niveaux : accueil → liste « terrain » → sa déclinaison « Marrakech » ; un site sans lien « terrain » à l'accueil
     //  (Marocannonces) passe par sa rubrique « immobilier ». Une liste lue sans annonce montre ce que la page contient (données, liens à n°).
-    $essayes = []; $parDom = ['sarouty.ma' => [], 'agenz.ma' => [], 'marocannonces.com' => []];
+    $essayes = []; $parDom = array_diff_key(['sarouty.ma' => [], 'agenz.ma' => [], 'marocannonces.com' => []], array_flip(array_column($cfg['portails'] ?? [], 'domaine')));
     $pages = [];   // [domaine, url, corps] des pages déjà lues, d'où tirer les liens du niveau suivant
     foreach ($reqs as $i => $r) {
         $d = (string)preg_replace('/^www\./', '', (string)parse_url($r['url'], PHP_URL_HOST));
         if (isset($parDom[$d]) && ($reps[$i]['http'] ?? 0) === 200) $pages[] = [$d, $r['url'], (string)$reps[$i]['corps']];
     }
-    $suivants = ['sarouty.ma' => ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre'], 'agenz.ma' => [], 'marocannonces.com' => []];
-    echo "\nListes de terrains des autres portails (liens « terrain » de leur page d'accueil, puis « Marrakech », lus comme liste d'annonces) :\n";
-    for ($niveau = 1; $niveau <= 3; $niveau++) {
+    $suivants = array_intersect_key(['sarouty.ma' => ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre'], 'agenz.ma' => [], 'marocannonces.com' => []], $parDom);
+    if ($parDom) echo "\nListes de terrains des autres portails (liens « terrain » de leur page d'accueil, puis « Marrakech », lus comme liste d'annonces) :\n";
+    for ($niveau = 1; $parDom && $niveau <= 3; $niveau++) {
         foreach ($pages as [$d, $u, $c]) {
             $l = cfo_vp_liens_terrains($c, $u, 3);
             if (!$l && $niveau === 1) $l = cfo_vp_liens_terrains($c, $u, 3, 'immobili|عقار');

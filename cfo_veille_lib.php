@@ -243,8 +243,13 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
     if ($tousLieux && $webs) {
         $ou = cfo_vp_ou($tousLieux);
         $web = function (array $m, string $q, string $libelle, array $plus): array {
+            //  v37.179 — la sonde du serveur : DuckDuckGo répond à 3 recherches d'affilée, mais renvoie sa page anti-robot (HTTP 202) dès
+            //  qu'il y a « site: ». Pour lui, « site:avito.ma » devient le mot « avito.ma » ; les résultats d'autres sites sont écartés.
+            $filtre = [];
+            if (($m['format'] ?? '') === 'html_ddg' && preg_match_all('/\bsite:([^\s)]+)/u', $q, $sm)) { $filtre = $sm[1]; $q = (string)preg_replace('/\bsite:/u', '', $q); }
             return ['type' => 'moteur', 'canal' => (string)($m['id'] ?? 'web'), 'nom' => (string)($m['nom'] ?? 'web'), 'libelle' => $libelle, 'q' => $q,
-                    'langue' => '*', 'specifique' => true, 'url' => cfo_vp_url($m['gabarit'], $q)] + (!empty($m['format']) ? ['format' => (string)$m['format']] : []) + $plus;
+                    'langue' => '*', 'specifique' => true, 'url' => cfo_vp_url($m['gabarit'], $q)] + (!empty($m['format']) ? ['format' => (string)$m['format']] : [])
+                    + ($filtre ? ['filtre_sites' => $filtre] : []) + $plus;
         };
         foreach (CFO_VP_PORTEES_WEB as $pt) {
             $fam = array_values(array_filter($sources, fn($s) => ($s['portee'] ?? '') === $pt));
@@ -277,7 +282,7 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
         if (($pt['actif'] ?? true) === false || empty($pt['url']) || empty($pt['domaine']) || !preg_match('#^https?://#', (string)$pt['url'])) continue;
         $portails[] = ['type' => 'page', 'canal' => 'portail', 'format' => 'portail', 'nom' => (string)($pt['nom'] ?? $pt['domaine']),
                        'libelle' => 'annonces · terrains à vendre' . (!empty($pt['ville']) ? ' (' . $pt['ville'] . ')' : '') . ' — liste du site', 'q' => '', 'langue' => 'fr',
-                       'specifique' => false, 'url' => (string)$pt['url'], 'domaine' => (string)$pt['domaine'], 'media' => (string)($pt['nom'] ?? $pt['domaine']) . ' (liste des terrains)',
+                       'specifique' => false, 'url' => (string)$pt['url'], 'domaine' => (string)$pt['domaine'], 'media' => (string)($pt['nom'] ?? $pt['domaine']) . (str_contains((string)($pt['nom'] ?? ''), '(') ? '' : ' (liste des terrains)'),
                        'groupe' => 'annonces', 'portail' => (string)($pt['id'] ?? $pt['domaine'])];
     }
     //  v37.166 — BRAVE (le moteur qui répond) AUSSI POUR LE LIEU : il ne servait qu'aux réseaux sociaux, forums et annonces ; Bing ne rend rien.
@@ -1085,7 +1090,9 @@ function cfo_vp_texte_html(string $h): string {
 
 /** v37.175 — le portail d'une requête (veille_sources.json › portails), par son id ou son domaine. */
 function cfo_vp_portail(array $cfg, array $req): ?array {
-    foreach ($cfg['portails'] ?? [] as $p) if (is_array($p) && (($p['id'] ?? null) === ($req['portail'] ?? '') || ($p['domaine'] ?? null) === ($req['domaine'] ?? ''))) return $p;
+    if (str_starts_with((string)($req['portail'] ?? ''), 'auto:')) return null;   // v37.179 : une liste essayée par la sonde (motif deviné)
+    foreach ($cfg['portails'] ?? [] as $p) if (is_array($p) && ($p['id'] ?? null) === ($req['portail'] ?? '')) return $p;   // v37.179 : l'id d'abord (2 listes Marocannonces)
+    foreach ($cfg['portails'] ?? [] as $p) if (is_array($p) && ($p['domaine'] ?? null) === ($req['domaine'] ?? '')) return $p;
     return null;
 }
 
@@ -1158,9 +1165,12 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
             usort($liens, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
             if (preg_match('#<img\b[^>]*\balt\s*=\s*["\']([^"\']{12,})["\']#i', $bloc, $im)) $liens[] = cfo_vp_titre_carte(html_entity_decode($im[1], ENT_QUOTES, 'UTF-8'));
             $titre = '';
-            foreach (array_merge($cands, $liens) as $t) if (mb_strlen($t) >= 10 && preg_match('/\p{L}{3,}/u', $t)) { $titre = $t; break; }
+            //  v37.179 : deux mots au moins (Agenz : « ProjectImages », le texte de remplacement de sa galerie, n'est pas un titre)
+            foreach (array_merge($cands, $liens) as $t) if (mb_strlen($t) >= 10 && preg_match('/\p{L}{2,}\S*\s+\S*\p{L}{2,}/u', $t)) { $titre = $t; break; }
             $texte = cfo_vp_texte_html($bloc);
-            if ($titre === '') $titre = mb_substr(cfo_vp_titre_carte($texte), 0, 120);
+            if ($titre === '') { $t = cfo_vp_titre_carte($texte); if (preg_match('/\p{L}{2,}\S*\s+\S*\p{L}{2,}/u', $t)) $titre = mb_substr($t, 0, 120); }
+            //  … sinon l'adresse de l'annonce, qui la décrit (« /immo-marrakech/vente-terrains/route-de-casablanca/85799 »)
+            if ($titre === '') $titre = cfo_vp_titre_adresse($c['url']);
             $ex = trim(str_replace($titre, '', cfo_vp_titre_carte($texte, false)));
             if ($exige !== '' && !preg_match('/' . str_replace('/', '\/', $exige) . '/iu', $titre . ' ' . $texte . ' ' . $c['url'])) continue;
             $ajouter($c['url'], $titre, $ex);
@@ -1197,11 +1207,20 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
     return $out;
 }
 
+/** v37.179 — le titre tiré de l'adresse d'une annonce : ses segments parlants (« Marrakech · Vente terrains · Route de casablanca »). */
+function cfo_vp_titre_adresse(string $url): string {
+    $seg = array_filter(explode('/', (string)parse_url($url, PHP_URL_PATH)), fn($x) => $x !== '' && !preg_match('/^(?:fr|ar|en|es|a|pa|annonces?|categorie|video|\d+)$/i', $x));
+    $seg = array_map(fn($x) => ucfirst(trim(str_replace(['-', '_'], ' ', (string)preg_replace(['/^immo-/i', '/\.html?$/i', '/(?:^|-)\d{5,}(?:-|$)/'], ['', '', ' '], rawurldecode($x))))), $seg);
+    return implode(' · ', array_slice(array_values(array_filter($seg, fn($x) => $x !== '')), -3));
+}
+
 /** v37.178 — un titre de carte sans ses mentions de vitrine (« Voir l'annonce », « 1 / 2 », « Déjà vu », « Vérifié par … », « Nouveau »…) ;
  *  $sansPrix : le prix aussi (il reste dans l'extrait). */
 function cfo_vp_titre_carte(string $t, bool $sansPrix = true): string {
-    $t = (string)preg_replace(['/voir (?:l\'|l’)?annonce|voir (?:le )?détail|déjà vu|vérifiée? par \S+|\bnouveau(?:té)?\b|\bexclusivité\b|\bsponsoris[ée]e?\b|\bà la une\b|\bpremium\b|\btop annonce\b/iu',
-                               '/(?<!\d)\d{1,2}\s*\/\s*\d{1,2}(?!\d)/u'], ' ', $t);
+    $t = (string)preg_replace(['/voir (?:l\'|l’)?annonce|voir (?:le )?détail|déjà vu|vérifiée? par \S+|\bnouveau(?:té)?\b|\bexclusivité\b|\bsponsoris[ée]e?\b|\bà la une\b|\bpremium\b|\btop annonce\b|\bagence partenaire\b|\bprojectimages\b/iu',
+                               '/(?<!\d)\d{1,2}\s*\/\s*\d{1,2}(?!\d)/u',
+                               //  v37.179 — la date de parution (Marocannonces : « Aujourd'hui 15:44 », « Hier 21:37 », « 17 Nov 2026 17:36 »)
+                               '/\b(?:aujourd\'hui|aujourd’hui|hier)\s+\d{1,2}:\d{2}\b|\b\d{1,2}\s+(?:janv?|févr?|fev|mars|avr|mai|juin|juil|août|aout|sept?|oct|nov|déc|dec)\.?\s+\d{4}(?:\s+\d{1,2}:\d{2})?\b/iu'], ' ', $t);
     if ($sansPrix) $t = (string)preg_replace('/\d[\d\s.\x{202F}\x{00A0}]*\s?(?:DH|MAD|Dhs)\b|prix à consulter/iu', ' ', $t);
     return trim((string)preg_replace('/\s+/u', ' ', $t), " \t·-–—|,");
 }
@@ -1323,6 +1342,16 @@ function cfo_vp_chemins_frequents(string $html, string $base, int $n = 8): array
  * « //duckduckgo.com/l/?uddg=<adresse> » : on rend l'adresse d'origine. null si ce n'est pas une page de résultats
  * (vérification anti-robots…) : on le dit, on ne l'invente pas. Pas de date : le tri les classe après les articles datés.
  */
+/** v37.179 — l'adresse est-elle sur l'un de ces sites (« avito.ma », « facebook.com/groups/123 ») ? sous-domaines compris. */
+function cfo_vp_dans_sites(string $url, array $sites): bool {
+    $h = strtolower((string)parse_url($url, PHP_URL_HOST)); $p = (string)parse_url($url, PHP_URL_PATH);
+    foreach ($sites as $s) {
+        [$d, $c] = array_pad(explode('/', strtolower((string)$s), 2), 2, '');
+        if (($h === $d || str_ends_with($h, '.' . $d)) && ($c === '' || str_starts_with(ltrim(strtolower($p), '/'), $c))) return true;
+    }
+    return false;
+}
+
 function cfo_vp_lire_ddg(string $html, array $req, array $cfg): ?array {
     if (!preg_match('/class="[^"]*\bresults?\b|class="[^"]*no-results/i', $html)) return null;
     $out = []; $vus = [];
@@ -1335,6 +1364,7 @@ function cfo_vp_lire_ddg(string $html, array $req, array $cfg): ?array {
         $url = isset($pq['uddg']) && is_string($pq['uddg']) ? $pq['uddg'] : $href;
         if (!preg_match('#^https?://#i', $url) || isset($vus[$url])) continue;
         if (preg_match('#^https?://([a-z0-9-]+\.)*duckduckgo\.com/#i', $url)) continue;              // publicité, lien interne
+        if (!empty($req['filtre_sites']) && !cfo_vp_dans_sites($url, (array)$req['filtre_sites'])) continue;   // v37.179 : « site: » appliqué ici
         $vus[$url] = true;
         $titre = trim((string)preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($a), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         $suite = substr($html, $pos, isset($liens[0][$k + 1]) ? $liens[0][$k + 1][1] - $pos : 4000);
