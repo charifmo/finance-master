@@ -62,14 +62,14 @@ v('la recherche des sites locaux reçoit le lieu dans LEUR langue (arabe), lue c
   && count(array_filter($R, fn($r) => $r['canal'] === 'recherche' && $r['type'] === 'page' && $r['q'] === 'واحة سيدي إبراهيم')) === 4, $j(array_values(array_filter($R, fn($r) => $r['canal'] === 'recherche'))));
 v('la zone : Marrakech + sujets, presse locale', in_array('Marrakech (RN9 OR SDAU OR "plan d\'aménagement" OR "Grand Stade") ' . $locales, $qs, true));
 v('au plus ' . CFO_VP_MAX_REQUETES . ' requêtes', count($R) <= CFO_VP_MAX_REQUETES && count($R) >= 10, (string)count($R));
-$gabarits = array_merge(array_column($cfg['moteurs'], 'gabarit'), array_map('cfo_vp_sans_flux', array_filter(array_column($cfg['sources'], 'flux'))));
+$gabarits = array_merge(array_column($cfg['moteurs'], 'gabarit'), array_map('cfo_vp_sans_flux', array_filter(array_column($cfg['sources'], 'flux'))), array_map(fn($p) => $p['url'] . '{q}', $cfg['portails'] ?? []));
 $prefixes = array_map(fn($g) => substr($g, 0, strpos($g, '{q}')), $gabarits);
 $accueils = array_map('cfo_vp_accueil', $cfg['sources']);
 v('chaque URL vient de veille_sources.json (gabarit, ou accueil d\'un média)', !array_filter($R, fn($r) => $r['canal'] === 'accueil'
   ? !in_array($r['url'], $accueils, true) : !array_filter($prefixes, fn($p) => str_starts_with($r['url'], $p))));
 v('les termes sont encodés (guillemets, arabe, espaces)', str_contains($R[0]['url'], '%22Ouahat%20Sidi%20Brahim%22') && !preg_match('/[\s"]/', implode('', array_column($R, 'url'))), $R[0]['url']);
 v('les requêtes « lieu » exigent le lieu exact (spécifiques) ; la zone et les pages d\'accueil non',
-  !array_filter($R, fn($r) => (str_starts_with($r['libelle'], 'zone') || $r['canal'] === 'accueil') ? $r['specifique'] : !$r['specifique']));
+  !array_filter($R, fn($r) => (str_starts_with($r['libelle'], 'zone') || $r['canal'] === 'accueil' || $r['canal'] === 'portail') ? $r['specifique'] : !$r['specifique']));   // v37.175 : la liste d'un portail n'exige pas le lieu
 
 /* ── 2bis. v37.42 : aucun flux RSS de journal — quatre portes par média local ── */
 $portes = [];
@@ -381,7 +381,7 @@ v('plafond max_articles respecté', count(cfo_vp_selection(array_map(fn($i) => $
 
 /* ── 5. v37.111 : réseaux sociaux, forums, annonces — les moteurs du web ── */
 $ouL = '("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم" OR "Ouahat Sidi Brahim" OR "Wahat Sidi Brahim" OR "Ouahat Sidi Ibrahim" OR "Oulad Belaagid")';   // v37.166 : + graphies FR
-$web = array_values(array_filter($R, fn($r) => !empty($r['groupe'])));
+$web = array_values(array_filter($R, fn($r) => !empty($r['groupe']) && $r['canal'] !== 'portail'));   // v37.175 : les listes des portails à part (test 5c)
 $parGroupe = []; foreach ($web as $r) $parGroupe[$r['groupe']][] = $r['canal'];
 v('réseaux sociaux, forums, annonces : chacun cherché par Bing (web) ET DuckDuckGo',
   ($parGroupe['reseau'] ?? []) === ['bing_web', 'ddg'] && ($parGroupe['forum'] ?? []) === ['bing_web', 'ddg'] && ($parGroupe['annonces'] ?? []) === ['bing_web', 'ddg', 'bing_web', 'ddg'], $j($parGroupe));
@@ -412,6 +412,30 @@ v('  → réseaux sociaux : (site:facebook.com OR site:instagram.com OR site:you
 v('  → Bing web en RSS de résultats ; DuckDuckGo en page HTML (format html_ddg)', str_starts_with($rs[0]['url'], 'https://www.bing.com/search?q=') && str_contains($rs[0]['url'], 'format=rss')
   && str_starts_with($rs[1]['url'], 'https://html.duckduckgo.com/html/?q=') && ($rs[1]['format'] ?? '') === 'html_ddg' && empty($rs[0]['format']), $j([$rs[0]['url'] ?? '', $rs[1]['url'] ?? '']));
 $ann = array_values(array_filter($web, fn($r) => $r['groupe'] === 'annonces'));
+/* ── 5c. v37.175 : la liste des terrains de Mubawab, lue DIRECTEMENT (la sonde du serveur : HTTP 200, des prix ; aucun moteur ne la rend) ── */
+$port = array_values(array_filter($R, fn($r) => $r['canal'] === 'portail'));
+v('v37.175 : une requête « liste des terrains » Mubawab (page, format portail, groupe annonces), sans exiger le lieu',
+  count($port) === 1 && $port[0]['url'] === 'https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre' && $port[0]['type'] === 'page' && $port[0]['format'] === 'portail'
+  && $port[0]['groupe'] === 'annonces' && !$port[0]['specifique'] && $port[0]['domaine'] === 'mubawab.ma', $j($port));
+$carteM = fn($id, $titre, $prix, $lieu, $surf) => '<li class="listingBox w100" linkref="https://www.mubawab.ma/fr/a/' . $id . '/terrain-x?ref=liste">'
+  . '<div class="photoBox"><a href="/fr/a/' . $id . '/terrain-x"><img src="x.jpg"></a></div><div class="contentBox"><span class="priceTag">' . $prix . '</span>'
+  . '<h2 class="listingTit"><a href="https://www.mubawab.ma/fr/a/' . $id . '/terrain-x">' . $titre . '</a></h2><span class="listingH3"><i class="icon-location"></i> ' . $lieu . '</span>'
+  . '<div class="adDetails"><span>' . $surf . '</span></div></div></li>';
+$pageM = '<html><body><script>var p = "999 999 DH";</script><ul class="ulListing">' . $carteM('8012345', 'Terrain de 1500 m² à vendre', '1 800 000 DH', 'Route de Fès à Marrakech', '1 500 m²')
+  . $carteM('8012346', 'Terrain agricole 2 ha', '3 000 000 DH', 'Ouahat Sidi Brahim', '20 000 m²') . $carteM('8012347', 'Villa avec piscine', '5 000 000 DH', 'Palmeraie', '800 m²')
+  . '</ul><a href="/fr/st/marrakech/terrains-a-vendre:p:2">Suivante</a></body></html>';
+$luM = cfo_vp_bilan($port[0], ['http' => 200, 'corps' => $pageM, 'erreur' => ''], $cfg);
+$aM = $luM['articles'];
+v('  → la page lue : 3 annonces (une par n° d\'annonce, adresse sans « ?ref »), chacune AVEC SA carte (son prix, pas celui de la voisine), Marrakech ajoutée si absente',
+  $luM['statut'] === 'ok' && count($aM) === 3 && $aM[0]['url'] === 'https://www.mubawab.ma/fr/a/8012345/terrain-x' && $aM[1]['titre'] === 'Terrain agricole 2 ha'
+  && str_contains($aM[1]['extrait'], '3 000 000 DH') && !str_contains($aM[1]['extrait'], '1 800 000') && str_contains($aM[1]['extrait'], 'Marrakech') && $aM[0]['portee'] === 'annonces', $j($aM));
+$anM = cfo_vp_annonces($aM, ['Ouahat Sidi Brahim']);
+v('  → au circuit des annonces : les 2 terrains (la villa écartée), celui du lieu d\'abord — 3 MDH / 2 ha = 150 DH/m² (calculé) ; 1,8 MDH / 1 500 m² = 1 200 DH/m²',
+  count($anM) === 2 && $anM[0]['lieu'] === 'Ouahat Sidi Brahim' && $anM[0]['prix_m2'] === 150 && $anM[0]['prix_m2_calcule'] === true && $anM[1]['prix_m2'] === 1200, $j($anM));
+v('  → une page sans annonce reconnue : « vide » (dit) ; la sonde montre alors ses liens les plus fréquents (/fr/a ×…)',
+  cfo_vp_bilan($port[0], ['http' => 200, 'corps' => '<html><body><div>rien</div></body></html>', 'erreur' => ''], $cfg)['statut'] === 'vide'
+  && (cfo_vp_chemins_frequents($pageM, $port[0]['url'])['/fr/a'] ?? 0) === 6, $j(cfo_vp_chemins_frequents($pageM, $port[0]['url'])));
+v('  → Bing (web) interrogé SANS « cc=MA » (la sonde : 0 résultat avec, 10 sans)', !array_filter($R, fn($r) => $r['canal'] === 'bing_web' && str_contains($r['url'], 'cc=MA')));
 v('  → annonces : Avito, Mubawab, Sarouty, Yakeey, Agenz, Marocannonces', str_starts_with($ann[0]['q'] ?? '', '(site:avito.ma OR site:mubawab.ma OR site:sarouty.ma OR site:yakeey.com OR site:agenz.ma OR site:marocannonces.com) '), $ann[0]['q'] ?? '');
 $nat = array_values(array_filter($R, fn($r) => $r['libelle'] === 'presse nationale'));
 $fr = array_values(array_filter($nat, fn($r) => $r['langue'] === 'fr')); $ar = array_values(array_filter($nat, fn($r) => $r['langue'] === 'ar'));

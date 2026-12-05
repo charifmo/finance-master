@@ -40,7 +40,8 @@ $horo = gmdate('Y-m-d H:i:s');
 if ($cmd === 'etat') {
     $e = vc_etat($pdo);
     //  v37.174 : la clé est-elle lue (sans jamais l'afficher), le plafond, la part du jour de la collecte
-    $e['brave'] = $brave ? ['cle_lue' => true, 'plafond_mois' => $brave['max_mois'], 'part_collecte_jour' => vc_quota_jour_brave((int)$brave['max_mois']), 'requetes_par_seconde' => $brave['qps']]
+    $e['brave'] = $brave ? ['cle_lue' => true, 'plafond_mois' => $brave['max_mois'], 'part_collecte_jour' => vc_quota_jour_brave((int)$brave['max_mois']), 'requetes_par_seconde' => $brave['qps'],
+                            'utilisable_aujourd_hui' => vc_brave_disponible($pdo, $brave)]
                          : ['cle_lue' => false, 'aide' => 'BRAVE_API_KEY absente ou illisible pour cet utilisateur (db_config.php ou /etc/fm-veille.env, groupe du serveur web, droits 640)'];
     echo json_encode($e, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n"; exit(0);
 }
@@ -52,27 +53,29 @@ if ($cmd === 'sonde') {
     $essais = [
         ['Google Actualités (RSS)', 'https://news.google.com/rss/search?q=' . $u . '&hl=fr&gl=MA&ceid=MA:fr', 'moteur', ''],
         ['Bing Actualités (RSS)', 'https://www.bing.com/news/search?q=' . $u . '&format=rss&cc=MA', 'moteur', ''],
-        ['Bing web (RSS)', 'https://www.bing.com/search?q=' . $u . '&format=rss&cc=MA', 'moteur', ''],
-        ['Bing web (RSS, sans pays)', 'https://www.bing.com/search?q=' . $u . '&format=rss', 'moteur', ''],
-        ['DuckDuckGo (HTML)', 'https://html.duckduckgo.com/html/?q=' . $u, 'moteur', 'html_ddg'],
-        ['DuckDuckGo (lite)', 'https://lite.duckduckgo.com/lite/?q=' . $u, 'page', ''],
-        ['Yahoo (HTML)', 'https://search.yahoo.com/search?p=' . $u, 'page', ''],
-        ['Mojeek (HTML)', 'https://www.mojeek.com/search?q=' . $u, 'page', ''],
+        //  v37.175 : Bing web SANS pays (avec « cc=MA » : 0 résultat) ; DuckDuckGo 3 fois d'affilée, à la file (1,5 s d'écart) comme dans la revue
+        ['Bing web (RSS, utilisé)', 'https://www.bing.com/search?q=' . $u . '&format=rss', 'moteur', ''],
+        ['Bing web (site:mubawab.ma)', 'https://www.bing.com/search?q=' . rawurlencode('site:mubawab.ma ' . $q) . '&format=rss', 'moteur', ''],
+        ['DuckDuckGo 1/3 (à la file)', 'https://html.duckduckgo.com/html/?q=' . $u, 'moteur', 'html_ddg'],
+        ['DuckDuckGo 2/3 (à la file)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode($q . ' prix'), 'moteur', 'html_ddg'],
+        ['DuckDuckGo 3/3 (site:avito.ma)', 'https://html.duckduckgo.com/html/?q=' . rawurlencode('site:avito.ma ' . $q), 'moteur', 'html_ddg'],
         ['YouTube', 'https://www.youtube.com/results?search_query=' . $u . '&hl=fr&gl=MA', 'moteur', 'youtube_html'],
         ['Avito (terrains Marrakech)', 'https://www.avito.ma/fr/marrakech/terrains_et_fermes-%C3%A0_vendre', 'page', ''],
-        ['Mubawab (terrains Marrakech)', 'https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre', 'page', ''],
+        ['Mubawab (liste lue)', 'https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre', 'page', 'portail'],
         ['Marocannonces', 'https://www.marocannonces.com/', 'page', ''],
         ['Sarouty', 'https://www.sarouty.ma/', 'page', ''],
         ['Yakeey', 'https://www.yakeey.com/fr-ma/', 'page', ''],
         ['Agenz', 'https://agenz.ma/', 'page', ''],
         ['Reddit (RSS)', 'https://www.reddit.com/search.rss?q=' . $u, 'moteur', ''],
+        ['Reddit (old, RSS)', 'https://old.reddit.com/search.rss?q=' . $u, 'moteur', ''],
         ['Yabiladi', 'https://www.yabiladi.com/', 'page', ''],
     ];
     if ($brave) {
         if (vc_reserver_brave($pdo, 1, (int)$brave['max_mois'])) $essais[] = ['Brave Search (API, 1 appel)', cfo_vp_url(cfo_vp_moteur_brave()['gabarit'], $q), 'moteur', 'brave_json'];
         else echo "Brave Search : plafond du mois atteint (" . vc_brave_utilises($pdo) . '/' . $brave['max_mois'] . ")\n";
     } else echo "Brave Search : aucune clé lue (BRAVE_API_KEY)\n";
-    $reqs = array_map(fn($e) => ['type' => $e[2], 'url' => $e[1], 'format' => $e[3], 'nom' => $e[0], 'q' => $q, 'langue' => 'fr', 'specifique' => true], $essais);
+    $reqs = array_map(fn($e) => ['type' => $e[2], 'url' => $e[1], 'format' => $e[3], 'nom' => $e[0], 'q' => $q, 'langue' => 'fr', 'specifique' => true]
+                               + ($e[3] === 'portail' ? ['portail' => 'mubawab', 'domaine' => 'mubawab.ma'] : []), $essais);
     $reps = cfo_vp_telecharger($reqs, 15, 40);
     foreach ($reqs as $i => $r) {
         $x = $reps[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => '?'];
@@ -88,6 +91,13 @@ if ($cmd === 'sonde') {
         printf("%-32s HTTP %3d · %7d o · %s%s%s%s\n", $r['nom'], (int)$x['http'], strlen($c),
             $lu ? ($lu['statut'] . (isset($lu['n']) ? ' (' . $lu['n'] . ' résultats lus)' : '') . ((string)($lu['erreur'] ?? '') !== '' ? ' — ' . $lu['erreur'] : '')) : ('échec : ' . ($x['erreur'] ?: 'HTTP ' . $x['http'])),
             $prix ? " · $prix prix en DH" : '', $signes ? ' · ' . implode(', ', $signes) : '', $titre !== '' ? " · « $titre »" : '');
+        //  v37.175 : ce qui a été lu (3 premiers), ou — page HTML sans rien de lu — ses liens les plus fréquents (pour écrire son lecteur)
+        if ($lu && !empty($lu['articles']) && ($r['format'] === 'portail' || $r['type'] === 'page'))
+            foreach (array_slice($lu['articles'], 0, 3) as $a) echo '      · ' . mb_substr($a['titre'], 0, 60) . ' — ' . mb_substr((string)$a['extrait'], 0, 90) . "\n";
+        elseif ($lu && empty($lu['articles']) && $r['type'] === 'page' && strlen($c) > 2000) {
+            $ch = cfo_vp_chemins_frequents($c, $r['url']);
+            if ($ch) echo '      liens : ' . implode(' · ', array_map(fn($k, $n) => "$k ×$n", array_keys($ch), $ch)) . "\n";
+        }
     }
     exit(0);
 }
@@ -109,7 +119,7 @@ if ($cmd === 'propositions') {
     exit(0);
 }
 $planifiees = 0;
-if ($cmd === 'tout') $planifiees = vc_planifier($pdo, $brave !== null);
+if ($cmd === 'tout') $planifiees = vc_planifier($pdo, vc_brave_disponible($pdo, $brave));   // v37.175 : Brave planifié seulement s'il peut servir aujourd'hui
 if ($cmd === 'tout' || $cmd === 'collecter') {
     $b = vc_collecter($pdo, $cfg, ['lot' => max(1, min(50, (int)($argv[2] ?? VC_LOT))), 'brave' => $brave]);
     //  v37.138 : l'origine — sans terminal (TERM absent), c'est le cron ; sinon un lancement à la main

@@ -114,9 +114,11 @@ const braveRecues = [];
 const presse = http.createServer(async (req, res) => {
     // v37.42 : ce serveur est aussi le PROXY HTTP de PHP — les sites (www.kech24.com…) y arrivent par leur nom
     const u = new URL(req.url, 'http://127.0.0.1'); const q = u.searchParams.get('q') || u.searchParams.get('s') || '';
-    recues.push({ hote: u.hostname, chemin: u.pathname, q, s: u.searchParams.get('s'), hl: u.searchParams.get('hl'), feed: u.searchParams.has('feed') });
+    recues.push({ t: Date.now(), hote: u.hostname, chemin: u.pathname, q, s: u.searchParams.get('s'), hl: u.searchParams.get('hl'), feed: u.searchParams.has('feed') });
     const envoyer = (items) => { res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8' }); res.end(rss(items)); };
     const html = (h) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(h); };
+    if (u.pathname === '/mubawab') return html('<html><body><ul><li class="listingBox" linkref="https://www.mubawab.ma/fr/a/7000001/villa-x"><span class="priceTag">4 500 000 DH</span>'
+        + '<h2 class="listingTit"><a href="https://www.mubawab.ma/fr/a/7000001/villa-x">Villa avec piscine</a></h2><span>Palmeraie</span></li></ul></body></html>');
     if (u.hostname === 'www.almarrakchia.net') return u.searchParams.has('feed') ? envoyer([ART.wp])               // jamais demandé
         : (u.searchParams.get('s') === null ? html(ACCUEIL_ALMARRAKCHIA) : html(u.searchParams.get('s').includes('واحة سيدي ابراهيم') ? PAGE_ALMARRAKCHIA : '<!DOCTYPE html><html><body><p>لا نتائج</p></body></html>'));
     if (u.hostname === 'marrakechalaan.com') return html(ACCUEIL_ALAAN);                                          // la recherche renvoie sur l'accueil
@@ -211,6 +213,8 @@ src.moteurs = src.moteurs.map(m => ({ ...m, gabarit: m.role === 'site' ? `http:/
     : (m.role === 'web' ? `http://127.0.0.1:${pPresse}/web/${m.id}?q={q}` : (m.role === 'video' ? `http://127.0.0.1:${pPresse}/youtube?search_query={q}` : `http://127.0.0.1:${pPresse}/gnews?q={q}&hl=${m.langue}`)) }));
 // les sites en http:// (le proxy local les joue) ; Al Marrakchia garde un ancien réglage « &feed=rss2 », qui ne doit jamais partir
 src.sources = src.sources.map(s => s.flux ? { ...s, flux: s.flux.replace('https://', 'http://') + (s.domaine === 'almarrakchia.net' ? '&feed=rss2' : '') } : s);
+//  v37.175 : la liste des terrains de Mubawab, jouée par la presse simulée (une seule annonce, une villa : le circuit des annonces l'écarte)
+src.portails = (src.portails || []).map(p => ({ ...p, url: `http://127.0.0.1:${pPresse}/mubawab` }));
 const ecrireSources = (plus = {}) => fs.writeFileSync(path.join(F, 'veille_sources.json'), JSON.stringify({ ...src, ...plus }));
 ecrireSources();
 fs.copyFileSync(vueJs, path.join(doc, 'vue.js'));
@@ -218,7 +222,7 @@ fs.copyFileSync(chartJs, path.join(doc, 'chart.js'));
 if (CAPTURES) fs.writeFileSync(path.join(doc, 'tailwind.css'), tw);
 const port = await portLibre();
 // PHP passe par la presse simulée pour les sites en http:// (curl ET flux PHP lisent http_proxy) — 127.0.0.1 reste direct
-const ENV = { ...process.env, http_proxy: `http://127.0.0.1:${pPresse}`, no_proxy: '127.0.0.1,localhost', NO_PROXY: '127.0.0.1,localhost', FM_BRAVE_PAS_MS: '50' };
+const ENV = { ...process.env, http_proxy: `http://127.0.0.1:${pPresse}`, no_proxy: '127.0.0.1,localhost', NO_PROXY: '127.0.0.1,localhost', FM_BRAVE_PAS_MS: '50', FM_DDG_PAS_MS: '80' };
 delete ENV.HTTP_PROXY;
 const srv = spawn(php, ['-S', '127.0.0.1:' + port, '-t', doc], { stdio: 'ignore', env: ENV });
 await attendrePort(port);
@@ -304,10 +308,17 @@ try {
       && porte('marrakech7.com', 'accueil').erreur === 'pas de réponse en 2 s', JSON.stringify(cv['marrakech7.com']));
     v('appels en PARALLÈLE : le tout tient dans le délai d\'une source (< 3,4 s)', r.d?.duree_ms < 3400, String(r.d?.duree_ms) + ' ms');
 
+    //  v37.175 : DuckDuckGo À LA FILE (seul, il répond au serveur ; plusieurs d'un coup → page anti-robot) — ici 80 ms d'écart
+    const tDdg = recues.filter(x => x.chemin === '/web/ddg').map(x => x.t);
+    v('v37.175 : DuckDuckGo interrogé à la file, jamais deux à la fois (' + tDdg.length + ' requêtes, ≥ 80 ms d\'écart)',
+      //  l'ÉTALEMENT total (l'heure d'arrivée d'une requête dépend aussi de la connexion : on ne mesure pas chaque écart)
+      tDdg.length >= 3 && tDdg[tDdg.length - 1] - tDdg[0] >= (tDdg.length - 1) * 80 * 0.8, JSON.stringify(tDdg.map((t, i) => i ? t - tDdg[i - 1] : 0)));
+    v('  → la liste des terrains de Mubawab lue directement (1 annonce lue ; une villa, que le circuit des annonces écarte)',
+      (cv['mubawab.ma']?.canaux || []).some(k => k.canal === 'portail' && k.statut === 'ok' && k.n === 1) && !(r.d?.annonces || []).some(a => /villa/i.test(a.titre)), JSON.stringify(cv['mubawab.ma']));
     recues.length = 0;
     const inj = await revue({ action: 'revue', lieux: ['http://169.254.169.254/latest/meta-data'], sujets: [] });
     v('une URL envoyée comme lieu n\'est qu\'un texte : seule la presse configurée est appelée',
-      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg', '/youtube'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com'].includes(x.hote))
+      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg', '/youtube', '/mubawab'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com'].includes(x.hote))
       && !/[:/]/.test(inj.d.termes.lieux[0]), JSON.stringify(inj.d?.termes));
   });
 
@@ -424,7 +435,7 @@ try {
       liens.some(l => l.t === '🔗 almarrakchia.net' && l.href === 'https://news.google.com/rss/articles/A1') && !liens.some(l => l.t === '🔗 news.google.com'), JSON.stringify(liens));
     const medias = await page.$$eval('tr [data-mi-media]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     v('la carte détaille chaque média local, porte par porte (Google, page de recherche, Bing, accueil)',
-      medias.length === 9 && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
+      medias.length === 10 && medias.some(m => /^Mubawab \(liste des terrains\) — .*liste des terrains du site \(lue directement\) : 1/.test(m)) && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
       && medias.some(m => /Marrakech 7 — 0 retenu .*page de recherche du site : échec \(pas de réponse en 2 s\).*page d'accueil : échec \(pas de réponse en 2 s\)/.test(m)), JSON.stringify(medias));
     v('v37.111 : la carte détaille aussi les familles — réseaux sociaux (2 signaux : le post trouvé par DuckDuckGo et la vidéo YouTube), forums, annonces',
       medias.some(m => /^Réseaux sociaux \(facebook\.com, instagram\.com, youtube\.com\) — 2 retenus · Bing \(web\) : aucun article · DuckDuckGo : 1 article$/.test(m))
