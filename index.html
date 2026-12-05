@@ -8521,6 +8521,8 @@
                                                         <span v-if="mi.contexte.presse" data-mi-presse :class="['w-full font-bold', mi.contexte.presse.ok && mi.contexte.presse.articles.length ? 'text-sky-300' : 'text-amber-300']">
                                                             📰 {{ mi.contexte.presse.ok ? (mi.contexte.presse.articles.length ? mi.contexte.presse.articles.length + ' actualité' + (mi.contexte.presse.articles.length > 1 ? 's' : '') + ' retenue' + (mi.contexte.presse.articles.length > 1 ? 's' : '') + ' avant la réponse — ' + mi.contexte.presse.medias.join(', ') : 'Aucun article de presse sur ' + mi.contexte.presse.lieux.join(' · ') + ' — ' + mi.contexte.presse.requetes + ' requêtes') : 'Revue de presse indisponible — ' + mi.contexte.presse.erreur }}<span v-if="mi.contexte.presse.ko" data-mi-presse-ko class="text-slate-400 font-normal"> · {{ mi.contexte.presse.ko }} source{{ mi.contexte.presse.ko > 1 ? 's' : '' }} injoignable{{ mi.contexte.presse.ko > 1 ? 's' : '' }}</span><span v-if="mi.contexte.presse.lent" data-mi-presse-lent class="text-slate-400 font-normal" :title="mi.contexte.presse.commande"> · mode lent : curl absent du serveur{{ mi.contexte.presse.sautees ? ', ' + mi.contexte.presse.sautees + ' non interrogée' + (mi.contexte.presse.sautees > 1 ? 's' : '') + ' faute de temps' : '' }}</span>
                                                         </span>
+                                                        <!-- v37.174 : Brave Search utilisé ou non, et pourquoi (sans lui : Bing et DuckDuckGo, qui ne rendent rien depuis le serveur) -->
+                                                        <span v-if="mi.contexte.presse && mi.contexte.presse.brave" data-mi-brave :class="['w-full font-bold', mi.contexte.presse.brave.actif ? 'text-emerald-300' : 'text-amber-300']">{{ texteBrave(mi.contexte.presse.brave) }}</span>
                                                         <!-- v37.41 : le bilan de chaque média local — un RSS fermé n'est jamais un échec muet -->
                                                         <details v-if="mi.contexte.presse && mi.contexte.presse.couverture && mi.contexte.presse.couverture.length" data-mi-couverture
                                                                  :open="uiOuvert('intel.couverture', false)" @toggle="uiFixer('intel.couverture', $event.target.open)" class="w-full">
@@ -9887,8 +9889,16 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.173 Un écran plus net";
+                    const CURRENT_VERSION = "37.174 Une recherche qui répond";
                     const CHANGELOG = [
+        { version: "37.174 Une recherche qui répond", date: "2026-12-05", changes: [
+            "🔎 « TRAVAILLE SUR LA RECHERCHE SÉRIEUSEMENT » — la Recherche Éclair montrait Bing et DuckDuckGo en échec (annonces, forums, réseaux vides). Cause : la collecte de fond (toutes les 10 min) rejouait chaque requête ET son double Brave chaque jour, et vidait le plafond mensuel de Brave en quelques jours ; la revue retombait alors sur Bing et DuckDuckGo, qui bloquent les serveurs.",
+            "⚖️ Brave est maintenant partagé : la collecte de fond n'a droit qu'à la moitié du plafond, étalée par jour (ex. 2 000 / mois → 32 par jour) ; l'autre moitié reste pour vos recherches. Les doubles Brave ne sont lancés que pour les requêtes ciblées sur le lieu.",
+            "⏱️ Les appels Brave partent un par un (1 par seconde, le rythme de l'offre gratuite) au lieu de tous en même temps — avant, la plupart revenaient en « 429 trop de requêtes ». Un 429 est relancé une fois ; dans la collecte, il remet la requête en attente au lieu de la bloquer 24 h.",
+            "🧮 Plafond presque atteint : la revue lance les recherches Brave qui restent au lieu de toutes les abandonner.",
+            "🪪 La carte affiche une ligne « Brave Search » : nombre de recherches et compteur du mois, ou la vraie raison s'il n'est pas utilisé (pas de clé lue, plafond atteint).",
+            "🩺 Nouvelle commande serveur « php cfo_veille_collecte.php sonde » : teste chaque moteur et portail (Google News, Bing, DuckDuckGo, Avito, Mubawab, Yakeey, Reddit…) depuis le VPS et dit lequel répond, avec quoi, ou pourquoi il bloque. « etat » montre aussi si la clé Brave est lue.",
+        ] },
         { version: "37.173 Un écran plus net", date: "2026-12-05", changes: [
             "📱 « FULL AUDIT DES 3 APPLIS, AMÉLIORE LE LOOK AND FEEL ET LA PRATICITÉ » — au téléphone, la Météo financière (≈ 600 px) se posait en tête de CHAQUE onglet du Prévisionnel : Réglages, Flux, Studio et Patrimoine commençaient après un long défilement. Elle reste sur l'onglet Bilan seulement.",
             "🔤 La barre du bas du téléphone : libellés en 10 px au lieu de 8 px (lisibles), « Wealth » devient « Patrimoine ». Le lien « 🧩 Mes applis » de l'en-tête aussi.",
@@ -15638,6 +15648,9 @@
                                 plateforme: String(x.plateforme || ''), portee: String(x.portee || ''), date: x.date || '', niveau: String(x.niveau || ''), statut: String(x.statut || '') }));
                             p.nouveautes = d.nouveautes || { disponible: false, depuis: null, raison: 'non fourni' };
                             p.lus = Number(d.lus) || 0;
+                            //  v37.174 : Brave Search (le moteur qui répond depuis le serveur) — utilisé ou pas, et pourquoi
+                            p.brave = d.brave && typeof d.brave === 'object' ? { actif: !!d.brave.actif, appels: Number(d.brave.appels) || 0, raison: String(d.brave.raison || ''),
+                                mois: d.brave.mois == null ? null : Number(d.brave.mois), max: d.brave.max == null ? null : Number(d.brave.max), coupees: Number(d.brave.coupees) || 0 } : null;
                         } catch (e) { p.erreur = e.message || String(e); }
                         return p;
                     };
@@ -16104,6 +16117,13 @@
                             scales: { x: { type: 'logarithmic', title: { display: true, text: 'Surface (m², échelle log)' } }, y: { min: 0, max: Math.round(yMax), title: { display: true, text: 'DH/m²' } } } } };
                     };
                     //  v37.138 — la ligne « ce qui est nouveau depuis l'analyse précédente » (jamais d'ancien présenté comme neuf)
+                    //  v37.174 — la ligne « Brave Search » de la carte : actif (appels, reste du mois) ou inactif (la raison), jamais muet
+                    const texteBrave = (b) => {
+                        if (!b) return '';
+                        const mois = b.mois != null && b.max ? ' · ' + b.mois + ' / ' + b.max + ' appels ce mois' : '';
+                        if (b.actif) return '🔎 Brave Search : ' + b.appels + ' recherche' + (b.appels > 1 ? 's' : '') + ' (lieu, annonces, forums, réseaux)' + mois + (b.coupees ? ' — ' + b.coupees + ' non lancée' + (b.coupees > 1 ? 's' : '') + ' : fin du plafond' : '');
+                        return '⚠️ Brave Search non utilisé : ' + (b.raison || 'raison inconnue') + ' — annonces, forums et réseaux passent par Bing et DuckDuckGo, qui ne répondent presque jamais au serveur.';
+                    };
                     const texteNouveautes = (p) => {
                         const nv = (p && p.nouveautes) || {};
                         if (!nv.disponible) return '🕓 Nouveautés : comparaison indisponible (' + (nv.raison || 'collecte absente') + ')';
@@ -30032,7 +30052,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         tnbCalculee, tpiCalculee, anneesDetention, prixAcquisitionRevalorise,
                         creditParams, creditRestantCalcule, moisEcoulesCredit, moisPayesEffectifs,
                         detteBancaire, globalDetteBancaire,
-                        marketIntel, toggleMarketIntel, chargerMarketIntel, rafraichirMarketIntel, texteNouveautes,
+                        marketIntel, toggleMarketIntel, chargerMarketIntel, rafraichirMarketIntel, texteNouveautes, texteBrave,
                         calibrationVue, garderAnnonceCalib, calibSaisie, ajouterObservationCalib, retirerObservationCalib, validerCalibration, calibChart, CALIB_CATEGORIES,
                         veilleSources, ouvrirSourcesVeille, fermerSourcesVeille, nouvelleSourceVeille, modifierSourceVeille, annulerSourceVeille,
                         validerSourceVeille, basculerSourceVeille, supprimerSourceVeille, restaurerSourceVeille, reinitialiserSourcesVeille, testerSourceVeille, VS_PORTEES_WEB, cleSourceVeille,

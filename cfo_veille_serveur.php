@@ -109,23 +109,43 @@ function cfo_vp_cause(int $code, int $delai): string {
  */
 function cfo_vp_telecharger(array $requetes, int $delai, int $budget = 20): array {
     if (!function_exists('curl_multi_init') || !function_exists('curl_init')) return cfo_vp_telecharger_flux($requetes, $delai, $budget);
-    $mh = curl_multi_init(); $poignees = []; $out = [];
-    foreach ($requetes as $i => $r) {
+    //  v37.174 — « LA RECHERCHE NE RAMÈNE RIEN » : les appels Brave partaient TOUS en même temps ; l'abonnement gratuit en permet UN par
+    //  seconde — les autres revenaient en HTTP 429, comptés dans le plafond du mois pour rien. Ils partent maintenant à la file (1,1 s
+    //  d'écart), les autres sources en parallèle comme avant ; un 429 de Brave est retenté une fois, en fin de file.
+    $mh = curl_multi_init(); $poignees = []; $out = []; $file = []; $essais = [];
+    $creer = function (int $i) use ($requetes, $delai, $mh, &$poignees) {
+        $r = $requetes[$i];
         $ch = curl_init($r['url']);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_TIMEOUT => $delai, CURLOPT_CONNECTTIMEOUT => min(5, $delai), CURLOPT_ENCODING => '',
             CURLOPT_HTTPHEADER => cfo_vp_entetes($r)]);
         curl_multi_add_handle($mh, $ch); $poignees[$i] = $ch;
-    }
+    };
+    foreach ($requetes as $i => $r) { if (($r['format'] ?? '') === 'brave_json') $file[] = $i; else $creer($i); }
+    $pas = $file ? cfo_vp_brave_pas() : 0.0; $dernier = -INF; $debut = microtime(true);
     // En mode parallèle, curl_error() reste vide : la cause se lit dans curl_multi_info_read.
     $codes = [];
+    $lire = function () use ($mh, &$codes, &$poignees, &$file, &$essais, $requetes) {
+        while ($info = curl_multi_info_read($mh)) {
+            $codes[spl_object_id($info['handle'])] = (int)$info['result'];
+            $i = array_search($info['handle'], $poignees, true);
+            if ($i !== false && ($requetes[$i]['format'] ?? '') === 'brave_json' && (int)curl_getinfo($info['handle'], CURLINFO_HTTP_CODE) === 429 && empty($essais[$i])) {
+                $essais[$i] = true; curl_multi_remove_handle($mh, $info['handle']); curl_close($info['handle']); unset($poignees[$i]); $file[] = $i;
+            }
+        }
+    };
     do {
+        if ($file && microtime(true) - $dernier >= $pas) {
+            if (microtime(true) - $debut > $budget + $delai) { foreach ($file as $i) $out[$i] = ['corps' => '', 'http' => 0, 'saute' => true, 'erreur' => 'non interrogée : temps total épuisé']; $file = []; }
+            else { $creer(array_shift($file)); $dernier = microtime(true); }
+        }
         $st = curl_multi_exec($mh, $actifs);
-        while ($info = curl_multi_info_read($mh)) $codes[spl_object_id($info['handle'])] = (int)$info['result'];
-        if ($actifs) curl_multi_select($mh, 1.0);
-    } while ($actifs && $st === CURLM_OK);
-    while ($info = curl_multi_info_read($mh)) $codes[spl_object_id($info['handle'])] = (int)$info['result'];
+        $lire();
+        if ($actifs) curl_multi_select($mh, $file ? max(0.05, min(1.0, $pas - (microtime(true) - $dernier))) : 1.0);
+        elseif ($file) usleep((int)max(0, ($pas - (microtime(true) - $dernier)) * 1e6));
+    } while (($actifs || $file) && $st === CURLM_OK);
+    $lire();
     foreach ($poignees as $i => $ch) {
         $http = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $code = $codes[spl_object_id($ch)] ?? 0;
@@ -134,6 +154,7 @@ function cfo_vp_telecharger(array $requetes, int $delai, int $budget = 20): arra
         curl_multi_remove_handle($mh, $ch); curl_close($ch);
     }
     curl_multi_close($mh);
+    ksort($out);
     return $out;
 }
 
@@ -154,7 +175,16 @@ function cfo_vp_brave_config(): ?array {
         if (preg_match('/^\s*([A-Z_]+)=(.*)$/', $l, $m)) $env[$m[1]] = trim(stripslashes(trim($m[2])), "'\"");
     $cle = (string)($dbc['brave_api_key'] ?? (getenv('BRAVE_API_KEY') ?: ($env['BRAVE_API_KEY'] ?? '')));
     $max = (int)($dbc['brave_max_appels_mois'] ?? (getenv('BRAVE_MAX_APPELS_MOIS') ?: ($env['BRAVE_MAX_APPELS_MOIS'] ?? 1000)));
-    return $c = (preg_match('/^[A-Za-z0-9_\-]{10,200}$/', $cle) ? ['cle' => $cle, 'max_mois' => max(0, $max)] : null);
+    //  v37.174 — le débit permis par l'abonnement Brave (gratuit : 1 requête par seconde ; au-delà, HTTP 429)
+    $qps = (float)($dbc['brave_qps'] ?? (getenv('BRAVE_QPS') ?: ($env['BRAVE_QPS'] ?? 1)));
+    return $c = (preg_match('/^[A-Za-z0-9_\-]{10,200}$/', $cle) ? ['cle' => $cle, 'max_mois' => max(0, $max), 'qps' => max(0.2, min(50.0, $qps ?: 1.0))] : null);
+}
+/** v37.174 — l'écart entre deux appels Brave (secondes) : 1,1 s à 1 requête/s. FM_BRAVE_PAS_MS : tests. */
+function cfo_vp_brave_pas(): float {
+    $t = getenv('FM_BRAVE_PAS_MS');
+    if ($t !== false && $t !== '') return max(0.0, (float)$t / 1000);
+    $b = cfo_vp_brave_config();
+    return 1.1 / (float)($b['qps'] ?? 1.0);
 }
 /** v37.137 — le moteur « web » Brave (réseaux sociaux, forums, annonces), à la place de DuckDuckGo qui bloque les serveurs. */
 function cfo_vp_moteur_brave(): array {
