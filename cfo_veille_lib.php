@@ -1121,6 +1121,9 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
         if (!is_array($p) || empty($p['host'])) return $h;
         return ($p['scheme'] ?? 'https') . '://' . $p['host'] . (str_starts_with($h, '/') ? $h : '/' . $h);
     };
+    //  v37.177 — un portail sans motif connu (Sarouty, Agenz, Marocannonces, découverts par la sonde) : le motif est DEVINÉ — le chemin
+    //  de lien qui porte le plus de numéros d'annonce différents (« /fr/a/<n°> », « /annonce/…-<n°> »)
+    if ($motif === '' || $motif === 'auto') $motif = cfo_vp_motif_auto($html, $base) ?? '';
     //  1) les liens d'annonce (href, linkref, data-href…), dans l'ordre de la page, groupés par numéro d'annonce
     if ($motif !== '' && @preg_match('#' . str_replace('#', '\#', $motif) . '#', '') !== false) {
         $re = '#(?:href|linkref|data-href|data-url)\s*=\s*["\']([^"\']+)["\']#i';
@@ -1166,7 +1169,82 @@ function cfo_vp_lire_portail(string $html, array $req, array $cfg): ?array {
             foreach ($n as $v) if (is_array($v)) $pile[] = $v;
         }
     }
+    //  3) v37.177 — les données d'une page Next.js (« __NEXT_DATA__ », Sarouty…) : tout objet qui a un titre, un prix et une adresse
+    if (!$out && preg_match('#<script[^>]*id=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>#is', $html, $nx)) {
+        $d = json_decode($nx[1], true);
+        $pile = is_array($d) ? [$d] : [];
+        $val = fn($v) => is_array($v) ? ($v['value'] ?? ($v['amount'] ?? ($v['name'] ?? ($v['full_name'] ?? null)))) : $v;
+        while ($pile && count($out) < 40) {
+            $n = array_pop($pile);
+            $nom = null; foreach (['title', 'titre', 'name', 'headline'] as $k) if (isset($n[$k]) && is_string($n[$k]) && mb_strlen($n[$k]) >= 8) { $nom = $n[$k]; break; }
+            $prix = null; foreach (['price', 'prix', 'priceValue'] as $k) if (isset($n[$k])) { $prix = $val($n[$k]); break; }
+            $url = null; foreach (['share_url', 'url', 'link', 'href', 'path', 'details_path'] as $k) if (isset($n[$k]) && is_string($n[$k]) && $n[$k] !== '') { $url = $n[$k]; break; }
+            if ($nom !== null && $prix !== null && is_scalar($prix) && $url !== null) {
+                $surf = null; foreach (['area', 'surface', 'size', 'superficie'] as $k) if (isset($n[$k])) { $surf = $val($n[$k]); break; }
+                $lieu = null; foreach (['location', 'quartier', 'city', 'ville'] as $k) if (isset($n[$k])) { $lieu = $val($n[$k]); break; }
+                $ajouter($absolue($url), $nom, trim((is_numeric($prix) ? number_format((float)$prix, 0, ',', ' ') . ' DH' : (string)$prix)
+                    . (is_scalar($surf) && $surf !== '' ? ' · ' . $surf . ' m²' : '') . (is_string($lieu) && $lieu !== '' ? ' · ' . $lieu : '')));
+                continue;
+            }
+            foreach ($n as $v) if (is_array($v)) $pile[] = $v;
+        }
+        $out = array_reverse($out);
+    }
     return $out;
+}
+
+/**
+ * v37.177 — LE MOTIF DES ANNONCES D'UNE PAGE, deviné : parmi les liens du site, ceux dont un segment porte un numéro (5 chiffres ou
+ * plus), groupés par leurs segments d'avant (2 au plus) ; le groupe aux numéros les plus nombreux (3 au moins) donne le motif,
+ * « hote/préfixe/…<n°> ». null si rien ne ressort. Les images, scripts et liens d'autres sites sont ignorés.
+ */
+function cfo_vp_motif_auto(string $html, string $base): ?string {
+    $hote = (string)preg_replace('/^www\./', '', strtolower((string)parse_url($base, PHP_URL_HOST)));
+    if ($hote === '') return null;
+    preg_match_all('#(?:href|linkref|data-href|data-url)\s*=\s*["\']([^"\'\s]+)["\']#i', $html, $m);
+    $groupes = [];
+    foreach ($m[1] as $h) {
+        $p = parse_url(html_entity_decode($h, ENT_QUOTES, 'UTF-8'));
+        if (!is_array($p) || (isset($p['scheme']) && !in_array(strtolower($p['scheme']), ['http', 'https'], true))) continue;
+        if (!empty($p['host']) && preg_replace('/^www\./', '', strtolower($p['host'])) !== $hote) continue;
+        $chemin = (string)($p['path'] ?? '');
+        if ($chemin === '' || preg_match('#\.(?:jpe?g|png|webp|gif|svg|css|js|ico|pdf|xml)$#i', $chemin) || preg_match('#/(?:_next|static|assets|images?|cdn)/#i', $chemin)) continue;
+        $seg = array_values(array_filter(explode('/', $chemin), fn($x) => $x !== ''));
+        foreach ($seg as $k => $x) if (preg_match('/(?<!\d)(\d{5,})(?!\d)/', $x, $id)) {
+            $pref = '/' . implode('/', array_slice($seg, 0, min(2, $k)));
+            $groupes[$pref][$id[1]] = true;
+            break;
+        }
+    }
+    if (!$groupes) return null;
+    uasort($groupes, fn($a, $b) => count($b) <=> count($a));
+    $pref = (string)array_key_first($groupes);
+    if (count($groupes[$pref]) < 3) return null;
+    return '(?:www\.)?' . preg_quote($hote) . rtrim(preg_quote($pref), '/') . '/(?:[^/?#"\']*/)*?[^/?#"\']*?(?<!\d)(\d{5,})(?!\d)';
+}
+
+/**
+ * v37.177 — pour la sonde : sur la page d'accueil d'un portail, les liens qui mènent à ses listes de TERRAINS (Marrakech en tête),
+ * à essayer ensuite comme liste d'annonces. → adresses absolues, les plus prometteuses d'abord.
+ */
+function cfo_vp_liens_terrains(string $html, string $base, int $max = 3): array {
+    $p0 = parse_url($base); $hote = (string)preg_replace('/^www\./', '', strtolower((string)($p0['host'] ?? '')));
+    if ($hote === '') return [];
+    preg_match_all('#<a\b[^>]*href\s*=\s*["\']([^"\']+)["\'][^>]*>(.*?)</a>#is', $html, $m, PREG_SET_ORDER);
+    $notes = [];
+    foreach ($m as $x) {
+        $h = html_entity_decode(trim($x[1]), ENT_QUOTES, 'UTF-8'); $t = mb_strtolower(cfo_vp_texte_html($x[2]));
+        $p = parse_url($h);
+        if (!is_array($p) || (!empty($p['host']) && preg_replace('/^www\./', '', strtolower($p['host'])) !== $hote)) continue;
+        $u = !empty($p['host']) ? $h : (($p0['scheme'] ?? 'https') . '://' . $p0['host'] . (str_starts_with($h, '/') ? $h : '/' . $h));
+        $u = (string)preg_replace('/#.*$/', '', $u);
+        $l = mb_strtolower(rawurldecode($u));
+        if (!preg_match('/terrain|ارض|أرض/u', $l . ' ' . $t) || preg_match('/(?<!\d)\d{5,}(?!\d)/', (string)($p['path'] ?? ''))) continue;   // une liste, pas une annonce
+        $n = 2 + (str_contains($l . ' ' . $t, 'marrakech') ? 3 : 0) + (preg_match('/vend|achat|acheter|vente/', $l . ' ' . $t) ? 1 : 0) - (preg_match('/louer|location/', $l) ? 3 : 0);
+        if ($n > 0) $notes[$u] = max($notes[$u] ?? 0, $n);
+    }
+    arsort($notes);
+    return array_slice(array_keys($notes), 0, $max);
 }
 
 /** v37.175 — pour la sonde : les chemins de liens les plus fréquents d'une page (2 premiers segments), pour trouver le motif des annonces. */

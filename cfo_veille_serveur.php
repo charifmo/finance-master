@@ -129,12 +129,18 @@ function cfo_vp_telecharger(array $requetes, int $delai, int $budget = 20): arra
     $dernierF = ['brave' => -INF, 'ddg' => -INF]; $debut = microtime(true);
     // En mode parallèle, curl_error() reste vide : la cause se lit dans curl_multi_info_read.
     $codes = [];
-    $lire = function () use ($mh, &$codes, &$poignees, &$files, &$essais, $requetes) {
+    $lire = function () use ($mh, &$codes, &$poignees, &$files, &$essais, &$out, $requetes) {
         while ($info = curl_multi_info_read($mh)) {
             $codes[spl_object_id($info['handle'])] = (int)$info['result'];
             $i = array_search($info['handle'], $poignees, true);
             if ($i !== false && ($requetes[$i]['format'] ?? '') === 'brave_json' && (int)curl_getinfo($info['handle'], CURLINFO_HTTP_CODE) === 429 && empty($essais[$i])) {
                 $essais[$i] = true; curl_multi_remove_handle($mh, $info['handle']); curl_close($info['handle']); unset($poignees[$i]); $files['brave'][] = $i;
+            }
+            //  v37.177 — DuckDuckGo a répondu par sa page anti-robot (HTTP 202, 403, 429) : les suivantes ne partent pas — insister
+            //  prolonge le blocage (sonde : 2 réponses, puis 202 à la 3e) ; elles sont dites « non envoyées »
+            elseif ($i !== false && cfo_vp_famille_file($requetes[$i]) === 'ddg' && in_array((int)curl_getinfo($info['handle'], CURLINFO_HTTP_CODE), [202, 403, 429], true) && $files['ddg']) {
+                foreach ($files['ddg'] as $k) $out[$k] = ['corps' => '', 'http' => 0, 'saute' => true, 'erreur' => 'non envoyée : DuckDuckGo vient de bloquer le serveur'];
+                $files['ddg'] = [];
             }
         }
     };

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 /**
  * ============================================================================
- *  cfo_veille_collecte.php — LA COLLECTE CONTINUE (cron, ligne de commande) — v37.134
+ *  cfo_veille_collecte.php — LA COLLECTE CONTINUE (cron, ligne de commande) — v37.134 (v37.177)
  * ----------------------------------------------------------------------------
  *  php cfo_veille_collecte.php            planifie les requêtes du jour, puis collecte un lot
  *  php cfo_veille_collecte.php collecter [n]   un lot de n requêtes (8 par défaut)
@@ -43,6 +43,11 @@ if ($cmd === 'etat') {
     $e['brave'] = $brave ? ['cle_lue' => true, 'plafond_mois' => $brave['max_mois'], 'part_collecte_jour' => vc_quota_jour_brave((int)$brave['max_mois']), 'requetes_par_seconde' => $brave['qps'],
                             'utilisable_aujourd_hui' => vc_brave_disponible($pdo, $brave)]
                          : ['cle_lue' => false, 'aide' => 'BRAVE_API_KEY absente ou illisible pour cet utilisateur (db_config.php ou /etc/fm-veille.env, groupe du serveur web, droits 640)'];
+    //  v37.177 — la collecte arrêtée se voit : aucune tâche terminée depuis plus de 30 min alors que la file attend → les vérifications à faire
+    $dp = $pdo->query("SELECT MAX(fin) FROM veille_jobs WHERE statut NOT IN ('attente', 'encours')")->fetchColumn();
+    if (($e['attente_total'] ?? 0) > 0 && (!$dp || time() - (int)$dp > 1800))
+        $e['alerte_cron'] = 'aucune tâche terminée depuis ' . ($dp ? round((time() - (int)$dp) / 3600, 1) . ' h' : 'toujours') . ' — lancer un passage à la main : '
+            . 'sudo -u www-data php ' . __FILE__ . ' ; vérifier le cron : sudo crontab -l -u www-data ; un passage bloqué : ps aux | grep cfo_veille_collecte ; le journal : tail /var/log/fm-veille.log';
     echo json_encode($e, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n"; exit(0);
 }
 //  v37.174 — « sonde » : CHAQUE moteur et portail interrogé une fois, depuis le serveur, avec des mots neutres. Ce qui répond, ce qui
@@ -97,6 +102,32 @@ if ($cmd === 'sonde') {
         elseif ($lu && empty($lu['articles']) && $r['type'] === 'page' && strlen($c) > 2000) {
             $ch = cfo_vp_chemins_frequents($c, $r['url']);
             if ($ch) echo '      liens : ' . implode(' · ', array_map(fn($k, $n) => "$k ×$n", array_keys($ch), $ch)) . "\n";
+        }
+    }
+    //  v37.177 — LES LISTES DE TERRAINS DES AUTRES PORTAILS, cherchées depuis le serveur : sur leur page d'accueil, les liens « terrain »
+    //  (Marrakech en tête), plus quelques adresses probables ; chacune lue comme une liste d'annonces (motif deviné). Ce qui marche
+    //  est donné prêt à copier dans veille_sources.json › portails.
+    $cands = ['sarouty.ma' => ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'https://www.sarouty.ma/acheter/terrains-a-vendre'], 'agenz.ma' => [], 'marocannonces.com' => []];
+    foreach ($reqs as $i => $r) {
+        $d = (string)preg_replace('/^www\./', '', (string)parse_url($r['url'], PHP_URL_HOST));
+        if (!isset($cands[$d]) || ($reps[$i]['http'] ?? 0) !== 200) continue;
+        $cands[$d] = array_values(array_unique(array_merge(cfo_vp_liens_terrains((string)$reps[$i]['corps'], $r['url'], 3), $cands[$d])));
+    }
+    $reqs2 = [];
+    foreach ($cands as $d => $l) foreach (array_slice($l, 0, 4) as $u)
+        $reqs2[] = ['type' => 'page', 'url' => $u, 'format' => 'portail', 'nom' => $d, 'q' => $q, 'langue' => 'fr', 'specifique' => false, 'domaine' => $d, 'portail' => 'auto:' . $d];
+    if ($reqs2) {
+        echo "\nListes de terrains des autres portails (liens « terrain » de leur page d'accueil, lus comme liste d'annonces) :\n";
+        $reps2 = cfo_vp_telecharger($reqs2, 15, 40);
+        foreach ($reqs2 as $i => $r) {
+            $x = $reps2[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => '?']; $c = (string)$x['corps'];
+            $arts = ($x['http'] >= 200 && $x['http'] < 300) ? (cfo_vp_lire_portail($c, $r, $cfg) ?? []) : [];
+            $motif = $arts ? cfo_vp_motif_auto($c, $r['url']) : null;
+            printf("  %-18s HTTP %3d · %3d annonce(s) · %s\n", $r['nom'], (int)$x['http'], count($arts), $r['url']);
+            foreach (array_slice($arts, 0, 2) as $a) echo '      · ' . mb_substr($a['titre'], 0, 60) . ' — ' . mb_substr((string)$a['extrait'], 0, 90) . "\n";
+            if ($arts) echo '      à retenir : ' . json_encode(['id' => explode('.', $r['nom'])[0], 'domaine' => $r['nom'], 'url' => $r['url'], 'motif' => $motif ?? 'auto'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+            elseif ($x['http'] === 200 && strlen($c) > 2000 && ($ch = cfo_vp_chemins_frequents($c, $r['url'])))
+                echo '      liens : ' . implode(' · ', array_map(fn($k, $n) => "$k ×$n", array_keys($ch), $ch)) . "\n";
         }
     }
     exit(0);

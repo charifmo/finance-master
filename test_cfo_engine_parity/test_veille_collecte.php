@@ -12,6 +12,7 @@ declare(strict_types=1);
  *   FM_TEST_PG_DSN est donné (ex. pgsql:host=127.0.0.1;dbname=fm_test).
  */
 require_once __DIR__ . '/../cfo_veille_collecte_lib.php';
+require_once __DIR__ . '/../cfo_veille_serveur.php';
 
 $ko = 0; $n = 0;
 function v(string $titre, bool $ok, string $detail = ''): void {
@@ -249,6 +250,24 @@ try {
     $e8 = vc_etat($p8, $T8 + 200);
     v('  → « etat » : la file entière (attente_total)', array_key_exists('attente_total', $e8) && $e8['attente_total'] === 0, $j($e8));
 } catch (Throwable $e) { v('8. collecte débloquée : sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
+
+/* ── 9. v37.177 : DuckDuckGo bloque (HTTP 202, sonde : 2 réponses puis la page anti-robot) → les suivantes ne partent pas ── */
+try {
+    $dir9 = sys_get_temp_dir() . '/fm-ddg-' . getmypid(); @mkdir($dir9);
+    file_put_contents($dir9 . '/r.php', '<?php $n = (int)@file_get_contents(__DIR__ . "/n") + 1; file_put_contents(__DIR__ . "/n", (string)$n);'
+        . ' if ($n >= 2) { http_response_code(202); echo "<html>anomaly</html>"; } else echo "<html><div class=\"results\"></div></html>";');
+    $port9 = 18000 + getmypid() % 2000;
+    $srv9 = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port9, $dir9 . '/r.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pp9);
+    for ($k = 0; $k < 50 && !@fsockopen('127.0.0.1', $port9); $k++) usleep(100000);
+    putenv('FM_DDG_PAS_MS=150');
+    $reqs9 = array_map(fn($k) => ['type' => 'moteur', 'format' => 'html_ddg', 'url' => 'http://127.0.0.1:' . $port9 . '/html/?q=' . $k], range(1, 4));
+    $r9 = cfo_vp_telecharger($reqs9, 5, 20);
+    putenv('FM_DDG_PAS_MS');
+    proc_terminate($srv9); proc_close($srv9);
+    $recus9 = (int)@file_get_contents($dir9 . '/n'); @unlink($dir9 . '/n'); @unlink($dir9 . '/r.php'); @rmdir($dir9);
+    v('9. DuckDuckGo répond 202 (anti-robot) à la 2e : les 2 suivantes NE PARTENT PAS (« non envoyée »), le serveur n\'a reçu que 2 requêtes',
+      $recus9 === 2 && $r9[0]['http'] === 200 && $r9[1]['http'] === 202 && !empty($r9[2]['saute']) && !empty($r9[3]['saute']) && str_contains($r9[3]['erreur'], 'DuckDuckGo'), $j([$recus9, $r9]));
+} catch (Throwable $e) { v('9. DuckDuckGo bloqué : sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
 
 $dsn = getenv('FM_TEST_PG_DSN');
 if ($dsn) {
