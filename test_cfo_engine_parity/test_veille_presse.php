@@ -470,6 +470,23 @@ $pageG = '<html><body>' . $carteG(85799, 'route-de-casablanca', 'Agence partenai
 $luG = cfo_vp_lire_portail($pageG, ['url' => 'https://agenz.ma/fr/acheter/immo-marrakech/vente-terrains', 'portail' => 'agenz', 'domaine' => 'agenz.ma'], $cfg);
 v('v37.179 : Agenz (Marrakech) — « ProjectImages » n\'est pas un titre : le titre vient de l\'adresse (ville, rubrique, quartier) ; le prix dans l\'extrait, Marrakech ajoutée',
   count($luG) === 3 && $luG[0]['titre'] === 'Marrakech · Vente terrains · Route de casablanca' && str_contains($luG[0]['extrait'], '2 400 000 DH') && $luG[1]['titre'] === 'Marrakech · Vente terrains · Amelkis', $j($luG));
+$objG = fn($id, $q, $prix, $surf, $desc) => ['_id' => 'x' . $id, 'type' => 'Terrain', 'transaction_type' => 'Vente', 'surface' => $surf, 'prix' => $prix, 'Description' => $desc,
+  'seo_title_ar' => 'أرض', 'seo_title_en' => 'Plot', 'url' => 'https://agenz.ma/fr/annonces/immo-marrakech/vente-terrains/' . $q . '/' . $id, 'slug' => (string)$id, 'agence' => ['nameEntreprise' => 'Sélection agenz', 'url' => 'https://agenz.ma/']];
+$pageGJ = str_replace('</body>', '<script>window.__ANNONCES__ = ' . json_encode(['total' => 53, 'listings' => [$objG(85799, 'route-de-casablanca', 1250000, 594, "Terrain titré de 594 m²\nprojet de villa jumelée à Marrakech"), $objG(380229, 'amelkis', 2000000, 400, 'Magnifique terrain de 400 m² à Amelkis'), $objG(753526, 'amelkis', 0, 1000, 'Lot de villa')]], JSON_UNESCAPED_UNICODE) . ';</script></body>', $pageG);
+$luGJ = cfo_vp_lire_portail($pageGJ, ['url' => 'https://agenz.ma/fr/acheter/immo-marrakech/vente-terrains', 'portail' => 'agenz', 'domaine' => 'agenz.ma'], $cfg);
+v('v37.180 : Agenz — chaque annonce lue dans les DONNÉES JSON de la page (la sonde : « prix », « surface », « Description », « url ») : prix, surface, quartier, description ; titre « Terrain de 594 m² — … »',
+  count($luGJ) === 3 && $luGJ[0]['titre'] === 'Terrain de 594 m² — Marrakech · Vente terrains · Route de casablanca' && str_starts_with($luGJ[0]['extrait'], '1 250 000 DH · 594 m² · Terrain titré de 594 m² projet de villa')
+  && str_contains($luGJ[1]['extrait'], '2 000 000 DH · 400 m²') && str_starts_with($luGJ[2]['extrait'], 'Prix à consulter · 1 000 m²') && $luGJ[0]['url'] === 'https://agenz.ma/fr/annonces/immo-marrakech/vente-terrains/route-de-casablanca/85799', $j($luGJ));
+$anG = cfo_vp_annonces($luGJ, ['Ouahat Sidi Brahim']);
+v('  → au circuit des annonces : terrains de Marrakech, prix au m² calculé (1 250 000 / 594 → 2 104 DH/m² ; 2 MDH / 400 m² → 5 000)', count($anG) >= 2 && in_array(5000, array_column($anG, 'prix_m2'), true) && in_array(2104, array_column($anG, 'prix_m2'), true), $j($anG));
+$anV = cfo_vp_annonces([['titre' => 'Terrain de 813 m² pour votre villa familiale', 'extrait' => 'Route Amizmiz, Marrakech', 'url' => 'https://www.mubawab.ma/fr/a/1/x', 'portee' => 'annonces'],
+                         ['titre' => 'LOT DE VILLA EXCEPTIONNEL À VENDRE – TARGA', 'extrait' => '1 200 000 DH 500 m² Marrakech', 'url' => 'https://www.mubawab.ma/fr/a/2/x', 'portee' => 'annonces'],
+                         ['titre' => 'Villa avec piscine sur terrain de 800 m²', 'extrait' => '5 000 000 DH Marrakech', 'url' => 'https://www.mubawab.ma/fr/a/3/x', 'portee' => 'annonces']], []);
+v('  → v37.180 : « Terrain … pour votre villa », « LOT DE VILLA » sont des TERRAINS (écartés jusqu\'ici comme villas) ; « Villa avec piscine sur terrain » reste une villa',
+  count($anV) === 2 && $anV[0]['type'] === 'terrain' && $anV[1]['type'] === 'terrain', $j($anV));
+$propsA = htmlspecialchars(json_encode(['annonces' => [1, [[0, ['titre' => [0, 'Terrain titré route de Fès'], 'prix' => [0, 900000], 'surface' => [0, 1000], 'url' => [0, 'https://agenz.ma/fr/annonces/immo-marrakech/vente-terrains/route-de-fes/111111']]]]]]), ENT_QUOTES);
+$luA2 = cfo_vp_lire_portail('<html><body><astro-island props="' . $propsA . '"></astro-island><div>x</div></body></html>', ['url' => 'https://agenz.ma/fr/acheter/immo-marrakech/vente-terrains', 'portail' => 'agenz', 'domaine' => 'agenz.ma'], $cfg);
+v('  → les props d\'une île Astro (encodées, valeurs en [type, valeur]) sont lues aussi', count($luA2) === 1 && $luA2[0]['titre'] === 'Terrain titré route de Fès' && str_starts_with($luA2[0]['extrait'], '900 000 DH · 1 000 m²'), $j($luA2));
 v('  → Marocannonces : la date de parution retirée du titre (« Aujourd\'hui 15:44 », « 17 Nov 2026 17:36 »)',
   cfo_vp_titre_carte('Terrain Casablanca / Franceville Aujourd\'hui 15:44') === 'Terrain Casablanca / Franceville' && cfo_vp_titre_carte('أرض للبيع Marrakech 17 Nov 2026 17:36') === 'أرض للبيع Marrakech');
 v('  → deux listes Marocannonces (même site) : chacune retrouve SA configuration (par son id)', (cfo_vp_portail($cfg, ['portail' => 'marocannonces_agricoles', 'domaine' => 'marocannonces.com'])['nom'] ?? '') === 'Marocannonces (fermes et terrains agricoles)');
@@ -485,7 +502,7 @@ $rsc = '0:["$","div",null,{}]' . "\n" . '1a:{"searchResult":{"listings":[{"prope
 $pageS = '<html><body><div>Terrains à vendre</div><script>self.__next_f.push([1,' . json_encode(substr($rsc, 0, 40)) . '])</script><script>self.__next_f.push([1,' . json_encode(substr($rsc, 40)) . '])</script></body></html>';
 $luS = cfo_vp_lire_portail($pageS, ['url' => 'https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'portail' => 'auto:sarouty.ma'], $cfg);
 v('  → Sarouty (nouveau routeur Next.js, « self.__next_f.push ») : les morceaux recollés et décodés, l\'annonce lue (titre, prix, surface, lieu)',
-  count($luS) === 1 && $luS[0]['titre'] === 'Terrain de 1200 m² à Marrakech' && $luS[0]['extrait'] === '2 400 000 DH · 1200 m² · Tamansourt, Marrakech', $j($luS));
+  count($luS) === 1 && $luS[0]['titre'] === 'Terrain de 1200 m² à Marrakech' && $luS[0]['extrait'] === '2 400 000 DH · 1 200 m² · Tamansourt, Marrakech', $j($luS));
 v('  → Bing (web) interrogé SANS « cc=MA » (la sonde : 0 résultat avec, 10 sans)', !array_filter($R, fn($r) => $r['canal'] === 'bing_web' && str_contains($r['url'], 'cc=MA')));
 v('  → annonces : Avito, Mubawab, Sarouty, Yakeey, Agenz, Marocannonces', str_starts_with($ann[0]['q'] ?? '', '(site:avito.ma OR site:mubawab.ma OR site:sarouty.ma OR site:yakeey.com OR site:agenz.ma OR site:marocannonces.com) '), $ann[0]['q'] ?? '');
 $nat = array_values(array_filter($R, fn($r) => $r['libelle'] === 'presse nationale'));
