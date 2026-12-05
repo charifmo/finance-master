@@ -66,7 +66,8 @@ if (!$t['lieux'] && !$t['sujets']) vp_sortie(['status' => 'error', 'error' => 'T
 //  ne rend rien. Avec une clé Brave Search (API officielle), Brave REMPLACE DuckDuckGo pour les réseaux sociaux, forums et annonces —
 //  dans le plafond d'appels du mois (réservé AVANT l'appel ; plafond atteint : DuckDuckGo comme avant).
 $brave = function_exists('cfo_vp_brave_config') ? cfo_vp_brave_config() : null;
-$braveInfo = ['actif' => false, 'appels' => 0, 'raison' => $brave ? '' : 'pas de clé'];
+$braveInfo = ['actif' => false, 'appels' => 0, 'raison' => $brave ? '' : 'pas de clé lue sur le serveur (BRAVE_API_KEY)', 'mois' => null, 'max' => $brave['max_mois'] ?? null, 'coupees' => 0];
+$garderB = null;   // v37.174 : les requêtes Brave gardées quand le reste du mois ne les couvre pas toutes
 if ($brave) {
     //  v37.166 : Bing (web) ne rend rien depuis le serveur — avec Brave, il n'est plus interrogé (comme DuckDuckGo)
     $cfgB = $cfg; $cfgB['moteurs'] = array_values(array_filter($cfg['moteurs'] ?? [], fn($m) => ($m['format'] ?? '') !== 'html_ddg' && ($m['id'] ?? '') !== 'bing_web'));
@@ -74,15 +75,28 @@ if ($brave) {
     $reqB = cfo_vp_requetes($cfgB, $t['lieux'], $t['sujets']);
     $nB = count(array_filter($reqB, fn($r) => ($r['format'] ?? '') === 'brave_json'));
     $pdoB = function_exists('vc_pdo') ? vc_pdo() : null;
-    $okB = false;
+    $okB = 0;
     if ($nB > 0 && $pdoB) {
-        try { vc_schema($pdoB); $okB = vc_reserver_brave($pdoB, $nB, (int)$brave['max_mois']); }
-        catch (Throwable $e) { $braveInfo['raison'] = 'budget illisible : ' . mb_substr($e->getMessage(), 0, 120); }
+        try {
+            vc_schema($pdoB);
+            //  v37.174 — TOUT OU RIEN, AVANT : s'il restait 8 appels pour 11 requêtes, Brave n'était pas utilisé du tout. Maintenant le reste
+            //  du mois sert : les premières requêtes Brave (le lieu, puis annonces, forums, réseaux) jusqu'à ce qui reste.
+            $reste = max(0, (int)$brave['max_mois'] - vc_brave_utilises($pdoB));
+            $k = min($nB, $reste);
+            if ($k > 0 && vc_reserver_brave($pdoB, $k, (int)$brave['max_mois'])) $okB = $k;
+            $braveInfo['mois'] = vc_brave_utilises($pdoB);
+        } catch (Throwable $e) { $braveInfo['raison'] = 'budget illisible : ' . mb_substr($e->getMessage(), 0, 120); }
     } elseif ($nB > 0) $braveInfo['raison'] = 'base indisponible (le plafond ne peut pas être compté)';
-    if ($okB) { $cfg = $cfgB; $braveInfo = ['actif' => true, 'appels' => $nB, 'raison' => '']; }
-    elseif ($nB > 0 && $braveInfo['raison'] === '') $braveInfo['raison'] = 'plafond du mois atteint';
+    if ($okB > 0) {
+        $cfg = $cfgB; $garderB = $okB;
+        $braveInfo = ['actif' => true, 'appels' => $okB, 'raison' => '', 'mois' => $braveInfo['mois'], 'max' => (int)$brave['max_mois'], 'coupees' => $nB - $okB];
+    } elseif ($nB > 0 && $braveInfo['raison'] === '') $braveInfo['raison'] = 'plafond du mois atteint (' . (int)$braveInfo['mois'] . ' / ' . (int)$brave['max_mois'] . ' appels)';
 }
 $requetes = cfo_vp_requetes($cfg, $t['lieux'], $t['sujets']);
+if ($garderB !== null) {   // v37.174 : au-delà du reste du mois, les requêtes Brave suivantes ne partent pas
+    $vusB = 0;
+    $requetes = array_values(array_filter($requetes, function ($r) use (&$vusB, $garderB) { return ($r['format'] ?? '') !== 'brave_json' || ++$vusB <= $garderB; }));
+}
 $delai = max(2, min(20, (int)($cfg['delai_s'] ?? 8)));
 $budget = max(5, min(25, (int)($cfg['budget_s'] ?? 20)));
 $debut = microtime(true);

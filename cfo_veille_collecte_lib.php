@@ -33,6 +33,10 @@ const VC_JOURS_ACTIF = 60;        // un bien non revu depuis 60 jours n'est plus
 const VC_PAUSE_BLOCAGE = 86400;   // 403 / 429 : la requête attend 24 h
 const VC_MAX_CORPUS = 300;        // articles du corpus rendus à la revue d'un bien
 const VC_HEURES_PAGES = 3;        // v37.139 : les pages des journaux locaux, relues toutes les 3 heures
+//  v37.174 — « TRAVAILLE SUR LA RECHERCHE SÉRIEUSEMENT » : la collecte (cron) posait à Brave une jumelle de CHAQUE requête, chaque jour —
+//  le plafond du mois était vidé en quelques jours, et la Recherche Éclair retombait sur DuckDuckGo et Bing (rien depuis un serveur).
+//  La collecte n'a plus droit qu'à la MOITIÉ du plafond, étalée jour par jour ; l'autre moitié reste aux Recherches Éclair.
+const VC_BRAVE_PART_COLLECTE = 0.5;
 
 /** La base de la collecte : FM_VEILLE_DSN (tests) sinon la base PostgreSQL de l'appli. */
 function vc_pdo(?string &$raison = null): ?PDO {
@@ -45,16 +49,39 @@ function vc_pdo(?string &$raison = null): ?PDO {
     return cfo_vp_pdo($raison);
 }
 
-/** v37.137 : réserve $n appels Brave dans le plafond du mois (AVANT l'appel). → true si réservé, false si le plafond ne le permet pas. */
-function vc_reserver_brave(PDO $pdo, int $n, int $max, ?int $maintenant = null): bool {
-    if ($n <= 0) return true;
-    $mois = gmdate('Y-m', $maintenant ?? time());
-    $pdo->prepare('INSERT INTO veille_budget (mois, appels) VALUES (?, 0) ON CONFLICT DO NOTHING')->execute([$mois]);
+/** v37.174 : la part du jour de la collecte (cron) : la moitié du plafond du mois, répartie sur ses jours (1 au moins). */
+function vc_quota_jour_brave(int $max, ?int $maintenant = null): int {
+    $jours = (int)gmdate('t', $maintenant ?? time());
+    return max(1, (int)floor($max * VC_BRAVE_PART_COLLECTE / max(1, $jours)));
+}
+/** v37.174 : les appels Brave déjà comptés ce mois. */
+function vc_brave_utilises(PDO $pdo, ?int $maintenant = null): int {
+    $s = $pdo->prepare('SELECT appels FROM veille_budget WHERE mois = ?'); $s->execute([gmdate('Y-m', $maintenant ?? time())]);
+    return (int)($s->fetchColumn() ?: 0);
+}
+/** Un compteur (mois « 2026-12 » ou jour de collecte « c:2026-12-05 ») augmenté de $n s'il reste sous $max. */
+function vc_compter_brave(PDO $pdo, string $cle, int $n, int $max): bool {
+    $pdo->prepare('INSERT INTO veille_budget (mois, appels) VALUES (?, 0) ON CONFLICT DO NOTHING')->execute([$cle]);
     //  les nombres liés en ENTIERS : en texte, SQLite juge « appels + '3' <= '4' » toujours vrai (un calcul comparé à un texte)
     $s = $pdo->prepare('UPDATE veille_budget SET appels = appels + :n WHERE mois = :m AND appels + :n2 <= :max');
-    $s->bindValue(':n', $n, PDO::PARAM_INT); $s->bindValue(':n2', $n, PDO::PARAM_INT); $s->bindValue(':m', $mois); $s->bindValue(':max', $max, PDO::PARAM_INT);
+    $s->bindValue(':n', $n, PDO::PARAM_INT); $s->bindValue(':n2', $n, PDO::PARAM_INT); $s->bindValue(':m', $cle); $s->bindValue(':max', $max, PDO::PARAM_INT);
     $s->execute();
     return $s->rowCount() > 0;
+}
+/**
+ * v37.137 : réserve $n appels Brave dans le plafond du mois (AVANT l'appel). → true si réservé, false si le plafond ne le permet pas.
+ * v37.174 : $quotaJour (collecte) : aussi dans la part du jour de la collecte — les deux, ou rien.
+ */
+function vc_reserver_brave(PDO $pdo, int $n, int $max, ?int $maintenant = null, ?int $quotaJour = null): bool {
+    if ($n <= 0) return true;
+    $now = $maintenant ?? time();
+    if ($quotaJour === null) return vc_compter_brave($pdo, gmdate('Y-m', $now), $n, $max);
+    $pdo->beginTransaction();
+    try {
+        $ok = vc_compter_brave($pdo, 'c:' . gmdate('Y-m-d', $now), $n, $quotaJour) && vc_compter_brave($pdo, gmdate('Y-m', $now), $n, $max);
+        $ok ? $pdo->commit() : $pdo->rollBack();
+        return $ok;
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
 }
 
 /** La clé d'un bien : ses lieux normalisés (la même que la mémoire de la veille). */
@@ -85,6 +112,8 @@ function vc_schema(PDO $pdo): void {
 /** Une requête Brave tirée d'une requête « moteur » : sans l'opérateur when: (propre à Google). */
 function vc_requete_brave(array $r): ?array {
     if (($r['type'] ?? '') !== 'moteur' || trim((string)($r['q'] ?? '')) === '') return null;
+    //  v37.174 : seulement les requêtes qui nomment le LIEU du bien — les requêtes de zone (Marrakech + projets) restent à Google Actualités
+    if (empty($r['specifique']) || ($r['format'] ?? '') === 'brave_json') return null;
     $q = trim((string)preg_replace('/\s*\bwhen:\d+[dhmy]\b/i', '', (string)$r['q']));
     return $q === '' ? null : ['type' => 'brave', 'canal' => 'brave', 'nom' => 'Brave Search', 'libelle' => (string)($r['libelle'] ?? $q), 'q' => $q,
                                'langue' => (string)($r['langue'] ?? 'fr'), 'specifique' => !empty($r['specifique'])];
@@ -184,6 +213,7 @@ function vc_planifier(PDO $pdo, bool $braveActif, ?int $maintenant = null): int 
     foreach ($rows as $r) {
         $req = json_decode((string)$r['req'], true) ?: [];
         if ((($req['type'] ?? '') === 'brave' || ($req['format'] ?? '') === 'brave_json') && !$braveActif) continue;
+        if (($req['type'] ?? '') === 'brave' && empty($req['specifique'])) continue;   // v37.174 : les anciennes jumelles « zone » ne sont plus rejouées
         //  v37.139 — un article du jour d'un journal local (Marrakech Alaan, 12 nov.) attendait le lendemain : les pages des journaux
         //  (leur recherche, leur accueil) sont relues toutes les 3 heures ; les moteurs, une fois par jour
         //  v37.142 — la fréquence choisie pour une source proposée acceptée : « à la demande » n'est jamais rejouée par le cron
@@ -218,6 +248,9 @@ function vc_lire_brave(string $corps, array $req, array $cfg): ?array { return c
 function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
     $now = $o['maintenant'] ?? time(); $lot = max(1, (int)($o['lot'] ?? VC_LOT)); $delai = max(3, (int)($o['delai'] ?? 15));
     $telecharger = $o['telecharger'] ?? 'cfo_vp_telecharger'; $brave = $o['brave'] ?? null; $braveHttp = $o['brave_http'] ?? 'vc_brave_http';
+    //  v37.174 : la part du jour de la collecte (la moitié du plafond du mois, étalée) ; l'écart entre deux appels (1 requête/s)
+    $quota = $brave ? (int)($brave['quota_jour'] ?? vc_quota_jour_brave((int)($brave['max_mois'] ?? 1000), $now)) : 0;
+    $pause = (float)($o['brave_pause_s'] ?? ($braveHttp === 'vc_brave_http' && function_exists('cfo_vp_brave_pas') ? cfo_vp_brave_pas() : 0.0)); $dejaBrave = false;
     $jobs = $pdo->query("SELECT j.id, j.requete_id, r.req FROM veille_jobs j JOIN veille_requetes r ON r.id = j.requete_id
                          WHERE j.statut = 'attente' ORDER BY j.id LIMIT " . $lot)->fetchAll(PDO::FETCH_ASSOC);
     $bilan = ['taches' => count($jobs), 'articles' => 0, 'statuts' => [], 'brave_appels' => 0];
@@ -236,7 +269,7 @@ function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
     //  v37.137 : les requêtes web Brave (réseaux sociaux, forums, annonces) comptent aussi dans le plafond du mois
     $webB = array_values(array_filter($web, fn($j) => ($j['r']['format'] ?? '') === 'brave_json'));
     if ($webB) {
-        $ok = $brave && !empty($brave['cle']) && vc_reserver_brave($pdo, count($webB), (int)($brave['max_mois'] ?? 1000), $now);
+        $ok = $brave && !empty($brave['cle']) && vc_reserver_brave($pdo, count($webB), (int)($brave['max_mois'] ?? 1000), $now, $quota);
         if (!$ok) {
             $ids = array_map(fn($j) => (int)$j['id'], $webB);
             if (!$brave || empty($brave['cle'])) foreach ($webB as $j) $finir($j, 'saute', 0, 'pas de clé Brave');
@@ -250,6 +283,8 @@ function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
         foreach ($web as $i => $j) {
             $x = $reps[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => 'pas de réponse'];
             $http = (int)($x['http'] ?? 0);
+            if ($http === 429 && ($j['r']['format'] ?? '') === 'brave_json') { $pdo->prepare("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE id = ?")->execute([(int)$j['id']]);
+                $bilan['statuts']['debit'] = ($bilan['statuts']['debit'] ?? 0) + 1; continue; }   // v37.174 : Brave trop vite → au passage suivant
             if ($http === 403 || $http === 429) { $finir($j, 'bloque', 0, 'HTTP ' . $http . ' : pause 24 h (aucun contournement)'); continue; }
             $b = cfo_vp_bilan($j['r'], $x, $cfg);
             $n = $b['articles'] ? vc_stocker($pdo, (int)$j['requete_id'], $b['articles'], $cfg, $now) : 0;
@@ -259,16 +294,19 @@ function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
     }
     foreach ($braves as $j) {
         if (!$brave || empty($brave['cle'])) { $finir($j, 'saute', 0, 'pas de clé Brave'); continue; }
-        $mois = gmdate('Y-m', $now); $max = max(0, (int)($brave['max_mois'] ?? 1000));
-        $pdo->prepare('INSERT INTO veille_budget (mois, appels) VALUES (?, 0) ON CONFLICT DO NOTHING')->execute([$mois]);
-        $s = $pdo->prepare('UPDATE veille_budget SET appels = appels + 1 WHERE mois = :m AND appels < :max');   // réservé AVANT l'appel (entier lié en entier)
-        $s->bindValue(':m', $mois); $s->bindValue(':max', $max, PDO::PARAM_INT); $s->execute();
-        if ($s->rowCount() < 1) { $pdo->prepare("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE id = ?")->execute([(int)$j['id']]);
+        $max = max(0, (int)($brave['max_mois'] ?? 1000));
+        //  réservé AVANT l'appel, dans le plafond du mois ET la part du jour de la collecte (v37.174)
+        if (!vc_reserver_brave($pdo, 1, $max, $now, $quota)) { $pdo->prepare("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE id = ?")->execute([(int)$j['id']]);
                                    $bilan['statuts']['budget'] = ($bilan['statuts']['budget'] ?? 0) + 1; continue; }
         $bilan['brave_appels']++;
+        if ($dejaBrave && $pause > 0) usleep((int)($pause * 1e6));   // v37.174 : 1 requête par seconde (abonnement gratuit)
+        $dejaBrave = true;
         $x = $braveHttp((string)$j['r']['q'], (string)($j['r']['langue'] ?? 'fr'), $brave);
         $http = (int)($x['http'] ?? 0);
-        if (in_array($http, [401, 403, 429], true)) { $finir($j, 'bloque', 0, 'Brave HTTP ' . $http); continue; }
+        //  v37.174 : un 429 de Brave = trop vite, pas un blocage : la tâche revient au passage suivant (plus de pause de 24 h)
+        if ($http === 429) { $pdo->prepare("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE id = ?")->execute([(int)$j['id']]);
+                             $bilan['statuts']['debit'] = ($bilan['statuts']['debit'] ?? 0) + 1; continue; }
+        if (in_array($http, [401, 403], true)) { $finir($j, 'bloque', 0, 'Brave HTTP ' . $http); continue; }
         if ($http < 200 || $http >= 300) { $finir($j, 'erreur', 0, 'Brave HTTP ' . $http . ' ' . ($x['erreur'] ?? '')); continue; }
         $arts = vc_lire_brave((string)($x['corps'] ?? ''), $j['r'], $cfg);
         if ($arts === null) { $finir($j, 'illisible', 0, 'réponse Brave inattendue'); continue; }
@@ -363,6 +401,7 @@ function vc_etat(PDO $pdo, ?int $maintenant = null): array {
         'sources_acceptees' => function_exists('vd_schema') ? (int)$col("SELECT COUNT(*) FROM veille_sources_decouvertes WHERE statut IN ('accepted', 'one_time')") : null,
         'domaines_proposes' => $pdo->query("SELECT domaine, vu, exemple FROM veille_domaines WHERE statut = 'propose' ORDER BY vu DESC, domaine LIMIT 15")->fetchAll(PDO::FETCH_ASSOC),
         'brave_appels_mois' => (int)($col("SELECT appels FROM veille_budget WHERE mois = '" . gmdate('Y-m', $now) . "'") ?: 0),
+        'brave_collecte_jour' => (int)($col("SELECT appels FROM veille_budget WHERE mois = 'c:" . gmdate('Y-m-d', $now) . "'") ?: 0),   // v37.174
         //  v37.137 : la preuve que le cron tourne SANS l'appli — l'heure de la dernière tâche traitée, et combien au total
         'dernier_passage_cron' => ($dp = $col("SELECT MAX(fin) FROM veille_jobs WHERE statut NOT IN ('attente', 'encours')")) ? gmdate('Y-m-d H:i', (int)$dp) . ' UTC' : null,
         'taches_traitees' => (int)$col("SELECT COUNT(*) FROM veille_jobs WHERE statut NOT IN ('attente', 'encours')"),

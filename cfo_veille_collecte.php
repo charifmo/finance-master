@@ -9,6 +9,7 @@ declare(strict_types=1);
  *  php cfo_veille_collecte.php etat            l'état : tâches du jour, corpus, domaines proposés, budget Brave
  *  php cfo_veille_collecte.php chercher <mots…> le corpus contient-il cet article ? (tous les mots exigés)
  *  php cfo_veille_collecte.php propositions    v37.142 : les sources proposées (score, raisons), jamais activées d'office
+ *  php cfo_veille_collecte.php sonde [mots…]    v37.174 : chaque moteur et portail interrogé une fois DEPUIS LE SERVEUR — qui répond, qui bloque
  *
  *  Cron (toutes les 10 minutes, jamais deux à la fois) :
  *    *\/10 * * * * flock -n /tmp/fm-veille.lock php /var/www/finance/cfo_veille_collecte.php >> /var/log/fm-veille.log 2>&1
@@ -36,7 +37,60 @@ $brave = cfo_vp_brave_config();   // v37.137 : db_config.php, l'environnement ou
 
 $cmd = $argv[1] ?? 'tout';
 $horo = gmdate('Y-m-d H:i:s');
-if ($cmd === 'etat') { echo json_encode(vc_etat($pdo), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n"; exit(0); }
+if ($cmd === 'etat') {
+    $e = vc_etat($pdo);
+    //  v37.174 : la clé est-elle lue (sans jamais l'afficher), le plafond, la part du jour de la collecte
+    $e['brave'] = $brave ? ['cle_lue' => true, 'plafond_mois' => $brave['max_mois'], 'part_collecte_jour' => vc_quota_jour_brave((int)$brave['max_mois']), 'requetes_par_seconde' => $brave['qps']]
+                         : ['cle_lue' => false, 'aide' => 'BRAVE_API_KEY absente ou illisible pour cet utilisateur (db_config.php ou /etc/fm-veille.env, groupe du serveur web, droits 640)'];
+    echo json_encode($e, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n"; exit(0);
+}
+//  v37.174 — « sonde » : CHAQUE moteur et portail interrogé une fois, depuis le serveur, avec des mots neutres. Ce qui répond, ce qui
+//  bloque (page de consentement, captcha), combien de résultats sont lus. Brave : 1 appel, compté dans le plafond.
+if ($cmd === 'sonde') {
+    $q = trim(implode(' ', array_slice($argv, 2))) ?: 'terrain Marrakech';
+    $u = rawurlencode($q);
+    $essais = [
+        ['Google Actualités (RSS)', 'https://news.google.com/rss/search?q=' . $u . '&hl=fr&gl=MA&ceid=MA:fr', 'moteur', ''],
+        ['Bing Actualités (RSS)', 'https://www.bing.com/news/search?q=' . $u . '&format=rss&cc=MA', 'moteur', ''],
+        ['Bing web (RSS)', 'https://www.bing.com/search?q=' . $u . '&format=rss&cc=MA', 'moteur', ''],
+        ['Bing web (RSS, sans pays)', 'https://www.bing.com/search?q=' . $u . '&format=rss', 'moteur', ''],
+        ['DuckDuckGo (HTML)', 'https://html.duckduckgo.com/html/?q=' . $u, 'moteur', 'html_ddg'],
+        ['DuckDuckGo (lite)', 'https://lite.duckduckgo.com/lite/?q=' . $u, 'page', ''],
+        ['Yahoo (HTML)', 'https://search.yahoo.com/search?p=' . $u, 'page', ''],
+        ['Mojeek (HTML)', 'https://www.mojeek.com/search?q=' . $u, 'page', ''],
+        ['YouTube', 'https://www.youtube.com/results?search_query=' . $u . '&hl=fr&gl=MA', 'moteur', 'youtube_html'],
+        ['Avito (terrains Marrakech)', 'https://www.avito.ma/fr/marrakech/terrains_et_fermes-%C3%A0_vendre', 'page', ''],
+        ['Mubawab (terrains Marrakech)', 'https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre', 'page', ''],
+        ['Marocannonces', 'https://www.marocannonces.com/', 'page', ''],
+        ['Sarouty', 'https://www.sarouty.ma/', 'page', ''],
+        ['Yakeey', 'https://www.yakeey.com/fr-ma/', 'page', ''],
+        ['Agenz', 'https://agenz.ma/', 'page', ''],
+        ['Reddit (RSS)', 'https://www.reddit.com/search.rss?q=' . $u, 'moteur', ''],
+        ['Yabiladi', 'https://www.yabiladi.com/', 'page', ''],
+    ];
+    if ($brave) {
+        if (vc_reserver_brave($pdo, 1, (int)$brave['max_mois'])) $essais[] = ['Brave Search (API, 1 appel)', cfo_vp_url(cfo_vp_moteur_brave()['gabarit'], $q), 'moteur', 'brave_json'];
+        else echo "Brave Search : plafond du mois atteint (" . vc_brave_utilises($pdo) . '/' . $brave['max_mois'] . ")\n";
+    } else echo "Brave Search : aucune clé lue (BRAVE_API_KEY)\n";
+    $reqs = array_map(fn($e) => ['type' => $e[2], 'url' => $e[1], 'format' => $e[3], 'nom' => $e[0], 'q' => $q, 'langue' => 'fr', 'specifique' => true], $essais);
+    $reps = cfo_vp_telecharger($reqs, 15, 40);
+    foreach ($reqs as $i => $r) {
+        $x = $reps[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => '?'];
+        $c = (string)$x['corps'];
+        $titre = preg_match('#<title[^>]*>(.*?)</title>#is', $c, $m) ? mb_substr(trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES, 'UTF-8')), 0, 70) : '';
+        $signes = [];
+        if (preg_match('/captcha|unusual traffic|are you a robot|anomaly|challenge-form|cf-chl|verify you are human/i', $c)) $signes[] = 'CAPTCHA/anti-robot';
+        if (preg_match('/consent|cookie(s)? (policy|preferences)|before you continue/i', $c)) $signes[] = 'consentement';
+        if (str_contains($c, '__NEXT_DATA__')) $signes[] = 'JSON __NEXT_DATA__';
+        if (stripos($c, 'application/ld+json') !== false) $signes[] = 'JSON-LD';
+        $prix = preg_match_all('/\d[\d\s.\x{202F}\x{00A0}]{2,}\s?(?:DH|MAD|Dhs)\b/iu', $c);
+        $lu = ($x['http'] >= 200 && $x['http'] < 300) ? cfo_vp_bilan($r, $x, $cfg) : null;
+        printf("%-32s HTTP %3d · %7d o · %s%s%s%s\n", $r['nom'], (int)$x['http'], strlen($c),
+            $lu ? ($lu['statut'] . (isset($lu['n']) ? ' (' . $lu['n'] . ' résultats lus)' : '') . ((string)($lu['erreur'] ?? '') !== '' ? ' — ' . $lu['erreur'] : '')) : ('échec : ' . ($x['erreur'] ?: 'HTTP ' . $x['http'])),
+            $prix ? " · $prix prix en DH" : '', $signes ? ' · ' . implode(', ', $signes) : '', $titre !== '' ? " · « $titre »" : '');
+    }
+    exit(0);
+}
 //  v37.138 — « chercher » : le corpus collecté contient-il cet article ? (ex. php cfo_veille_collecte.php chercher "plan de mobilité" ledesk)
 if ($cmd === 'chercher') {
     $mots = array_values(array_filter(array_slice($argv, 2), fn($m) => trim($m) !== ''));
@@ -70,5 +124,5 @@ if ($cmd === 'tout' || $cmd === 'collecter') {
        . json_encode($b['statuts'], JSON_UNESCAPED_UNICODE) . $vd . "\n";
     exit(0);
 }
-fwrite(STDERR, "commande inconnue : $cmd (tout | collecter [n] | etat | chercher <mots…> | propositions)\n");
+fwrite(STDERR, "commande inconnue : $cmd (tout | collecter [n] | etat | chercher <mots…> | propositions | sonde [mots…])\n");
 exit(2);

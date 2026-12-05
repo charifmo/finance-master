@@ -218,7 +218,7 @@ fs.copyFileSync(chartJs, path.join(doc, 'chart.js'));
 if (CAPTURES) fs.writeFileSync(path.join(doc, 'tailwind.css'), tw);
 const port = await portLibre();
 // PHP passe par la presse simulée pour les sites en http:// (curl ET flux PHP lisent http_proxy) — 127.0.0.1 reste direct
-const ENV = { ...process.env, http_proxy: `http://127.0.0.1:${pPresse}`, no_proxy: '127.0.0.1,localhost', NO_PROXY: '127.0.0.1,localhost' };
+const ENV = { ...process.env, http_proxy: `http://127.0.0.1:${pPresse}`, no_proxy: '127.0.0.1,localhost', NO_PROXY: '127.0.0.1,localhost', FM_BRAVE_PAS_MS: '50' };
 delete ENV.HTTP_PROXY;
 const srv = spawn(php, ['-S', '127.0.0.1:' + port, '-t', doc], { stdio: 'ignore', env: ENV });
 await attendrePort(port);
@@ -615,6 +615,10 @@ try {
     await page2.waitForTimeout(300);
     const bandeau2 = await page2.$$eval('tr [data-mi-presse]', els => els.map(e => e.closest('td').textContent.replace(/\s+/g, ' ')).find(t => t.includes('Terrain Nord')) || '');
     v('la carte : les articles lus, et « mode lent : curl absent du serveur »', /actualités? retenues? avant la réponse/.test(bandeau2) && /mode lent : curl absent du serveur/.test(bandeau2), bandeau2);
+    //  v37.174 : sans clé Brave, la carte le DIT (au lieu de laisser Bing et DuckDuckGo échouer en silence)
+    const ligneBrave = await page2.$$eval('tr [data-mi-brave]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim())[0] || '');
+    v('  → v37.174 la ligne « Brave Search » : non utilisé, la raison (pas de clé lue sur le serveur), et ce que ça coûte (Bing, DuckDuckGo)',
+      /Brave Search non utilisé : pas de clé lue sur le serveur/.test(ligneBrave) && /Bing et DuckDuckGo/.test(ligneBrave), ligneBrave);
     await page2.evaluate((ST) => eval(ST).ouvrirSourcesVeille(), ST);
     await page2.waitForSelector('[data-vs-prerequis]', { timeout: 10000 });
     const pre = (await page2.textContent('[data-vs-prerequis]')).replace(/\s+/g, ' ');
@@ -693,12 +697,19 @@ try {
         v('  → la clé part en EN-TÊTE vers Brave, et nulle part ailleurs : ni dans la réponse au navigateur, ni dans les requêtes mémorisées',
           braveRecues.every(x => x.cle === CLE) && !brut.includes(CLE) && !fs.readFileSync(dbF).includes(Buffer.from(CLE)), JSON.stringify(braveRecues.slice(0, 2)));
         //  plafond atteint : DuckDuckGo comme avant, et c'est dit
-        ecrireEnv(braveRecues.length + 1);
+        //  v37.174 : le plafond est le nombre d'appels déjà faits → plus rien ne part (« X / Y appels » dans la raison)
+        ecrireEnv(braveRecues.length);
         recues.length = 0; const avant = braveRecues.length;
         const r4 = await revue(corpsN, { 'X-Requested-With': 'XMLHttpRequest' }, 'POST', BASE3);
         const d4 = r4.d || {};
-        v('  → plafond du mois atteint (' + (avant + 1) + ' appels) : aucun appel Brave de plus, DuckDuckGo reprend, la raison est dite',
-          d4.brave && d4.brave.actif === false && d4.brave.raison === 'plafond du mois atteint' && braveRecues.length === avant && recues.some(x => x.chemin === '/web/ddg'), JSON.stringify(d4.brave));
+        v('  → plafond du mois atteint (' + avant + ' appels) : aucun appel Brave de plus, DuckDuckGo reprend, la raison est dite (avec le compteur)',
+          d4.brave && d4.brave.actif === false && d4.brave.raison === 'plafond du mois atteint (' + avant + ' / ' + avant + ' appels)' && braveRecues.length === avant && recues.some(x => x.chemin === '/web/ddg'), JSON.stringify(d4.brave));
+        //  v37.174 : il reste 2 appels → la revue lance ces 2 recherches Brave (au lieu de tout abandonner) et compte celles coupées
+        ecrireEnv(avant + 2);
+        const rP = await revue(corpsN, { 'X-Requested-With': 'XMLHttpRequest' }, 'POST', BASE3);
+        const dP = rP.d || {};
+        v('  → v37.174 plafond presque atteint (2 appels restants) : 2 recherches Brave partent, les autres sont comptées « coupées », le compteur du mois est rendu',
+          dP.brave && dP.brave.actif === true && dP.brave.appels === 2 && braveRecues.length === avant + 2 && dP.brave.coupees >= 1 && dP.brave.mois === avant + 2 && dP.brave.max === avant + 2, JSON.stringify(dP.brave));
         //  v37.138 — ce qui est nouveau depuis la revue précédente, calculé par le VRAI serveur (base de la collecte)
         const sig4 = (d4.signaux || []).find(x => x.url === 'https://www.facebook.com/groups/ouahat/posts/42') || {}, sig77 = (d4.signaux || []).find(x => x.url === 'https://www.facebook.com/groups/ouahat/posts/77') || {};
         v('  → v37.138 nouveautés (vrai serveur) : 1re revue = « première analyse » ; 2e revue = date de la 1re, actualités « déjà connu », le post Facebook déjà vu (revenu du corpus) = « déjà connu », un autre post sur la même histoire = « mise à jour »',

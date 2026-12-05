@@ -144,7 +144,7 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
             ['title' => 'Plan de mobilité du Grand Marrakech : les axes prioritaires', 'url' => 'https://ledesk.ma/encontinu/plan-mobilite-grand-marrakech/', 'description' => 'Le plan…', 'page_age' => '2026-11-05T10:00:00'],
             ['title' => 'Sans date', 'url' => 'https://exemple-brave.ma/x', 'description' => '']]]])];
     };
-    $b2 = vc_collecter($pdo, $cfg, ['lot' => 200, 'maintenant' => $T0 + 86400 + 4000, 'telecharger' => $faux, 'brave' => ['cle' => 'CLE-TEST', 'max_mois' => 2], 'brave_http' => $braveFaux]);
+    $b2 = vc_collecter($pdo, $cfg, ['lot' => 200, 'maintenant' => $T0 + 86400 + 4000, 'telecharger' => $faux, 'brave' => ['cle' => 'CLE-TEST', 'max_mois' => 2, 'quota_jour' => 99], 'brave_http' => $braveFaux]);
     $desk = $pdo->query("SELECT ts FROM veille_articles WHERE url = 'https://ledesk.ma/encontinu/plan-mobilite-grand-marrakech/'")->fetchColumn();
     $sansDate = $pdo->query("SELECT ts FROM veille_articles WHERE url = 'https://exemple-brave.ma/x'")->fetchColumn();
     $budget = (int)$pdo->query("SELECT appels FROM veille_budget WHERE mois = '" . gmdate('Y-m', $T0 + 86400) . "'")->fetchColumn();
@@ -159,6 +159,23 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
     $r1 = vc_reserver_brave($pdo, 3, 5, $T0); $r2 = vc_reserver_brave($pdo, 3, 5, $T0); $r3 = vc_reserver_brave($pdo, 2, 5, $T0); $r4 = vc_reserver_brave($pdo, 1, 5, $T0);
     $tot = (int)$pdo->query('SELECT appels FROM veille_budget')->fetchColumn();
     v('7b. plafond 5 : réserver 3 → oui ; encore 3 → NON (6 > 5) ; 2 → oui (5) ; 1 → non ; compteur 5', $r1 && !$r2 && $r3 && !$r4 && $tot === 5, $j([$r1, $r2, $r3, $r4, $tot]));
+    /* ── 7d. v37.174 : la collecte de fond n'a droit qu'à SA part du jour — la revue garde le reste du mois ── */
+    $pdo->exec('DELETE FROM veille_budget');
+    $dec = gmmktime(12, 0, 0, 12, 5, 2026);
+    $q2000 = vc_quota_jour_brave(2000, $dec); $q2 = vc_quota_jour_brave(2, $dec);
+    $c1 = vc_reserver_brave($pdo, 2, 100, $dec, 3); $c2 = vc_reserver_brave($pdo, 2, 100, $dec, 3); $c3 = vc_reserver_brave($pdo, 1, 100, $dec, 3);
+    $rev = vc_reserver_brave($pdo, 10, 100, $dec);                       // la revue (sans quota du jour) passe quand même
+    $lendemain = vc_reserver_brave($pdo, 3, 100, $dec + 86400, 3);        // le lendemain : nouvelle part
+    $mois = vc_brave_utilises($pdo, $dec);
+    v('7d. part de la collecte : 2 000 / mois → 32 par jour (2 → 1 au moins) ; part 3 : 2 → oui, encore 2 → NON, 1 → oui ; la revue réserve 10 quand même ; le lendemain 3 → oui ; mois = 16',
+      $q2000 === 32 && $q2 === 1 && $c1 && !$c2 && $c3 && $rev && $lendemain && $mois === 16, $j([$q2000, $q2, $c1, $c2, $c3, $rev, $lendemain, $mois]));
+    //  les jumelles Brave : seulement pour les requêtes ciblées sur le lieu (pas pour chaque requête générique)
+    $gen = vc_requete_brave(['type' => 'moteur', 'q' => '"Marrakech" immobilier', 'langue' => 'fr', 'url' => 'https://news.google.com/rss/search?q=x', 'format' => 'rss']);
+    $lieu = vc_requete_brave(['type' => 'moteur', 'q' => '"Ouahat Sidi Brahim" terrain', 'langue' => 'fr', 'url' => 'https://news.google.com/rss/search?q=x', 'format' => 'rss', 'specifique' => true]);
+    $dejaBrave = vc_requete_brave(['type' => 'moteur', 'q' => 'x', 'langue' => '*', 'specifique' => true, 'format' => 'brave_json', 'url' => 'https://api.search.brave.com/res/v1/web/search?q=x']);
+    v('  → jumelle Brave : pas pour une requête générique, oui pour une requête sur le lieu, jamais pour une requête déjà Brave',
+      $gen === null && is_array($lieu) && ($lieu['type'] ?? '') === 'brave' && $dejaBrave === null, $j([$gen, $lieu, $dejaBrave]));
+    $pdo->exec('DELETE FROM veille_budget');
     //  une requête web Brave (réseaux sociaux) mémorisée par la revue : rejouée par le cron DANS le plafond, jamais sans clé
     $reqW = ['type' => 'moteur', 'canal' => 'brave_web', 'nom' => 'Brave Search', 'libelle' => 'réseaux sociaux', 'q' => '(site:facebook.com) "Ouahat Sidi Brahim"', 'langue' => '*',
              'specifique' => true, 'format' => 'brave_json', 'url' => 'https://api.search.brave.com/res/v1/web/search?count=20&q=x'];
@@ -177,6 +194,15 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
       $jw === 0 && $avecCle >= 1 && $vusW === ['brave_json'] && $bw['brave_appels'] === 1 && (int)$pdo->query('SELECT appels FROM veille_budget')->fetchColumn() === 1 && $fb === 1,
       $j([$sansCle, $jw, $avecCle, $vusW, $bw]));
     $pdo->exec("DELETE FROM veille_hits WHERE requete_id = " . (int)$idsW[0]); $pdo->exec("DELETE FROM veille_articles WHERE url = 'https://www.facebook.com/groups/ouahat/posts/88'");
+    //  v37.174 : Brave répond 429 (trop vite pour 1 requête / s) → la tâche revient en attente, la requête n'est PAS mise en pause 24 h
+    $pdo->exec("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE requete_id = " . (int)$idsW[0]);
+    $f429 = function (array $reqs, int $d, int $b) { $o = []; foreach ($reqs as $i => $r) $o[$i] = ['http' => 429, 'erreur' => 'HTTP 429', 'corps' => '']; return $o; };
+    $b429 = vc_collecter($pdo, $cfg, ['lot' => 10, 'maintenant' => $T0 + 3 * 86400 + 400, 'telecharger' => $f429, 'brave' => ['cle' => 'K', 'max_mois' => 10, 'quota_jour' => 10], 'brave_pause_s' => 0]);
+    $st429 = $pdo->query('SELECT statut FROM veille_jobs WHERE requete_id = ' . (int)$idsW[0])->fetchColumn();
+    $pause429 = (int)$pdo->query('SELECT pause_jusqu FROM veille_requetes WHERE id = ' . (int)$idsW[0])->fetchColumn();
+    v('  → Brave « 429 trop de requêtes » : la tâche revient EN ATTENTE (passage suivant), pas de pause de 24 h',
+      $st429 === 'attente' && $pause429 <= $T0 + 3 * 86400 + 400 && ($b429['statuts']['debit'] ?? 0) === 1, $j([$st429, $pause429, $b429]));
+    $pdo->exec("UPDATE veille_jobs SET statut = 'fait' WHERE requete_id = " . (int)$idsW[0]);
     $pdo->exec("DELETE FROM veille_budget"); $pdo->exec("INSERT INTO veille_budget (mois, appels) VALUES ('" . gmdate('Y-m', $T0 + 86400) . "', 2)");
 
     //  v37.138 — « chercher » : l'article du Desk sur le PLAN DE MOBILITÉ est-il dans le corpus ? (tous les mots exigés, accents ignorés)
