@@ -415,7 +415,7 @@ $ann = array_values(array_filter($web, fn($r) => $r['groupe'] === 'annonces'));
 /* ── 5c. v37.175 : la liste des terrains de Mubawab, lue DIRECTEMENT (la sonde du serveur : HTTP 200, des prix ; aucun moteur ne la rend) ── */
 $port = array_values(array_filter($R, fn($r) => $r['canal'] === 'portail'));
 v('v37.175 : une requête « liste des terrains » Mubawab (page, format portail, groupe annonces), sans exiger le lieu',
-  count($port) === 1 && $port[0]['url'] === 'https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre' && $port[0]['type'] === 'page' && $port[0]['format'] === 'portail'
+  count($port) === 2 && $port[1]["portail"] === "agenz" && $port[0]["url"] === "https://www.mubawab.ma/fr/st/marrakech/terrains-a-vendre" && $port[0]['type'] === 'page' && $port[0]['format'] === 'portail'
   && $port[0]['groupe'] === 'annonces' && !$port[0]['specifique'] && $port[0]['domaine'] === 'mubawab.ma', $j($port));
 $carteM = fn($id, $titre, $prix, $lieu, $surf) => '<li class="listingBox w100" linkref="https://www.mubawab.ma/fr/a/' . $id . '/terrain-x?ref=liste">'
   . '<div class="photoBox"><a href="/fr/a/' . $id . '/terrain-x"><img src="x.jpg"></a></div><div class="contentBox"><span class="priceTag">' . $prix . '</span>'
@@ -454,6 +454,21 @@ $lt = cfo_vp_liens_terrains('<html><a href="/acheter/terrains-a-vendre">Terrains
   . '<a href="/fr/a/1234567/terrain">une annonce</a><a href="https://autre.ma/terrains">ailleurs</a><a href="/acheter/appartements">Appartements</a></html>', 'https://www.sarouty.ma/');
 v('  → la sonde : sur une page d\'accueil, les listes « terrain » du site (Marrakech d\'abord ; ni location, ni annonce seule, ni autre site)',
   $lt === ['https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'https://www.sarouty.ma/acheter/terrains-a-vendre'], $j($lt));
+/* ── 5e. v37.178 : ce que la sonde du serveur a montré — Agenz (titres « Voir l'annonce 1 / 2 Déjà Vu… »), liste nationale, Sarouty (nouveau routeur Next.js) ── */
+$carteZ = fn($id, $ville, $prix) => '<article><a href="/fr/annonces/terrain-' . $id . '" aria-label="Voir l\'annonce"><div>Voir l\'annonce</div><span>1 / 2</span><span>Déjà Vu</span><span>Vérifié par agenz</span><b>' . $prix . '</b></a>'
+  . '<a href="/fr/annonces/terrain-' . $id . '"><h3>Terrain ' . $id . ' m² à ' . $ville . '</h3></a><p>' . $ville . ' · titre foncier</p></article>';
+$pageZ = '<html><body>' . $carteZ(10001, 'Marrakech, Targa', '1 400 000 DH') . $carteZ(10002, 'Casablanca, Anfa', '18 750 000 DH') . $carteZ(10003, 'Marrakech, Route d\'Amizmiz', '900 000 DH') . '</body></html>';
+$reqZ = ['url' => 'https://agenz.ma/fr/acheter/vente-terrains', 'portail' => 'agenz', 'domaine' => 'agenz.ma'];
+$luZ = cfo_vp_lire_portail($pageZ, $reqZ, $cfg);
+v('v37.178 : Agenz — le titre de la carte (h3), sans « Voir l\'annonce 1 / 2 Déjà Vu Vérifié par agenz » ; le prix dans l\'extrait ; liste nationale : seules les cartes de Marrakech (« exige »)',
+  count($luZ) === 2 && $luZ[0]['titre'] === 'Terrain 10001 m² à Marrakech, Targa' && str_contains($luZ[0]['extrait'], '1 400 000 DH') && !str_contains($luZ[0]['titre'], 'Voir')
+  && $luZ[1]['url'] === 'https://agenz.ma/fr/annonces/terrain-10003', $j($luZ));
+v('  → un titre fait de vitrine seulement est nettoyé (« Voir l\'annonce 1 / 1 Déjà Vu Vérifié par agenz 1 400 000 DH » → vide)', cfo_vp_titre_carte('Voir l\'annonce 1 / 1 Déjà Vu Vérifié par agenz 1 400 000 DH') === '');
+$rsc = '0:["$","div",null,{}]' . "\n" . '1a:{"searchResult":{"listings":[{"property":{"title":"Terrain de 1200 m² à Marrakech","price":{"value":2400000},"share_url":"https://www.sarouty.ma/fr/annonce/terrain-555.html","size":{"value":1200},"location":{"full_name":"Tamansourt, Marrakech"}}}]}}' . "\n";
+$pageS = '<html><body><div>Terrains à vendre</div><script>self.__next_f.push([1,' . json_encode(substr($rsc, 0, 40)) . '])</script><script>self.__next_f.push([1,' . json_encode(substr($rsc, 40)) . '])</script></body></html>';
+$luS = cfo_vp_lire_portail($pageS, ['url' => 'https://www.sarouty.ma/acheter/marrakech/terrains-a-vendre', 'portail' => 'auto:sarouty.ma'], $cfg);
+v('  → Sarouty (nouveau routeur Next.js, « self.__next_f.push ») : les morceaux recollés et décodés, l\'annonce lue (titre, prix, surface, lieu)',
+  count($luS) === 1 && $luS[0]['titre'] === 'Terrain de 1200 m² à Marrakech' && $luS[0]['extrait'] === '2 400 000 DH · 1200 m² · Tamansourt, Marrakech', $j($luS));
 v('  → Bing (web) interrogé SANS « cc=MA » (la sonde : 0 résultat avec, 10 sans)', !array_filter($R, fn($r) => $r['canal'] === 'bing_web' && str_contains($r['url'], 'cc=MA')));
 v('  → annonces : Avito, Mubawab, Sarouty, Yakeey, Agenz, Marocannonces', str_starts_with($ann[0]['q'] ?? '', '(site:avito.ma OR site:mubawab.ma OR site:sarouty.ma OR site:yakeey.com OR site:agenz.ma OR site:marocannonces.com) '), $ann[0]['q'] ?? '');
 $nat = array_values(array_filter($R, fn($r) => $r['libelle'] === 'presse nationale'));
