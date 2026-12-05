@@ -83,9 +83,11 @@ try {
     v('  → « Récupérer tout l’historique » et « toutes les 30 min » : rangés aussi', !!cmd2.historique && cmd2.intervalle_min === 30, cmd2);
 
     const lignes = await page.$$eval('[data-histo-jour]', l => l.map(x => x.getAttribute('data-histo-jour')));
-    v('C. l’historique reçu : 75 jours, le plus récent en tête, 60 affichés puis « voir plus »', lignes.length === 60 && lignes[0] === '2026-11-28' && /75 jours/.test(await page.textContent('[data-historique-hc] summary')) && await page.isVisible('[data-histo-plus]'), lignes.slice(0, 3));
+    v('C. l’historique reçu : 75 jours, le plus récent en tête, 14 affichés puis « voir plus »', lignes.length === 14 && lignes[0] === '2026-11-28' && /75 jours/.test(await page.textContent('[data-historique-hc] summary')) && await page.isVisible('[data-histo-plus]'), lignes.slice(0, 3));
     await page.click('[data-histo-plus]');
-    v('  → « voir 60 jours de plus » : les 75', (await page.$$('[data-histo-jour]')).length === 75);
+    const apres1 = (await page.$$('[data-histo-jour]')).length;
+    await page.click('[data-histo-plus]');
+    v('  → « voir 60 jours de plus » : 74, puis les 75', apres1 === 74 && (await page.$$('[data-histo-jour]')).length === 75, String(apres1));
     await page.click('[data-histo-jour="2026-11-20"]');
     v('  → un clic sur un jour l’ouvre', await page.evaluate(() => document.querySelector('#app').__vue_app__._instance.setupState.dateJour) === '2026-11-20');
     await page.click('[data-onglet="activite"]');

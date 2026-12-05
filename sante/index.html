@@ -10,10 +10,10 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- v1.4 — la version dans l'adresse : une nouvelle version ne peut plus tourner avec les anciens fichiers gardés en cache
          (page blanche : « suiviPlan is not a function »). Garder ?v= égal à VERSION (contrôlé par test_sante_appli.mjs). -->
-    <script src="sante_calculs.js?v=1.49.1"></script>
-    <script src="sante_import.js?v=1.49.1"></script>
-    <script src="sante_samsung.js?v=1.49.1"></script>
-    <script src="sante_protocole.js?v=1.49.1"></script>
+    <script src="sante_calculs.js?v=1.50.0"></script>
+    <script src="sante_import.js?v=1.50.0"></script>
+    <script src="sante_samsung.js?v=1.50.0"></script>
+    <script src="sante_protocole.js?v=1.50.0"></script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .carte { background: #fff; border: 1px solid #e8edf3; border-radius: 1.1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 16px -8px rgba(15, 23, 42, .08); }
@@ -132,6 +132,8 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" data-statut-synchro @click="onglet = 'synchro'" class="text-xs font-black px-3 py-1.5 rounded-full border" :class="fraicheurSync.classe">{{ fraicheurSync.texte }}</button>
+                <span v-if="persoTableau.masques.length && !persoTableau.edition" class="text-xs text-slate-500">{{ persoTableau.masques.length }} panneau(x) masqué(s)</span>
+                <button type="button" data-personnaliser @click="persoTableau.edition = !persoTableau.edition" class="text-xs px-2.5 py-1.5 rounded-full border font-bold" :class="persoTableau.edition ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 text-slate-600 hover:bg-white'">{{ persoTableau.edition ? '✓ Terminé' : '⚙️ Personnaliser' }}</button>
 
                 </div>
             </div>
@@ -142,10 +144,6 @@
             </div>
 
             <!-- v1.39 — LES PANNEAUX PAR THÈME : tout ce qu'on sait du jour, regroupé (plus de chiffres éparpillés) -->
-            <div class="flex items-center justify-end gap-2 -mb-2 text-xs">
-                <span v-if="persoTableau.masques.length && !persoTableau.edition" class="text-slate-400">{{ persoTableau.masques.length }} panneau(x) masqué(s)</span>
-                <button type="button" data-personnaliser @click="persoTableau.edition = !persoTableau.edition" class="px-2.5 py-1 rounded-lg border font-bold" :class="persoTableau.edition ? 'bg-emerald-600 text-white border-emerald-600' : 'border-slate-200 text-slate-600 hover:bg-white'">{{ persoTableau.edition ? '✓ Terminé' : '⚙️ Personnaliser' }}</button>
-            </div>
             <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-4" data-kpis>
                 <div v-for="d in domainesAffiches" :key="d.id" class="carte panneau p-4 flex flex-col gap-2 min-w-0" :data-domaine="d.id" :data-kpi="d.id">
                     <div v-if="persoTableau.edition" class="flex items-center gap-1 -mt-1 mb-1 text-xs" :data-edition="d.id">
@@ -379,7 +377,11 @@
                                 </td>
                                 <td class="pl-2 text-[11px] font-bold text-emerald-700 border-b border-slate-100 whitespace-nowrap">{{ cible(k) }}</td>
                             </tr>
-                            <tr v-if="!lignesSysteme.length"><td :colspan="etat.bilans.length + 3" class="py-6 text-center text-sm text-slate-400">Aucune valeur dans ce système pour l’instant.</td></tr>
+                            <tr v-if="!lignesSysteme.length"><td :colspan="etat.bilans.length + 3" class="py-6 text-center text-sm text-slate-500" data-analyses-vide>
+                                <template v-if="!etat.bilans.length"><span class="block text-3xl mb-1" aria-hidden="true">🩸</span><span class="block font-bold text-slate-700">Pas encore de bilan sanguin</span>
+                                    <span class="block text-xs mt-1">Déposez vos comptes rendus (PDF, photos, texte) : les valeurs sont lues, rangées par système et comparées aux normes.</span>
+                                    <button type="button" @click="importOuvert = true" class="mt-3 px-4 py-2 rounded-xl text-sm font-black bg-teal-600 text-white hover:bg-teal-700">📥 Importer mon premier bilan</button></template>
+                                <template v-else>Aucune valeur dans ce système pour l’instant.</template></td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -918,6 +920,7 @@
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2" data-seances-bilan>
                     <div v-for="b in bilanSeances" :key="b.id" class="rounded-xl bg-slate-50 px-3 py-2" :data-bilan="b.id"><p class="text-[10px] font-black uppercase tracking-wide text-slate-400">{{ b.label }}</p><p class="text-lg font-black tabnum text-slate-800">{{ b.valeur }}</p></div>
                 </div>
+                <p v-show="seancesListe.length" class="text-[11px] font-bold uppercase tracking-wider text-slate-500 -mb-2" data-graph-seances-titre>Temps de séance</p>
                 <div v-show="seancesListe.length" class="relative" style="height: 11rem"><canvas id="graphSeances"></canvas></div>
                 <p v-if="!seancesListe.length" class="text-sm text-slate-500" data-seances-vide>Aucune séance. Elles arrivent avec le Pont Santé (synchro ou « Récupérer tout l’historique »), ou de l’export Samsung Health (.zip) : onglet « Synchro & imports ».</p>
                 <div v-for="g in seancesParSemaine" :key="g.cle" class="space-y-1.5" :data-semaine="g.cle">
@@ -1303,7 +1306,7 @@
 const { createApp, ref, shallowRef, reactive, computed, watch, onMounted, nextTick } = Vue;
 createApp({
     setup() {
-        const VERSION = '1.49.1';
+        const VERSION = '1.50.0';
         const ONGLETS = [
             //  v1.39 — « Samsung & Poids » séparé : Activité (séances), Corps (poids, composition), Synchro & imports (téléphone, .zip)
             { id: 'pilotage', icone: '🎯', nom: 'Tableau de bord', court: 'Accueil' }, { id: 'activite', icone: '🏃', nom: 'Activité' }, { id: 'nutrition', icone: '🥗', nom: 'Nutrition' },
@@ -2230,7 +2233,8 @@ createApp({
             const debut = l.reduce((m, s) => s.date < m ? s.date : m, l[0].date), cles = [];
             for (let d = cle(debut); d <= aujourdhui() && cles.length < 800; d = Cref.value.decaler(d, parSemaine ? 7 : 1)) cles.push(d);
             graphS = new Chart(cv, { type: 'bar', data: { labels: cles.map(d => (parSemaine ? 'sem. ' : '') + d.slice(8, 10) + '/' + d.slice(5, 7)), datasets: [{ label: 'Minutes de séance' + (parSemaine ? ' par semaine' : ' par jour'), data: cles.map(k => cumul[k] ? Math.round(cumul[k]) : null), backgroundColor: '#38bdf8', borderRadius: 3 }] },
-                options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 10 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: { size: 10 } } } } } });
+                options: { animation: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ' ' + duree(c.parsed.y) + (parSemaine ? ' cette semaine' : ' ce jour') } } }, scales: { x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 10 } }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: { size: 10 }, callback: (v) => v >= 60 ? (Math.round(v / 6) / 10).toLocaleString('fr-FR') + ' h' : v + ' min' } } } } });
+            const t = document.querySelector('[data-graph-seances-titre]'); if (t) t.textContent = 'Temps de séance ' + (parSemaine ? 'par semaine' : 'par jour');
         };
         watch([onglet, seancesListe, () => seancesVue.periode], dessinerSeances);
         //  v1.45 — AUDIT « des choses non cohérentes » : les moyennes d'une séance se calculent sur le TEMPS D'ENTRAÎNEMENT (sans les
@@ -2503,7 +2507,7 @@ createApp({
         const heureMin = (m) => m === null || m === undefined ? '—' : Math.floor(m / 60) + ':' + String(Math.round(m % 60)).padStart(2, '0');
         const LIB_MOMENT_HC = { 'petit-dejeuner': 'petit-déjeuner', dejeuner: 'déjeuner', diner: 'dîner', collation: 'collation', '': '' };
         //  v1.33 — tous les jours reçus du téléphone, du plus récent au plus ancien
-        const historiqueVue = reactive({ n: 60 });
+        const historiqueVue = reactive({ n: 14 });   // v1.50 : deux semaines, puis « voir plus » (120 lignes d’un coup noyaient l’écran)
         const historiqueHc = computed(() => Object.keys(etat.journal || {}).filter(d => { const s = etat.journal[d].samsung; return s && Object.keys(s).length; }).sort().reverse().map(d => ({ date: d, s: etat.journal[d].samsung })));
         //  v1.33 — les demandes au pont Android (depuis ce PC ou ce téléphone)
         const INTERVALLES_PONT = [15, 30, 60, 120, 240, 360, 720, 1440];
