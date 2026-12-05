@@ -30,7 +30,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -707,6 +707,15 @@ try {
           && (rs.retenus || 0) >= 1 && (an.retenus || 0) >= 1 && ((d3.annonces || [])[0] || {}).prix_m2 === 180, JSON.stringify({ urls: urls.filter(u => /facebook|avito/.test(u)), rs: rs.retenus, an: an.retenus, a0: (d3.annonces || [])[0] }));
         v('  → la clé part en EN-TÊTE vers Brave, et nulle part ailleurs : ni dans la réponse au navigateur, ni dans les requêtes mémorisées',
           braveRecues.every(x => x.cle === CLE) && !brut.includes(CLE) && !fs.readFileSync(dbF).includes(Buffer.from(CLE)), JSON.stringify(braveRecues.slice(0, 2)));
+        //  v37.182 — « PAS BESOIN DE CENTAINES DE RECHERCHES PAR JOUR » : une revue refaite dans les 24 h ne relance AUCUNE recherche Brave déjà lue
+        const nB3 = braveRecues.length; recues.length = 0;
+        const r3b = await revue(corpsN, { 'X-Requested-With': 'XMLHttpRequest' }, 'POST', BASE3);
+        const d3b = r3b.d || {};
+        v('v37.182 : la même revue refaite tout de suite : 0 appel Brave (les ' + nB3 + ' recherches lues il y a moins de 24 h — leurs articles reviennent du corpus), ni DuckDuckGo',
+          braveRecues.length === nB3 && d3b.brave && d3b.brave.appels === 0 && d3b.brave.deja_lues === nB3 && !recues.some(x => x.chemin === '/web/ddg')
+          && [...(d3b.signaux || [])].some(x => x.url === 'https://www.facebook.com/groups/ouahat/posts/77'), JSON.stringify({ brave: d3b.brave, n: braveRecues.length }));
+        //  (pour la suite : les recherches redeviennent « anciennes »)
+        spawnSync(php, ['-r', `$p = new PDO('sqlite:${dbF}'); $p->exec('UPDATE veille_requetes SET derniere = NULL');`]);
         //  plafond atteint : DuckDuckGo comme avant, et c'est dit
         //  v37.174 : le plafond est le nombre d'appels déjà faits → plus rien ne part (« X / Y appels » dans la raison)
         ecrireEnv(braveRecues.length);

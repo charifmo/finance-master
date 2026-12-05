@@ -73,8 +73,12 @@ if ($brave) {
     $cfgB = $cfg; $cfgB['moteurs'] = array_values(array_filter($cfg['moteurs'] ?? [], fn($m) => ($m['format'] ?? '') !== 'html_ddg' && ($m['id'] ?? '') !== 'bing_web'));
     $cfgB['moteurs'][] = cfo_vp_moteur_brave();
     $reqB = cfo_vp_requetes($cfgB, $t['lieux'], $t['sujets']);
-    $nB = count(array_filter($reqB, fn($r) => ($r['format'] ?? '') === 'brave_json'));
     $pdoB = function_exists('vc_pdo') ? vc_pdo() : null;
+    //  v37.182 — les requêtes Brave lues il y a moins de 24 h (collecte ou revue précédente) ne repartent pas : leurs articles sont au corpus
+    $recentsB = [];
+    if ($pdoB && function_exists('vc_brave_recents')) { try { vc_schema($pdoB); $recentsB = vc_brave_recents($pdoB, $reqB); } catch (Throwable $e) { $recentsB = []; } }
+    $nB = count(array_filter($reqB, fn($r, $i) => ($r['format'] ?? '') === 'brave_json' && !isset($recentsB[$i]), ARRAY_FILTER_USE_BOTH));
+    $braveInfo['deja_lues'] = count($recentsB);
     $okB = 0;
     if ($nB > 0 && $pdoB) {
         try {
@@ -89,26 +93,40 @@ if ($brave) {
     } elseif ($nB > 0) $braveInfo['raison'] = 'base indisponible (le plafond ne peut pas être compté)';
     if ($okB > 0) {
         $cfg = $cfgB; $garderB = $okB;
-        $braveInfo = ['actif' => true, 'appels' => $okB, 'raison' => '', 'mois' => $braveInfo['mois'], 'max' => (int)$brave['max_mois'], 'coupees' => $nB - $okB];
+        $braveInfo = ['actif' => true, 'appels' => $okB, 'raison' => '', 'mois' => $braveInfo['mois'], 'max' => (int)$brave['max_mois'], 'coupees' => $nB - $okB, 'deja_lues' => count($recentsB)];
+    } elseif ($nB === 0 && $recentsB) {   // v37.182 : tout a été lu il y a moins de 24 h — Brave reste la configuration, aucun appel
+        $cfg = $cfgB; $garderB = 0;
+        $braveInfo = ['actif' => true, 'appels' => 0, 'raison' => '', 'mois' => $braveInfo['mois'], 'max' => (int)$brave['max_mois'], 'coupees' => 0, 'deja_lues' => count($recentsB)];
     } elseif ($nB > 0 && $braveInfo['raison'] === '') $braveInfo['raison'] = 'plafond du mois atteint (' . (int)$braveInfo['mois'] . ' / ' . (int)$brave['max_mois'] . ' appels)';
 }
 $requetes = cfo_vp_requetes($cfg, $t['lieux'], $t['sujets']);
+$recentes = [];   // v37.182 : indices (dans $requetes) des requêtes Brave lues il y a moins de 24 h — gardées (mémoire, couverture), non envoyées
 if ($garderB !== null) {   // v37.174 : au-delà du reste du mois, les requêtes Brave suivantes ne partent pas
-    $vusB = 0;
-    $requetes = array_values(array_filter($requetes, function ($r) use (&$vusB, $garderB) { return ($r['format'] ?? '') !== 'brave_json' || ++$vusB <= $garderB; }));
+    $vusB = 0; $clesRec = [];
+    foreach ($recentsB ?? [] as $i => $_) $clesRec[vc_cle_requete($reqB[$i])] = true;
+    $requetes = array_values(array_filter($requetes, function ($r) use (&$vusB, $garderB, $clesRec) {
+        return ($r['format'] ?? '') !== 'brave_json' || isset($clesRec[vc_cle_requete($r)]) || ++$vusB <= $garderB; }));
+    foreach ($requetes as $i => $r) if (($r['format'] ?? '') === 'brave_json' && isset($clesRec[vc_cle_requete($r)])) $recentes[$i] = true;
 }
 $delai = max(2, min(20, (int)($cfg['delai_s'] ?? 8)));
 $budget = max(5, min(25, (int)($cfg['budget_s'] ?? 20)));
 $debut = microtime(true);
 
 /* ── Avec curl, toutes en parallèle (le délai total est celui de la plus lente) ; sans curl, une à une ── */
-$reponses = cfo_vp_telecharger($requetes, $delai, $budget);
+$aEnvoyer = array_diff_key($requetes, $recentes);
+$reponses = $aEnvoyer ? cfo_vp_telecharger(array_values($aEnvoyer), $delai, $budget) : [];
+$reponses = $recentes ? (function () use ($requetes, $aEnvoyer, $reponses) {   // v37.182 : réponses remises à leur place ; les récentes, « déjà lues »
+    $out = []; $k = 0; $cles = array_keys($aEnvoyer);
+    foreach ($requetes as $i => $_) $out[$i] = isset($aEnvoyer[$i]) ? ($reponses[array_search($i, $cles, true)] ?? ['corps' => '', 'http' => 0, 'erreur' => 'pas de réponse'])
+        : ['corps' => '', 'http' => 0, 'saute' => true, 'erreur' => 'déjà lue il y a moins de 24 h — ses articles viennent du corpus'];
+    return $out;
+})() : $reponses;
 
-$articles = []; $diag = []; $couverture = []; $trouves = [];
+$articles = []; $diag = []; $couverture = []; $trouves = []; $statutsReq = [];
 foreach ($requetes as $i => $r) {
     // v37.42 : un moteur est lu comme sa liste de résultats, une page de journal en HTML — jamais un RSS de journal
     $b = cfo_vp_bilan($r, $reponses[$i], $cfg);
-    $trouves[$i] = $b['articles'];
+    $trouves[$i] = $b['articles']; $statutsReq[$i] = $b['statut'];
     array_push($articles, ...$b['articles']); unset($b['articles']);
     $d = ['source' => $r['nom'], 'canal' => $r['canal'], 'libelle' => $r['libelle'], 'q' => $r['q'], 'http' => $reponses[$i]['http']] + $b;
     $diag[] = $d;
@@ -142,7 +160,7 @@ if ($t['lieux'] && function_exists('vc_revue')) {
     $pdoV = vc_pdo($raisonV);
     if ($pdoV) {
         try {
-            $rv = vc_revue($pdoV, $t['lieux'], $t['sujets'], $requetes, $trouves, $cfg); $rvV = $rv;
+            $rv = vc_revue($pdoV, $t['lieux'], $t['sujets'], $requetes, $trouves, $cfg, null, $statutsReq); $rvV = $rv;
             foreach ($rv['corpus'] as $a) if (!isset($deja[$a['url']])) { $articles[] = $a; $deja[$a['url']] = true; }
             $collecte = $rv['etat'] + ['corpus' => count($rv['corpus'])];
         } catch (Throwable $e) { $collecte = ['erreur' => mb_substr($e->getMessage(), 0, 200)]; }

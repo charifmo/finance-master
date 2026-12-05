@@ -32,6 +32,7 @@ const VC_LOT = 8;                 // requêtes par passage du cron (toutes les 1
 const VC_JOURS_ACTIF = 60;        // un bien non revu depuis 60 jours n'est plus collecté
 const VC_PAUSE_BLOCAGE = 86400;   // 403 / 429 : la requête attend 24 h
 const VC_MAX_CORPUS = 300;        // articles du corpus rendus à la revue d'un bien
+const VC_JOURS_BRAVE = 3;         // v37.182 : une requête Brave est rejouée par la collecte tous les 3 jours
 const VC_HEURES_PAGES = 3;        // v37.139 : les pages des journaux locaux, relues toutes les 3 heures
 //  v37.174 — « TRAVAILLE SUR LA RECHERCHE SÉRIEUSEMENT » : la collecte (cron) posait à Brave une jumelle de CHAQUE requête, chaque jour —
 //  le plafond du mois était vidé en quelques jours, et la Recherche Éclair retombait sur DuckDuckGo et Bing (rien depuis un serveur).
@@ -153,7 +154,7 @@ function vc_memoriser(PDO $pdo, string $bien, array $lieux, array $sujets, array
     $pdo->prepare('INSERT INTO veille_biens (bien, lieux, sujets, vu_le) VALUES (?, ?, ?, ?)
                    ON CONFLICT (bien) DO UPDATE SET lieux = excluded.lieux, sujets = excluded.sujets, vu_le = excluded.vu_le')
         ->execute([$bien, json_encode(array_values($lieux), JSON_UNESCAPED_UNICODE), json_encode(array_values($sujets), JSON_UNESCAPED_UNICODE), $now]);
-    $ins = $pdo->prepare('INSERT INTO veille_requetes (cle, req) VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET req = excluded.req');
+    $ins = $pdo->prepare('INSERT INTO veille_requetes (cle, req) VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET req = excluded.req, actif = 1');
     $sel = $pdo->prepare('SELECT id FROM veille_requetes WHERE cle = ?');
     $lien = $pdo->prepare('INSERT INTO veille_requete_biens (requete_id, bien) VALUES (?, ?) ON CONFLICT DO NOTHING');
     $ids = []; $vusBrave = [];
@@ -164,11 +165,20 @@ function vc_memoriser(PDO $pdo, string $bien, array $lieux, array $sujets, array
         $lien->execute([$id, $bien]);
         return $id;
     };
+    //  v37.182 — « PAS BESOIN DE CENTAINES DE RECHERCHES PAR JOUR » : chaque requête Google qui nomme le lieu avait sa « jumelle » Brave
+    //  (14 par bien, rejouées chaque jour en plus des 7 requêtes Brave de la revue) — Google Actualités les fait déjà (98 résultats).
+    //  Plus de jumelles ; celles déjà en base ne sont plus rejouées (vc_planifier).
     foreach ($requetes as $i => $r) {
         if (!is_array($r) || empty($r['url'])) continue;
         $ids[$i] = $poser($r);
-        $b = vc_requete_brave($r);
-        if ($b && !isset($vusBrave[$b['langue'] . '|' . $b['q']])) { $vusBrave[$b['langue'] . '|' . $b['q']] = true; $poser($b); }
+    }
+    //  v37.182 — les requêtes d'anciennes versions de la revue (autre graphie, autre moteur…) restaient actives : 351 requêtes pour 3 biens.
+    //  Celles de CE bien qu'il n'utilise plus, et qu'aucun autre bien ne partage, ne sont plus rejouées (leurs articles restent au corpus) ;
+    //  une revue qui s'en sert à nouveau les réactive.
+    if ($ids) {
+        $garde = implode(',', array_map('intval', array_values($ids)));
+        $pdo->prepare("UPDATE veille_requetes SET actif = 0 WHERE id IN (SELECT requete_id FROM veille_requete_biens WHERE bien = ?)
+                       AND id NOT IN ($garde) AND id NOT IN (SELECT requete_id FROM veille_requete_biens WHERE bien <> ?)")->execute([$bien, $bien]);
     }
     return $ids;
 }
@@ -242,7 +252,9 @@ function vc_planifier(PDO $pdo, bool $braveActif, ?int $maintenant = null): int 
     foreach ($rows as $r) {
         $req = json_decode((string)$r['req'], true) ?: [];
         if ((($req['type'] ?? '') === 'brave' || ($req['format'] ?? '') === 'brave_json') && !$braveActif) continue;
-        if (($req['type'] ?? '') === 'brave' && empty($req['specifique'])) continue;   // v37.174 : les anciennes jumelles « zone » ne sont plus rejouées
+        if (($req['type'] ?? '') === 'brave') continue;   // v37.182 : les jumelles Brave ne sont plus rejouées (Google Actualités les couvre)
+        //  v37.182 — une requête Brave (payante) est rejouée tous les 3 jours, pas chaque jour (étalées : un tiers chaque jour)
+        if (($req['format'] ?? '') === 'brave_json' && (intdiv($now, 86400) + (int)$r['id']) % VC_JOURS_BRAVE !== 0) continue;
         //  v37.139 — un article du jour d'un journal local (Marrakech Alaan, 12 nov.) attendait le lendemain : les pages des journaux
         //  (leur recherche, leur accueil) sont relues toutes les 3 heures ; les moteurs, une fois par jour
         //  v37.142 — la fréquence choisie pour une source proposée acceptée : « à la demande » n'est jamais rejouée par le cron
@@ -448,7 +460,21 @@ function vc_etat(PDO $pdo, ?int $maintenant = null): array {
  * À la Recherche Éclair : mémorise le bien et ses requêtes, range ce qu'elles viennent de trouver, et rend le corpus du bien.
  * $trouves : [indice de $requetes => articles]. → ['corpus' => articles, 'etat' => vc_etat_bien]
  */
-function vc_revue(PDO $pdo, array $lieux, array $sujets, array $requetes, array $trouves, array $cfg, ?int $maintenant = null): array {
+/**
+ * v37.182 — les requêtes Brave de la revue DÉJÀ LUES il y a moins de $heures (par la collecte ou une revue précédente) : elles ne
+ * repartent pas — leurs articles sont au corpus du bien. → [indice de $requetes => true]
+ */
+function vc_brave_recents(PDO $pdo, array $requetes, ?int $maintenant = null, int $heures = 24): array {
+    $now = $maintenant ?? time(); $out = [];
+    $s = $pdo->prepare("SELECT 1 FROM veille_requetes WHERE cle = ? AND derniere >= ? AND dernier_statut IN ('ok', 'vide')");
+    foreach ($requetes as $i => $r) if (is_array($r) && ($r['format'] ?? '') === 'brave_json') {
+        $s->execute([vc_cle_requete($r), $now - $heures * 3600]);
+        if ($s->fetchColumn()) $out[$i] = true;
+    }
+    return $out;
+}
+
+function vc_revue(PDO $pdo, array $lieux, array $sujets, array $requetes, array $trouves, array $cfg, ?int $maintenant = null, array $statuts = []): array {
     //  v37.138 : UNE heure pour toute la revue — la date de la revue et la 1re vue de ce qu'elle range sont la même ; sinon, quelques secondes
     //  d'écart faisaient passer pour « nouveaux » à la revue suivante des articles déjà vus
     $maintenant = $maintenant ?? time();
@@ -457,6 +483,9 @@ function vc_revue(PDO $pdo, array $lieux, array $sujets, array $requetes, array 
     $depuis = vc_revue_precedente($pdo, $bien);   // v37.138 : AVANT que vc_memoriser ne remplace la date
     $ids = vc_memoriser($pdo, $bien, $lieux, $sujets, $requetes, $maintenant);
     foreach ($trouves as $i => $arts) if (isset($ids[$i]) && $arts) vc_stocker($pdo, $ids[$i], $arts, $cfg, $maintenant);
+    //  v37.182 — une requête lue par la revue est datée comme par la collecte : la revue suivante (moins de 24 h) ne la relance pas
+    $dat = $pdo->prepare('UPDATE veille_requetes SET derniere = ?, dernier_statut = ? WHERE id = ?');
+    foreach ($statuts as $i => $st) if (isset($ids[$i]) && in_array($st, ['ok', 'vide'], true)) $dat->execute([$maintenant, $st, $ids[$i]]);
     //  v37.142 : les sources proposées se mettent à jour (jamais activées d'office) ; une erreur ici ne coûte pas la revue
     if (function_exists('vd_mettre_a_jour')) { try { vd_mettre_a_jour($pdo, $cfg, $maintenant); } catch (Throwable $e) { error_log('veille : sources proposées — ' . $e->getMessage()); } }
     return ['corpus' => vc_articles_bien($pdo, $bien, $maintenant), 'etat' => vc_etat_bien($pdo, $bien), 'bien' => $bien, 'depuis' => $depuis];
