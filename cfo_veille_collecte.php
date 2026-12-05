@@ -40,7 +40,7 @@ $horo = gmdate('Y-m-d H:i:s');
 if ($cmd === 'etat') {
     $e = vc_etat($pdo);
     //  v37.174 : la clé est-elle lue (sans jamais l'afficher), le plafond, la part du jour de la collecte
-    $e['brave'] = $brave ? ['cle_lue' => true, 'plafond_mois' => $brave['max_mois'], 'part_collecte_jour' => vc_quota_jour_brave((int)$brave['max_mois']), 'requetes_par_seconde' => $brave['qps'],
+    $e['brave'] = $brave ? ['cle_lue' => true, 'plafond_mois' => $brave['max_mois'], 'part_collecte_jour' => vc_quota_jour_brave_reste($pdo, (int)$brave['max_mois']), 'appels_restants_mois' => max(0, (int)$brave['max_mois'] - vc_brave_utilises($pdo)), 'requetes_par_seconde' => $brave['qps'],
                             'utilisable_aujourd_hui' => vc_brave_disponible($pdo, $brave)]
                          : ['cle_lue' => false, 'aide' => 'BRAVE_API_KEY absente ou illisible pour cet utilisateur (db_config.php ou /etc/fm-veille.env, groupe du serveur web, droits 640)'];
     //  v37.177 — la collecte arrêtée se voit : aucune tâche terminée depuis plus de 30 min alors que la file attend → les vérifications à faire

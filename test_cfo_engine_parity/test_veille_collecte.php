@@ -251,6 +251,20 @@ try {
     v('  → « etat » : la file entière (attente_total)', array_key_exists('attente_total', $e8) && $e8['attente_total'] === 0, $j($e8));
 } catch (Throwable $e) { v('8. collecte débloquée : sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+/* ── 8b. v37.181 : plafond relevé en cours de mois (1000 déjà partis) → la collecte prend la moitié de CE QUI RESTE ── */
+try {
+    $pb = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); vc_schema($pb);
+    $T5 = gmmktime(10, 0, 0, 12, 5, 2026);   // 5 décembre : 27 jours restants (5 → 31)
+    $pb->exec("INSERT INTO veille_budget (mois, appels) VALUES ('2026-12', 1000)");
+    $qa = vc_quota_jour_brave_reste($pb, 2000, $T5);
+    $pb->exec("INSERT INTO veille_budget (mois, appels) VALUES ('c:2026-12-05', 10)"); $pb->exec("UPDATE veille_budget SET appels = 1010 WHERE mois = '2026-12'");
+    $qb = vc_quota_jour_brave_reste($pb, 2000, $T5);
+    $pc = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); vc_schema($pc);
+    $qc = vc_quota_jour_brave_reste($pc, 2000, gmmktime(10, 0, 0, 12, 1, 2026));
+    v('8b. plafond relevé à 2000 le 5 déc. avec 1000 déjà partis : la collecte prend 1000 / 2 / 27 j = 18 par jour (pas 32) ; ses 10 appels du jour ne la font pas fondre ; un mois neuf : 32',
+      $qa === 18 && $qb === 18 && $qc === 32 && vc_quota_jour_brave(2000, $T5) === 32, $j([$qa, $qb, $qc]));
+} catch (Throwable $e) { v('8b. part selon le reste : sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 /* ── 9. v37.177 : DuckDuckGo bloque (HTTP 202, sonde : 2 réponses puis la page anti-robot) → les suivantes ne partent pas ── */
 try {
     $dir9 = sys_get_temp_dir() . '/fm-ddg-' . getmypid(); @mkdir($dir9);

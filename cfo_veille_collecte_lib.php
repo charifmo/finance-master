@@ -54,6 +54,20 @@ function vc_quota_jour_brave(int $max, ?int $maintenant = null): int {
     $jours = (int)gmdate('t', $maintenant ?? time());
     return max(1, (int)floor($max * VC_BRAVE_PART_COLLECTE / max(1, $jours)));
 }
+/**
+ * v37.181 — la part du jour de la collecte, compte tenu de CE QUI RESTE dans le mois : 1000 appels partis du 1er au 3 décembre (avant la
+ * part du jour) ; le plafond relevé à 2000, la collecte reprenait 32 par jour et ne laissait presque rien aux recherches. Elle prend
+ * désormais la moitié de ce qui reste, répartie sur les jours restants (sans dépasser sa part normale). Ses propres appels du jour
+ * ne la font pas fondre en cours de journée.
+ */
+function vc_quota_jour_brave_reste(PDO $pdo, int $max, ?int $maintenant = null): int {
+    $now = $maintenant ?? time();
+    $s = $pdo->prepare('SELECT appels FROM veille_budget WHERE mois = ?'); $s->execute(['c:' . gmdate('Y-m-d', $now)]);
+    $auj = (int)($s->fetchColumn() ?: 0);
+    $reste = max(0, $max - (vc_brave_utilises($pdo, $now) - $auj));
+    $joursRestants = max(1, (int)gmdate('t', $now) - (int)gmdate('j', $now) + 1);
+    return max(1, min(vc_quota_jour_brave($max, $now), (int)floor($reste * VC_BRAVE_PART_COLLECTE / $joursRestants)));
+}
 /** v37.174 : les appels Brave déjà comptés ce mois. */
 function vc_brave_utilises(PDO $pdo, ?int $maintenant = null): int {
     $s = $pdo->prepare('SELECT appels FROM veille_budget WHERE mois = ?'); $s->execute([gmdate('Y-m', $maintenant ?? time())]);
@@ -66,7 +80,7 @@ function vc_brave_utilises(PDO $pdo, ?int $maintenant = null): int {
 function vc_brave_disponible(PDO $pdo, ?array $brave, ?int $maintenant = null, ?int $quotaJour = null): bool {
     if (!$brave || empty($brave['cle'])) return false;
     $now = $maintenant ?? time(); $max = (int)($brave['max_mois'] ?? 1000);
-    $q = $quotaJour ?? (int)($brave['quota_jour'] ?? vc_quota_jour_brave($max, $now));
+    $q = $quotaJour ?? (int)($brave['quota_jour'] ?? vc_quota_jour_brave_reste($pdo, $max, $now));
     $s = $pdo->prepare('SELECT appels FROM veille_budget WHERE mois = ?'); $s->execute(['c:' . gmdate('Y-m-d', $now)]);
     return vc_brave_utilises($pdo, $now) < $max && (int)($s->fetchColumn() ?: 0) < $q;
 }
@@ -264,7 +278,7 @@ function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
     $now = $o['maintenant'] ?? time(); $lot = max(1, (int)($o['lot'] ?? VC_LOT)); $delai = max(3, (int)($o['delai'] ?? 15));
     $telecharger = $o['telecharger'] ?? 'cfo_vp_telecharger'; $brave = $o['brave'] ?? null; $braveHttp = $o['brave_http'] ?? 'vc_brave_http';
     //  v37.174 : la part du jour de la collecte (la moitié du plafond du mois, étalée) ; l'écart entre deux appels (1 requête/s)
-    $quota = $brave ? (int)($brave['quota_jour'] ?? vc_quota_jour_brave((int)($brave['max_mois'] ?? 1000), $now)) : 0;
+    $quota = $brave ? (int)($brave['quota_jour'] ?? vc_quota_jour_brave_reste($pdo, (int)($brave['max_mois'] ?? 1000), $now)) : 0;   // v37.181 : selon ce qui reste
     $pause = (float)($o['brave_pause_s'] ?? ($braveHttp === 'vc_brave_http' && function_exists('cfo_vp_brave_pas') ? cfo_vp_brave_pas() : 0.0)); $dejaBrave = false;
     //  v37.175 — « LA COLLECTE NE TOURNE PLUS DEPUIS 2 JOURS » (dernier passage le 3, 463 tâches en attente) : plafond Brave atteint, ses
     //  tâches revenaient « en attente » EN TÊTE de file — chaque passage reprenait les 8 mêmes et ne faisait rien d'autre. Quand Brave
