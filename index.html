@@ -9968,8 +9968,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.183 Frise zoom semaine";
+                    const CURRENT_VERSION = "37.184 Charges improratables";
                     const CHANGELOG = [
+        { version: "37.184 Charges improratables", date: "2026-12-06", changes: [
+            "✈️ « Il y a des charges improratables » : une ligne / sem à jour habituel (les courses du samedi) ne se découpe plus pendant un voyage — si son jour tombe pendant le voyage, cette fois-là saute (0), sinon elle reste ENTIÈRE (400, pas 293). Les lignes au prorata perdent leurs jours d'absence, comme avant.",
+            "💰 Le budget de la catégorie suspendue compte le voyage ligne par ligne : chaque ligne à jour habituel retire exactement ses jours tombés pendant le voyage, chaque ligne au prorata sa part de jours — la frise, la Météo et le budget donnent le même chiffre.",
+        ] },
         { version: "37.183 Frise zoom semaine", date: "2026-12-05", changes: [
             "📈 Frise : nouveau ZOOM SUR UNE SEMAINE — « 🔍 Une semaine » (ou touchez une semaine sur l'axe) : ses 7 jours (aujourd'hui, ✈️), le total réel / prévu de la semaine, chaque poste en grand avec ce qui reste ou le dépassement, et « 📌 Cette semaine aussi » (séances, charges fixes, revenus qui tombent ces jours-là). ‹ › ou glisser le doigt pour changer de semaine.",
             "📱 Au téléphone, la frise s'ouvre d'office sur la semaine en cours, en plein écran (« 📅 Tout le cycle » pour la vue entière — retenu pour la prochaine fois).",
@@ -20658,12 +20662,15 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const partJourHebdo = (total, d, cv, mo, poids = null) => {
                         const ms = morceauxEntre(mo.bornes.debut, mo.bornes.fin), j = jourHebdo(d, cv);
                         //  v37.183 — « ✈️ 0 / 333 PENDANT LE VOYAGE » : avec un jour habituel, l'économie du voyage était étalée sur TOUTES
-                        //  les semaines (333 au lieu de 400 partout) et les semaines du voyage gardaient tout. Chaque fois porte maintenant
-                        //  1, moins la part du cycle que retirent les jours d'absence de SON morceau (en fois : N × part retirée) ; le
-                        //  total (déjà révisé du voyage) se répartit là-dessus : hors voyage, la semaine garde son montant entier.
+                        //  les semaines (333 au lieu de 400 partout) ; hors voyage, la semaine garde maintenant son montant entier.
+                        //  v37.184 — « DES CHARGES IMPRORATABLES » : une fois tombée pendant le voyage saute (0) ; les autres restent entières
                         if (poids) {
-                            const occ = ms.map(m => joursHebdoEntre(j, m.debut, m.fin)), N = occ.reduce((a, b) => a + b, 0), J = Math.max(1, Number(ms[0] && ms[0].total) || 1);
-                            const w = ms.map((m, k) => occ[k] > 0 ? Math.max(0, occ[k] - N * (m.jours / J - Math.max(0, Number(poids(m)) || 0))) : 0);
+                            const si = soldesInitiaux.value || {}, v1 = _dateVoyage(si.voyageDebut), v2 = _dateVoyage(si.voyageFin);
+                            const enVoyage = (m) => { let k = 0; if (!v1 || !v2) return 0;
+                                for (let d = new Date(m.debut.getFullYear(), m.debut.getMonth(), m.debut.getDate(), 12), i = 0; i < m.jours; i++, d.setDate(d.getDate() + 1))
+                                    if ((d.getDay() + 6) % 7 === j && d.getTime() >= v1.getTime() - 432e5 && d.getTime() <= v2.getTime() + 432e5) k++;
+                                return k; };
+                            const w = ms.map(m => Math.max(0, joursHebdoEntre(j, m.debut, m.fin) - enVoyage(m)));
                             const W = w.reduce((a, b) => a + b, 0), i = ms.findIndex(m => m.avant === mo.avant);
                             if (!(W > 0) || i < 0 || !(w[i] > 0)) return 0;
                             const t = Math.round(Number(total) || 0);
@@ -26056,6 +26063,36 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
 
                     // Économie d'une catégorie : linéaire, ou pondérée pour les loisirs.
                     //   Un week-end manqué coûte plus au budget sorties que deux mardis.
+                    /*  v37.184 — « IL Y A DES CHARGES IMPRORATABLES » : une ligne / sem à jour habituel (les courses du samedi) tombe UN jour,
+                        entière — le voyage ne la rogne pas au prorata : si son jour tombe pendant le voyage, cette fois-là saute (0), sinon
+                        elle reste entière. Seules les lignes au prorata (et / 15 j, / cycle) perdent leurs jours d'absence, comme avant. */
+                    const _joursVoyageCycle = computed(() => {
+                        const abs = voyageJoursDuMois.value;
+                        if (!(abs.total > 0)) return [];
+                        const si = soldesInitiaux.value || {}, b = cycleBornes.value, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
+                        if (!d1 || !d2) return [];
+                        const debut = d1.getTime() > b.debut.getTime() ? d1 : b.debut, fin = d2.getTime() < b.fin.getTime() ? d2 : b.fin, out = [];
+                        for (let d = new Date(debut.getFullYear(), debut.getMonth(), debut.getDate(), 12); d.getTime() <= fin.getTime() + 432e5 && out.length < 62; d.setDate(d.getDate() + 1)) out.push((d.getDay() + 6) % 7);
+                        return out;
+                    });
+                    //  la part du cycle que retire l'absence d'une ligne au prorata (linéaire, ou pondérée week-end pour les loisirs)
+                    const _tauxAbsence = (cv) => {
+                        const abs = voyageJoursDuMois.value, rep = cycleRepartitionJours.value;
+                        if (!(abs.total > 0)) return 0;
+                        if (estLoisirAbsence(cv)) return (rep.weekend > 0 ? abs.weekend * PART_WEEKEND_LOISIRS / rep.weekend : 0) + (rep.semaine > 0 ? abs.semaine * (1 - PART_WEEKEND_LOISIRS) / rep.semaine : 0);
+                        return rep.total > 0 ? abs.total / rep.total : 0;
+                    };
+                    //  l'économie d'une ligne (d) — à jour habituel : montant × ses jours tombés pendant le voyage ; sinon son coût × le taux
+                    const ecoLigneAbsence = (d, cv) => {
+                        if (!d || !estSuspendableAbsence(cv) || !_joursVoyageCycle.value.length) return 0;
+                        const mb = moisBudgetaire.value, mont = Number(d.montant) || 0;
+                        if (!(mont > 0)) return 0;
+                        const j = periodeDetail(d, cv) === 'semaine' ? jourHebdo(d, cv) : null;
+                        if (j !== null) return mont * _joursVoyageCycle.value.filter(x => x === j).length;
+                        return mont * facteurLigne(d, cv, mb.mois, mb.an) * Math.min(1, _tauxAbsence(cv));
+                    };
+                    //  le voyage se compte-t-il ligne par ligne pour cette catégorie ? (suspendue, des lignes, pas d'exception ce mois-ci)
+                    const _absenceParLigne = (cv) => estSuspendableAbsence(cv) && aDesLignes(cv) && _joursVoyageCycle.value.length > 0 && exceptionDuMois(cv, moisBudgetaire.value.mois) === null;
                     const economieCategorieAbsence = (cv) => {
                         if (!estSuspendableAbsence(cv)) return 0;
                         const abs = voyageJoursDuMois.value;
@@ -26064,7 +26101,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (!(budget > 0)) return 0;
                         const rep = cycleRepartitionJours.value;
                         let eco;
-                        if (estLoisirAbsence(cv)) {
+                        const jc = (cv || {}).periode === 'semaine' && !aDesLignes(cv) ? jourHebdo(null, cv) : null;
+                        if (_absenceParLigne(cv)) eco = cv.details.reduce((t, d) => t + ecoLigneAbsence(d, cv), 0);
+                        else if (jc !== null && _joursVoyageCycle.value.length) eco = (Number(cv.valeur) || 0) * _joursVoyageCycle.value.filter(x => x === jc).length;
+                        else if (estLoisirAbsence(cv)) {
                             const parWe  = rep.weekend > 0 ? (budget * PART_WEEKEND_LOISIRS) / rep.weekend : 0;
                             const parSem = rep.semaine > 0 ? (budget * (1 - PART_WEEKEND_LOISIRS)) / rep.semaine : 0;
                             eco = abs.weekend * parWe + abs.semaine * parSem;
@@ -26507,7 +26547,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const _partsCycleLignes = (cv, budget, n) => {
                         const mbP = moisBudgetaire.value;
                         const dets = (cv.details || []).filter(x => x && Number(x.montant) > 0);
-                        const poids = (x) => Number(x.montant) * facteurLigne(x, cv, moisBudgetaire.value.mois, moisBudgetaire.value.an);   // v37.162
+                        const parLigne = _absenceParLigne(cv);   // v37.184 : chaque ligne porte SA part du voyage (une à jour habituel : ses jours d'absence)
+                        const poids = (x) => Math.max(0, Number(x.montant) * facteurLigne(x, cv, moisBudgetaire.value.mois, moisBudgetaire.value.an) - (parLigne ? ecoLigneAbsence(x, cv) : 0));   // v37.162
                         const W = dets.reduce((s, x) => s + poids(x), 0);
                         const parts = dets.map(x => ({ x, part: Math.round(W > 0 ? budget * poids(x) / W : 0), montant: Math.round(Number(x.montant) * (W > 0 ? budget / W : 1)) }))
                                           .sort((a, b) => b.part - a.part || b.montant - a.montant);
@@ -26550,7 +26591,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             if (!dets.length) return { [key]: cv.periode === 'semaine' && jourHebdo(null, cv) !== null ? partJourHebdo(budget, null, cv, q, pA) : partDuMorceau(budget, B, q, pA) };
                             //  v37.162 : une ligne / sem avec un jour habituel — entière dans le morceau qui contient ce jour, 0 ailleurs ;
                             //  sans jour (mode prorata) : la part de ses jours, comme avant
-                            const poids = (x) => Number(x.montant) * facteurLigne(x, cv, moisBudgetaire.value.mois, moisBudgetaire.value.an);
+                            const parLigne = _absenceParLigne(cv);
+                            const poids = (x) => Math.max(0, Number(x.montant) * facteurLigne(x, cv, moisBudgetaire.value.mois, moisBudgetaire.value.an) - (parLigne ? ecoLigneAbsence(x, cv) : 0));
                             const W = dets.reduce((s, x) => s + poids(x), 0), out = {};
                             _partsCycleLignes(cv, budget, n).forEach(p => { if (periodeDetail(p.x, cv) === 'semaine') out[cleDetailT0(key, p.x)] = jourHebdo(p.x, cv) === null ? partDuMorceau(p.part, W > 0 ? B * poids(p.x) / W : 0, q, pA) : partJourHebdo(p.part, p.x, cv, q, pA); });
                             return out;
@@ -30421,7 +30463,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire
