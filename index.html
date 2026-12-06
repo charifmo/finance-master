@@ -9968,8 +9968,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.184 Charges improratables";
+                    const CURRENT_VERSION = "37.185 Dû pendant le voyage";
                     const CHANGELOG = [
+        { version: "37.185 Dû pendant le voyage", date: "2026-12-06", changes: [
+            "✈️ « Prévu le dimanche, voyage le jeudi : c'est dû, pas économisé » / « Pourquoi khdra est en rouge ? » : une ligne / sem à jour habituel reste DUE, entière, dès que vous êtes là au moins un jour de la semaine — même si son jour tombe pendant le voyage (la dépense se fait avant le départ ou au retour). Elle ne saute que pour une semaine ENTIÈREMENT en voyage. Fini « 200 / 0 » en rouge pour khdra acheté avant de partir.",
+            "✏️ La fenêtre d'une ligne le dit en clair : « vous êtes là au moins un jour chaque semaine — chaque fois reste due, rien n'est économisé », ou « 1 de ces dimanches tombe dans une semaine entièrement en voyage et saute — 1 200 DH attendus ce cycle ».",
+            "💰 Le budget de la catégorie suspendue suit la même règle (seules les fois des semaines entières en voyage sont retirées ; les lignes au prorata perdent leurs jours d'absence, comme avant).",
+        ] },
         { version: "37.184 Charges improratables", date: "2026-12-06", changes: [
             "✈️ « Il y a des charges improratables » : une ligne / sem à jour habituel (les courses du samedi) ne se découpe plus pendant un voyage — si son jour tombe pendant le voyage, cette fois-là saute (0), sinon elle reste ENTIÈRE (400, pas 293). Les lignes au prorata perdent leurs jours d'absence, comme avant.",
             "💰 Le budget de la catégorie suspendue compte le voyage ligne par ligne : chaque ligne à jour habituel retire exactement ses jours tombés pendant le voyage, chaque ligne au prorata sa part de jours — la frise, la Météo et le budget donnent le même chiffre.",
@@ -20663,14 +20668,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const ms = morceauxEntre(mo.bornes.debut, mo.bornes.fin), j = jourHebdo(d, cv);
                         //  v37.183 — « ✈️ 0 / 333 PENDANT LE VOYAGE » : avec un jour habituel, l'économie du voyage était étalée sur TOUTES
                         //  les semaines (333 au lieu de 400 partout) ; hors voyage, la semaine garde maintenant son montant entier.
-                        //  v37.184 — « DES CHARGES IMPRORATABLES » : une fois tombée pendant le voyage saute (0) ; les autres restent entières
+                        //  v37.184 — « DES CHARGES IMPRORATABLES » : pas de prorata — la fois est entière ou saute ;
+                        //  v37.185 : elle ne saute que dans un morceau ENTIÈREMENT en voyage (présent un jour : elle reste due)
                         if (poids) {
-                            const si = soldesInitiaux.value || {}, v1 = _dateVoyage(si.voyageDebut), v2 = _dateVoyage(si.voyageFin);
-                            const enVoyage = (m) => { let k = 0; if (!v1 || !v2) return 0;
-                                for (let d = new Date(m.debut.getFullYear(), m.debut.getMonth(), m.debut.getDate(), 12), i = 0; i < m.jours; i++, d.setDate(d.getDate() + 1))
-                                    if ((d.getDay() + 6) % 7 === j && d.getTime() >= v1.getTime() - 432e5 && d.getTime() <= v2.getTime() + 432e5) k++;
-                                return k; };
-                            const w = ms.map(m => Math.max(0, joursHebdoEntre(j, m.debut, m.fin) - enVoyage(m)));
+                            const w = ms.map(m => morceauEnVoyage(m) ? 0 : joursHebdoEntre(j, m.debut, m.fin));
                             const W = w.reduce((a, b) => a + b, 0), i = ms.findIndex(m => m.avant === mo.avant);
                             if (!(W > 0) || i < 0 || !(w[i] > 0)) return 0;
                             const t = Math.round(Number(total) || 0);
@@ -25387,7 +25388,16 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const mb = moisBudgetaire.value, tmp = { periode: x.periode, jour: x.jour === '' ? undefined : x.jour }, cvT = { jour: x.catJour };
                         const f = x.sansRythme ? 1 : facteurLigne(tmp, cvT, mb.mois, mb.an), j = x.periode === 'semaine' ? jourHebdo(tmp, cvT) : null;
                         if (x.sansRythme) return 'Le montant prévu chaque mois (une exception sur un mois, s\'il y en a une, reste prioritaire).';
-                        if (x.periode === 'semaine' && j !== null) return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : ' + f + ' ' + ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'][j] + ' (le bout de semaine qui contient ce jour prend le montant entier).';
+                        //  v37.185 — « PRÉVU LE DIMANCHE, VOYAGE LE JEUDI : C'EST DÛ, PAS ÉCONOMISÉ » : le voyage dit en clair, pour une catégorie suspendue
+                        const cvV = (((donneesAnnuelles.value[x.an] || {}).chargesVariables || {})[x.key]) || null, nomsJ = ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'];
+                        const voyageActif = !!(cvV && estSuspendableAbsence(cvV) && _joursVoyageCycle.value.length);
+                        if (x.periode === 'semaine' && j !== null) {
+                            const nV = voyageActif ? foisSauteesVoyage(j) : 0;
+                            const noteV = !voyageActif ? '' : (nV > 0 ? ' ✈️ Voyage : ' + nV + ' de ces ' + nomsJ[j] + ' tombe' + (nV > 1 ? 'nt' : '') + ' dans une semaine entièrement en voyage et saute' + (nV > 1 ? 'nt' : '') + ' — ' + formatMAD(Math.round(v * Math.max(0, f - nV))) + ' attendus ce cycle.'
+                                                                  : ' ✈️ Voyage : vous êtes là au moins un jour chaque semaine — chaque fois reste due (faite avant le départ ou au retour), rien n’est économisé.');
+                            return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : ' + f + ' ' + ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'][j] + ' (le bout de semaine qui contient ce jour prend le montant entier).' + noteV;
+                        }
+                        if (x.periode === 'semaine' && voyageActif) return 'Soit ≈ ' + formatMAD(Math.round(v * f)) + ' sur ce cycle (' + String(Math.round(f * 10) / 10).replace('.', ',') + ' fois), moins les jours du voyage (au prorata).';
                         if (x.periode === 'quinzaine' && quinzaineEntiere(tmp)) return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : une fois par quinzaine (' + f + ' quinzaines), le montant entier dans chaque case.';
                         return x.periode === 'cycle' ? 'Soit ' + formatMAD(v) + ' sur le cycle.' : 'Soit ≈ ' + formatMAD(Math.round(v * f)) + ' sur ce cycle (' + String(Math.round(f * 10) / 10).replace('.', ',') + ' fois).';
                     });
@@ -26082,13 +26092,27 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (estLoisirAbsence(cv)) return (rep.weekend > 0 ? abs.weekend * PART_WEEKEND_LOISIRS / rep.weekend : 0) + (rep.semaine > 0 ? abs.semaine * (1 - PART_WEEKEND_LOISIRS) / rep.semaine : 0);
                         return rep.total > 0 ? abs.total / rep.total : 0;
                     };
-                    //  l'économie d'une ligne (d) — à jour habituel : montant × ses jours tombés pendant le voyage ; sinon son coût × le taux
+                    /*  v37.185 — « PRÉVU LE DIMANCHE, VOYAGE LE JEUDI : C'EST DÛ » / « POURQUOI KHDRA EST EN ROUGE ? » : présent ne serait-ce qu'un
+                        jour de la semaine, la dépense de la semaine se fait (avant le départ, ou au retour) — elle reste DUE, entière, même si son
+                        jour tombe pendant le voyage. Elle ne saute que pour un morceau de semaine ENTIÈREMENT en voyage. */
+                    const morceauEnVoyage = (m) => {
+                        const si = soldesInitiaux.value || {}, a = String(si.voyageDebut || ''), b = String(si.voyageFin || '');
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b) || b < a || !m) return false;
+                        return _ymd(m.debut) >= a && _ymd(m.fin) <= b;
+                    };
+                    //  combien de fois le jour j saute ce cycle : ses fois dans les morceaux entièrement en voyage
+                    const foisSauteesVoyage = (j) => {
+                        if (j === null || !_joursVoyageCycle.value.length) return 0;
+                        const b = cycleBornes.value;
+                        return morceauxEntre(b.debut, b.fin).reduce((t, m) => t + (morceauEnVoyage(m) ? joursHebdoEntre(j, m.debut, m.fin) : 0), 0);
+                    };
+                    //  l'économie d'une ligne (d) — à jour habituel : montant × ses fois sautées (semaines entières en voyage) ; sinon son coût × le taux
                     const ecoLigneAbsence = (d, cv) => {
                         if (!d || !estSuspendableAbsence(cv) || !_joursVoyageCycle.value.length) return 0;
                         const mb = moisBudgetaire.value, mont = Number(d.montant) || 0;
                         if (!(mont > 0)) return 0;
                         const j = periodeDetail(d, cv) === 'semaine' ? jourHebdo(d, cv) : null;
-                        if (j !== null) return mont * _joursVoyageCycle.value.filter(x => x === j).length;
+                        if (j !== null) return mont * foisSauteesVoyage(j);
                         return mont * facteurLigne(d, cv, mb.mois, mb.an) * Math.min(1, _tauxAbsence(cv));
                     };
                     //  le voyage se compte-t-il ligne par ligne pour cette catégorie ? (suspendue, des lignes, pas d'exception ce mois-ci)
@@ -26103,7 +26127,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         let eco;
                         const jc = (cv || {}).periode === 'semaine' && !aDesLignes(cv) ? jourHebdo(null, cv) : null;
                         if (_absenceParLigne(cv)) eco = cv.details.reduce((t, d) => t + ecoLigneAbsence(d, cv), 0);
-                        else if (jc !== null && _joursVoyageCycle.value.length) eco = (Number(cv.valeur) || 0) * _joursVoyageCycle.value.filter(x => x === jc).length;
+                        else if (jc !== null && _joursVoyageCycle.value.length) eco = (Number(cv.valeur) || 0) * foisSauteesVoyage(jc);
                         else if (estLoisirAbsence(cv)) {
                             const parWe  = rep.weekend > 0 ? (budget * PART_WEEKEND_LOISIRS) / rep.weekend : 0;
                             const parSem = rep.semaine > 0 ? (budget * (1 - PART_WEEKEND_LOISIRS)) / rep.semaine : 0;
