@@ -547,6 +547,35 @@ try {
         await page.evaluate((ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation; delete cv.suspendreAbsence; delete cv.details.find(x => x.nom === 'kfta').jour; delete cv.details.find(x => x.nom === 'sqata').jour; st.effacerVoyage(); st.calculationTick++; }, ST);
         v('  → aucune erreur JavaScript (Z)', erreurs.length === 0, erreurs[0] || '');
     });
+    await section('W', async () => {
+        //  v37.186 — « change le premier jour de la semaine en dimanche au lieu de lundi » : semaines du dimanche au samedi ;
+        //  un montant tapé suit sa semaine (même cycle), l'aller-retour remet tout en place
+        const w = await page.evaluate(async (ST) => { const st = eval(ST), att = () => new Promise(res => setTimeout(res, 50));
+            const lire = () => { const out = {}; Object.values(st.donneesAnnuelles).forEach(a => Object.entries(a.consoRealiseeT0 || {}).forEach(([k, v]) => { if (v && v['test::dim'] !== undefined) out[k] = v['test::dim']; })); return out; };
+            st.saisirSemaineConso('2026-10-12', 'test::dim', '120'); st.saisirSemaineConso('2026-09-28', 'test::dim', '30');
+            const avant = lire();
+            const n = st.changerDebutSemaine('dimanche'); st.calculationTick++; st.friseOuverte = true; await Vue.nextTick(); await att();
+            const fc = st.friseCycle, apres = lire();
+            const ms = fc.morceaux.map(m => m.debut + '>' + m.fin);
+            st.zoomerFrise(2); await Vue.nextTick();
+            const jours = [...document.querySelectorAll('[data-frise-zoom-jour]')].map(e => e.textContent.replace(/\s+/g, ' ').trim().slice(0, 3).toLowerCase());
+            const titre = document.querySelector('[data-frise-zoom-titre]')?.textContent.trim();
+            st.zoomerFrise(null); st.friseOuverte = false; await Vue.nextTick();
+            st.changerDebutSemaine('lundi'); st.calculationTick++; await Vue.nextTick();
+            const retour = lire(), msL = (st.friseOuverte = true, await Vue.nextTick(), st.friseCycle.morceaux.map(m => m.debut));
+            st.friseOuverte = false; try { localStorage.removeItem('fm_frise_vue'); } catch {}
+            Object.values(st.donneesAnnuelles).forEach(a => Object.values(a.consoRealiseeT0 || {}).forEach(v => { if (v) delete v['test::dim']; }));
+            return { avant, n, apres, ms, jours, titre, retour, msL, pref: st.soldesInitiaux.debutSemaine || null }; }, ST);
+        v('W. « la semaine commence le dimanche » : les semaines du cycle vont du dimanche au samedi (27 sept. → 3 oct., 4 → 10, 11 → 17, 18 → 24, 25 → 26)',
+          JSON.stringify(w.ms) === JSON.stringify(['2026-09-27>2026-10-03', '2026-10-04>2026-10-10', '2026-10-11>2026-10-17', '2026-10-18>2026-10-24', '2026-10-25>2026-10-26']), JSON.stringify(w));
+        v('  → les montants tapés suivent leur semaine : 120 (sem. du lun. 12) → sem. du dim. 11, 30 (sem. du lun. 28 sept.) → sem. du dim. 27 sept.',
+          w.avant['S2026-10-12'] === 120 && w.apres['S2026-10-11'] === 120 && w.apres['S2026-09-27'] === 30 && !w.apres['S2026-10-12'] && w.n >= 2, JSON.stringify(w));
+        v('  → le zoom : « Du 11 oct. au 17 oct. », les jours dim → sam',
+          /Du 11 oct\. au 17 oct\./.test(w.titre || '') && w.jours[0] === 'dim' && w.jours[6] === 'sam', JSON.stringify([w.titre, w.jours]));
+        v('  → retour au lundi : chaque montant revient à sa place (S2026-10-12 : 120, S2026-09-28 : 30), semaines lundi → dimanche',
+          w.retour['S2026-10-12'] === 120 && w.retour['S2026-09-28'] === 30 && Object.keys(w.retour).length === 2 && w.msL[1] === '2026-09-28' && w.pref === null, JSON.stringify(w));
+        v('  → aucune erreur JavaScript (W)', erreurs.length === 0, erreurs[0] || '');
+    });
 } catch (e) {
     v('exécution sans exception', false, String(e && e.stack || e).slice(0, 400));
 } finally {
