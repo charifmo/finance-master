@@ -8035,7 +8035,7 @@
                             <button type="button" data-frise-vue-cycle @click="zoomerFrise(null)" :aria-pressed="friseZoom === null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom === null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">📅 Tout le cycle</button>
                             <button type="button" data-frise-vue-semaine @click="friseZoom === null && zoomerFriseCourante()" :aria-pressed="friseZoom !== null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom !== null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">🔍 Une semaine</button>
                         </div>
-                        <p v-if="friseZoom === null" class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Une colonne = un morceau de semaine (lundi → dimanche) ; ✂️ = coupé par la paie. Chaque case : réel / prévu — touchez-la pour voir ce qui a été saisi. Touchez une semaine sur l’axe pour la voir en grand 🔍.</p>
+                        <p v-if="friseZoom === null" class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Une colonne = un morceau de semaine ({{ decalageDebutSemaine() === 6 ? 'dimanche → samedi' : 'lundi → dimanche' }}) ; ✂️ = coupé par la paie. Chaque case : réel / prévu — touchez-la pour voir ce qui a été saisi. Touchez une semaine sur l’axe pour la voir en grand 🔍.</p>
                     </div>
                     <button type="button" data-frise-fermer @click="friseOuverte = false" aria-label="Fermer la frise" class="shrink-0 w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black">✕</button>
                 </div>
@@ -8192,6 +8192,13 @@
                             </div>
                             <span v-if="modeJourHebdo()" class="flex items-center gap-1 font-bold text-slate-600">jour par défaut
                                 <select data-jour-hebdo-defaut :value="jourHebdoDefaut()" @change="choisirJourHebdoDefaut(Number($event.target.value))" class="border rounded px-1 py-0.5 bg-white"><option v-for="(j, i) in JOURS_HEBDO" :key="i" :value="i">{{ j }}</option></select></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-black text-slate-700">La semaine commence le :</span>
+                            <div class="inline-flex rounded-full border border-slate-200 bg-white p-0.5 font-black" data-reglage-debut-semaine>
+                                <button type="button" data-debut-semaine="lundi" @click="changerDebutSemaine('lundi')" class="px-2.5 py-0.5 rounded-full" :class="decalageDebutSemaine() === 0 ? 'bg-slate-800 text-white' : 'text-slate-600'">lundi (→ dim.)</button>
+                                <button type="button" data-debut-semaine="dimanche" @click="changerDebutSemaine('dimanche')" class="px-2.5 py-0.5 rounded-full" :class="decalageDebutSemaine() === 6 ? 'bg-slate-800 text-white' : 'text-slate-600'">dimanche (→ sam.)</button>
+                            </div>
                         </div>
                         <p class="text-slate-600">{{ modeJourHebdo() ? 'Une dépense « / sem » tombe un jour, entière : le bout de semaine qui contient ce jour prend tout, l’autre rien. Un cycle compte le nombre réel de ces jours (4 ou 5). Le jour se règle ligne par ligne (double-clic sur un nom, ou 📅 dans la configuration des charges).' : 'Au prorata : 3 jours de semaine = 3/7 du prévu (ex. 171 sur 400). Passez « au jour habituel » pour qu’une course ou un psy tombe entier.' }}</p>
                     </div>
@@ -9968,8 +9975,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.185 Dû pendant le voyage";
+                    const CURRENT_VERSION = "37.186 Semaine du dimanche";
                     const CHANGELOG = [
+        { version: "37.186 Semaine du dimanche", date: "2026-12-06", changes: [
+            "📅 « Change le premier jour de la semaine en dimanche au lieu de lundi » : nouveau réglage « La semaine commence le : lundi / dimanche » (Frise › Tout le cycle, en bas, à côté des bouts de semaine). Au dimanche, toutes les semaines — frise, zoom, Météo, saisie à la semaine — vont du dimanche au samedi ; la semaine se clôt le samedi soir.",
+            "↔️ Vos montants tapés à la semaine (et leurs clôtures 🔒, leurs reports) passent sous la nouvelle semaine qui recouvre le plus l'ancienne — sans jamais changer de cycle ; deux anciennes semaines sur la même nouvelle s'additionnent. Revenir au lundi remet chaque montant à sa place.",
+        ] },
         { version: "37.185 Dû pendant le voyage", date: "2026-12-06", changes: [
             "✈️ « Prévu le dimanche, voyage le jeudi : c'est dû, pas économisé » / « Pourquoi khdra est en rouge ? » : une ligne / sem à jour habituel reste DUE, entière, dès que vous êtes là au moins un jour de la semaine — même si son jour tombe pendant le voyage (la dépense se fait avant le départ ou au retour). Elle ne saute que pour une semaine ENTIÈREMENT en voyage. Fini « 200 / 0 » en rouge pour khdra acheté avant de partir.",
             "✏️ La fenêtre d'une ligne le dit en clair : « vous êtes là au moins un jour chaque semaine — chaque fois reste due, rien n'est économisé », ou « 1 de ces dimanches tombe dans une semaine entièrement en voyage et saute — 1 200 DH attendus ce cycle ».",
@@ -20529,13 +20540,18 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const a = Number(an) || Number(moisBudgetaire?.value?.an) || new Date().getFullYear();
                         return { mois: m, an: a, debut: new Date(a, m - 2, jdp), fin: new Date(a, m - 1, jdp - 1) };
                     };
+                    /*  v37.186 — « CHANGE LE PREMIER JOUR DE LA SEMAINE EN DIMANCHE AU LIEU DE LUNDI » : soldesInitiaux.debutSemaine
+                        ('dimanche' → semaines du dimanche au samedi ; sinon lundi → dimanche). Les noms lundi / dimanche des morceaux
+                        désignent le 1er et le dernier jour de LEUR semaine. */
+                    const decalageDebutSemaine = () => ((soldesInitiaux.value || {}).debutSemaine === 'dimanche' ? 6 : 0);   // en index lundi = 0
+                    const debutDeSemaine = (d) => { const ds = decalageDebutSemaine(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((((d.getDay() + 6) % 7) - ds + 7) % 7)); };
                     const morceauxEntre = (debut, fin) => {
                         const out = [];
                         let d = new Date(debut.getFullYear(), debut.getMonth(), debut.getDate());
                         const d0 = d, f0 = new Date(fin.getFullYear(), fin.getMonth(), fin.getDate());
                         const total = Math.round((f0 - d0) / 864e5) + 1;
                         while (d <= f0 && out.length < 8) {
-                            const lundi = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+                            const lundi = debutDeSemaine(d);   // v37.186 : le 1er jour de la semaine (lundi, ou dimanche)
                             const dimanche = new Date(lundi.getFullYear(), lundi.getMonth(), lundi.getDate() + 6);
                             const f = dimanche < f0 ? dimanche : f0;
                             const jours = Math.round((f - d) / 864e5) + 1;
@@ -24975,7 +24991,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                              return 'Semaine du ' + lib(debutSel) + ' au ' + lib(finSel);
                                          })(),
                                          //  v37.65 : la clôture du morceau — le dimanche soir, ou la veille de la paie
-                                         cloture: finSel === dimSel ? 'Dimanche soir' : 'Le ' + lib(finSel) + ' au soir (veille de paie)',
+                                         cloture: finSel === dimSel ? (decalageDebutSemaine() === 6 ? 'Samedi soir' : 'Dimanche soir') : 'Le ' + lib(finSel) + ' au soir (veille de paie)',
                                          statut: decal === 0 ? 'en_cours' : (decal < 0 ? 'passee' : 'avenir'),
                                          idxJour: decal === 0 ? idxAuj : null, frac, dansCycle: dans,
                                          cycleRel: debutSel < _ymd(debut) ? 'precedent' : (debutSel > _ymd(fin) ? 'suivant' : null),
@@ -25277,11 +25293,11 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const m = F.morceaux[i], J = Math.max(1, F.jours), n = F.morceaux.length;
                         //  les jours de la semaine : lun → dim (hors du cycle : grisés), aujourd'hui, ✈️
                         const si = soldesInitiaux.value || {}, v1 = _dateVoyage(si.voyageDebut), v2 = _dateVoyage(si.voyageFin);
-                        const d0 = _decaler(m.debut, 0), lundi = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - ((d0.getDay() + 6) % 7), 12);
+                        const d0 = _decaler(m.debut, 0), l0 = debutDeSemaine(d0), lundi = new Date(l0.getFullYear(), l0.getMonth(), l0.getDate(), 12), ds = decalageDebutSemaine();
                         const aujIso = _ymd(new Date()), fIso = m.fin;
                         const jours = [0, 1, 2, 3, 4, 5, 6].map(k => {
                             const d = new Date(lundi.getFullYear(), lundi.getMonth(), lundi.getDate() + k, 12), iso = _ymd(d);
-                            return { iso, nom: JOURS_HEBDO[k].slice(0, 3), num: d.getDate(), hors: iso < m.debut || iso > fIso, auj: iso === aujIso,
+                            return { iso, nom: JOURS_HEBDO[(ds + k) % 7].slice(0, 3), num: d.getDate(), hors: iso < m.debut || iso > fIso, auj: iso === aujIso,
                                      voyage: !!(v1 && v2 && d.getTime() >= v1.getTime() - 432e5 && d.getTime() <= v2.getTime() + 432e5) };
                         });
                         const dansSemaine = (pos) => { const j = Math.floor(Number(pos) * J / 100 + 1e-6); return j >= m.j0 && j < m.j0 + m.jours; };
@@ -25335,6 +25351,49 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  Une dépense exceptionnelle ou une catégorie sans ligne : le Budget Structurel / les Flux, comme avant.
                     const prevuFrise = ref(null);
                     //  v37.162 — le réglage « bouts de semaine » (frise) : au jour habituel ou au prorata ; le jour par défaut
+                    //  v37.186 — changer le 1er jour de la semaine : chaque montant tapé (et sa clôture, son report) rangé sous l'ancienne
+                    //  semaine passe sous la NOUVELLE semaine qui la recouvre le plus (même cycle : rien ne change de cycle) ; deux anciennes
+                    //  sur la même nouvelle : additionnées. Revenir en arrière remet chaque montant à sa place.
+                    const changerDebutSemaine = (v) => {
+                        const si = soldesInitiaux.value; if (!si) return 0;
+                        const nouv = v === 'dimanche' ? 'dimanche' : 'lundi';
+                        if ((si.debutSemaine === 'dimanche' ? 'dimanche' : 'lundi') === nouv) return 0;
+                        const CHAMPS = ['consoRealiseeT0', 'consoClotureT0', 'consoReportsT0'], anciens = {};
+                        Object.values(donneesAnnuelles.value || {}).forEach(a => CHAMPS.forEach(ch => Object.keys((a && a[ch]) || {}).forEach(k => {
+                            if (!_RE_SEMAINE.test(k) || anciens[k] !== undefined) return;
+                            const m = morceauDe(k.slice(1));
+                            anciens[k] = m ? { d: _ymd(m.debut), f: _ymd(m.fin), cyc: m.cycle } : null;
+                        })));
+                        if (nouv === 'dimanche') si.debutSemaine = 'dimanche'; else delete si.debutSemaine;
+                        const cible = (k) => {
+                            const a = anciens[k]; if (!a) return k;
+                            let best = null, bo = -1;
+                            morceauxEntre(a.cyc.debut, a.cyc.fin).forEach(m => {
+                                const x = _ymd(m.debut) > a.d ? _ymd(m.debut) : a.d, y = _ymd(m.fin) < a.f ? _ymd(m.fin) : a.f;
+                                const o = y < x ? -1 : Math.round((_decaler(y, 0) - _decaler(x, 0)) / 864e5) + 1;
+                                if (o > bo) { bo = o; best = m; }
+                            });
+                            return best ? 'S' + _ymd(best.debut) : k;
+                        };
+                        let n = 0;
+                        Object.values(donneesAnnuelles.value || {}).forEach(a => CHAMPS.forEach(ch => {
+                            const r = a && a[ch]; if (!r || typeof r !== 'object') return;
+                            const out = {};
+                            Object.keys(r).forEach(k => {
+                                const nk = _RE_SEMAINE.test(k) ? cible(k) : k, val = r[k];
+                                if (nk !== k) n++;
+                                if (out[nk] === undefined) { out[nk] = val && typeof val === 'object' ? { ...val } : val; return; }
+                                if (!val || typeof val !== 'object' || !out[nk] || typeof out[nk] !== 'object') return;   // déjà là : gardé
+                                Object.entries(val).forEach(([c, x]) => {
+                                    if (ch === 'consoRealiseeT0' && out[nk][c] !== undefined && Number.isFinite(Number(out[nk][c])) && Number.isFinite(Number(x))) out[nk][c] = Number(out[nk][c]) + Number(x);
+                                    else if (out[nk][c] === undefined) out[nk][c] = x;
+                                });
+                            });
+                            a[ch] = out;
+                        }));
+                        calculationTick.value++; handleDataChange();
+                        return n;
+                    };
                     const basculerModeSemaine = (mode) => {
                         if (!soldesInitiaux.value) return;
                         if (mode === 'jour') soldesInitiaux.value.semaineMode = 'jour'; else delete soldesInitiaux.value.semaineMode;
@@ -30487,7 +30546,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, changerDebutSemaine, decalageDebutSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire
