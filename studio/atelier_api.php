@@ -1,7 +1,8 @@
 <?php
 /**
  * Studio · ATELIER APPT 5 (relevé, plans, fiches) — LE STOCKAGE, sur le modèle de studio_api.php.
- *   GET  → {ok, etat: {v: {mesure: {val, note, maj?}}, cur}, version}   (maj : date ISO de la dernière saisie de la mesure)
+ *   GET  → {ok, etat: {v: {mesure: {val, note, maj?}}, cur, k: {meuble: cm}}, version}   (maj : date ISO de la dernière saisie de la mesure ;
+ *          k : les dimensions de meubles MODIFIÉES dans l'onglet « Meubles », au demi-centimètre, 0 à 999,5)
  *   POST → {etat, base} : l'état complet, NORMALISÉ ; « base » = la version connue de la page — si un autre appareil a écrit
  *          depuis : 409 + l'état du serveur, rien d'écrasé (la page fusionne et renvoie).
  *   Fichier : studio/atelier_data.json, sinon pending/atelier_data.json ; 30 copies dans atelier_backups/. Jamais commité.
@@ -39,6 +40,15 @@ function atelier_normaliser(array $e): array {
         if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/', $maj)) $x['maj'] = $maj;
         $o['v']->{$k} = $x; $n++;
     }
+    //  les dimensions des meubles modifiées : identifiant court → nombre, arrondi au demi-centimètre
+    $k = new stdClass(); $nk = 0;
+    foreach ((is_array($e['k'] ?? null) ? $e['k'] : []) as $id => $x) {
+        if ($nk >= 80 || !preg_match('/^[a-z][a-zA-Z0-9_]{0,31}$/', (string)$id) || !is_numeric($x)) continue;   // mtv_L, coif_L… : majuscules permises après la 1re lettre
+        $f = round((float)$x * 2) / 2;
+        if ($f < 0 || $f > 999.5) continue;
+        $k->{$id} = $f; $nk++;
+    }
+    $o['k'] = $k;
     $o['maj'] = gmdate('Y-m-d\TH:i:s\Z');
     return $o;
 }

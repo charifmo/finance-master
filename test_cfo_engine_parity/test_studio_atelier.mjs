@@ -5,6 +5,7 @@
  *      plus aucun appel au stockage claude.ai ; téléphone sans défilement horizontal ; aucune erreur JS
  *   C. v1.3 : virgule, « = plan », filtre, effacement, deux appareils en même temps
  *   D. v1.4 : « Exporter le relevé » — JSON valide, 55 entrées dans l'ordre, format exact, lu depuis le serveur, téléchargement
+ *   E. v1.5 : onglet « Meubles » — 39 dimensions réglables (serveur, ↺, Tout remettre), placement recalculé, export v2 (meubles)
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,7 +40,13 @@ try {
     v('  → écriture : identifiants douteux et mesures vides écartés ; remarque bornée à 200, valeur à 24 caractères ; rien d’autre gardé',
       c === 200 && e1.v.porte_entree.val === '98' && e1.v.porte_entree.note.length === 200 && !e1.v['../x'] && !e1.v.Majuscule && !e1.v.vide && e1.v.cuis_haut.val.length === 24 && e1.cur === 4 && !('intrus' in e1), e1);
     v('  → la date de saisie (maj) gardée si c’est une date ISO, écartée sinon', e1.v.porte_entree.maj === '2026-12-06T10:00:00.000Z' && !('maj' in e1.v.cuis_haut), e1.v);
-    [c, k] = await poster({ base: j.version, etat: { v: { porte_entree: { val: '1' } } } });
+    {   const vk = (await (await fetch(API)).json()).version;
+        const [ck] = await poster({ base: vk, etat: { ...e1, k: { mtv_L: '110.3', coif_d: 40.5, '../x': 1, Majus: 2, coif_L: -5, tv_L: 'abc', barre: 2000 } } });
+        const ek = JSON.parse(fs.readFileSync(DATA, 'utf8'));
+        v('  → meubles modifiés (k) : arrondis au demi-centimètre, identifiants douteux, négatifs, non numériques et > 999,5 écartés', ck === 200 && ek.k.mtv_L === 110.5 && ek.k.coif_d === 40.5
+          && Object.keys(ek.k).join() === 'mtv_L,coif_d', ek.k);
+        j.version = (await (await fetch(API)).json()).version; }
+    [c, k] = await poster({ base: 'perimee', etat: { v: { porte_entree: { val: '1' } } } });
     v('  → un autre appareil avait écrit (version périmée) : 409, l’état du serveur renvoyé, rien d’écrasé', c === 409 && k.conflit && k.etat.v.porte_entree.val === '98' && JSON.parse(fs.readFileSync(DATA, 'utf8')).v.porte_entree.val === '98', k);
     fs.writeFileSync(DATA, '');
 } catch (e) { v('A. stockage : sans exception', false, String(e && e.stack || e)); }
@@ -116,8 +123,8 @@ if (pw && fs.existsSync(chromium)) {
           && /depuis le serveur/.test(await p2.textContent('#exportInfo')), (brut || '').slice(0, 200));
         const ids = await p2.evaluate(() => window.APP.M.map(m => m.id));
         const CLES = 'id,piece,libelle,valeur,plan,ecart,remarque,maj';
-        v('  → format exact : projet « Appt 5 - Gueliz », version 1, unité cm, exporte_le ISO avec heure, resume {total, mesurees, a_verifier} ; rien d’autre',
-          !!ex && Object.keys(ex).join() === 'projet,version,unite,exporte_le,resume,mesures' && ex.projet === 'Appt 5 - Gueliz' && ex.version === 1 && ex.unite === 'cm'
+        v('  → format exact : projet « Appt 5 - Gueliz », version 2, unité cm, exporte_le ISO avec heure, resume {total, mesurees, a_verifier} ; rien d’autre',
+          !!ex && Object.keys(ex).join() === 'projet,version,unite,exporte_le,resume,mesures,meubles' && ex.projet === 'Appt 5 - Gueliz' && ex.version === 2 && ex.unite === 'cm'
           && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(ex.exporte_le) && !isNaN(Date.parse(ex.exporte_le)) && Object.keys(ex.resume).join() === 'total,mesurees,a_verifier'
           && ex.mesures.every(x => Object.keys(x).join() === CLES), ex && { racine: Object.keys(ex), resume: ex.resume, m0: ex.mesures[0] });
         v('  → les 55 dans l’ordre de la liste, identifiants internes tels quels (ch_mur_tv, ch_tete, sal_canape_libre, fen_haut…)',
@@ -143,8 +150,66 @@ if (pw && fs.existsSync(chromium)) {
         const presse = await p2.evaluate(() => navigator.clipboard.readText().catch(() => ''));
         v('  → « Copier » : le même JSON dans le presse-papiers, « ✓ copié »', presse === brut && /copié/.test(await p2.textContent('#exportInfo')), (await p2.textContent('#exportInfo')) + ' / ' + presse.length);
         v('  → l’écran du téléphone a suivi le serveur (Mur TV de la chambre : 361,5)', await p2.evaluate(() => (window.APP.get().v.ch_mur_tv || {}).val) === '361.5');
+        //  ── v1.5 : l'onglet « Meubles » (dimensions réglables, sur le serveur, export v2) ───────────────────────────────────────
+        p2.on('dialog', d => d.accept());
+        const IDS_MEUBLES = 'coif_L,coif_P,coif_H,coif_top,coif_d,mtv_L,mtv_P,mtv_H,mtv_bas,tv_dep,tv_L,tv_H,tv_bas,lit_L,lit_lg,lit_H,socle,mat_L,mat_lg,mat_H,tete_H,tete_ep,'
+            + 'chev_D,chev_H,chev_gap,m_marge,m_cote,m_gap,m_bas,barre,susp_bas,susp_mur,can_L,can_P,mer_P,mer_L,can_gap,table_D,table_encombrement';
+        const DEFAUTS = { coif_L: 70, coif_P: 35, coif_H: 18, coif_top: 75, coif_d: 10, mtv_L: 130, mtv_P: 30, mtv_H: 18, mtv_bas: 73, tv_dep: 11, tv_L: 97, tv_H: 56, tv_bas: 113,
+            lit_L: 172, lit_lg: 210, lit_H: 28, socle: 5, mat_L: 160, mat_lg: 200, mat_H: 22, tete_H: 125, tete_ep: 8, chev_D: 45, chev_H: 52, chev_gap: 3, m_marge: 10, m_cote: 33,
+            m_gap: 12, m_bas: 20, barre: 244, susp_bas: 200, susp_mur: 105, can_L: 256, can_P: 100, mer_P: 165, mer_L: 98, can_gap: 14, table_D: 90, table_encombrement: 140 };
+        const CLES_M = 'id,groupe,libelle,valeur,defaut,modifie';
+        v('E. v1.5 export v2 : version 2, « meubles » après « mesures » : les 39 entrées (ids exacts, dans l’ordre), valeurs = défauts, non modifiées',
+          !!ex && ex.version === 2 && Array.isArray(ex.meubles) && ex.meubles.map(m => m.id).join() === IDS_MEUBLES
+          && ex.meubles.every(m => Object.keys(m).join() === CLES_M && typeof m.valeur === 'number' && m.valeur === DEFAUTS[m.id] && m.defaut === DEFAUTS[m.id] && m.modifie === false)
+          && ex.meubles.find(m => m.id === 'coif_L').groupe === 'Coiffeuse' && ex.meubles.find(m => m.id === 'coif_L').libelle === 'Longueur', ex && ex.meubles && ex.meubles.slice(0, 2));
+        await p2.click('.tabs [data-t="meubles"]'); await p2.waitForTimeout(250);
+        const champs = await p2.$$eval('#meublesForm [data-mi]', l => l.map(i => i.dataset.mi + '=' + i.value));
+        v('  → onglet « 2. Meubles » (après « 1. Relevé ») : un champ par valeur, rangé par groupe, valeur par défaut', champs.length === 39 && champs.join().includes('mtv_L=130')
+          && champs.join().includes('barre=244') && (await p2.textContent('.tabs [role="tab"]:nth-child(2)')).trim() === '2. Meubles'
+          && (await p2.$$eval('#meublesForm .mg h3', l => l.map(h => h.textContent))).join('|') === 'Coiffeuse|Meuble TV|TV|Lit (sommier coffre)|Matelas|Tête de lit|Chevets|Moulures|Suspension|Canapé|Table', champs.slice(0, 6));
+        //  modifier mtv_L : la coiffeuse, collée à gauche du meuble TV, bouge d'autant
+        const avant = await p2.evaluate(() => { const c = window.APP.calc(); return { coif: c.coif, mtv: c.mtv, tv: c.tv, axe: c.axe }; });
+        await p2.fill('#mi_mtv_L', '110'); await p2.locator('#mi_mtv_L').dispatchEvent('input'); await p2.waitForTimeout(250);
+        const apres = await p2.evaluate(() => { const c = window.APP.calc(); return { coif: c.coif, mtv: c.mtv, tv: c.tv, pos: document.querySelector('[data-pos-coif]')?.textContent,
+            mod: document.querySelector('.mf[data-m="mtv_L"]').classList.contains('mod'), def: document.getElementById('md_mtv_L').textContent }; });
+        v('  → mtv_L 130 → 110 : la coiffeuse se déplace de 20 cm (collée au meuble TV), la TV reste centrée sur le lit, le meuble finit 11 cm après la TV',
+          Math.abs(apres.coif[0] - avant.coif[0] - 20) < 1e-9 && Math.abs(apres.coif[1] - avant.coif[1] - 20) < 1e-9 && apres.tv.join() === avant.tv.join()
+          && Math.abs((avant.tv[0] + avant.tv[1]) / 2 - avant.axe) < 1e-9 && Math.abs(apres.mtv[1] - apres.tv[1] - 11) < 1e-9 && apres.coif[1] === apres.mtv[0], { avant, apres });
+        v('  → valeur modifiée signalée : pastille, « par défaut 130 cm » en petit ; l’onglet affiche la nouvelle position', apres.mod && /par défaut 130 cm/.test(apres.def)
+          && apres.pos === String(Math.round(apres.coif[0] * 10) / 10).replace('.', ',') + ' → ' + String(Math.round(apres.coif[1] * 10) / 10).replace('.', ','), apres);
+        await p2.click('.tabs [data-t="fiche"]'); await p2.waitForTimeout(250);
+        const fiche = (await p2.textContent('#v-fiche')).replace(/\s+/g, ' ');
+        v('  → Fiche fabrication recalculée : meuble TV « L 110 », coiffeuse à sa nouvelle place', /L 110 × P 30 × H 18/.test(fiche) && fiche.includes('de ' + String(apres.coif[0]).replace('.', ',') + ' à '), fiche.slice(0, 300));
+        let kSrv = {};
+        for (let i = 0; i < 40; i++) { await p2.waitForTimeout(150); kSrv = (JSON.parse(fs.readFileSync(DATA, 'utf8') || '{}').k) || {}; if (kSrv.mtv_L === 110) break; }
+        await p1.reload(); await p1.waitForFunction(() => /serveur/.test(document.getElementById('sync').textContent), null, { timeout: 8000 }); await p1.waitForTimeout(300);
+        v('  → enregistré sur le serveur (k.mtv_L = 110, rien d’autre) ; l’autre navigateur la retrouve', kSrv.mtv_L === 110 && Object.keys(kSrv).join() === 'mtv_L'
+          && await p1.evaluate(() => window.APP.meuble('mtv_L')) === 110, kSrv);
+        //  trop près de la baie : l'ensemble est décalé, et une alerte le dit
+        await p2.click('.tabs [data-t="meubles"]'); await p2.waitForTimeout(150);
+        await p2.fill('#mi_coif_d', '40,5'); await p2.locator('#mi_coif_d').dispatchEvent('input'); await p2.waitForTimeout(300);
+        const dec = await p2.evaluate(() => { const c = window.APP.calc(); return { coif0: c.coif[0], decal: c.decal, tvMilieu: (c.tv[0] + c.tv[1]) / 2, axe: c.axe, alerte: /décalés de/.test(document.getElementById('mbPlacement').textContent) }; });
+        v('  → coif_d 40,5 : la coiffeuse arrivait trop près de la baie → tout l’ensemble glisse (coiffeuse à 40,5), alerte « décalés de … »',
+          dec.coif0 === 40.5 && dec.decal > 0 && Math.abs(dec.tvMilieu - dec.axe - dec.decal) < 1e-9 && dec.alerte, dec);
+        //  export : les valeurs modifiées
+        await p2.click('.tabs [data-t="releve"]'); await p2.click('#exportBtn');
+        await p2.waitForFunction(() => /depuis le serveur|injoignable/.test(document.getElementById('exportInfo').textContent) && /"version": 2/.test(document.getElementById('exportPre').textContent), null, { timeout: 8000 });
+        await p2.waitForTimeout(100);
+        const ex2 = JSON.parse(await p2.textContent('#exportPre'));
+        const mt = ex2.meubles.find(m => m.id === 'mtv_L'), cd = ex2.meubles.find(m => m.id === 'coif_d');
+        v('  → l’export (lu sur le serveur) : 55 mesures + 39 meubles ; mtv_L 110 (défaut 130, modifié), coif_d 40.5 (point décimal)', ex2.mesures.length === 55 && ex2.meubles.length === 39
+          && mt.valeur === 110 && mt.defaut === 130 && mt.modifie === true && cd.valeur === 40.5 && cd.modifie === true && ex2.meubles.filter(m => m.modifie).length === 2, { mt, cd });
+        //  ↺ par champ, puis « Tout remettre »
+        await p2.click('.tabs [data-t="meubles"]'); await p2.click('[data-mr="coif_d"]'); await p2.waitForTimeout(150);
+        const unRemis = await p2.evaluate(() => ({ cd: window.APP.meuble('coif_d'), mt: window.APP.meuble('mtv_L'), val: document.getElementById('mi_coif_d').value }));
+        await p2.click('#mbTout'); await p2.waitForTimeout(150);
+        const tous = await p2.evaluate(() => ({ k: Object.keys(window.APP.get().k).length, mt: document.getElementById('mi_mtv_L').value, mods: document.querySelectorAll('.mf.mod').length, btn: document.getElementById('mbTout').disabled }));
+        let kFin = { x: 1 };
+        for (let i = 0; i < 40; i++) { await p2.waitForTimeout(150); kFin = (JSON.parse(fs.readFileSync(DATA, 'utf8') || '{}').k) || {}; if (!Object.keys(kFin).length) break; }
+        v('  → ↺ remet coif_d à 10 (mtv_L reste 110) ; « Tout remettre » remet tout aux défauts, sur le serveur aussi', unRemis.cd === 10 && unRemis.mt === 110 && unRemis.val === '10'
+          && tous.k === 0 && tous.mt === '130' && tous.mods === 0 && tous.btn && Object.keys(kFin).length === 0, { unRemis, tous, kFin });
         v('  → couleurs sans light-dark() (téléphones anciens) ; barre Studio 💰 Budget ⇄ 📐 Atelier ; onglets role="tab"',
-          !/light-dark\(/.test(html) && /class="seg"/.test(html) && (await p2.$$('.tabs [role="tab"]')).length === 5);
+          !/light-dark\(/.test(html) && /class="seg"/.test(html) && (await p2.$$('.tabs [role="tab"]')).length === 6);
         v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
     } catch (e) { v('B. page : sans exception', false, String(e && e.stack || e)); }
     finally { await browser.close(); }
