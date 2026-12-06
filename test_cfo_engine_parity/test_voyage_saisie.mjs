@@ -493,9 +493,9 @@ try {
     });
     await section('Z', async () => {
         //  v37.183 — « ✈️ 0 / 333 pendant le voyage » ; v37.184 — « il y a des charges improratables » : une ligne à jour habituel (samedi)
-        //  reste ENTIÈRE hors du voyage et SAUTE si son samedi tombe pendant le voyage ; une ligne au prorata perd ses jours ; puis le ZOOM sur une semaine (◀ ▶, jours, ✈️), d'office au téléphone
+        //  reste DUE dès qu'on est là un jour de la semaine, ne SAUTE que pour une semaine entière en voyage ; une ligne au prorata perd ses jours ; puis le ZOOM sur une semaine (◀ ▶, jours, ✈️), d'office au téléphone
         const r = await page.evaluate(async (ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation;
-            cv.suspendreAbsence = true; const kh = cv.details.find(x => x.nom === 'kfta'); kh.jour = 5; cv.details.find(x => x.nom === 'sqata').jour = 'p';
+            cv.suspendreAbsence = true; const kh = cv.details.find(x => x.nom === 'kfta'); kh.jour = 5; kh.id = kh.id || 777; cv.details.find(x => x.nom === 'sqata').jour = 'p';
             st.setVoyage('voyageDebut', '2026-10-14'); st.setVoyage('voyageFin', '2026-10-17'); st.setVoyage('voyageDestination', 'Fès');
             st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
             const fc = st.friseCycle, l = fc.categories.find(c => c.key === 'alimentation').lignes.find(x => x.nom === 'kfta');
@@ -503,10 +503,10 @@ try {
             return { cle: l.cle, labels: fc.morceaux.map(m => m.label), cases: l.cellules.map(x => [x.prevu, x.voyage]), sqata: sq.cellules.map(x => x.prevu),
                      eco: Math.round(st.economieCategorieAbsence(cv)) }; }, ST);
         const iV = r.cases.findIndex(([, vj]) => vj > 0), hors = r.cases.filter(([p, vj], i) => i !== iV && p > 0).map(([p]) => p);
-        v('Z. kfta 150 / sem le samedi, voyage mer. 14 → sam. 17 oct. : 150 pile les autres samedis, 0 la semaine du voyage (son samedi saute)',
-          iV >= 0 && hors.length === 3 && hors.every(p => p === 150) && r.cases[iV][0] === 0, JSON.stringify(r));
-        v('  → sqata au prorata (150 / sem) : la semaine du voyage perd ses 4 jours (≈ 64), les semaines pleines gardent 150 ; le budget perd 150 pour kfta + les jours de sqata…',
-          Math.abs(r.sqata[iV] - 64) <= 1 && r.sqata.filter(p => p === 150).length >= 2 && r.eco > 150, JSON.stringify(r));
+        v('Z. kfta 150 / sem le samedi, voyage mer. 14 → sam. 17 oct. : là lun., mar. et dim. — DÛ, 150 toutes les semaines (même celle du voyage)',
+          iV >= 0 && hors.length === 3 && hors.every(p => p === 150) && r.cases[iV][0] === 150, JSON.stringify(r));
+        v('  → sqata au prorata (150 / sem) : la semaine du voyage perd ses 4 jours (≈ 64), les semaines pleines gardent 150 ; le budget perd les jours des lignes au prorata',
+          Math.abs(r.sqata[iV] - 64) <= 1 && r.sqata.filter(p => p === 150).length >= 2 && r.eco > 0, JSON.stringify(r));
         await page.click('[data-frise-morceau] >> nth=' + iV);
         await page.waitForSelector('[data-frise-zoom]', { state: 'visible', timeout: 5000 });
         const z = await page.evaluate((cle) => { const q = (s) => document.querySelector(s), t = (s) => (q(s)?.textContent || '').replace(/\s+/g, ' ').trim();
@@ -527,6 +527,23 @@ try {
             st.friseOuverte = false; await Vue.nextTick(); localStorage.setItem('fm_frise_vue', 'cycle'); st.friseOuverte = true; await Vue.nextTick(); await att(); const b = st.friseZoom;
             st.friseOuverte = false; st.isMobile = false; localStorage.removeItem('fm_frise_vue'); await Vue.nextTick(); return { a, b }; }, ST);
         v('  → au téléphone, la frise s’ouvre d’office sur la semaine en cours (12 → 18 oct.) ; « Tout le cycle » choisi la dernière fois : le cycle', tel.a === iV && tel.b === null, JSON.stringify(tel));
+        //  v37.185 — « prévu le dimanche, voyage le jeudi : c'est dû, pas économisé » — et la fenêtre ✏️ le dit
+        const jeu = await page.evaluate(async (ST) => { const st = eval(ST), att = () => new Promise(res => setTimeout(res, 50));
+            const lire = async () => { st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
+                const c = st.friseCycle.categories.find(x => x.key === 'alimentation'), l = c.lignes.find(x => x.nom === 'kfta');
+                st.ouvrirPrevuFrise(c, l); await Vue.nextTick(); await att(); const t = st.apercuPrevuFrise; st.prevuFrise = null;
+                const r = { cases: l.cellules.map(x => x.prevu), texte: t, eco: Math.round(st.economieCategorieAbsence(st.donneesAnnuelles[2026].chargesVariables.alimentation)) }; st.friseOuverte = false; await Vue.nextTick(); return r; };
+            const a = await lire();
+            st.setVoyage('voyageDebut', '2026-10-12'); st.setVoyage('voyageFin', '2026-10-18');
+            const c = await lire();
+            st.setVoyage('voyageDebut', '2026-10-15'); st.setVoyage('voyageFin', '2026-10-15');
+            const b = await lire(); return { a, b, c }; }, ST);
+        v('  → ✏️ kfta (voyage 14 → 17) : « vous êtes là au moins un jour chaque semaine — chaque fois reste due »',
+          /chaque fois reste due/.test(jeu.a.texte), JSON.stringify(jeu.a));
+        v('  → voyage lun. 12 → dim. 18 (la semaine ENTIÈRE) : kfta saute cette semaine (0), « 1 de ces samedis … saute — 450 DH attendus ce cycle »',
+          jeu.c.cases.filter(p => p === 150).length === 3 && jeu.c.cases[3] === 0 && /1 de ces samedis tombe dans une semaine entièrement en voyage et saute/.test(jeu.c.texte) && /450\s?DH attendus/.test(jeu.c.texte), JSON.stringify(jeu.c));
+        v('  → voyage le JEUDI 15 seulement : kfta (samedi) reste DÛ — 150 chaque semaine, rien n’est économisé',
+          jeu.b.cases.filter(p => p === 150).length === 4 && /chaque fois reste due/.test(jeu.b.texte), JSON.stringify(jeu.b));
         await page.evaluate((ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation; delete cv.suspendreAbsence; delete cv.details.find(x => x.nom === 'kfta').jour; delete cv.details.find(x => x.nom === 'sqata').jour; st.effacerVoyage(); st.calculationTick++; }, ST);
         v('  → aucune erreur JavaScript (Z)', erreurs.length === 0, erreurs[0] || '');
     });
