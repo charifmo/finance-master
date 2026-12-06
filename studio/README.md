@@ -22,6 +22,16 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 - **« Prochain à choisir »** : saute au prochain article sans choix ni achat (caché quand tout est choisi).
 - Les raccourcis clavier (← → et 1 2 3) sont écrits sous les boutons (ordinateur).
 
+## v1.2 — Atelier appt 5
+
+- **📐 Atelier appt 5** (`studio/atelier.html`, bouton en haut du Budget) : le relevé des mesures de l'appartement 5, une
+  mesure à la fois (valeur attendue du plan, écart orange au-delà de 3 cm, rouge au-delà de 10 cm), puis les onglets Plan,
+  Chambre, Salon et Fiche de fabrication qui se recalculent avec les mesures saisies.
+- Gardé sur le **serveur** (`studio/atelier_api.php` → `studio/atelier_data.json`, sinon `pending/`), le même sur le PC et
+  le téléphone ; copie sur l'appareil pour travailler hors ligne ; 409 si un autre appareil a écrit entre-temps (fusion
+  automatique) ; 30 copies dans `atelier_backups/` ; inclus dans la sauvegarde Telegram. Jamais commité.
+- « ‹ Budget du studio » ramène au budget ; « 🧩 Mes applis » ouvre le lanceur.
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce
@@ -35,3 +45,4 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 ## Tests
 
 `node test_cfo_engine_parity/test_studio.mjs` (stockage, normalisation, conflit, page, achats, économies, export, téléphone).
+`node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation entre deux navigateurs, onglets, téléphone).

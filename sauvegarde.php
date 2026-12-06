@@ -57,12 +57,20 @@ function sv_fichier_studio(): string {
     usort($c, fn($a, $b) => filemtime($b) <=> filemtime($a));
     return $c[0] ?? __DIR__ . '/studio/studio_data.json';
 }
+/** v37.187 — l'Atelier appt 5 du Studio (studio/atelier_api.php) : studio/ ou pending/ — le plus récent. */
+function sv_fichier_atelier(): string {
+    if ($e = getenv('ATELIER_DATA_FILE')) return $e;
+    $c = array_values(array_filter([__DIR__ . '/studio/atelier_data.json', __DIR__ . '/pending/atelier_data.json'], 'is_file'));
+    usort($c, fn($a, $b) => filemtime($b) <=> filemtime($a));
+    return $c[0] ?? __DIR__ . '/studio/atelier_data.json';
+}
 function sv_sources(): array {
-    $studio = sv_fichier_studio();
+    $studio = sv_fichier_studio(); $atelier = sv_fichier_atelier();
     return [
         'finance' => sv_lire('finance_state', getenv('FM_FINANCE_FICHIER') ?: __DIR__ . '/finance_data.json'),
         'sante'   => sv_lire('sante_state', sv_fichier_sante()),
         'studio'  => is_file($studio) && trim((string)file_get_contents($studio)) !== '' ? [(string)file_get_contents($studio), 'fichier'] : [null, 'absent'],
+        'atelier' => is_file($atelier) && trim((string)file_get_contents($atelier)) !== '' ? [(string)file_get_contents($atelier), 'fichier'] : [null, 'absent'],
     ];
 }
 /** Envoi Telegram (sendMessage / sendDocument). */
@@ -89,7 +97,7 @@ function sv_quotidienne(): array {
         $d = json_decode($t, true);
         if (!is_array($d)) return sv_ecrire_etat(['derniere' => ['ok' => false, 'quand' => date('c'), 'erreur' => "$nom : JSON illisible"]])['derniere'];
         $paquet[$nom] = $d;
-        $resume[] = $nom === 'finance' ? 'Finance (' . count((array)($d['comptes'] ?? [])) . ' comptes, ' . count((array)($d['donneesAnnuelles'] ?? [])) . ' années)' : ($nom === 'studio' ? 'Studio (' . count((array)($d['ch'] ?? [])) . ' choix, ' . count((array)($d['paye'] ?? [])) . ' achats)' : 'Santé (' . count((array)($d['bilans'] ?? [])) . ' bilans)');
+        $resume[] = $nom === 'finance' ? 'Finance (' . count((array)($d['comptes'] ?? [])) . ' comptes, ' . count((array)($d['donneesAnnuelles'] ?? [])) . ' années)' : ($nom === 'studio' ? 'Studio (' . count((array)($d['ch'] ?? [])) . ' choix, ' . count((array)($d['paye'] ?? [])) . ' achats)' : ($nom === 'atelier' ? 'Atelier (' . count((array)($d['v'] ?? [])) . ' mesures)' : 'Santé (' . count((array)($d['bilans'] ?? [])) . ' bilans)'));
     }
     if (count($paquet) <= 2) return sv_ecrire_etat(['derniere' => ['ok' => false, 'quand' => date('c'), 'erreur' => 'aucune donnée à sauvegarder']])['derniere'];
     @mkdir($c['dossier'], 0700, true);
@@ -111,7 +119,7 @@ function sv_quotidienne(): array {
 function sv_surveillance(?int $maintenant = null): array {
     $c = sv_conf(); $maintenant = $maintenant ?? time(); $pb = [];
     foreach (sv_sources() as $nom => [$t, $src]) {
-        if (($nom === 'sante' || $nom === 'studio') && $t === null) continue;   // appli pas encore utilisée
+        if (in_array($nom, ['sante', 'studio', 'atelier'], true) && $t === null) continue;   // appli pas encore utilisée
         if ($t === null || !is_array(json_decode($t, true))) $pb[$nom] = "les données de $nom ne se lisent plus ($src)";
     }
     $e = is_file(sv_etat_fichier()) ? (json_decode((string)file_get_contents(sv_etat_fichier()), true) ?: []) : [];
