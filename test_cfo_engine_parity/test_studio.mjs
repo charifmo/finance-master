@@ -119,10 +119,28 @@ else {
         await page.waitForFunction(() => /autre appareil/.test(document.getElementById('sync').textContent), null, { timeout: 8000 });
         v('  → un autre appareil a écrit entre-temps : la page le dit et recharge (plafond 99 000), rien n\'est écrasé', /autre appareil/.test(await txt(page, '#sync')) && (await page.inputValue('#capIn')) === '99000'
           && JSON.parse(fs.readFileSync(DATA, 'utf8')).plafond === 99000, await txt(page, '#sync'));
+        //  v1.3 — fusion : le choix fait ici pendant le conflit n'est plus perdu, il est renvoyé avec le plafond de l'autre appareil
+        await attendreEnregistre(page);
+        const fus = JSON.parse(fs.readFileSync(DATA, 'utf8'));
+        v('  → v1.3 : fusionné — le serveur garde le plafond de l\'autre appareil (99 000) ET le choix fait ici (bouilloire « bas »)', fus.plafond === 99000 && fus.ch['12'] && fus.ch['12'].k === 'lo', { plafond: fus.plafond, ch12: fus.ch['12'] });
+        const f3 = await page.evaluate(() => { const { fusion3, propre } = window.__studio;
+            const b = propre({ ch: { 1: { k: 'lo' }, 2: { k: 'hi' } }, perso: [{ id: 'p1', room: 'Salon', name: 'A', lo: 1, hi: 2 }] });
+            const l = propre({ ch: { 2: { k: 'mid' }, 3: { k: 'off' } }, perso: [], plafond: 70000 });
+            const r = propre({ ch: { 1: { k: 'lo' }, 2: { k: 'hi' }, 4: { k: 'hi' } }, perso: [{ id: 'p1', room: 'Salon', name: 'A', lo: 1, hi: 2 }, { id: 'p2', room: 'Salon', name: 'B', lo: 1, hi: 2 }] });
+            const o = fusion3(b, l, r); return { ch: o.ch, perso: o.perso.map(p => p.id), plafond: o.plafond }; });
+        v('  → fusion à trois : effacé ici reste effacé, modifié ici gagne, ajouté ailleurs gardé (choix, articles à soi, plafond)',
+          !f3.ch['1'] && f3.ch['2'].k === 'mid' && f3.ch['3'].k === 'off' && f3.ch['4'].k === 'hi' && f3.perso.join() === 'p2' && f3.plafond === 70000, f3);
         //  export
         const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csv')]);
         const csv = fs.readFileSync(await dl.path(), 'utf8');
         v('  → « Exporter (Excel) » : un CSV (séparateur ;) avec les articles, le payé et le total', /^﻿"Pièce";"Article"/.test(csv) && /"Canapé d'angle";"Moyen";"10000";"9500";"Kitea"/.test(csv) && /"Total"/.test(csv), csv.slice(0, 300));
+        //  v1.3 — corriger un achat sans l'annuler ; le filtre « Achetés » du récapitulatif
+        await page.click('.it[data-id="0"]'); await page.fill('#pyV', '9300');
+        const libelle = await txt(page, '#pyBtn'); await page.click('#pyBtn'); await page.waitForTimeout(200);
+        v('  → v1.3 : prix payé changé → « Corriger l\'achat » : 9 300 MAD noté, toujours acheté', /Corriger/.test(libelle) && /✓ Acheté 9 300 MAD chez Kitea/.test(await txt(page, '#payeOk')), libelle);
+        await page.click('#filt [data-f="achetes"]');
+        const nAch = (await page.$$('.it')).length; await page.click('#filt [data-f="tous"]');
+        v('  → filtre du récapitulatif « Achetés 1 » : une seule ligne ; « Tous » les remet', nAch === 1 && (await page.$$('.it')).length === 39, nAch);
         await ctx.close();
         //  téléphone
         const { ctx: ctx3, page: p3 } = await ouvrir({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
@@ -141,6 +159,8 @@ else {
         await p3.click('#todo');
         const apres = await p3.evaluate(() => { const s = window.__studio.st, id = document.querySelector('.it.cur').dataset.id; return { cur: s.cur, libre: !s.ch[id] && !s.paye[id] }; });
         v('  → « Prochain à choisir » saute à un article sans choix', apres.cur !== curAvant && apres.libre, JSON.stringify(apres));
+        const opts = await p3.evaluate(() => { const b = [...document.querySelectorAll('.opt')].map(e => e.getBoundingClientRect()); return { memeLigne: b.length === 3 && b[0].top === b[2].top, h: Math.round(b[0].height) }; });
+        v('  → v1.3 téléphone : bas / moyen / haut sur une seule ligne ; barre Studio (💰 Budget ⇄ 📐 Atelier)', opts.memeLigne && await p3.isVisible('.seg a[href="atelier.html"]'), opts);
         await ctx3.close();
         v('C. aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
     } catch (e) { v('B. page : sans exception', false, String(e && e.stack || e)); }

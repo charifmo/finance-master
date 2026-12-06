@@ -75,6 +75,32 @@ if (pw && fs.existsSync(chromium)) {
         for (const t of ['plan', 'chambre', 'salon', 'fiche']) { await p2.click(`.tabs [data-t="${t}"]`); await p2.waitForTimeout(150); }
         const vues = await p2.evaluate(() => ['plan', 'chambre', 'salon', 'fiche'].map(t => (document.getElementById('v-' + t)?.innerHTML || '').length));
         v('  → les onglets Plan, Chambre, Salon, Fiche se dessinent', vues.every(x => x > 200), vues);
+        //  ── v1.3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+        await p2.click('.tabs [data-t="releve"]'); await p2.waitForTimeout(150);
+        await p2.click('.it[data-i="1"]'); await p2.fill('#val', '201,5'); await p2.locator('#val').dispatchEvent('input');
+        const virg = await p2.evaluate(() => ({ val: window.APP.get().v[window.APP.M[1].id]?.val, delta: document.getElementById('delta').textContent }));
+        v('C. v1.3 : « 201,5 » (virgule du clavier français) lu 201.5 ; écart « +1,5 cm ✓ »', virg.val === '201.5' && /\+1,5 cm ✓/.test(virg.delta), virg);
+        await p2.click('#next'); await p2.click('#eqPlan'); await p2.waitForTimeout(450);
+        const eq = await p2.evaluate(() => ({ val: window.APP.get().v[window.APP.M[2].id]?.val, exp: window.APP.M[2].exp, pas: document.getElementById('stepTxt').textContent }));
+        v('  → « = plan » : la valeur du plan est notée et la mesure suivante s’ouvre', eq.val === String(eq.exp) && /Mesure 4 sur/.test(eq.pas), eq);
+        await p2.click('#filt [data-f="manque"]');
+        const nManque = (await p2.$$('.it')).length; await p2.click('#filt [data-f="tout"]');
+        v('  → filtre « À prendre » : seules les mesures manquantes ; « Toutes » les remet', nManque === 55 - 3 && (await p2.$$('.it')).length === 55, nManque);
+        //  une mesure EFFACÉE sur le téléphone ne revient plus depuis le PC (avant : le PC la renvoyait au serveur)
+        await p2.click('.it[data-i="0"]'); await p2.fill('#val', ''); await p2.locator('#val').dispatchEvent('input'); await p2.fill('#note', '');
+        for (let i = 0; i < 40; i++) { await p2.waitForTimeout(150); const e = JSON.parse(fs.readFileSync(DATA, 'utf8') || '{}'); if (e.v && !e.v[premier]) break; }
+        await p1.reload(); await p1.waitForFunction(() => /serveur/.test(document.getElementById('sync').textContent), null, { timeout: 8000 }); await p1.waitForTimeout(1200);
+        const efface = { pc: await p1.evaluate((id) => window.APP.get().v[id] || null, premier), serveur: (JSON.parse(fs.readFileSync(DATA, 'utf8')).v || {})[premier] || null };
+        v('  → une mesure effacée sur le téléphone : effacée aussi sur le PC et sur le serveur (plus de résurrection)', !efface.pc && !efface.serveur, efface);
+        //  deux appareils tapent en même temps deux mesures différentes : les deux sont gardées (409 → fusion → renvoi)
+        await p1.click('.it[data-i="5"]'); await p1.fill('#val', '91'); await p1.locator('#val').dispatchEvent('input');
+        await p2.click('.it[data-i="6"]'); await p2.fill('#val', '61'); await p2.locator('#val').dispatchEvent('input');
+        const [i5, i6] = await p1.evaluate(() => [window.APP.M[5].id, window.APP.M[6].id]);
+        let fin = {};
+        for (let i = 0; i < 60; i++) { await p1.waitForTimeout(150); fin = (JSON.parse(fs.readFileSync(DATA, 'utf8') || '{}').v) || {}; if (fin[i5] && fin[i6]) break; }
+        v('  → deux appareils en même temps, deux mesures : les deux arrivent sur le serveur (fusion, rien d’écrasé)', fin[i5]?.val === '91' && fin[i6]?.val === '61', fin);
+        v('  → couleurs sans light-dark() (téléphones anciens) ; barre Studio 💰 Budget ⇄ 📐 Atelier ; onglets role="tab"',
+          !/light-dark\(/.test(html) && /class="seg"/.test(html) && (await p2.$$('.tabs [role="tab"]')).length === 5);
         v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
     } catch (e) { v('B. page : sans exception', false, String(e && e.stack || e)); }
     finally { await browser.close(); }

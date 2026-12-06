@@ -32,10 +32,33 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
   automatique) ; 30 copies dans `atelier_backups/` ; inclus dans la sauvegarde Telegram. Jamais commité.
 - « ‹ Budget du studio » ramène au budget ; « 🧩 Mes applis » ouvre le lanceur.
 
+## v1.3 — Look & feel et audit des bugs
+
+- **Une barre Studio commune** en haut des deux pages : « 💰 Budget ⇄ 📐 Atelier » (un interrupteur) et « 🧩 Mes applis ».
+- **Budget** : récapitulatif filtrable (Tous / À choisir / Choisis / Achetés, avec les nombres) ; « Chercher les offres »
+  replié sur téléphone (ouvert s'il y a une offre notée) ; bas / moyen / haut sur une seule ligne au téléphone ; un achat
+  se **corrige** (prix, magasin) sans l'annuler, et l'annulation demande confirmation.
+- **Atelier** : saisie avec la **virgule** des claviers français (avant : refusée sans rien dire) ; bouton « = plan » (la
+  mesure tombe juste → valeur du plan notée, mesure suivante) ; liste filtrable (Toutes / À prendre / Écarts) avec les
+  remarques ; « Oui / Non » se désélectionne ; Entrée dans la remarque passe à la suivante ; décimales affichées « 201,5 ».
+- **Bugs corrigés**
+  - Conflit entre deux appareils : la page **fusionne** (ce que cet appareil a changé depuis le dernier échange, effacements
+    compris, plus ce que l'autre a écrit) au lieu de jeter ses changements (Budget) ou de faire revenir une mesure effacée
+    (Atelier).
+  - Atelier : après 3 conflits de suite, il affichait « Enregistré sur le serveur » à tort ; serveur injoignable au
+    chargement → plus jamais de nouvel essai ; dernière frappe perdue en fermant l'onglet (envoi « keepalive » maintenant).
+  - Atelier : couleurs écrites avec une fonction CSS récente (page sans couleurs sur les téléphones de plus de 2 ans) ;
+    position de mesure abîmée dans la copie locale → page cassée ; valeur affichée sans échappement.
+  - Budget : la page s'affichait vide (0 MAD) jusqu'à la réponse du serveur, et un clic pendant ce temps était écrasé →
+    la copie de l'appareil s'affiche tout de suite ; deux clics rapides sur un choix sautaient deux articles ; un fichier
+    restauré avec un article abîmé donnait « NaN » ; Ctrl+1 changeait un choix.
+  - Copier (relevé, fiche) marche aussi sans le presse-papiers moderne ; le message ne parle plus de « la conversation ».
+  - Onglets accessibles (role="tab"), contours de focus visibles au clavier.
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce
-  qu'un autre vient d'écrire (409 → la page recharge et le dit).
+  qu'un autre vient d'écrire (409 → la page fusionne ses changements avec ceux de l'autre appareil, renvoie et le dit).
 - Fichier : `studio/studio_data.json`, sinon `pending/studio_data.json` (si PHP ne peut pas écrire dans `studio/`) ;
   30 copies dans `studio_backups/`. **Jamais commité** (`.gitignore`). Inclus dans la sauvegarde quotidienne Telegram
   (`sauvegarde.php`).
@@ -45,4 +68,4 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 ## Tests
 
 `node test_cfo_engine_parity/test_studio.mjs` (stockage, normalisation, conflit, page, achats, économies, export, téléphone).
-`node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation entre deux navigateurs, onglets, téléphone).
+`node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation et fusion entre deux navigateurs, effacement, virgule, « = plan », filtre, onglets, téléphone).
