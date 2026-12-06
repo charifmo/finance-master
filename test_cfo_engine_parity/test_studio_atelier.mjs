@@ -3,6 +3,8 @@
  *   A. le stockage : vide au départ, mesures normalisées, 409 si un autre appareil a écrit entre-temps
  *   B. la page : une mesure tapée part sur le SERVEUR (un autre navigateur la retrouve) ; lien depuis le Budget du studio et retour ;
  *      plus aucun appel au stockage claude.ai ; téléphone sans défilement horizontal ; aucune erreur JS
+ *   C. v1.3 : virgule, « = plan », filtre, effacement, deux appareils en même temps
+ *   D. v1.4 : « Exporter le relevé » — JSON valide, 55 entrées dans l'ordre, format exact, lu depuis le serveur, téléchargement
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,10 +34,11 @@ const poster = async (corps) => { const r = await fetch(API, { method: 'POST', h
 try {
     let r = await fetch(API), j = await r.json();
     v('A. au départ : 200, état vide, une version', r.status === 200 && j.ok && Object.keys(j.etat).length === 0 && typeof j.version === 'string', j);
-    let [c, k] = await poster({ base: j.version, etat: { cur: 4, v: { porte_entree: { val: '98', note: 'x'.repeat(300) }, '../x': { val: '1' }, Majuscule: { val: '2' }, vide: { val: '', note: '' }, cuis_haut: { val: '9'.repeat(40) } }, intrus: 1 } });
+    let [c, k] = await poster({ base: j.version, etat: { cur: 4, v: { porte_entree: { val: '98', note: 'x'.repeat(300), maj: '2026-12-06T10:00:00.000Z' }, '../x': { val: '1' }, Majuscule: { val: '2' }, vide: { val: '', note: '' }, cuis_haut: { val: '9'.repeat(40), maj: 'n’importe quoi' } }, intrus: 1 } });
     const e1 = JSON.parse(fs.readFileSync(DATA, 'utf8'));
     v('  → écriture : identifiants douteux et mesures vides écartés ; remarque bornée à 200, valeur à 24 caractères ; rien d’autre gardé',
       c === 200 && e1.v.porte_entree.val === '98' && e1.v.porte_entree.note.length === 200 && !e1.v['../x'] && !e1.v.Majuscule && !e1.v.vide && e1.v.cuis_haut.val.length === 24 && e1.cur === 4 && !('intrus' in e1), e1);
+    v('  → la date de saisie (maj) gardée si c’est une date ISO, écartée sinon', e1.v.porte_entree.maj === '2026-12-06T10:00:00.000Z' && !('maj' in e1.v.cuis_haut), e1.v);
     [c, k] = await poster({ base: j.version, etat: { v: { porte_entree: { val: '1' } } } });
     v('  → un autre appareil avait écrit (version périmée) : 409, l’état du serveur renvoyé, rien d’écrasé', c === 409 && k.conflit && k.etat.v.porte_entree.val === '98' && JSON.parse(fs.readFileSync(DATA, 'utf8')).v.porte_entree.val === '98', k);
     fs.writeFileSync(DATA, '');
@@ -99,6 +102,47 @@ if (pw && fs.existsSync(chromium)) {
         let fin = {};
         for (let i = 0; i < 60; i++) { await p1.waitForTimeout(150); fin = (JSON.parse(fs.readFileSync(DATA, 'utf8') || '{}').v) || {}; if (fin[i5] && fin[i6]) break; }
         v('  → deux appareils en même temps, deux mesures : les deux arrivent sur le serveur (fusion, rien d’écrasé)', fin[i5]?.val === '91' && fin[i6]?.val === '61', fin);
+        //  ── v1.4 : « Exporter le relevé » (JSON, depuis le serveur) ──────────────────────────────────────────────────────────
+        //  un autre appareil écrit sur le serveur une mesure que ce téléphone n'a jamais vue : l'export doit la contenir
+        const srvAv = await (await fetch(API)).json();
+        const etatSrv = JSON.parse(JSON.stringify(srvAv.etat)); etatSrv.v = etatSrv.v || {};
+        etatSrv.v.ch_mur_tv = { val: '361.5', note: 'laser', maj: '2026-12-06T09:30:00.000Z' };
+        const [cSrv] = await poster({ base: srvAv.version, etat: etatSrv });
+        await p2.click('#exportBtn');
+        await p2.waitForFunction(() => /depuis le serveur|injoignable/.test(document.getElementById('exportInfo').textContent), null, { timeout: 8000 });
+        const brut = await p2.textContent('#exportPre');
+        let ex = null; try { ex = JSON.parse(brut); } catch { }
+        v('D. v1.4 « Exporter le relevé » : un JSON valide, 55 entrées, lu depuis le serveur', cSrv === 200 && !!ex && Array.isArray(ex.mesures) && ex.mesures.length === 55
+          && /depuis le serveur/.test(await p2.textContent('#exportInfo')), (brut || '').slice(0, 200));
+        const ids = await p2.evaluate(() => window.APP.M.map(m => m.id));
+        const CLES = 'id,piece,libelle,valeur,plan,ecart,remarque,maj';
+        v('  → format exact : projet « Appt 5 - Gueliz », version 1, unité cm, exporte_le ISO avec heure, resume {total, mesurees, a_verifier} ; rien d’autre',
+          !!ex && Object.keys(ex).join() === 'projet,version,unite,exporte_le,resume,mesures' && ex.projet === 'Appt 5 - Gueliz' && ex.version === 1 && ex.unite === 'cm'
+          && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(ex.exporte_le) && !isNaN(Date.parse(ex.exporte_le)) && Object.keys(ex.resume).join() === 'total,mesurees,a_verifier'
+          && ex.mesures.every(x => Object.keys(x).join() === CLES), ex && { racine: Object.keys(ex), resume: ex.resume, m0: ex.mesures[0] });
+        v('  → les 55 dans l’ordre de la liste, identifiants internes tels quels (ch_mur_tv, ch_tete, sal_canape_libre, fen_haut…)',
+          !!ex && ex.mesures.map(x => x.id).join() === ids.join() && ['ch_mur_tv', 'ch_tete', 'sal_canape_libre', 'fen_haut'].every(i => ids.includes(i)));
+        const murTv = ex && ex.mesures.find(x => x.id === 'ch_mur_tv'), gaine = ex && ex.mesures.find(x => x.id === 'deg_gaine'), fenH = ex && ex.mesures.find(x => x.id === 'fen_haut');
+        v('  → la mesure écrite par l’autre appareil : valeur 361.5 (nombre), plan 360, écart 1.5, remarque, date de saisie',
+          !!murTv && murTv.valeur === 361.5 && murTv.plan === 360 && murTv.ecart === 1.5 && murTv.remarque === 'laser' && murTv.maj === '2026-12-06T09:30:00.000Z' && murTv.piece === 'Chambre' && murTv.libelle === 'Mur TV de la chambre', murTv);
+        const typesOk = !!ex && ex.mesures.every(x => (x.valeur === null || typeof x.valeur === 'number' || x.valeur === 'oui' || x.valeur === 'non')
+          && (x.plan === null || typeof x.plan === 'number') && (x.ecart === null || typeof x.ecart === 'number') && typeof x.remarque === 'string' && (x.maj === null || !isNaN(Date.parse(x.maj))));
+        v('  → nombres au point décimal, sans unité ni virgule ; vide = null ; oui/non = null tant que pas répondu ; plan null si pas de plan',
+          typesOk && !/"(valeur|plan|ecart)": "/.test(brut.replace(/"valeur": "(oui|non)"/g, '')) && gaine && gaine.valeur === null && gaine.plan === null && gaine.ecart === null && fenH && fenH.plan === null);
+        const att = await p2.evaluate((v) => { const a = window.APP.alertesPour(v); return a.filter(x => x.lvl === 'b' || x.lvl === 'w').length; }, (JSON.parse(fs.readFileSync(DATA, 'utf8')).v));
+        const nMes = ex ? ex.mesures.filter(x => x.valeur !== null).length : -1;
+        const tapee = ex && ex.mesures.find(x => x.id === i6);
+        v('  → résumé : total 55, mesurées = celles avec une valeur, à vérifier = les alertes affichées ; une mesure tapée ici porte sa date de saisie',
+          !!ex && ex.resume.total === 55 && ex.resume.mesurees === nMes && nMes >= 4 && ex.resume.a_verifier === att && !!tapee && tapee.valeur === 61 && !isNaN(Date.parse(tapee.maj)), { resume: ex && ex.resume, nMes, att, tapee });
+        const [dl] = await Promise.all([p2.waitForEvent('download'), p2.click('#exportTelecharger')]);
+        const fichier = fs.readFileSync(await dl.path(), 'utf8'); let exF = null; try { exF = JSON.parse(fichier); } catch { }
+        v('  → « Télécharger » : releve-appt5-AAAAMMJJ-HHMM.json, le même JSON (55 entrées) ; « Copier » répond', /^releve-appt5-\d{8}-\d{4}\.json$/.test(dl.suggestedFilename())
+          && !!exF && exF.mesures.length === 55 && fichier === brut && await p2.isVisible('#exportCopier'), dl.suggestedFilename());
+        await ctx2.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: U.replace(/\/$/, '') });
+        await p2.click('#exportCopier'); await p2.waitForTimeout(200);
+        const presse = await p2.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+        v('  → « Copier » : le même JSON dans le presse-papiers, « ✓ copié »', presse === brut && /copié/.test(await p2.textContent('#exportInfo')), (await p2.textContent('#exportInfo')) + ' / ' + presse.length);
+        v('  → l’écran du téléphone a suivi le serveur (Mur TV de la chambre : 361,5)', await p2.evaluate(() => (window.APP.get().v.ch_mur_tv || {}).val) === '361.5');
         v('  → couleurs sans light-dark() (téléphones anciens) ; barre Studio 💰 Budget ⇄ 📐 Atelier ; onglets role="tab"',
           !/light-dark\(/.test(html) && /class="seg"/.test(html) && (await p2.$$('.tabs [role="tab"]')).length === 5);
         v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');

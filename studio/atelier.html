@@ -89,6 +89,13 @@ main{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);padding-block:18p
 .filt b{font-weight:600}
 .vide{color:var(--mute);font-size:14px;padding:14px 8px}
 .it .no{display:block;font-size:12px;color:var(--mute)}
+.lhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}.lhead h2{margin:0}
+.exbtn{min-height:40px;padding:8px 14px;font-size:14px}
+.exbox{background:var(--sand);border-radius:12px;padding:10px 12px;margin:4px 0 10px}
+.exact{display:flex;gap:8px;align-items:center}.exact .btn{min-height:40px;padding:8px 16px;font-size:14px}
+.exx{margin-left:auto;font:600 16px Inter;color:var(--mute);background:none;border:0;cursor:pointer;padding:6px 8px}
+.exinfo{font-size:13px;color:var(--mute);margin:8px 0 6px;min-height:1.2em}.exinfo.ok{color:var(--ok)}.exinfo.bad{color:var(--bad)}
+.expre{margin:0;max-height:220px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
 .btn:focus-visible,.tabs button:focus-visible,.filt button:focus-visible,.eqp:focus-visible,.yn button:focus-visible,.seg a:focus-visible,.applis:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 
 .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-top:8px}
@@ -166,7 +173,8 @@ main{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);padding-block:18p
 </div>
 <div class="msg" id="msg"></div>
 </section>
-<aside class="list"><h2>Toutes les mesures</h2><div class="filt" id="filt" role="group" aria-label="Filtrer les mesures"></div><div id="list"></div></aside>
+<aside class="list"><div class="lhead"><h2>Toutes les mesures</h2><button type="button" class="btn ghost exbtn" id="exportBtn" title="Le relevé enregistré sur le serveur, en JSON (55 mesures)">⬇️ Exporter le relevé</button></div>
+<div class="exbox" id="exportBox" hidden><div class="exact"><button type="button" class="btn pri" id="exportCopier">Copier</button><button type="button" class="btn ghost" id="exportTelecharger">Télécharger</button><button type="button" class="exx" id="exportFermer" aria-label="Fermer l'export">✕</button></div><p class="exinfo" id="exportInfo" aria-live="polite"></p><pre class="expre" id="exportPre" tabindex="0" aria-label="Aperçu du JSON exporté"></pre></div><div class="filt" id="filt" role="group" aria-label="Filtrer les mesures"></div><div id="list"></div></aside>
 </main></div><div class="view" id="v-plan" hidden></div><div class="view" id="v-chambre" hidden></div><div class="view" id="v-salon" hidden></div><div class="view" id="v-fiche" hidden></div>
 
 <script>
@@ -300,7 +308,7 @@ const setSync=(c,t)=>{const s=$('sync');s.className='sync '+c;s.textContent=t};
 const rafraichir=()=>{renderBar();renderCard(false);renderList();window.onVals&&window.onVals()};
 const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify({cur:st.cur,v:st.v,base,ver,sale}))}catch(e){}};
 const pareil=(a,b)=>String(a?a.val??'':'')===String(b?b.val??'':'')&&String(a&&a.note||'')===String(b&&b.note||'');
-const copie=r=>{const o={};for(const k in r||{}){const x=r[k];if(x&&typeof x==='object'){o[k]={val:String(x.val??'')};if(x.note)o[k].note=String(x.note)}}return o};
+const copie=r=>{const o={};for(const k in r||{}){const x=r[k];if(x&&typeof x==='object'){o[k]={val:String(x.val??'')};if(x.note)o[k].note=String(x.note);if(x.maj)o[k].maj=String(x.maj)}}return o};
 //  fusion à trois : le serveur (r), plus ce que cet appareil a changé (l) depuis la base commune (b)
 const fusion3=(b,l,r)=>{const o=copie(r);b=b||{};for(const k of new Set([...Object.keys(b),...Object.keys(l)]))if(!pareil(b[k],l[k])){if(l[k])o[k]=l[k];else delete o[k]}return o};
 async function flush(garder){
@@ -356,7 +364,7 @@ function renderList(){if(!FILTRES[filtre])filtre='tout';
     const x=val(m),d=dev(m),c=cls(d);
     h+=`<div class="it ${done(m)?'done':''} ${c==='warn'?'w':c==='bad'?'b':''} ${i===st.cur?'cur':''}" data-i="${i}"><span class="dot"></span><span class="n">${esc(m.label)}${x&&x.note?`<span class="no">${esc(x.note)}</span>`:''}</span><span class="v ${done(m)?'':'e'}">${done(m)?esc(m.yn?x.val:fv(x.val))+(m.yn?'':' cm'):(m.exp!=null?'plan '+m.exp:'—')}</span></div>`});
   $('list').innerHTML=h||`<p class="vide">${filtre==='manque'?'Toutes les mesures sont prises 🎉':'Aucun écart de plus de 3 cm.'}</p>`}
-function setField(k,v){const id=M[st.cur].id;st.v[id]=Object.assign({},st.v[id],{[k]:v});if(!st.v[id].note)delete st.v[id].note;if((st.v[id].val??'')===''&&!st.v[id].note)delete st.v[id];save()}
+function setField(k,v){const id=M[st.cur].id;st.v[id]=Object.assign({},st.v[id],{[k]:v,maj:new Date().toISOString()});if(!st.v[id].note)delete st.v[id].note;if((st.v[id].val??'')===''&&!st.v[id].note)delete st.v[id];save()}
 function onVal(e){const t=e.target.value.replace(/[^0-9.,]/g,'');if(t!==e.target.value)e.target.value=t;
   setField('val',t.replace(',','.'));const m=M[st.cur],d=dev(m),el=$('delta');el.className='delta '+cls(d);el.textContent=fd(d);renderBar();renderList()}
 $('inputArea').addEventListener('click',e=>{
@@ -377,6 +385,44 @@ window.copierTexte=async t=>{try{await navigator.clipboard.writeText(t);return t
 $('copy').onclick=async()=>{let t='Relevé Appt 5\n',last='';M.forEach(m=>{if(m.zone!==last){t+='\n'+m.zone+'\n';last=m.zone}const x=val(m);const d=dev(m);t+='- '+m.label+' : '+(done(m)?(m.yn?x.val:fv(x.val)+' cm'):'—')+(m.exp!=null?' (plan '+m.exp+(d!=null?', écart '+(d>0?'+':'')+fv(d):'')+')':'')+(x&&x.note?' — '+x.note:'')+'\n'});
   dire(await copierTexte(t)?'Relevé copié : colle-le où tu veux (WhatsApp, notes, e-mail).':'Copie impossible ici : utilise la liste ci-contre.')};
 renderBar();renderCard(false);renderList();
+//  ── EXPORT DU RELEVÉ (JSON) ─────────────────────────────────────────────────────────────────────────────────────────────────────
+//  Fait à partir de l'état ENREGISTRÉ SUR LE SERVEUR : ce qui attend d'être envoyé part d'abord, puis on relit le serveur.
+//  Format figé (ne pas changer) : projet, version, unite, exporte_le, resume {total, mesurees, a_verifier}, mesures[55] dans l'ordre
+//  de la liste, avec les identifiants internes tels quels ; nombres au point décimal, sans unité ; rien d'autre.
+const nombreOuNull=x=>{if(x==null)return null;const t=String(x).trim().replace(',','.');if(t===''||isNaN(Number(t)))return null;return Number(t)};
+function construireExport(v){
+  const mesures=M.map(m=>{const x=v[m.id]||{};
+    const valeur=m.yn?(x.val==='oui'||x.val==='non'?x.val:null):nombreOuNull(x.val);
+    const plan=m.exp==null?null:m.exp;
+    const ecart=typeof valeur==='number'&&plan!=null?Math.round((valeur-plan)*10)/10:null;
+    return{id:m.id,piece:m.zone,libelle:m.label,valeur,plan,ecart,remarque:String(x.note||''),maj:typeof x.maj==='string'&&x.maj?x.maj:null}});
+  const al=window.APP.alertesPour?window.APP.alertesPour(v):[];
+  return{projet:'Appt 5 - Gueliz',version:1,unite:'cm',exporte_le:new Date().toISOString(),
+    resume:{total:mesures.length,mesurees:mesures.filter(x=>x.valeur!==null).length,a_verifier:al.filter(a=>a.lvl==='b'||a.lvl==='w').length},mesures}}
+const nomExport=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return'releve-appt5-'+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+'.json'};
+let exportTexte='',exportNom='';
+async function exporter(){
+  const b=$('exportBtn'),info=$('exportInfo');b.disabled=true;info.className='exinfo';info.textContent='⏳ lecture du serveur…';
+  let v=null,source='serveur';
+  try{
+    if(sale&&enLigne){clearTimeout(timer);await flush()}                                    // d'abord ce qui n'est pas encore parti
+    for(let i=0;i<60&&(writing||pending);i++)await new Promise(r=>setTimeout(r,100));       // un envoi déjà en cours : on attend qu'il finisse
+    const r=await fetch(API,{cache:'no-store'});const j=await r.json();if(!r.ok||!j.ok)throw 0;
+    v=copie((j.etat||{}).v);
+    if(!sale){st.v=JSON.parse(JSON.stringify(v));ver=j.version;base=copie(v);enLigne=true;saveLocal();rafraichir()}   // l'écran suit le serveur
+  }catch(e){v=st.v;source='appareil'}
+  const o=construireExport(v);exportTexte=JSON.stringify(o,null,2);exportNom=nomExport();
+  $('exportPre').textContent=exportTexte;$('exportBox').hidden=false;b.disabled=false;
+  info.className='exinfo'+(source==='serveur'?' ok':' bad');
+  info.textContent=source==='serveur'?`✓ depuis le serveur · ${o.resume.mesurees} / ${o.resume.total} mesurées · ${o.resume.a_verifier} à vérifier`
+    :'⚠ serveur injoignable : export depuis la copie de cet appareil';
+}
+$('exportBtn').onclick=exporter;
+$('exportCopier').onclick=async()=>{$('exportInfo').textContent=await copierTexte(exportTexte)?'✓ copié dans le presse-papiers':'Copie impossible ici : utilise « Télécharger ».'};
+$('exportTelecharger').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exportTexte],{type:'application/json'}));a.download=exportNom;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);$('exportInfo').textContent='✓ '+exportNom};
+$('exportFermer').onclick=()=>{$('exportBox').hidden=true};
+window.APP.exporter=exporter;window.APP.construireExport=construireExport;
 //  au chargement : le serveur ; ce qui a été changé ici hors ligne est fusionné ; serveur injoignable → nouvel essai toutes les 20 s
 async function charger(){try{const r=await fetch(API,{cache:'no-store'});const j=await r.json();if(!r.ok||!j.ok)throw 0;
     const rv=copie((j.etat||{}).v);enLigne=true;
@@ -392,8 +438,9 @@ charger();
 /* ===== valeurs : relevé si saisi, sinon valeur du plan ===== */
 const FALLBACK={fen_allege:0,fen_haut:215,ch_baie_haut:215};
 const A=window.APP;
-const isM=id=>{const x=A.get().v[id];return !!(x&&x.val!==''&&x.val!=null&&!isNaN(+x.val))};
-const V=new Proxy({},{get:(t,id)=>{const x=A.get().v[id];if(x&&x.val!==''&&x.val!=null&&!isNaN(+x.val))return +x.val;const m=A.M.find(m=>m.id===id);if(m&&m.exp!=null)return m.exp;return FALLBACK[id]??0}});
+let SRC=null;const lesV=()=>SRC||A.get().v;      // SRC : un état donné (export depuis le serveur), sinon l'écran
+const isM=id=>{const x=lesV()[id];return !!(x&&x.val!==''&&x.val!=null&&!isNaN(+x.val))};
+const V=new Proxy({},{get:(t,id)=>{const x=lesV()[id];if(x&&x.val!==''&&x.val!=null&&!isNaN(+x.val))return +x.val;const m=A.M.find(m=>m.id===id);if(m&&m.exp!=null)return m.exp;return FALLBACK[id]??0}});
 const fm=v=>(Math.round(v*10)/10).toString().replace('.',',');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -739,6 +786,7 @@ function render(){
    $('cpF').onclick=async()=>{$('cpMsg').textContent=await window.copierTexte(specText(sp,c))?'Fiche copiée : colle-la dans WhatsApp.':'Copie impossible ici.'}}
 }
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;tab=b.dataset.t;try{localStorage.setItem('appt5-tab',tab)}catch(e){}render();window.scrollTo({top:0})});
+A.alertesPour=v=>{SRC=v||{};try{return alerts(calc())}finally{SRC=null}};
 let rt=null;window.onVals=()=>{clearTimeout(rt);rt=setTimeout(render,150)};
 render();
 }
