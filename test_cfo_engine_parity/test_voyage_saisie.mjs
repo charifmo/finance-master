@@ -492,25 +492,29 @@ try {
         v('  → aucune erreur JavaScript (V)', erreurs.length === 0, erreurs[0] || '');
     });
     await section('Z', async () => {
-        //  v37.183 — « ✈️ 0 / 333 pendant le voyage » : une ligne avec un jour habituel (samedi) garde son montant ENTIER hors du voyage,
-        //  la semaine du voyage perd ses jours d'absence ; puis le ZOOM sur une semaine (◀ ▶, jours, ✈️), d'office au téléphone
+        //  v37.183 — « ✈️ 0 / 333 pendant le voyage » ; v37.184 — « il y a des charges improratables » : une ligne à jour habituel (samedi)
+        //  reste ENTIÈRE hors du voyage et SAUTE si son samedi tombe pendant le voyage ; une ligne au prorata perd ses jours ; puis le ZOOM sur une semaine (◀ ▶, jours, ✈️), d'office au téléphone
         const r = await page.evaluate(async (ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation;
-            cv.suspendreAbsence = true; const kh = cv.details.find(x => x.nom === 'kfta'); kh.jour = 5;
-            st.setVoyage('voyageDebut', '2026-10-14'); st.setVoyage('voyageFin', '2026-10-16'); st.setVoyage('voyageDestination', 'Fès');
+            cv.suspendreAbsence = true; const kh = cv.details.find(x => x.nom === 'kfta'); kh.jour = 5; cv.details.find(x => x.nom === 'sqata').jour = 'p';
+            st.setVoyage('voyageDebut', '2026-10-14'); st.setVoyage('voyageFin', '2026-10-17'); st.setVoyage('voyageDestination', 'Fès');
             st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
             const fc = st.friseCycle, l = fc.categories.find(c => c.key === 'alimentation').lignes.find(x => x.nom === 'kfta');
-            return { cle: l.cle, labels: fc.morceaux.map(m => m.label), cases: l.cellules.map(x => [x.prevu, x.voyage]) }; }, ST);
+            const sq = fc.categories.find(c => c.key === 'alimentation').lignes.find(x => x.nom === 'sqata');
+            return { cle: l.cle, labels: fc.morceaux.map(m => m.label), cases: l.cellules.map(x => [x.prevu, x.voyage]), sqata: sq.cellules.map(x => x.prevu),
+                     eco: Math.round(st.economieCategorieAbsence(cv)) }; }, ST);
         const iV = r.cases.findIndex(([, vj]) => vj > 0), hors = r.cases.filter(([p, vj], i) => i !== iV && p > 0).map(([p]) => p);
-        v('Z. kfta 150 / sem le samedi, voyage 14 → 16 oct. : 150 pile les semaines sans voyage, moins la semaine du voyage (plus étalé sur tout le cycle)',
-          iV >= 0 && hors.length === 3 && hors.every(p => p === 150) && r.cases[iV][0] > 0 && r.cases[iV][0] < 150, JSON.stringify(r));
+        v('Z. kfta 150 / sem le samedi, voyage mer. 14 → sam. 17 oct. : 150 pile les autres samedis, 0 la semaine du voyage (son samedi saute)',
+          iV >= 0 && hors.length === 3 && hors.every(p => p === 150) && r.cases[iV][0] === 0, JSON.stringify(r));
+        v('  → sqata au prorata (150 / sem) : la semaine du voyage perd ses 4 jours (≈ 64), les semaines pleines gardent 150 ; le budget perd 150 pour kfta + les jours de sqata…',
+          Math.abs(r.sqata[iV] - 64) <= 1 && r.sqata.filter(p => p === 150).length >= 2 && r.eco > 150, JSON.stringify(r));
         await page.click('[data-frise-morceau] >> nth=' + iV);
         await page.waitForSelector('[data-frise-zoom]', { state: 'visible', timeout: 5000 });
         const z = await page.evaluate((cle) => { const q = (s) => document.querySelector(s), t = (s) => (q(s)?.textContent || '').replace(/\s+/g, ' ').trim();
             return { rang: q('[data-frise-zoom]').dataset.rang, titre: t('[data-frise-zoom-titre]'), jours: document.querySelectorAll('[data-frise-zoom-jour]').length,
                      voyage: document.querySelectorAll('[data-frise-zoom-jour][data-voyage]').length, auj: !!q('[data-frise-zoom-jour][data-auj]'),
                      kfta: t('[data-frise-zoom-ligne][data-poste="' + cle + '"] [data-frise-zoom-chiffres]'), somme: t('[data-frise-zoom-somme]'), cycle: !!q('[data-frise-categorie]') }; }, r.cle);
-        v('  → une semaine de l’axe touchée : le ZOOM — « Du 12 oct. au 18 oct. », 7 jours (3 ✈️, aujourd’hui marqué), kfta en grand, le total de la semaine ; la grille du cycle s’efface',
-          z.rang === String(iV) && /Du 12 oct\. au 18 oct\./.test(z.titre) && z.jours === 7 && z.voyage === 3 && z.auj && new RegExp('/ ' + r.cases[iV][0] + '$').test(z.kfta) && /DH/.test(z.somme) && !z.cycle, JSON.stringify(z));
+        v('  → une semaine de l’axe touchée : le ZOOM — « Du 12 oct. au 18 oct. », 7 jours (4 ✈️, aujourd’hui marqué), kfta en grand, le total de la semaine ; la grille du cycle s’efface',
+          z.rang === String(iV) && /Du 12 oct\. au 18 oct\./.test(z.titre) && z.jours === 7 && z.voyage === 4 && z.auj && new RegExp('/ ' + r.cases[iV][0] + '$').test(z.kfta) && /DH/.test(z.somme) && !z.cycle, JSON.stringify(z));
         await page.click('[data-frise-zoom-prec]');
         const z2 = await page.evaluate(() => ({ rang: document.querySelector('[data-frise-zoom]').dataset.rang, titre: document.querySelector('[data-frise-zoom-titre]').textContent.trim() }));
         await page.click('[data-frise-vue-cycle]');
@@ -523,7 +527,7 @@ try {
             st.friseOuverte = false; await Vue.nextTick(); localStorage.setItem('fm_frise_vue', 'cycle'); st.friseOuverte = true; await Vue.nextTick(); await att(); const b = st.friseZoom;
             st.friseOuverte = false; st.isMobile = false; localStorage.removeItem('fm_frise_vue'); await Vue.nextTick(); return { a, b }; }, ST);
         v('  → au téléphone, la frise s’ouvre d’office sur la semaine en cours (12 → 18 oct.) ; « Tout le cycle » choisi la dernière fois : le cycle', tel.a === iV && tel.b === null, JSON.stringify(tel));
-        await page.evaluate((ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation; delete cv.suspendreAbsence; delete cv.details.find(x => x.nom === 'kfta').jour; st.effacerVoyage(); st.calculationTick++; }, ST);
+        await page.evaluate((ST) => { const st = eval(ST), cv = st.donneesAnnuelles[2026].chargesVariables.alimentation; delete cv.suspendreAbsence; delete cv.details.find(x => x.nom === 'kfta').jour; delete cv.details.find(x => x.nom === 'sqata').jour; st.effacerVoyage(); st.calculationTick++; }, ST);
         v('  → aucune erreur JavaScript (Z)', erreurs.length === 0, erreurs[0] || '');
     });
 } catch (e) {
