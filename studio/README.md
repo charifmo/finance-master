@@ -76,6 +76,22 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
   - `maj` : la date de la dernière saisie de la mesure (nouveau : gardée par le serveur pour chaque mesure ; `null` pour les
     mesures saisies avant la v1.4).
 
+## v1.5 — Onglet « Meubles » (dimensions réglables)
+
+- Nouvel onglet **« 2. Meubles »** (après « 1. Relevé ») : un champ par dimension (cm, au demi-centimètre, la virgule
+  est acceptée), rangé par groupe — Coiffeuse, Meuble TV, TV, Lit (sommier coffre), Matelas, Tête de lit, Chevets,
+  Moulures, Suspension, Canapé, Table (39 valeurs). Une valeur modifiée a une **pastille** et « par défaut … cm » en petit ;
+  **↺** la remet au défaut ; **« Tout remettre »** remet tout (après confirmation).
+- Seules les valeurs **modifiées** sont gardées, sur le **serveur** comme les mesures (`k` dans `atelier_data.json`,
+  fusionnées entre appareils de la même façon).
+- **Plus de constantes en dur** : Plan, Chambre, Salon, Fiche fabrication, alertes et plan de coupe des barres lisent ces
+  valeurs et se recalculent aussitôt. Placement sur le mur TV de la chambre (depuis l'angle de la baie) : **TV centrée sur
+  l'axe du lit**, **meuble TV** qui finit `tv_dep` cm après le bord droit de la TV, **coiffeuse collée à gauche** du meuble
+  TV ; si la coiffeuse arrive à moins de `coif_d` cm de la baie, l'ensemble glisse vers la porte et une alerte le dit.
+  L'onglet Meubles montre ce placement et les points à surveiller.
+- **Export JSON v2** : `"version": 2` et, après `"mesures"`, un bloc `"meubles"` (les 39 entrées, modifiées ou non) :
+  `{ "id": "coif_L", "groupe": "Coiffeuse", "libelle": "Longueur", "valeur": 70, "defaut": 70, "modifie": false }`.
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce
@@ -89,4 +105,4 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 ## Tests
 
 `node test_cfo_engine_parity/test_studio.mjs` (stockage, normalisation, conflit, page, achats, économies, export, téléphone).
-`node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation et fusion entre deux navigateurs, effacement, virgule, « = plan », filtre, export JSON, onglets, téléphone).
+`node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation et fusion entre deux navigateurs, effacement, virgule, « = plan », filtre, export JSON, meubles réglables, onglets, téléphone).
