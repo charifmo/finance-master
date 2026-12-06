@@ -55,6 +55,27 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
   - Copier (relevé, fiche) marche aussi sans le presse-papiers moderne ; le message ne parle plus de « la conversation ».
   - Onglets accessibles (role="tab"), contours de focus visibles au clavier.
 
+## v1.4 — Exporter le relevé (JSON)
+
+- Atelier › 1. Relevé : bouton **« ⬇️ Exporter le relevé »** en haut de « Toutes les mesures ». Il envoie d'abord ce qui
+  attend, puis **relit le serveur** et construit le JSON depuis l'état enregistré (si le serveur ne répond pas, il le dit et
+  exporte la copie de l'appareil). Deux actions : **Copier** et **Télécharger** (`releve-appt5-AAAAMMJJ-HHMM.json`).
+- Format figé :
+
+  ```json
+  { "projet": "Appt 5 - Gueliz", "version": 1, "unite": "cm", "exporte_le": "2026-12-06T15:08:32.447Z",
+    "resume": { "total": 55, "mesurees": 12, "a_verifier": 2 },
+    "mesures": [ { "id": "ch_mur_tv", "piece": "Chambre", "libelle": "Mur TV de la chambre", "valeur": 361.5,
+                   "plan": 360, "ecart": 1.5, "remarque": "", "maj": "2026-12-06T09:30:00.000Z" } ] }
+  ```
+
+  - les 55 mesures, vides comprises (`valeur: null`), dans l'ordre de la liste ; identifiants internes tels quels ;
+  - `valeur` : nombre au point décimal sans unité, `"oui"` / `"non"` pour les questions oui/non, `null` si vide ;
+    `plan` et `ecart` (valeur − plan, au dixième) : `null` s'il n'y a pas de plan ou pas de valeur ;
+  - `a_verifier` : les alertes affichées dans la barre (blocages + « à vérifier »), calculées sur l'état du serveur ;
+  - `maj` : la date de la dernière saisie de la mesure (nouveau : gardée par le serveur pour chaque mesure ; `null` pour les
+    mesures saisies avant la v1.4).
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce
@@ -68,4 +89,4 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 ## Tests
 
 `node test_cfo_engine_parity/test_studio.mjs` (stockage, normalisation, conflit, page, achats, économies, export, téléphone).
-`node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation et fusion entre deux navigateurs, effacement, virgule, « = plan », filtre, onglets, téléphone).
+`node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation et fusion entre deux navigateurs, effacement, virgule, « = plan », filtre, export JSON, onglets, téléphone).

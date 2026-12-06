@@ -1,7 +1,7 @@
 <?php
 /**
  * Studio · ATELIER APPT 5 (relevé, plans, fiches) — LE STOCKAGE, sur le modèle de studio_api.php.
- *   GET  → {ok, etat: {v: {mesure: {val, note}}, cur}, version}
+ *   GET  → {ok, etat: {v: {mesure: {val, note, maj?}}, cur}, version}   (maj : date ISO de la dernière saisie de la mesure)
  *   POST → {etat, base} : l'état complet, NORMALISÉ ; « base » = la version connue de la page — si un autre appareil a écrit
  *          depuis : 409 + l'état du serveur, rien d'écrasé (la page fusionne et renvoie).
  *   Fichier : studio/atelier_data.json, sinon pending/atelier_data.json ; 30 copies dans atelier_backups/. Jamais commité.
@@ -26,7 +26,7 @@ function atelier_lire(): string {
 function atelier_version(string $t): string { return substr(sha1($t), 0, 16); }
 function atelier_txt($v, int $n): string { return is_scalar($v) ? mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]/u', ' ', (string)$v)), 0, $n) : ''; }
 
-/** Ne garde que les mesures (identifiant court, valeur ≤ 24 caractères, remarque ≤ 200) et la position. */
+/** Ne garde que les mesures (identifiant court, valeur ≤ 24 caractères, remarque ≤ 200, date de saisie ISO) et la position. */
 function atelier_normaliser(array $e): array {
     $o = ['v' => new stdClass(), 'cur' => max(0, min(999, (int)($e['cur'] ?? 0)))];
     $n = 0;
@@ -34,7 +34,10 @@ function atelier_normaliser(array $e): array {
         if ($n >= 600 || !preg_match('/^[a-z][a-z0-9_]{0,47}$/', (string)$k) || !is_array($m)) continue;
         $val = atelier_txt($m['val'] ?? '', 24); $note = atelier_txt($m['note'] ?? '', 200);
         if ($val === '' && $note === '') continue;
-        $o['v']->{$k} = ['val' => $val, 'note' => $note]; $n++;
+        $x = ['val' => $val, 'note' => $note];
+        $maj = is_string($m['maj'] ?? null) ? trim($m['maj']) : '';
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/', $maj)) $x['maj'] = $maj;
+        $o['v']->{$k} = $x; $n++;
     }
     $o['maj'] = gmdate('Y-m-d\TH:i:s\Z');
     return $o;
