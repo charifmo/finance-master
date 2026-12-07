@@ -127,6 +127,7 @@ suite "Le compte suit la catégorie, vos choix de compte retenus"  node test_cfo
 suite "La saisie apprend : habitudes, autocomplétion, montant habituel"  node test_cfo_engine_parity/test_saisie_apprend.mjs
 suite "Le voyage : une ligne à son nom, une case à la saisie"  node test_cfo_engine_parity/test_voyage_saisie.mjs
 suite "Le bandeau reste visible quand on défile"  node test_cfo_engine_parity/test_bandeau_colle.mjs
+suite "L'ameublement du studio, reporté d'un appui depuis l'appli Studio"  node test_cfo_engine_parity/test_ameublement_studio.mjs
 suite "Banque : calibrage RIB, lecture locale, réconciliation"  node test_cfo_engine_parity/test_banque.mjs
 suite "Banque : vraies captures, téléphone d'abord"  node test_cfo_engine_parity/test_banque_reel.mjs
 suite "Banque : calibrer une fois, le bon solde toujours"  node test_cfo_engine_parity/test_calibrage_rib.mjs
@@ -180,7 +181,7 @@ suite "Le Courant alimenté au juste besoin ; le CFO demande, l’appli calcule"
 suite "Recalibrer l’année en un geste ; les garde-fous"                 node test_cfo_engine_parity/test_recalibrage.mjs
 suite "Écran « Aujourd’hui », mode expert, réponses instantanées du CFO"  node test_cfo_engine_parity/test_aujourdhui.mjs
 suite "Mes applis : passer de Finance à Santé (lanceur, apps.json, accueil)"  node test_cfo_engine_parity/test_lanceur.mjs
-suite "Mes applis · Budget du studio : choix gardés sur le serveur, achats, économies, export"  node test_cfo_engine_parity/test_studio.mjs
+suite "Mes applis · Budget du studio : engagé, reste à payer, livraisons, mise à jour par fichier, export"  node test_cfo_engine_parity/test_studio.mjs
 suite "Studio · Atelier appt 5 : relevé gardé sur le serveur, conflit, onglets, téléphone"  node test_cfo_engine_parity/test_studio_atelier.mjs
 suite "Connexion au CFO : « Failed to fetch » diagnostiqué, nouvel essai, écran allumé"  node test_cfo_engine_parity/test_connexion_cfo.mjs
 suite "La réponse du CFO ne se perd plus : le VPS l'attend et la garde (relais)"  node test_cfo_engine_parity/test_cfo_relais.mjs

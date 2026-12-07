@@ -1951,6 +1951,30 @@
                                 <button @click="injecterFluxCashStudio" class="w-full py-4 mt-6 bg-indigo-600 text-white font-black rounded-2xl shadow-xl hover:bg-indigo-500 hover:scale-105 transition-all active:scale-95 uppercase text-xs tracking-widest shadow-indigo-500/30 border border-indigo-400/50">👉 Injecter les flux Cash dans les Flux Exceptionnels</button>
                                 <p class="text-[9px] text-gray-400 text-center mt-2 italic">Crée 2 lignes dans les flux exceptionnels : déblocage crédit (négatif) + paiement notaire & travaux (positif)</p>
                             </div>
+                            <!-- v37.188 : l'ameublement du studio, reporté d'un appui depuis l'appli Studio (Budget) -->
+                            <div data-studio-ameublement class="bg-white p-8 rounded-[2.5rem] border border-amber-200 shadow-sm">
+                                <div class="flex items-center justify-between gap-3 mb-5 border-b pb-4">
+                                    <h3 class="font-black text-gray-800 uppercase text-sm tracking-widest">🛋️ Ameublement (appli Studio)</h3>
+                                    <a href="studio/" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Ouvrir ↗</a>
+                                </div>
+                                <template v-if="ameublementStudio">
+                                    <div class="grid grid-cols-3 gap-2 text-center">
+                                        <div class="bg-gray-50 rounded-xl p-2"><p class="text-[9px] font-black uppercase tracking-widest text-gray-500">Engagé</p><p data-am-engage class="text-lg font-black text-gray-800">{{ formatMAD(ameublementStudio.eng) }}</p></div>
+                                        <div class="bg-emerald-50 rounded-xl p-2"><p class="text-[9px] font-black uppercase tracking-widest text-emerald-700">Déjà payé</p><p data-am-paye class="text-lg font-black text-emerald-700">{{ formatMAD(ameublementStudio.paye) }}</p></div>
+                                        <div class="bg-amber-50 rounded-xl p-2"><p class="text-[9px] font-black uppercase tracking-widest text-amber-700">Reste à payer</p><p data-am-reste class="text-lg font-black text-amber-700">{{ formatMAD(ameublementStudio.reste) }}</p></div>
+                                    </div>
+                                    <div class="mt-3 space-y-1 text-xs font-bold text-gray-600">
+                                        <div class="flex justify-between gap-2"><span>dont sur l'engagé</span><span>{{ formatMAD(ameublementStudio.resteEngage) }}</span></div>
+                                        <div class="flex justify-between gap-2"><span>dont pas encore engagé<span v-if="ameublementStudio.aChoisir"> (+ {{ ameublementStudio.aChoisir }} à choisir)</span></span><span>{{ formatMAD(ameublementStudio.aEngager) }}</span></div>
+                                        <div class="flex justify-between gap-2 pt-1 border-t"><span>Total prévu / plafond</span><span>{{ formatMAD(ameublementStudio.t) }} / {{ formatMAD(ameublementStudio.plafond) }}</span></div>
+                                        <div v-if="ameublementStudio.livAvenir" :class="['flex justify-between gap-2', ameublementStudio.livRetard ? 'text-red-600' : '']"><span>🚚 {{ ameublementStudio.livAvenir }} livraison(s) à venir<span v-if="ameublementStudio.livRetard"> · {{ ameublementStudio.livRetard }} en retard</span></span><span v-if="ameublementStudio.prochaineLiv">prochaine {{ dateFrStudio(ameublementStudio.prochaineLiv) }}</span></div>
+                                        <div :class="['flex justify-between gap-2 pt-1 border-t', studioCalc.cashRestant - ameublementStudio.reste >= 0 ? 'text-emerald-700' : 'text-red-600']"><span>Reliquat cash après ameublement</span><span data-am-reliquat>{{ formatMAD(studioCalc.cashRestant - ameublementStudio.reste) }}</span></div>
+                                    </div>
+                                    <p data-am-date class="text-[10px] text-gray-400 mt-2 italic">Reporté le {{ dateHeureFrStudio(ameublementStudio.reporteLe) }}<span v-if="ameublementStudio.maj"> · chiffres de l'appli Studio du {{ dateHeureFrStudio(ameublementStudio.maj) }}</span></p>
+                                </template>
+                                <p v-else class="text-sm text-gray-500">Pas encore reporté : un appui ci-dessous lit l'engagé et le reste à payer dans l'appli Studio.</p>
+                                <button data-am-reporter @click="reporterAmeublementStudio" :disabled="reportAmeublementEnCours" class="w-full py-4 mt-4 bg-amber-600 text-white font-black rounded-2xl shadow hover:bg-amber-500 disabled:opacity-60 uppercase text-xs tracking-widest">{{ reportAmeublementEnCours ? '⏳ Lecture…' : "↻ Reporter l'état depuis l'appli Studio" }}</button>
+                            </div>
                         </div>
                     </div>
 
@@ -4028,6 +4052,30 @@
                             {{ studioCalc.cashRestant >= 0 ? 'Reliquat Cash Sécurisé' : 'Déficit de Trésorerie' }}
                         </p>
                         <p :class="['text-2xl font-black', studioCalc.cashRestant >= 0 ? 'text-green-800' : 'text-red-800']">{{ formatMAD(studioCalc.cashRestant) }}</p>
+                    </div>
+                    <!-- v37.188 : l'ameublement du studio, reporté d'un appui depuis l'appli Studio (Budget) -->
+                    <div data-studio-ameublement class="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm mb-4">
+                        <div class="flex items-center justify-between gap-3 mb-3">
+                            <h3 class="font-black text-gray-800 uppercase text-[11px] tracking-widest">🛋️ Ameublement (appli Studio)</h3>
+                            <a href="studio/" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Ouvrir ↗</a>
+                        </div>
+                        <template v-if="ameublementStudio">
+                            <div class="grid grid-cols-3 gap-2 text-center">
+                                <div class="bg-gray-50 rounded-xl p-2"><p class="text-[9px] font-black uppercase tracking-widest text-gray-500">Engagé</p><p data-am-engage class="text-sm font-black text-gray-800">{{ formatMAD(ameublementStudio.eng) }}</p></div>
+                                <div class="bg-emerald-50 rounded-xl p-2"><p class="text-[9px] font-black uppercase tracking-widest text-emerald-700">Déjà payé</p><p data-am-paye class="text-sm font-black text-emerald-700">{{ formatMAD(ameublementStudio.paye) }}</p></div>
+                                <div class="bg-amber-50 rounded-xl p-2"><p class="text-[9px] font-black uppercase tracking-widest text-amber-700">Reste à payer</p><p data-am-reste class="text-sm font-black text-amber-700">{{ formatMAD(ameublementStudio.reste) }}</p></div>
+                            </div>
+                            <div class="mt-3 space-y-1 text-xs font-bold text-gray-600">
+                                <div class="flex justify-between gap-2"><span>dont sur l'engagé</span><span>{{ formatMAD(ameublementStudio.resteEngage) }}</span></div>
+                                <div class="flex justify-between gap-2"><span>dont pas encore engagé<span v-if="ameublementStudio.aChoisir"> (+ {{ ameublementStudio.aChoisir }} à choisir)</span></span><span>{{ formatMAD(ameublementStudio.aEngager) }}</span></div>
+                                <div class="flex justify-between gap-2 pt-1 border-t"><span>Total prévu / plafond</span><span>{{ formatMAD(ameublementStudio.t) }} / {{ formatMAD(ameublementStudio.plafond) }}</span></div>
+                                <div v-if="ameublementStudio.livAvenir" :class="['flex justify-between gap-2', ameublementStudio.livRetard ? 'text-red-600' : '']"><span>🚚 {{ ameublementStudio.livAvenir }} livraison(s) à venir<span v-if="ameublementStudio.livRetard"> · {{ ameublementStudio.livRetard }} en retard</span></span><span v-if="ameublementStudio.prochaineLiv">prochaine {{ dateFrStudio(ameublementStudio.prochaineLiv) }}</span></div>
+                                <div :class="['flex justify-between gap-2 pt-1 border-t', studioCalc.cashRestant - ameublementStudio.reste >= 0 ? 'text-emerald-700' : 'text-red-600']"><span>Reliquat cash après ameublement</span><span data-am-reliquat>{{ formatMAD(studioCalc.cashRestant - ameublementStudio.reste) }}</span></div>
+                            </div>
+                            <p data-am-date class="text-[10px] text-gray-400 mt-2 italic">Reporté le {{ dateHeureFrStudio(ameublementStudio.reporteLe) }}<span v-if="ameublementStudio.maj"> · chiffres de l'appli Studio du {{ dateHeureFrStudio(ameublementStudio.maj) }}</span></p>
+                        </template>
+                        <p v-else class="text-sm text-gray-500">Pas encore reporté : un appui ci-dessous lit l'engagé et le reste à payer dans l'appli Studio.</p>
+                        <button data-am-reporter @click="reporterAmeublementStudio" :disabled="reportAmeublementEnCours" class="w-full py-3 mt-4 bg-amber-600 text-white font-black rounded-2xl shadow hover:bg-amber-500 disabled:opacity-60 uppercase text-xs tracking-widest">{{ reportAmeublementEnCours ? '⏳ Lecture…' : "↻ Reporter l'état depuis l'appli Studio" }}</button>
                     </div>
 
                     <!-- Form -->
@@ -9978,8 +10026,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.187 Bandeau collé";
+                    const CURRENT_VERSION = "37.188 Ameublement Studio";
                     const CHANGELOG = [
+        { version: "37.188 Ameublement Studio", date: "2026-12-07", changes: [
+            "🛋️ « Connecte Finance au Studio pour reporter d'un appui l'état de l'engagé et ce qui reste à payer » : dans l'onglet Studio (PC et téléphone), nouvelle carte « Ameublement (appli Studio) » avec un bouton « ↻ Reporter l'état depuis l'appli Studio ».",
+            "📊 Elle montre l'engagé, le déjà payé et le reste à payer (dont sur l'engagé / pas encore engagé), le total prévu face au plafond, les livraisons à venir ou en retard, et le reliquat cash après ameublement (le reliquat du Test Trésorerie moins le reste à payer).",
+            "🔒 C'est un instantané daté, gardé avec l'exercice affiché : il ne crée ni ne modifie aucun flux. Les chiffres viennent de l'appli Studio, qui les recalcule à chaque enregistrement (studio_api.php?resume=1).",
+        ] },
         { version: "37.187 Bandeau collé", date: "2026-12-06", changes: [
             "📌 « Je veux que le bandeau soit toujours visible même si je défile la page » : sur téléphone, la barre du haut (le ruban ✈️ du voyage, Prévi / Réalisé, l'année) reste maintenant en haut de l'écran quand vous défilez — en Réalisé comme en Prévi.",
             "🔧 La cause : une règle qui empêche la page de déborder sur les côtés faisait du corps de la page une zone de défilement à part, ce qui décrochait la barre « collée ». Elle coupe toujours ce qui dépasse (aucun défilement horizontal), sans plus casser le collage.",
@@ -27795,6 +27848,38 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         handleDataChange();
                     };
                     // v17.21 : appliquer mensualité + injecter cash requis dans les chocs
+                    // v37.188 — l'ameublement du studio : l'appli Studio (Budget) écrit ses totaux à chaque enregistrement
+                    //   (studio/studio_api.php?resume=1 : engagé, déjà payé, reste à payer, à engager, livraisons). Un appui les
+                    //   recopie dans projetStudio.ameublement de l'année affichée — un instantané daté, qui ne touche à aucun flux.
+                    const ameublementStudio = computed(() => { const p = projetStudio.value; return p && p.ameublement && typeof p.ameublement === 'object' ? p.ameublement : null; });
+                    const reportAmeublementEnCours = ref(false);
+                    const dateFrStudio = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d).split('-').reverse().join('/') : '';
+                    const dateHeureFrStudio = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+                    const reporterAmeublementStudio = async () => {
+                        if (reportAmeublementEnCours.value) return;
+                        reportAmeublementEnCours.value = true;
+                        try {
+                            let j = null, derniere = null;
+                            for (const url of ['studio/studio_api.php?resume=1', '/finance/studio/studio_api.php?resume=1']) {
+                                try { const r = await fetch(url, { cache: 'no-store', credentials: 'same-origin' }); const x = await r.json(); if (r.ok && x && x.ok) { j = x; break; } derniere = 'réponse ' + r.status; }
+                                catch (e) { derniere = e.message; }
+                            }
+                            if (!j) throw new Error(derniere || 'appli Studio injoignable');
+                            const r = j.resume;
+                            if (!r || typeof r !== 'object') { alert("ℹ️ L'appli Studio n'a pas encore calculé ses totaux : ouvre-la une fois (Budget du studio), puis réessaie."); return; }
+                            const n = (v) => Math.round(Number(v) || 0);
+                            const p = projetStudio.value;
+                            if (!p) throw new Error('aucun exercice affiché');
+                            p.ameublement = { t: n(r.t), eng: n(r.eng), paye: n(r.paye), reste: n(r.reste), resteEngage: n(r.resteEngage), aEngager: n(r.aEngager),
+                                aChoisir: n(r.aChoisir), articles: n(r.articles), engages: n(r.engages), plafond: n(r.plafond), livAvenir: n(r.livAvenir), livRetard: n(r.livRetard),
+                                prochaineLiv: dateFrStudio(r.prochaineLiv) ? r.prochaineLiv : '', maj: String(r.maj || ''), reporteLe: new Date().toISOString() };
+                            handleDataChange();
+                            addLog('✅ Studio : ameublement reporté — engagé ' + formatMAD(p.ameublement.eng) + ', déjà payé ' + formatMAD(p.ameublement.paye) + ', reste à payer ' + formatMAD(p.ameublement.reste) + '.', 'success');
+                        } catch (e) {
+                            alert("❌ Impossible de lire l'appli Studio : " + e.message);
+                        } finally { reportAmeublementEnCours.value = false; }
+                    };
+
                     const appliquerMensualiteStudio = () => {
                         const d = donneesAnnuelles.value[anneeAffichage.value];
                         if (!d) return;
@@ -30431,7 +30516,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         pilotageViewedCycle, pilotageViewedMois, pilotageViewedAn, isPilotageRetro, pilotageCycleLabel,
                         bilanAnnee, bilanTrajectoire, bilanSignaux, bilanVerdict, bilanTrajectoireChart, bilanMoisChart,
                         bilanComptesSel, basculerCompteBilan, bilanComptesCoches, bilanPointBasSel, bilanTypesSel, basculerTypeBilan, bilanTypesChoix,
-                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio,
+                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, reportAmeublementEnCours, reporterAmeublementStudio, dateFrStudio, dateHeureFrStudio,
                         showPoidsTooltip, showInlineReleve,
                         // v32.80 UI-Compacte
                         isSidebarCollapsed, toggleSidebar,

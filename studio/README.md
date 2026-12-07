@@ -111,6 +111,21 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
   Reste à payer = total prévu − déjà payé (ce qui reste sur l'engagé + ce qui n'est pas encore engagé).
 - Partout, « versé » devient « payé » (fiche, liste, suivi, export Excel avec une ligne « Reste à payer (total) »).
 
+## v1.7 — Finance reporte le Studio, mise à jour par fichier
+
+- **Finance Master (v37.188)** : dans l'onglet Studio, la carte « 🛋️ Ameublement (appli Studio) » et son bouton
+  « ↻ Reporter l'état depuis l'appli Studio » recopient d'un appui l'engagé, le déjà payé, le reste à payer, ce qui reste à
+  engager, les livraisons, et calculent le reliquat cash après ameublement. C'est un instantané daté : aucun flux n'est créé.
+- Pour ça, la page Budget écrit ses totaux avec l'état à chaque enregistrement (`resume`) ; `studio_api.php?resume=1` les rend.
+  À l'ouverture, si les totaux du serveur sont absents ou dépassés, la page les réécrit.
+- **Mise à jour par fichier** (format dans [MISE_A_JOUR.md](MISE_A_JOUR.md)) :
+  - « Fichier pour Claude (.json) » : l'état actuel, article par article, avec une aide intégrée ;
+  - « Importer une mise à jour (.json) » : aperçu des changements (fiches, choix, offres, engagements, paiements, livraisons,
+    nouveaux articles, erreurs signalées), puis **Appliquer** ou Annuler. Le même fichier deux fois : « Rien à changer ».
+- Les fiches de la liste peuvent être corrigées (nom, note, pièce, prix bas / haut) : gardées dans `mod` sur le serveur,
+  étiquette « mis à jour » sur la fiche.
+- Téléphone : le champ Plafond passe dans « ▾ détail par pièce » (le plafond reste écrit sous la marge).
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce
