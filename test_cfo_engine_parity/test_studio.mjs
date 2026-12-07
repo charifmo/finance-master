@@ -170,6 +170,50 @@ else {
         await page.click('#filt [data-f="engages"]');
         const nAch = (await page.$$('.it')).length; await page.click('#filt [data-f="tous"]');
         v('  → filtre du récapitulatif « Engagés 1 » : une seule ligne ; « Tous » les remet', nAch === 1 && (await page.$$('.it')).length === 39, nAch);
+        //  ── v1.7 — les totaux pour Finance (studio_api.php?resume=1)
+        await page.waitForTimeout(900); await attendreEnregistre(page);
+        const rs = (await (await fetch(API + '?resume=1')).json()).resume, rsPage = await page.evaluate(() => window.__studio.resume());
+        v('  → v1.7 : ?resume=1 donne les totaux de la page (engagé 9 300, déjà payé, reste à payer, plafond) pour Finance',
+          !!rs && rs.eng === 9300 && rs.eng === rsPage.eng && rs.paye === rsPage.paye && rs.reste === rsPage.reste && rs.plafond === 99000 && /^\d{4}-/.test(rs.maj), [rs, rsPage]);
+        //  ── v1.7 — fichier pour Claude, puis mise à jour importée
+        const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#claudeExp')]);
+        const fc = JSON.parse(fs.readFileSync(await dl2.path(), 'utf8'));
+        const a0 = fc.articles.find(a => a.id === '0');
+        v('  → v1.7 : « Fichier pour Claude » : appli/type/aide, 39 articles avec id, pièce, nom, prix, choix et engagement',
+          fc.appli === 'budget-studio' && fc.type === 'mise-a-jour' && /Garde les « id »/.test(fc.aide) && fc.articles.length === 39 && a0.nom === "Canapé d'angle"
+          && a0.engage.montant === 9300 && a0.engage.paye === 9300 && a0.engage.ou === 'Kitea' && fc.articles.find(a => a.id === '3').choix === 'aucun', a0);
+        const maj = { appli: 'budget-studio', type: 'mise-a-jour', version: 1, note: 'Devis reçus cette semaine', plafond: 90000, articles: [
+            { id: '1', bas: 3200, note: 'Vraie pierre, 90 cm' },
+            { id: '3', choix: 'moyen' },
+            { id: '0', engage: { paye: 5000, livraison: '2027-01-10' } },
+            { piece: 'Balcon', nom: 'Olivier en pot', bas: 400, haut: 700, choix: 'bas' },
+            { nom: 'micro-ondes noir', engage: { montant: 1100, ou: 'Electroplanet' } },
+            { id: '999', choix: 'bas' } ] };
+        const avantMaj = await page.evaluate(() => JSON.stringify(window.__studio.st));
+        await page.setInputFiles('#majImp', { name: 'maj.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(maj)) });
+        await page.waitForSelector('#majOk');
+        const apercu = await txt(page, '#majBox'); if (process.env.DBG) console.log(apercu);
+        v('  → v1.7 : import → aperçu des changements (plafond, fiche, choix, engagé, nouvel article avec son choix, article trouvé par son nom, id inconnu signalé), RIEN de changé avant « Appliquer »',
+          /6 changements/.test(apercu) && /Devis reçus/.test(apercu) && /Plafond : 99 000 MAD → 90 000 MAD/.test(apercu) && /bas 3 000 MAD → 3 200 MAD/.test(apercu)
+          && /choix → moyen/.test(apercu) && /payé 5 000 MAD, reste 4 300 MAD/.test(apercu) && /livraison 10\/01\/2027/.test(apercu) && /Nouvel article : Olivier en pot \(Balcon, 400 MAD à 700 MAD\) ; choix → bas/.test(apercu)
+          && /Micro-ondes noir : engagé 1 100 MAD \(tout payé\)/.test(apercu) && /aucun article « 999 »/.test(apercu)
+          && avantMaj === await page.evaluate(() => JSON.stringify(window.__studio.st)), apercu);
+        await page.click('#majOk'); await page.waitForTimeout(200);
+        const ap = await page.evaluate(() => { const s = window.__studio.st; return { plafond: s.plafond, mod1: s.mod['1'], ch3: s.ch['3'], p0: s.paye['0'], p10: s.paye['10'], ch10: s.ch['10'],
+            oli: s.perso.find(p => p.name === 'Olivier en pot'), chOli: s.ch[(s.perso.find(p => p.name === 'Olivier en pot') || {}).id] }; });
+        v('  → v1.7 : « Appliquer » : plafond 90 000, table bas 3 200 + note (tag « mis à jour »), chaises moyen, canapé payé 5 000 + livraison, micro-ondes engagé, olivier ajouté au Balcon',
+          ap.plafond === 90000 && ap.mod1.lo === 3200 && ap.mod1.note === 'Vraie pierre, 90 cm' && ap.ch3.k === 'mid' && ap.p0.v === 9300 && ap.p0.a === 5000 && ap.p0.l === '2027-01-10' && ap.p0.s === 'Kitea'
+          && ap.p10.v === 1100 && ap.p10.s === 'Electroplanet' && ap.ch10.k === 'own' && ap.oli && ap.oli.room === 'Balcon' && ap.oli.lo === 400 && ap.chOli.k === 'lo', ap);
+        await page.click('.it[data-id="1"]');
+        v('  → v1.7 : la fiche corrigée affiche ses nouveaux prix (3 200 à 6 000) et l\'étiquette « mis à jour »', /Fourchette : 3 200 MAD à 6 000 MAD/.test(await txt(page, '#note')) && /mis à jour/.test(await txt(page, '#q')), await txt(page, '#note'));
+        await page.waitForTimeout(900); await attendreEnregistre(page);
+        const dmaj = JSON.parse(fs.readFileSync(DATA, 'utf8'));
+        v('  → v1.7 : enregistré sur le serveur (fiche corrigée gardée, totaux à jour pour Finance) ; réimporter le même fichier : « Rien à changer » sauf le nouvel article',
+          dmaj.mod['1'].lo === 3200 && dmaj.resume.eng === 9300 + 1100 && dmaj.resume.plafond === 90000, dmaj.resume);
+        await page.setInputFiles('#majImp', { name: 'maj.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...maj, articles: maj.articles.filter(a => a.piece !== 'Balcon') })) });
+        await page.waitForTimeout(200);
+        v('  → v1.7 : le même fichier une 2e fois : « Rien à changer »', /Rien à changer/.test(await txt(page, '#majBox')), await txt(page, '#majBox'));
+        await page.click('#majNon');
         await ctx.close();
         //  téléphone
         const { ctx: ctx3, page: p3 } = await ouvrir({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });

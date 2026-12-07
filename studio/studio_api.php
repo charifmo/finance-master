@@ -2,6 +2,7 @@
 /**
  * Budget du studio — LE STOCKAGE (un fichier JSON, comme le secours de Santé Master).
  *   GET  → {ok, etat, version}            : l'état enregistré (vide au départ)
+ *   GET ?resume=1 → {ok, resume, version} : v1.7 — les totaux seuls (engagé, déjà payé, reste à payer…), lus par Finance Master
  *   POST → {etat, base}                   : l'état complet, NORMALISÉ avant écriture ; « base » = la version connue de la page :
  *                                           si le serveur a changé depuis (autre appareil), 409 + l'état du serveur, rien d'écrasé.
  *   Fichier : studio/studio_data.json, sinon pending/studio_data.json (dossier que install.sh donne à PHP) — le plus récent des
@@ -73,6 +74,28 @@ function studio_normaliser(array $e): array {
         if (($c['ok'] ?? false) === true) $p['ok'] = true;
         $o['paye']->{$k} = $p;
     }
+    //  v1.7 — fiches de la liste corrigées (nom, note, pièce, prix bas / haut), par exemple par un fichier de mise à jour
+    $o['mod'] = new stdClass();
+    foreach ((is_array($e['mod'] ?? null) ? $e['mod'] : []) as $k => $m) {
+        if (!preg_match('/^\d{1,3}$/', (string)$k) || !is_array($m)) continue;
+        $x = [];
+        foreach (['name' => 80, 'note' => 160, 'room' => 40] as $f => $n) {
+            if (!isset($m[$f]) || !is_string($m[$f])) continue;
+            $t = studio_txt($m[$f], $n); if ($t !== '' || $f === 'note') $x[$f] = $t;
+        }
+        foreach (['lo', 'hi'] as $f) { $v = studio_num($m[$f] ?? null, 0, 10000000); if ($v !== null) $x[$f] = $v; }
+        if ($x) $o['mod']->{$k} = $x;
+    }
+    //  v1.7 — les totaux calculés par la page à chaque enregistrement (Finance Master les reporte d'un appui)
+    if (is_array($e['resume'] ?? null)) {
+        $r = [];
+        foreach (['t', 'eng', 'paye', 'reste', 'resteEngage', 'aEngager', 'aChoisir', 'articles', 'engages', 'plafond', 'livAvenir', 'livRetard'] as $f)
+            $r[$f] = studio_num($e['resume'][$f] ?? null, -100000000, 100000000) ?? 0;
+        $pl = (string)($e['resume']['prochaineLiv'] ?? '');
+        $r['prochaineLiv'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $pl) ? $pl : '';
+        $r['maj'] = gmdate('Y-m-d\TH:i:s\Z');
+        $o['resume'] = $r;
+    }
     $o['maj'] = gmdate('Y-m-d\TH:i:s\Z');
     return $o;
 }
@@ -109,6 +132,11 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $t = studio_lire();
+        if (isset($_GET['resume'])) {
+            $e = json_decode($t, true);
+            echo json_encode(['ok' => true, 'version' => studio_version($t), 'resume' => is_array($e) && is_array($e['resume'] ?? null) ? $e['resume'] : null], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            exit;
+        }
         //  décodé en OBJETS : un choix sur l'article « 0 » seul redeviendrait sinon une liste [ … ] que la page ignorerait
         echo json_encode(['ok' => true, 'version' => studio_version($t), 'etat' => json_decode($t) ?: new stdClass()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
         exit;

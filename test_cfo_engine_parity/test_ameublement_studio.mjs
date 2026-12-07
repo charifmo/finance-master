@@ -1,0 +1,156 @@
+/**
+ * v37.188 — L'AMEUBLEMENT DU STUDIO, REPORTÉ D'UN APPUI DEPUIS L'APPLI STUDIO.
+ *
+ *   « Connecte Finance à Studio pour reporter avec un appui l'état de l'engagé et ce qui reste à payer pour le studio. »
+ *     A. PC, onglet Studio : un appui lit studio/studio_api.php?resume=1 et affiche engagé, déjà payé, reste à payer, le détail,
+ *        les livraisons et le reliquat cash après ameublement ; c'est enregistré (save_data) ; aucun flux créé
+ *     B. appli Studio sans totaux : un message clair, rien d'écrit
+ *     C. téléphone : la même carte dans l'onglet Studio ; aucun défilement horizontal ; aucune erreur JS
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { twCompiler } from './tw_cache.mjs';
+
+const ICI = path.dirname(fileURLToPath(import.meta.url));
+const RACINE = path.resolve(ICI, '..');
+const html = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8').split('\r\n').join('\n');
+
+let ko = 0, n = 0;
+const v = (t, ok, d = '') => { n++; if (!ok) ko++; console.log(`  ${ok ? '✅' : '❌'} ${t.padEnd(78)} ${ok ? '' : String(d).slice(0, 600)}`); };
+const section = async (nom, f) => { try { await f(); } catch (e) { v(`${nom} : exécution sans exception`, false, String(e && e.stack || e).slice(0, 400)); } };
+console.log('\n  L’AMEUBLEMENT DU STUDIO DANS FINANCE\n  ' + '─'.repeat(80));
+
+const require = createRequire(import.meta.url);
+const essai = (f) => { try { return f(); } catch { return null; } };
+const pw = essai(() => require('playwright-core'));
+const vueJs = essai(() => require.resolve('vue/dist/vue.global.js'));
+const chartJs = essai(() => fs.existsSync(path.join(RACINE, 'node_modules/chart.js/dist/chart.umd.js'))
+                           && path.join(RACINE, 'node_modules/chart.js/dist/chart.umd.js'));
+const chromium = process.env.CHROMIUM || ['/opt/pw-browsers/chromium']
+    .find(p => essai(() => fs.existsSync(p) && fs.statSync(p).isFile()));
+
+v('0. la carte et le bouton existent sur PC et téléphone ; version 37.188', (html.match(/data-studio-ameublement/g) || []).length === 2 && (html.match(/data-am-reporter/g) || []).length === 2
+  && /const CURRENT_VERSION = "37\.188 /.test(html));
+
+if (!pw || !vueJs || !chartJs || !chromium) {
+    console.log('  ⏭️  partie navigateur ignorée (playwright-core, vue, chart.js ou Chromium absent)');
+    console.log(ko === 0 ? `  ✅ TOUT PASSE — ${n} contrôles` : `  ❌ ${ko} contrôle(s) en échec`);
+    process.exit(ko === 0 ? 0 : 1);
+}
+
+const fixture = () => {
+    const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
+    const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
+    fx.donneesAnnuelles = { 2026: JSON.parse(JSON.stringify(base)) };
+    Object.assign(fx.soldesInitiaux, { moisActuel: 10, anneeActuelle: 2026, jourDePaie: 27, voyageDebut: '', voyageFin: '' });
+    return fx;
+};
+const page0 = html
+    .replace('<script src="https://unpkg.com/vue@3/dist/vue.global.js"', '<script src="/vue.js"')
+    .replace('<script src="https://cdn.jsdelivr.net/npm/chart.js"', '<script src="/chart.js"')
+    .replace(/<script src="https:\/\/cdn\.tailwindcss\.com"[^>]*><\/script>/, '')
+    .replace(/<script[^>]*src="https:\/\/[^"]*"[^>]*><\/script>/g, '');
+//  le vrai CSS Tailwind de l'appli (compilé une fois, en cache) : le collage dépend des classes réelles
+const twBin = path.join(RACINE, 'node_modules/.bin/tailwindcss');
+let twCss = '';
+if (fs.existsSync(twBin)) {
+    const tmp = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'tw-am-'));
+    fs.writeFileSync(path.join(tmp, 'in.css'), '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
+    fs.writeFileSync(path.join(tmp, 'cfg.js'), 'module.exports={content:[' + JSON.stringify(path.join(RACINE, 'index.html')) + '],theme:{extend:{}}};');
+    essai(() => twCompiler(twBin, ['-c', path.join(tmp, 'cfg.js'), '-i', path.join(tmp, 'in.css'), '-o', path.join(tmp, 'out.css'), '--minify'], { stdio: 'ignore' }));
+    twCss = essai(() => fs.readFileSync(path.join(tmp, 'out.css'), 'utf8')) || '';
+}
+const tw = twCss ? '<link rel="stylesheet" href="/tw.css">' : '<style>.sticky{position:sticky}.top-0{top:0}.hidden{display:none}</style>';
+let RESUME = null; const sauvegardes = [];
+const srv = http.createServer((req, res) => {
+    const p = req.url.split('?')[0];
+    const s = (c, b, t = 'application/json') => { res.writeHead(c, { 'Content-Type': t }); res.end(b); };
+    if (p === '/finance/') return s(200, page0.replace('</head>', tw + '</head>'), 'text/html; charset=utf-8');
+    if (p === '/tw.css') return s(200, twCss, 'text/css');
+    if (p === '/vue.js') return s(200, fs.readFileSync(vueJs), 'text/javascript');
+    if (p === '/chart.js') return s(200, fs.readFileSync(chartJs), 'text/javascript');
+    if (p === '/finance/finance_data.json') return s(200, JSON.stringify(fixture()));
+    if (p === '/finance/studio/studio_api.php') return s(200, JSON.stringify({ ok: true, version: 'x', resume: RESUME }));
+    if (p === '/finance/save_data.php' && req.method === 'POST') { let b = ''; req.on('data', c => b += c); req.on('end', () => { sauvegardes.push(b); s(200, '{"status":"ok"}'); }); return; }
+    return s(200, '{"status":"ok"}');
+});
+await new Promise(r => srv.listen(0, '127.0.0.1', r));
+const port = srv.address().port;
+const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--no-sandbox', '--force-prefers-reduced-motion'] });
+const ST = 'document.querySelector("#app").__vue_app__._instance.setupState';
+const erreurs = [], dialogues = [];
+const ouvrir = async (opts) => {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    page.on('pageerror', e => erreurs.push(String(e)));
+    page.on('dialog', d => { dialogues.push(d.message()); d.accept(); });
+    await page.goto(`http://127.0.0.1:${port}/finance/`, { waitUntil: 'load' });
+    await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && a.__vue_app__._instance && a.__vue_app__._instance.setupState.moisBudgetaire; }, null, { timeout: 30000 });
+    return { ctx, page };
+};
+const visible = (page) => page.locator('[data-studio-ameublement]:visible');
+const texte = async (loc) => ((await loc.innerText()) || '').replace(/[\s  ]+/g, ' ');
+const RES = { t: 24700, eng: 19700, paye: 10700, reste: 14000, resteEngage: 9000, aEngager: 5000, aChoisir: 34, articles: 38, engages: 3, plafond: 80000, livAvenir: 2, livRetard: 1, prochaineLiv: '2026-12-02', maj: '2026-12-07T10:00:00Z' };
+const attendreReste = (page) => page.waitForFunction(() => [...document.querySelectorAll('[data-am-reste]')].some(e => e.offsetParent && /14/.test(e.textContent)), null, { timeout: 8000 });
+
+try {
+    await section('B', async () => {
+        const { ctx, page } = await ouvrir({ viewport: { width: 1366, height: 900 } });
+        await page.evaluate(async (ST) => { const st = eval(ST); st.activeTab = 'studio'; await Vue.nextTick(); }, ST);
+        const carte = visible(page); await carte.waitFor({ timeout: 10000 });
+        const t0 = await texte(carte);
+        v('A. PC, onglet Studio : la carte « Ameublement (appli Studio) », « Pas encore reporté »', /Ameublement \(appli Studio\)/i.test(t0) && /Pas encore reporté/.test(t0), t0.slice(0, 200));
+        RESUME = null;
+        await carte.locator('[data-am-reporter]').click(); await page.waitForTimeout(500);
+        v('B. appli Studio sans totaux : message « ouvre-la une fois », rien d\'écrit', dialogues.some(m => /pas encore calculé ses totaux/.test(m)) && !(await page.evaluate((ST) => !!eval(ST).ameublementStudio, ST)), dialogues.join(' | '));
+        await ctx.close();
+    });
+    await section('A', async () => {
+        const { ctx, page } = await ouvrir({ viewport: { width: 1366, height: 900 } });
+        await page.evaluate(async (ST) => { const st = eval(ST); st.activeTab = 'studio'; await Vue.nextTick(); }, ST);
+        const carte = visible(page); await carte.waitFor({ timeout: 10000 });
+        RESUME = RES;
+        const flux = () => page.evaluate((ST) => { const st = eval(ST); return JSON.stringify(st.donneesAnnuelles[st.anneeAffichage].depensesIrregulieres || []); }, ST);
+        const fluxAvant = await flux();
+        const cash = await page.evaluate((ST) => eval(ST).studioCalc.cashRestant, ST);
+        sauvegardes.length = 0;
+        await carte.locator('[data-am-reporter]').click();
+        await attendreReste(page);
+        const t = await texte(carte);
+        v('A. un appui : engagé 19 700, déjà payé 10 700, reste à payer 14 000 DH', /Engagé 19 700 DH/i.test(t) && /Déjà payé 10 700 DH/i.test(t) && /Reste à payer 14 000 DH/i.test(t), t.slice(0, 300));
+        v('  → détail : dont sur l\'engagé 9 000, pas encore engagé 5 000 (+ 34 à choisir), total 24 700 / plafond 80 000',
+          /dont sur l'engagé 9 000 DH/.test(t) && /pas encore engagé \(\+ 34 à choisir\) 5 000 DH/.test(t) && /24 700 DH \/ 80 000 DH/.test(t), t);
+        v('  → livraisons : 2 à venir · 1 en retard, prochaine 02/12/2026 ; date du report affichée', /2 livraison\(s\) à venir · 1 en retard/.test(t) && /prochaine 02\/12\/2026/.test(t) && /Reporté le \d\d\/\d\d\/\d{4}/.test(t), t);
+        const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[  ]/g, ' ') + ' DH';
+        v('  → reliquat cash après ameublement = reliquat du Test Trésorerie − 14 000', t.includes('Reliquat cash après ameublement ' + fmt(cash - 14000)), [cash, t.slice(-220)]);
+        await page.waitForTimeout(3000);
+        const sv = sauvegardes.map(b => { try { return JSON.parse(b); } catch { return null; } }).filter(Boolean);
+        const trouve = (o, prof = 0) => { if (!o || typeof o !== 'object' || prof > 8) return null; if (o.ameublement && o.ameublement.reste === 14000) return o.ameublement; for (const k in o) { const r = trouve(o[k], prof + 1); if (r) return r; } return null; };
+        const am = sv.map(x => trouve(x)).find(Boolean);
+        v('  → enregistré avec l\'exercice (save_data) : projetStudio.ameublement, sans toucher aux flux exceptionnels',
+          !!am && am.eng === 19700 && fluxAvant === await flux(), sauvegardes.length + ' envoi(s)');
+        await ctx.close();
+    });
+    await section('C', async () => {
+        const { ctx, page } = await ouvrir({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+        await page.evaluate(async (ST) => { const st = eval(ST); st.activeMobileTab = 'studio'; await Vue.nextTick(); }, ST);
+        const carte = visible(page); await carte.waitFor({ timeout: 10000 });
+        RESUME = RES;
+        await carte.locator('[data-am-reporter]').click();
+        await attendreReste(page);
+        const t = await texte(carte);
+        const large = await page.evaluate(() => document.documentElement.scrollWidth);
+        v('C. téléphone, onglet Studio : la même carte (engagé, déjà payé, reste à payer) ; aucun défilement horizontal', /Engagé 19 700 DH/i.test(t) && /Reste à payer 14 000 DH/i.test(t) && large <= 391, [large, t.slice(0, 200)]);
+        await page.screenshot({ path: process.env.CAPTURE || '/dev/null', fullPage: false }).catch(() => {});
+        await ctx.close();
+    });
+    v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
+} finally {
+    await browser.close(); srv.close();
+}
+console.log('  ' + '─'.repeat(80));
+console.log(ko === 0 ? `  ✅ TOUT PASSE — ${n} contrôles` : `  ❌ ${ko} contrôle(s) en échec sur ${n}`);
+process.exit(ko === 0 ? 0 : 1);
