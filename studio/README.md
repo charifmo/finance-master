@@ -6,7 +6,7 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 ## Ce que fait l'appli
 
 - Pour chaque article : bas / moyen / haut (fourchettes du marché à Marrakech), ton montant, ou « je ne prends pas ».
-- **Acheté** : le prix réellement payé (et où) remplace l'estimation ; la barre montre le payé et le reste à payer.
+- **Engagé** : le montant commandé ou payé (et où) remplace l'estimation ; voir v1.6 pour l'acompte et les livraisons.
 - **Reste à choisir** : où le total final peut tomber (tout en bas, au moyen, tout en haut) et s'il dépassera.
 - **Pistes d'économie** : quels articles passer au prix bas pour rentrer dans le plafond (jamais un poste « à ne pas
   sacrifier », jamais un article déjà acheté), un bouton par article.
@@ -91,6 +91,19 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
   L'onglet Meubles montre ce placement et les points à surveiller.
 - **Export JSON v2** : `"version": 2` et, après `"mesures"`, un bloc `"meubles"` (les 39 entrées, modifiées ou non) :
   `{ "id": "coif_L", "groupe": "Coiffeuse", "libelle": "Longueur", "valeur": 70, "defaut": 70, "modifie": false }`.
+
+## v1.6 — Engagé / reste à engager, acompte et livraisons (Budget)
+
+- **Engagé ?** (remplace « Acheté ? ») sur chaque fiche : montant engagé, **versé** (acompte ; vide = tout versé),
+  magasin, **date de livraison prévue**. Boutons « Tout est versé » et « Marquer livré ».
+- Bandeau : total prévu, **Engagé** et **reste à engager** ; à droite la marge et **à verser** ; la jauge montre l'engagé en foncé.
+  Un rappel « 🚚 n livraisons à venir » (rouge s'il y a du retard) ouvre la liste « À livrer ».
+- **Suivi des engagements** en haut du récapitulatif : engagé, reste à engager, déjà versé, reste à verser,
+  puis les livraisons à venir triées par date avec un bouton « ✓ Livré ».
+- Récapitulatif : la livraison sous chaque article (en retard en rouge), filtres **Engagés** et **À livrer**.
+- Export Excel : colonnes Engagé, Versé, Reste à verser, Livraison, Livré ; lignes « Total prévu » et « Reste à engager ».
+- Serveur : `paye[id]` garde aussi `a` (versé, borné au montant engagé), `l` (date AAAA-MM-JJ), `ok` (livré). Les anciens achats
+  restent valables (sans `a` = tout versé).
 
 ## Où sont les données
 
