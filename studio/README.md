@@ -105,6 +105,12 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 - Serveur : `paye[id]` garde aussi `a` (versé, borné au montant engagé), `l` (date AAAA-MM-JJ), `ok` (livré). Les anciens achats
   restent valables (sans `a` = tout versé).
 
+## v1.6.1 — Engagé, déjà payé, reste à payer en gros
+
+- Dans le bandeau (toujours visible, PC et téléphone) : trois cases **Engagé**, **Déjà payé**, **Reste à payer**.
+  Reste à payer = total prévu − déjà payé (ce qui reste sur l'engagé + ce qui n'est pas encore engagé).
+- Partout, « versé » devient « payé » (fiche, liste, suivi, export Excel avec une ligne « Reste à payer (total) »).
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce

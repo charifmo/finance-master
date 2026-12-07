@@ -92,21 +92,22 @@ else {
         await page.fill('#pyV', '9500'); await page.fill('#pyS', 'Kitea'); await page.click('#pyBtn');
         await page.waitForTimeout(200);
         v('  → engagé 9 500 chez Kitea : il remplace l\'estimation (total 9 500), « ✓ Engagé » sur la carte et dans la liste, tout versé',
-          /^9 500 MAD/.test(await txt(page, '#tot')) && /✓ Engagé 9 500 MAD chez Kitea/.test(await txt(page, '#payeOk')) && /tout est versé/.test(await txt(page, '#payeOk'))
-          && /Engagé 9 500 MAD · Kitea/.test(await txt(page, '.it[data-id="0"]')) && /tout l'engagé est versé/.test(await txt(page, '#verd')), await txt(page, '#verd'));
+          /^9 500 MAD/.test(await txt(page, '#tot')) && /✓ Engagé 9 500 MAD chez Kitea/.test(await txt(page, '#payeOk')) && /tout est payé/.test(await txt(page, '#payeOk'))
+          && /Engagé 9 500 MAD · Kitea/.test(await txt(page, '.it[data-id="0"]')) && /tout l'engagé est payé/.test(await txt(page, '#kpis')), await txt(page, '#kpis'));
         //  v1.6 — engagé / reste à engager, acompte, livraison
         await page.click('.it[data-id="5"]'); await page.click('.opt[data-k="lo"]'); await page.waitForTimeout(400);   // TV 55 : 5 000 prévu (pas engagé)
         await page.click('.it[data-id="1"]');
         await page.fill('#pyV', '4000'); await page.fill('#pyA', '1500'); await page.fill('#pyS', 'Marbrier'); await page.fill('#pyL', '2020-01-10'); await page.click('#pyBtn');
         await page.waitForTimeout(200);
         const t16 = await page.evaluate(() => window.__studio.totals());
-        v('  → v1.6 : table engagée 4 000 (acompte 1 500) : engagé 13 500, reste à engager 5 000 (la TV), versé 11 000, à verser 2 500',
+        v('  → v1.6 : table engagée 4 000 (acompte 1 500) : engagé 13 500, reste à engager 5 000 (la TV), déjà payé 11 000, reste à payer 7 500 (2 500 sur l\'engagé + 5 000 à engager), en gros dans le bandeau',
           t16.eng === 13500 && t16.rest === 5000 && t16.ver === 11000 && t16.t === 18500
-          && /Engagé 13 500 MAD · reste à engager 5 000 MAD/.test(await txt(page, '#sub')) && /à verser 2 500 MAD/.test(await txt(page, '#verd')), [t16, await txt(page, '#sub')]);
+          && /Engagé\s*13 500 MAD\s*reste à engager 5 000 MAD/.test(await txt(page, '#kpis')) && /Déjà payé\s*11 000 MAD/.test(await txt(page, '#kpis'))
+          && /Reste à payer\s*7 500 MAD\s*engagé 2 500 MAD \+ à engager 5 000 MAD/.test(await txt(page, '#kpis')), [t16, await txt(page, '#kpis')]);
         v('  → v1.6 : livraison du 10/01/2020 en retard : sur la carte, dans la liste, dans le bandeau (rouge) et dans « Livraisons à venir »',
-          /reste à verser 2 500 MAD/.test(await txt(page, '#payeOk')) && /en retard/.test(await txt(page, '#payeOk')) && /en retard · prévue le 10\/01\/2020/.test(await txt(page, '.it[data-id="1"]'))
+          /payé 1 500 MAD · reste à payer 2 500 MAD/.test(await txt(page, '#payeOk')) && /payé 1 500 MAD · reste 2 500 MAD/.test(await txt(page, '.it[data-id="1"]')) && /en retard/.test(await txt(page, '#payeOk')) && /en retard · prévue le 10\/01\/2020/.test(await txt(page, '.it[data-id="1"]'))
           && await page.isVisible('#livInfo') && /1 livraison à venir · 1 en retard/.test(await txt(page, '#livInfo')) && await page.evaluate(() => document.getElementById('livInfo').classList.contains('retard'))
-          && /Livraisons à venir/.test(await txt(page, '#suivi')) && /Table ronde/.test(await txt(page, '#suivi .liv')) && /Reste à verser\s*2 500 MAD/.test(await txt(page, '#suivi')), await txt(page, '#suivi'));
+          && /Livraisons à venir/.test(await txt(page, '#suivi')) && /Table ronde/.test(await txt(page, '#suivi .liv')) && /Reste à payer \(dont 2 500 MAD sur l'engagé\)\s*7 500 MAD/.test(await txt(page, '#suivi')), await txt(page, '#suivi'));
         await page.click('#livInfo'); await page.waitForTimeout(100);
         const nLiv = (await page.$$('.it')).length;
         await page.click('#suivi [data-livre="1"]'); await page.waitForTimeout(200);
@@ -114,8 +115,8 @@ else {
         v('  → v1.6 : le bandeau ouvre « À livrer » (2 lignes : table + canapé) ; « ✓ Livré » coche la table (sortie de la liste), le rappel disparaît',
           nLiv === 2 && nLiv2 === 1 && await page.evaluate(() => window.__studio.st.paye['1'].ok === true) && !(await page.isVisible('#livInfo')) && /✓ livré/.test(await txt(page, '.it[data-id="1"]')), nLiv);
         await page.click('.it[data-id="1"]'); await page.click('#pySolde'); await page.waitForTimeout(200);
-        v('  → v1.6 : « Tout est versé » solde la table : à verser 0, « ✓ Livré » affiché sur la fiche', (await page.evaluate(() => window.__studio.totals().ver)) === 13500
-          && /tout est versé · ✓ livré/.test(await txt(page, '#payeOk')) && (await txt(page, '#pyLivre')) === '✓ Livré', await txt(page, '#payeOk'));
+        v('  → v1.6 : « Tout est payé » solde la table : reste 0 sur l\'engagé, « ✓ Livré » affiché sur la fiche', (await page.evaluate(() => window.__studio.totals().ver)) === 13500
+          && /tout est payé · ✓ livré/.test(await txt(page, '#payeOk')) && (await txt(page, '#pyLivre')) === '✓ Livré', await txt(page, '#payeOk'));
         page.once('dialog', d => d.accept()); await page.click('#pyBtn'); await page.waitForTimeout(200);   // « Annuler l'engagement »
         await page.click('.it[data-id="5"]'); await page.click('#skip'); await page.waitForTimeout(200);
         await page.click('.it[data-id="1"]'); await page.click('#skip'); await page.waitForTimeout(400);
