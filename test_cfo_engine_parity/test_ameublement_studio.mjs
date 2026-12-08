@@ -4,6 +4,7 @@
  *   « Connecte Finance à Studio pour reporter avec un appui l'état de l'engagé et ce qui reste à payer pour le studio. »
  *     A. PC, onglet Studio : un appui lit studio/studio_api.php?resume=1 et affiche engagé, déjà payé, reste à payer, le détail,
  *        les livraisons et le reliquat cash après ameublement ; c'est enregistré (save_data) ; aucun flux créé
+ *     A2. v37.189 : la dépense prévue « Paiement Travaux » (80 000) prend le reste à payer, proposée au 1er report, suivie ensuite, remise sur demande
  *     B. appli Studio sans totaux : un message clair, rien d'écrit
  *     C. téléphone : la même carte dans l'onglet Studio ; aucun défilement horizontal ; aucune erreur JS
  */
@@ -32,8 +33,8 @@ const chartJs = essai(() => fs.existsSync(path.join(RACINE, 'node_modules/chart.
 const chromium = process.env.CHROMIUM || ['/opt/pw-browsers/chromium']
     .find(p => essai(() => fs.existsSync(p) && fs.statSync(p).isFile()));
 
-v('0. la carte et le bouton existent sur PC et téléphone ; version 37.188', (html.match(/data-studio-ameublement/g) || []).length === 2 && (html.match(/data-am-reporter/g) || []).length === 2
-  && /const CURRENT_VERSION = "37\.188 /.test(html));
+v('0. la carte et le bouton existent sur PC et téléphone ; version 37.189', (html.match(/data-studio-ameublement/g) || []).length === 2 && (html.match(/data-am-reporter/g) || []).length === 2
+  && /const CURRENT_VERSION = "37\.189 /.test(html));
 
 if (!pw || !vueJs || !chartJs || !chromium) {
     console.log('  ⏭️  partie navigateur ignorée (playwright-core, vue, chart.js ou Chromium absent)');
@@ -45,6 +46,7 @@ const fixture = () => {
     const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
     const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
     fx.donneesAnnuelles = { 2026: JSON.parse(JSON.stringify(base)) };
+    fx.donneesAnnuelles[2026].depensesIrregulieres = (fx.donneesAnnuelles[2026].depensesIrregulieres || []).concat([{ id: 777, mois: 12, annee: 2026, nom: 'Paiement Travaux', montant: 80000, paye: false, montantPaye: 0, sourceCompte: 'courant', jourPrevu: 20 }]);
     Object.assign(fx.soldesInitiaux, { moisActuel: 10, anneeActuelle: 2026, jourDePaie: 27, voyageDebut: '', voyageFin: '' });
     return fx;
 };
@@ -126,12 +128,29 @@ try {
         v('  → livraisons : 2 à venir · 1 en retard, prochaine 02/12/2026 ; date du report affichée', /2 livraison\(s\) à venir · 1 en retard/.test(t) && /prochaine 02\/12\/2026/.test(t) && /Reporté le \d\d\/\d\d\/\d{4}/.test(t), t);
         const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[  ]/g, ' ') + ' DH';
         v('  → reliquat cash après ameublement = reliquat du Test Trésorerie − 14 000', t.includes('Reliquat cash après ameublement ' + fmt(cash - 14000)), [cash, t.slice(-220)]);
+        //  v37.189 — la dépense prévue « Paiement Travaux » (80 000) prend le reste à payer (14 000), proposée au premier report
+        const lig = () => page.evaluate((ST) => { const st = eval(ST); const l = st.donneesAnnuelles[st.anneeAffichage].depensesIrregulieres.find(x => x.id === 777); return { m: l.montant, avant: l.montantAvantStudio, lien: st.projetStudio.ameublementLigneId }; }, ST);
+        const l1 = await lig();
+        v('A2. v37.189 : au 1er report, « Paiement Travaux » (80 000) proposée et remplacée par le reste à payer : 14 000, l\'ancien montant gardé',
+          dialogues.some(m => /Paiement Travaux/.test(m) && /14 000 DH/.test(m.replace(/[\u00a0\u202f]/g, ' '))) && l1.m === 14000 && l1.avant === 80000 && l1.lien === '777', JSON.stringify(l1));
+        const info = await texte(carte.locator('[data-am-ligne-info]'));
+        v('  → la carte le dit : « Paiement Travaux » = 14 000 DH au lieu de 80 000 DH ; la ligne est choisie dans la liste', /Paiement Travaux » = 14 000 DH au lieu de 80 000 DH/.test(info) && (await carte.locator('[data-am-ligne]').inputValue()) === '777', info);
+        RESUME = { ...RES, reste: 12500, paye: 12200 };
+        await carte.locator('[data-am-reporter]').click(); await page.waitForTimeout(600);
+        v('  → report suivant (reste 12 500) : la ligne suit, sans redemander', (await lig()).m === 12500 && dialogues.filter(m => /Paiement Travaux/.test(m)).length === 1, await lig());
+        await carte.locator('[data-am-ligne]').selectOption(''); await page.waitForTimeout(300);
+        const l3 = await lig();
+        v('  → « aucune » : on propose de remettre l\'ancien montant → 80 000, plus de lien', l3.m === 80000 && l3.avant === undefined && l3.lien === '', l3);
+        await carte.locator('[data-am-ligne]').selectOption('777'); await page.waitForTimeout(300);
+        v('  → la choisir de nouveau dans la liste : 12 500', (await lig()).m === 12500, await lig());
+        RESUME = RES; await carte.locator('[data-am-reporter]').click(); await page.waitForTimeout(400);
         await page.waitForTimeout(3000);
         const sv = sauvegardes.map(b => { try { return JSON.parse(b); } catch { return null; } }).filter(Boolean);
         const trouve = (o, prof = 0) => { if (!o || typeof o !== 'object' || prof > 8) return null; if (o.ameublement && o.ameublement.reste === 14000) return o.ameublement; for (const k in o) { const r = trouve(o[k], prof + 1); if (r) return r; } return null; };
         const am = sv.map(x => trouve(x)).find(Boolean);
-        v('  → enregistré avec l\'exercice (save_data) : projetStudio.ameublement, sans toucher aux flux exceptionnels',
-          !!am && am.eng === 19700 && fluxAvant === await flux(), sauvegardes.length + ' envoi(s)');
+        const fa = JSON.parse(fluxAvant), fb = JSON.parse(await flux());
+        v('  → enregistré avec l\'exercice (save_data) : projetStudio.ameublement ; aucune ligne ajoutée ni retirée, seule « Paiement Travaux » change',
+          !!am && am.eng === 19700 && fa.length === fb.length && fb.every((x, i) => x.id === 777 || JSON.stringify(x) === JSON.stringify(fa[i])) && fb.find(x => x.id === 777).montant === 14000, sauvegardes.length + ' envoi(s)');
         await ctx.close();
     });
     await section('C', async () => {
