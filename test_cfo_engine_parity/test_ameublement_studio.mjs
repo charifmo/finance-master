@@ -33,8 +33,8 @@ const chartJs = essai(() => fs.existsSync(path.join(RACINE, 'node_modules/chart.
 const chromium = process.env.CHROMIUM || ['/opt/pw-browsers/chromium']
     .find(p => essai(() => fs.existsSync(p) && fs.statSync(p).isFile()));
 
-v('0. la carte et le bouton existent sur PC et téléphone ; version 37.189', (html.match(/data-studio-ameublement/g) || []).length === 2 && (html.match(/data-am-reporter/g) || []).length === 2
-  && /const CURRENT_VERSION = "37\.189 /.test(html));
+v('0. la carte et le bouton existent sur PC et téléphone ; version ≥ 37.189', (html.match(/data-studio-ameublement/g) || []).length === 2 && (html.match(/data-am-reporter/g) || []).length === 2
+  && /const CURRENT_VERSION = "37\.(189|19\d) /.test(html));
 
 if (!pw || !vueJs || !chartJs || !chromium) {
     console.log('  ⏭️  partie navigateur ignorée (playwright-core, vue, chart.js ou Chromium absent)');
