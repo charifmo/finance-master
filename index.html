@@ -8134,16 +8134,18 @@
                     </div>
                     <div data-frise-zoom-total :class="['rounded-2xl p-3 ring-1', friseZoomVue.depasse ? 'bg-rose-50 ring-rose-200' : 'bg-gradient-to-br from-slate-50 to-sky-50 ring-slate-200']">
                         <div class="flex items-baseline justify-between gap-2">
-                            <p class="text-[10px] md:text-[11px] font-black uppercase tracking-widest text-slate-500">Postes de la semaine</p>
+                            <p class="text-[10px] md:text-[11px] font-black uppercase tracking-widest text-slate-500">Cette semaine</p>
                             <p class="text-lg md:text-xl font-black tabular-nums text-slate-800" data-frise-zoom-somme>{{ formatMAD(friseZoomVue.reel) }} <span class="text-sm font-bold text-slate-400">/ {{ formatMAD(friseZoomVue.prevu) }}</span></p>
                         </div>
                         <div class="mt-2 h-3 rounded-full bg-white ring-1 ring-slate-200 overflow-hidden"><span :class="['block h-full rounded-full transition-all', friseZoomVue.depasse ? 'bg-rose-400' : 'bg-emerald-400']" :style="{ width: friseZoomVue.pct + '%' }"></span></div>
                         <p :class="['mt-1.5 text-[12px] font-black', friseZoomVue.depasse ? 'text-rose-700' : 'text-emerald-700']" data-frise-zoom-reste>{{ friseZoomVue.depasse ? '🔴 Dépassé de ' + formatMAD(-friseZoomVue.reste) : '✓ Reste ' + formatMAD(friseZoomVue.reste) }}<span v-if="friseZoomVue.aVenir" class="font-bold text-slate-500"> · dont {{ formatMAD(friseZoomVue.aVenir) }} pas encore commencés</span></p>
+                        <p v-if="friseZoomVue.prevuEch" data-frise-zoom-dont class="mt-0.5 text-[11px] font-semibold text-slate-500">dont postes / semaine {{ formatMAD(friseZoomVue.reel - friseZoomVue.reelEch) }} / {{ formatMAD(friseZoomVue.prevu - friseZoomVue.prevuEch) }} · échéances datées {{ formatMAD(friseZoomVue.reelEch) }} / {{ formatMAD(friseZoomVue.prevuEch) }}</p>
                     </div>
                     <div v-for="z in friseZoomVue.cats" :key="'zc' + z.c.key" data-frise-zoom-categorie :data-cat="z.c.key" class="rounded-2xl ring-1 ring-slate-200 overflow-hidden bg-white">
                         <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
                             <p class="min-w-0 text-[13px] font-black text-slate-800 leading-snug">{{ z.c.label }}<span v-if="z.voyage" class="ml-1 align-middle text-[10px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200">✈️ suspendu {{ z.voyage }} j</span></p>
-                            <p :class="['shrink-0 text-[12px] font-black tabular-nums', z.depasse ? 'text-rose-600' : 'text-slate-600']">{{ z.reel }} / {{ z.prevu }} DH</p>
+                            <p v-if="!z.cycleSeul" :class="['shrink-0 text-[12px] font-black tabular-nums', z.depasse ? 'text-rose-600' : (z.entree ? 'text-emerald-700' : 'text-slate-600')]">{{ z.reel }} / {{ z.prevu }} DH</p>
+                            <p v-else class="shrink-0 text-[11px] font-bold text-slate-400">sur le mois</p>
                         </div>
                         <div class="md:grid md:grid-cols-2 md:divide-x md:divide-slate-100">
                         <button v-for="y in z.lignes" :key="'zl' + y.l.cle" type="button" data-frise-zoom-ligne :data-poste="y.l.cle" @click="ouvrirApercuFrise(z.c, y.l, y.x)"
@@ -8156,15 +8158,27 @@
                             <span class="mt-1.5 block h-2.5 rounded-full bg-slate-100 overflow-hidden"><span :class="['block h-full rounded-full', y.depasse ? 'bg-rose-400' : (y.x.clos ? 'bg-slate-400' : (y.x.encours ? 'bg-sky-400' : 'bg-emerald-400'))]" :style="{ width: y.pct + '%' }"></span></span>
                             <span :class="['mt-1 block text-[11px] font-semibold', y.depasse ? 'text-rose-600' : (y.x.avenir ? 'text-slate-400' : (y.x.auPrevu ? 'text-emerald-700 italic' : 'text-slate-500'))]">{{ y.x.clos ? '🔒 Clôturée pour cette semaine' : (y.depasse ? '+' + (-y.reste) + ' DH au-delà du prévu' : (y.x.avenir ? 'À venir' : (y.x.auPrevu ? 'Rien tapé — compté au prévu (' + y.x.defaut + ' DH)' : (y.reste > 0 ? 'Reste ' + y.reste + ' DH' : 'Pile au prévu')))) }}</span>
                         </button>
-                        </div>
-                    </div>
-                    <div v-if="friseZoomVue.echeances.length" data-frise-zoom-echeances class="rounded-2xl ring-1 ring-violet-200 bg-violet-50/60 p-3 space-y-1.5">
-                        <p class="text-[10px] md:text-[11px] font-black uppercase tracking-widest text-violet-700">📌 Cette semaine aussi</p>
-                        <button v-for="(e, k) in friseZoomVue.echeances" :key="'ze' + k" type="button" data-frise-zoom-echeance :data-poste="e.l.cle" @click="ouvrirApercuFrise(e.c, e.l, null)"
-                                class="w-full flex items-center justify-between gap-2 text-left text-[12px] rounded-xl bg-white px-2.5 py-2 ring-1 ring-violet-100 hover:ring-violet-300">
-                            <span class="min-w-0 leading-snug"><span class="font-black text-slate-800">{{ e.s.etat === 'paye' ? '✅' : '⏳' }} {{ e.l.nom }}</span> <span class="text-slate-500 font-semibold">· {{ e.c.label }}</span></span>
-                            <span class="shrink-0 text-right font-bold tabular-nums text-slate-600 leading-tight">{{ e.s.etat === 'paye' ? 'payé le' : 'prévu ≈' }} {{ e.s.quand }}<span class="block text-[10px] text-slate-400">{{ e.l.engage }} / {{ e.l.enveloppe }} DH</span></span>
+                        <!-- v37.190 : les échéances de la semaine, dans LEUR catégorie -->
+                        <button v-for="(e, k) in z.echs" :key="'ze' + k + e.l.cle" type="button" data-frise-zoom-echeance :data-poste="e.l.cle" :data-etat="e.s.etat" @click="ouvrirApercuFrise(e.c, e.l, null)"
+                                class="block w-full text-left px-3 py-2.5 border-b border-slate-100 hover:bg-slate-50 active:bg-slate-100 transition">
+                            <span class="flex items-baseline justify-between gap-2">
+                                <span class="min-w-0 text-[13px] font-bold text-slate-700 leading-snug">{{ e.s.etat === 'paye' ? '✅' : '⏳' }} {{ e.l.nom }}<span v-if="e.l.clos"> 🔒</span></span>
+                                <span class="shrink-0 text-[14px] font-black tabular-nums text-slate-800">{{ e.reel }} <span class="text-slate-400 font-bold text-[12px]">/ {{ e.prevu }}</span></span>
+                            </span>
+                            <span class="mt-1.5 block h-2.5 rounded-full bg-slate-100 overflow-hidden"><span :class="['block h-full rounded-full', e.depasse ? 'bg-rose-400' : (e.c.entree ? 'bg-emerald-500' : 'bg-violet-400')]" :style="{ width: e.pct + '%' }"></span></span>
+                            <span :class="['mt-1 block text-[11px] font-semibold', e.s.etat === 'paye' ? 'text-emerald-700' : 'text-violet-700']">{{ e.s.etat === 'paye' ? (e.c.entree ? 'reçu le ' : 'payé le ') : (e.c.entree ? 'attendu ≈ ' : 'prévu ≈ ') }}{{ e.s.quand }}<template v-if="e.l.compte"> · {{ e.l.compte }}</template></span>
                         </button>
+                        <!-- v37.190 : les enveloppes du mois (Santé, factures…) : sur le cycle, et ce qui tombe cette semaine -->
+                        <button v-for="y in z.cycle" :key="'zm' + y.l.cle" type="button" data-frise-zoom-mois :data-poste="y.l.cle" @click="ouvrirApercuFrise(z.c, y.l, null)"
+                                class="block w-full text-left px-3 py-2.5 border-b border-slate-100 bg-slate-50/40 hover:bg-slate-50 active:bg-slate-100 transition">
+                            <span class="flex items-baseline justify-between gap-2">
+                                <span class="min-w-0 text-[13px] font-bold text-slate-700 leading-snug">{{ y.l.emoji ? y.l.emoji + ' ' : '' }}{{ y.l.nom }}<span v-if="y.l.clos"> 🔒</span></span>
+                                <span class="shrink-0 text-[13px] font-black tabular-nums text-slate-600">{{ Math.round(y.l.engage || 0) }} <span class="text-slate-400 font-bold text-[12px]">/ {{ Math.round(y.l.enveloppe || 0) }}</span></span>
+                            </span>
+                            <span class="mt-1.5 block h-2 rounded-full bg-slate-100 overflow-hidden"><span :class="['block h-full rounded-full', y.l.depasse ? 'bg-rose-400' : 'bg-slate-400']" :style="{ width: (y.l.pct || 0) + '%' }"></span></span>
+                            <span :class="['mt-1 block text-[11px] font-semibold', y.l.depasse ? 'text-rose-600' : 'text-slate-500']">📅 Enveloppe du mois<template v-if="y.payes.length"> · payé le {{ y.payes.join(', ') }} (cette semaine)</template><template v-else-if="y.prochaine"> · prévu ≈ {{ y.prochaine }}</template> · {{ y.reste >= 0 ? 'reste ' + y.reste + ' DH sur le cycle' : (-y.reste) + ' DH au-delà' }}</span>
+                        </button>
+                        </div>
                     </div>
                     <p v-if="!friseZoomVue.cats.length && !friseZoomVue.echeances.length" data-frise-zoom-vide class="rounded-xl bg-slate-50 px-3 py-4 text-center text-[12px] font-bold text-slate-500">Rien de prévu cette semaine.</p>
                     <p class="text-[10px] font-semibold text-slate-400 text-center leading-relaxed">Touchez une ligne : ses opérations, le montant tapé, la clôture. Glissez à gauche ou à droite pour changer de semaine.</p>
@@ -10044,8 +10058,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.189 Travaux au réel";
+                    const CURRENT_VERSION = "37.190 Semaine complète";
                     const CHANGELOG = [
+        { version: "37.190 Semaine complète", date: "2026-12-09", changes: [
+            "🔍 « Où est Santé ou d'autres catégories, et pourquoi ceux d'en bas sont isolés ? » (Frise › Une semaine) : la vue semaine ne montrait que les postes tapés à la semaine ; les enveloppes du mois (Santé, factures…) n'y apparaissaient jamais, et les charges fixes / dépenses exceptionnelles partaient dans une boîte « Cette semaine aussi » en bas.",
+            "✅ Désormais chaque catégorie du cycle a sa carte, dans le même ordre que la frise : les postes / semaine, les échéances datées dans la semaine (charges fixes, dépenses exceptionnelles, épargne, virements, revenus) à leur place dans leur catégorie, et les enveloppes du mois avec leur engagé / enveloppe sur le cycle (« payé le … cette semaine » quand c'est le cas).",
+            "🧮 Le total « Cette semaine » compte les postes / semaine ET les échéances de la semaine (détail en dessous) ; les revenus et les enveloppes du mois sont montrés dans leur carte sans gonfler ce total.",
+        ] },
         { version: "37.189 Travaux au réel", date: "2026-12-08", changes: [
             "🛋️ « Toujours −80 000 même après le calcul des dépenses effectives » : le report du Studio affichait les chiffres sans toucher au budget. Désormais, la dépense prévue pour l'ameublement (ex. « Paiement Travaux » dans les flux exceptionnels) prend le RESTE À PAYER du Studio.",
             "➡️ Au premier report, Finance propose la ligne qui ressemble à l'ameublement (travaux, meubles, déco…) ; une fois acceptée, elle est remise à jour à chaque appui sur « Reporter ». Ce qui est déjà payé est déjà sorti du compte : il ne reste à prévoir que le reste.",
@@ -25384,27 +25403,49 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                      voyage: !!(v1 && v2 && d.getTime() >= v1.getTime() - 432e5 && d.getTime() <= v2.getTime() + 432e5) };
                         });
                         const dansSemaine = (pos) => { const j = Math.floor(Number(pos) * J / 100 + 1e-6); return j >= m.j0 && j < m.j0 + m.jours; };
-                        let R = 0, P = 0, AV = 0;
+                        //  v37.190 — « OÙ EST SANTÉ ? POURQUOI CEUX D'EN BAS SONT ISOLÉS ? » : chaque catégorie du cycle a sa carte, dans le même
+                        //  ordre que la frise. Dedans : les postes / semaine (comme avant) ; les échéances datées DANS la semaine (charges fixes,
+                        //  dépenses exceptionnelles, épargne, virements, revenus) à leur place, plus dans une boîte à part ; et les enveloppes du
+                        //  mois (Santé, factures…, sans découpage par semaine) avec leur engagé / enveloppe sur le cycle et ce qui a été payé
+                        //  cette semaine. Le total de la semaine = postes / semaine + échéances de la semaine (les revenus et les enveloppes du
+                        //  mois n'y entrent pas : ils sont montrés à part dans leur carte).
+                        let R = 0, P = 0, AV = 0, RE = 0, PE = 0;
                         const cats = [], echeances = [];
+                        const DATEES = ['__fixes', '__epargne', '__virements', '__revenus', '__exceptionnel'];
                         (F.categories || []).forEach(c => {
-                            const lignes = [];
+                            const lignes = [], echs = [], cycle = [], datee = DATEES.includes(c.key) && !c.factures;
                             (c.lignes || []).forEach(l => {
                                 if (l.cellules && l.cellules[i]) {
                                     const x = l.cellules[i], compte = x.avenir || x.auPrevu ? 0 : x.reel;
                                     lignes.push({ l, x, compte, pct: x.prevu > 0 ? Math.min(100, Math.round(compte / x.prevu * 100)) : (compte > 0 ? 100 : 0),
                                                   reste: Math.round(x.prevu - compte), depasse: !x.avenir && !x.auPrevu && x.depasse });
                                 } else if (!l.cellules) {
-                                    (l.seances || []).filter(s => s.etat !== 'suivant' && dansSemaine(s.pos)).forEach(s => echeances.push({ c, l, s }));
+                                    const ss = (l.seances || []).filter(s => s.etat !== 'suivant' && dansSemaine(s.pos));
+                                    if (datee) {
+                                        //  une échéance datée cette semaine : son dû et son réglé (sur plusieurs dates : la part de chacune)
+                                        const nb = Math.max(1, (l.seances || []).filter(s => s.etat !== 'suivant').length);
+                                        ss.forEach(s => {
+                                            const prevu = Math.round((Number(l.enveloppe) || 0) / nb), reel = nb > 1 ? (s.etat === 'paye' ? prevu : 0) : Math.round(Number(l.engage) || 0);
+                                            const e = { c, l, s, prevu, reel, pct: prevu > 0 ? Math.min(100, Math.round(reel / prevu * 100)) : (reel > 0 ? 100 : 0), depasse: !c.entree && reel > prevu + 0.5 };
+                                            echs.push(e); echeances.push(e);
+                                        });
+                                    } else {
+                                        //  une enveloppe du mois (Santé, factures, poste au mois / à la quinzaine) : sur le cycle, et ce qui tombe cette semaine
+                                        const payes = ss.filter(s => s.etat === 'paye').map(s => s.quand), prochaine = ss.find(s => s.etat === 'prevue');
+                                        cycle.push({ l, payes, prochaine: prochaine ? prochaine.quand : null, reste: Math.round((Number(l.enveloppe) || 0) - (Number(l.engage) || 0)) });
+                                    }
                                 }
                             });
-                            if (!lignes.length) return;
+                            if (!lignes.length && !echs.length && !cycle.length) return;
                             const r = lignes.reduce((t, y) => t + y.compte, 0), p = lignes.reduce((t, y) => t + y.x.prevu, 0);
-                            R += r; P += p; AV += lignes.reduce((t, y) => t + (y.x.avenir ? y.x.prevu : 0), 0);
-                            cats.push({ c, lignes, reel: r, prevu: p, depasse: r > p + 0.5, pct: p > 0 ? Math.min(100, Math.round(r / p * 100)) : (r > 0 ? 100 : 0),
-                                        voyage: lignes.some(y => y.x.voyage) ? m.voyage : 0 });
+                            const re = c.entree ? 0 : echs.reduce((t, e) => t + e.reel, 0), pe = c.entree ? 0 : echs.reduce((t, e) => t + e.prevu, 0);
+                            R += r + re; P += p + pe; RE += re; PE += pe; AV += lignes.reduce((t, y) => t + (y.x.avenir ? y.x.prevu : 0), 0);
+                            const rc = c.entree ? echs.reduce((t, e) => t + e.reel, 0) : r + re, pc = c.entree ? echs.reduce((t, e) => t + e.prevu, 0) : p + pe;
+                            cats.push({ c, lignes, echs, cycle, reel: rc, prevu: pc, entree: !!c.entree, depasse: !c.entree && rc > pc + 0.5, pct: pc > 0 ? Math.min(100, Math.round(rc / pc * 100)) : (rc > 0 ? 100 : 0),
+                                        cycleSeul: !lignes.length && !echs.length, voyage: lignes.some(y => y.x.voyage) ? m.voyage : 0 });
                         });
                         const etatLib = m.etat === 'encours' ? 'en cours' : (m.etat === 'passe' ? 'écoulée' : 'à venir');
-                        return { i, n, m, jours, cats, echeances, reel: R, prevu: P, reste: Math.round(P - R), aVenir: AV, depasse: R > P + 0.5,
+                        return { i, n, m, jours, cats, echeances, reel: R, prevu: P, reste: Math.round(P - R), aVenir: AV, depasse: R > P + 0.5, reelEch: RE, prevuEch: PE,
                                  pct: P > 0 ? Math.min(100, Math.round(R / P * 100)) : (R > 0 ? 100 : 0), etatLib,
                                  titre: m.titre.replace(/ · .*$/, ''), prec: i > 0 ? F.morceaux[i - 1].label : null, suiv: i < n - 1 ? F.morceaux[i + 1].label : null };
                     });
