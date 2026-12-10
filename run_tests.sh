@@ -93,6 +93,7 @@ suite "Semaines du cycle = ses jours ÷ 7 — serveur (PHP)"        php test_cfo
 suite "Un rythme par ligne de détail (/sem, /15j, /cycle)"     node test_cfo_engine_parity/test_rythmes.mjs
 suite "Un rythme par ligne — serveur (PHP)"                    php test_cfo_engine_parity/test_rythmes.php
 suite "Semaines écoulées sans saisie : à renseigner"       node test_cfo_engine_parity/test_semaines_a_renseigner.mjs
+suite "Téléphone aligné sur le PC (menu Plus, restés)"     node test_cfo_engine_parity/test_telephone_aligne.mjs
 suite "L'interface se souvient · le découvert d'abord"          node test_cfo_engine_parity/test_memoire_alerte.mjs
 suite "Le CFO parle comme un humain (ton, noms techniques, « oui »)"   node test_cfo_engine_parity/test_cfo_humain.mjs
 suite "La Météo montre où finit chaque compte"                 node test_cfo_engine_parity/test_atterrissage_comptes.mjs
