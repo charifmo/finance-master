@@ -157,17 +157,31 @@ try {
         const livre = await page.evaluate(() => (document.querySelector('[data-am-cal]') || {}).textContent || '');
         if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-pc-cal.png' });
         v('  → le calendrier des livraisons, À CÔTÉ du résumé : le jour est marqué, le nom du jour (pas « dans 3 j ») ; ✓ le marque livré', cal.jour && new RegExp(new Date(dans3 + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' })).test(cal.ligne) && cal.cote && /Tout est livré/.test(livre), JSON.stringify([cal, livre.replace(/\s+/g, ' ').slice(0, 200)]));
-        //  v37.197 — la date seule suffit : sur un article choisi mais pas engagé, choisir la date l'enregistre (montant = prix choisi)
+        //  v37.197 — la date seule s'enregistre ; v37.205 : elle n'engage RIEN et ne compte rien comme payé (le prix choisi reste le prévu)
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => !eval(ST).projetStudio.ameublement.eng, ST, { timeout: 8000 });
         await page.fill('[data-am-pyv]', ''); await page.fill('[data-am-pya]', '');
         await page.fill('[data-am-pyl]', dans3); await page.dispatchEvent('[data-am-pyl]', 'change');
-        await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.eng === 10000, ST, { timeout: 8000 });
-        await pret(page, '[data-am-sync]');
-        v('  → choisir SEULEMENT la date de livraison l\'enregistre (l\'article est engagé au prix choisi, 10 000)', ETAT.paye && ETAT.paye['0'] && ETAT.paye['0'].l === dans3 && ETAT.paye['0'].v === 10000, JSON.stringify(ETAT.paye));
+        await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
+        const dSeule = await page.evaluate((ST) => { const a = eval(ST).projetStudio.ameublement; return { eng: a.eng, paye: a.paye, reste: a.reste, t: a.t, cal: !!document.querySelector('[data-am-cal]'), engager: document.querySelector('[data-am-engager]').textContent.trim() }; }, ST);
+        v('  → choisir SEULEMENT la date de livraison l\'enregistre SANS engager : engagé 0, payé 0, reste à payer 10 000 (le prix choisi), au calendrier', ETAT.paye && JSON.stringify(ETAT.paye['0']) === JSON.stringify({ l: dans3 })
+          && !dSeule.eng && !dSeule.paye && dSeule.reste === 10000 && dSeule.t === 10000 && dSeule.cal && dSeule.engager === 'Engager', JSON.stringify([ETAT.paye, dSeule]));
+        //  v37.205 — choisir = prévu, tout de suite : « Haut » change le total et le reste à payer, sans rien engager
+        const hautPrix = await page.$eval('[data-am-opt="hi"]', b => Number(b.textContent.replace(/\D/g, '')));
+        await page.click('[data-am-opt="hi"]');
+        await page.waitForFunction(([ST, h]) => eval(ST).projetStudio.ameublement.reste === h, [ST, hautPrix], { timeout: 8000 }).catch(() => {});
+        const hb = await page.evaluate((ST) => { const a = eval(ST).projetStudio.ameublement; return { t: a.t, reste: a.reste, eng: a.eng }; }, ST);
+        v('  → v37.205 : « Haut » choisi (pas engagé) : total ET reste à payer suivent tout de suite', hautPrix > 10000 && hb.t === hautPrix && hb.reste === hautPrix && !hb.eng, JSON.stringify([hautPrix, hb]));
+        //  sur un article engagé, changer le choix change le montant engagé (avant : l'engagé figé gagnait)
+        await page.fill('[data-am-pyv]', ''); await page.fill('[data-am-pya]', '1000'); await page.click('[data-am-engager]');
+        await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.eng > 0, ST, { timeout: 8000 });
+        await page.click('[data-am-opt="mid"]');
+        await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.eng === 10000, ST, { timeout: 8000 }).catch(() => {});
+        const em = await page.evaluate((ST) => { const a = eval(ST).projetStudio.ameublement; return { t: a.t, eng: a.eng, paye: a.paye, reste: a.reste }; }, ST);
+        v('  → v37.205 : article engagé (1 000 payés) puis « Moyen » : engagé 10 000, payé 1 000, reste 9 000', em.t === 10000 && em.eng === 10000 && em.paye === 1000 && em.reste === 9000, JSON.stringify(em));
         const dans5 = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 5); return d.toISOString().slice(0, 10); });
         await page.fill('[data-am-pyl]', dans5); await page.dispatchEvent('[data-am-pyl]', 'change');
         await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
-        v('  → changer la date d\'un article engagé s\'enregistre tout seul (sans « Corriger »)', ETAT.paye['0'].l === dans5, JSON.stringify(ETAT.paye));
+        v('  → changer la date d\'un article engagé s\'enregistre tout seul (sans « Corriger »)', ETAT.paye['0'].l === dans5 && ETAT.paye['0'].v === 10000, JSON.stringify(ETAT.paye));
         //  v37.198 — plusieurs livraisons : rangées par semaine (Suivi et petit calendrier), « Voir les N autres »
         await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy;
             for (let k = 1; k <= 6; k++) { const d = new Date(); d.setDate(d.getDate() + k * 2); vm.st.paye[String(k)] = { v: 1000, d: '2026-12-01', l: d.toISOString().slice(0, 10) }; }

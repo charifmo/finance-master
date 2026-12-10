@@ -89,10 +89,12 @@ const items=()=>{const B=BASE.map(corrige),P=st.perso.map(p=>Object.assign({},p,
   return pieces.flatMap(r=>B.filter(it=>it.room===r).concat(P.filter(p=>p.room===r))).map(it=>Object.assign({},it,{mid:arr50((it.lo+it.hi)/2)}))};
 const protege=it=>/ne pas sacrifier/i.test(it.note||'');
 const val=it=>{const c=st.ch[it.id];if(!c)return null;if(c.k==='off')return 0;if(c.k==='own')return Number(c.v)||0;return it[c.k]};
-const paye=it=>st.paye[it.id]?Number(st.paye[it.id].v)||0:null;
+//  v2.2 — une entrée sans montant (v) = seulement une date de livraison : PAS engagé, le prix choisi reste le prévu
+const paye=it=>{const p=st.paye[it.id];return p&&p.v!=null?Number(p.v)||0:null};
 const engage=it=>{const p=paye(it);return p!==null?p:val(it)};        // l'engagé remplace l'estimation
-//  v1.6 — sur un engagement : « a » = déjà versé (absent = tout versé), « l » = date de livraison, « ok » = livré
-const verse=it=>{const p=st.paye[it.id];if(!p)return 0;const v=Number(p.v)||0;return p.a==null?v:Math.min(Math.max(0,Number(p.a)||0),v)};
+//  v1.6 — sur un engagement : « a » = déjà versé, « l » = date de livraison, « ok » = livré
+//  v2.2 — « a » absent = RIEN versé (avant : tout versé — une date de livraison seule comptait l'article comme payé)
+const verse=it=>{const p=st.paye[it.id];if(!p||p.v==null)return 0;const v=Number(p.v)||0;return p.a==null?0:Math.min(Math.max(0,Number(p.a)||0),v)};
 const dfr=d=>d?d.split('-').reverse().join('/'):'';
 const enRetard=p=>!!(p&&p.l&&!p.ok&&p.l<jour());
 const label={lo:'Bas',mid:'Moyen',hi:'Haut',own:'Mon montant',off:'Exclu'};
@@ -121,14 +123,14 @@ const jour=()=>new Date().toISOString().slice(0,10);
 const CH_IN={bas:'lo',moyen:'mid',haut:'hi',exclu:'off'},CH_OUT={lo:'bas',mid:'moyen',hi:'haut',off:'exclu'};
 const AIDE_MAJ='Fichier de mise à jour du Budget du studio. Modifie les valeurs puis réimporte-le (bouton « Importer une mise à jour »). '
   +'Garde les « id » ; pour un nouvel article, omets « id » et donne piece, nom, bas, haut. Montants en MAD (nombres), dates AAAA-MM-JJ. '
-  +'choix : "bas" | "moyen" | "haut" | "exclu" | "aucun" | {"montant": N}. engage : null (rien d\'engagé) ou {montant, paye (déjà payé ; absent = tout payé), ou, date, livraison, livre}. '
+  +'choix : "bas" | "moyen" | "haut" | "exclu" | "aucun" | {"montant": N}. engage : null (rien d\'engagé) ou {montant, paye (déjà payé ; absent = rien payé), ou, date, livraison, livre}. '
   +'Un champ absent n\'est pas modifié.';
 function exportClaude(){
   return{appli:'budget-studio',type:'mise-a-jour',version:1,date:jour(),aide:AIDE_MAJ,plafond:st.plafond,
     articles:L.map(it=>{const c=st.ch[it.id],p=st.paye[it.id],of=st.of[it.id];
       const o={id:it.id,piece:it.room,nom:it.name,note:it.note||'',bas:it.lo,haut:it.hi,choix:!c?'aucun':c.k==='own'?{montant:c.v}:CH_OUT[c.k]};
       if(of&&(of.p!=null||of.s))o.offre={prix:of.p,vendeur:of.s||''};
-      o.engage=p?{montant:Number(p.v),paye:verse(it),ou:p.s||'',date:p.d||'',livraison:p.l||'',livre:!!p.ok}:null;return o})}}
+      o.engage=p&&p.v!=null?{montant:Number(p.v),paye:verse(it),ou:p.s||'',date:p.d||'',livraison:p.l||'',livre:!!p.ok}:null;return o})}}
 const numMaj=x=>{const v=typeof x==='string'?parseFloat(x.replace(/[\s\u00a0\u202f]/g,'').replace(',','.')):x;return typeof v==='number'&&isFinite(v)&&v>=0&&v<=1e7?Math.round(v):null};
 const dateMaj=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)?x:'';
 const normNom=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -181,12 +183,12 @@ function planMaj(f){
         else{nv=Object.assign({},old||{},{v});if(!nv.d)nv.d=jour();
           if(e.ou!==undefined)nv.s=String(e.ou||'').trim().slice(0,80);if(nv.s==null)nv.s='';
           if(dateMaj(e.date))nv.d=e.date;
-          if(e.paye!==undefined){const pa=numMaj(e.paye);if(pa===null||pa>=v)delete nv.a;else nv.a=pa}else if(nv.a!=null&&nv.a>v)nv.a=v;
+          if(e.paye!==undefined){const pa=numMaj(e.paye);if(pa===null||pa<=0)delete nv.a;else nv.a=Math.min(pa,v)}else if(nv.a!=null&&nv.a>v)nv.a=v;
           if(e.livraison!==undefined){if(dateMaj(e.livraison))nv.l=e.livraison;else delete nv.l}
           if(e.livre!==undefined){if(e.livre===true)nv.ok=true;else delete nv.ok}}}
-      const norm=x=>x&&J(Object.assign({},x,{a:x.a==null||x.a>=x.v?undefined:x.a}));
+      const norm=x=>x&&J(Object.assign({},x,{a:x.a==null||x.a<=0?undefined:Math.min(x.a,x.v)}));
       if(nv!==undefined&&norm(nv)!==norm(old)){
-        ch.push(nv?'engagé '+fmt(nv.v)+(nv.a!=null&&nv.a<nv.v?' (payé '+fmt(nv.a)+', reste '+fmt(nv.v-nv.a)+')':' (tout payé)')+(nv.l?' · livraison '+dfr(nv.l):'')+(nv.ok?' · livré':''):'engagement annulé');
+        ch.push(nv?'engagé '+fmt(nv.v)+(nv.a>=nv.v?' (tout payé)':nv.a>0?' (payé '+fmt(nv.a)+', reste '+fmt(nv.v-nv.a)+')':' (rien payé)')+(nv.l?' · livraison '+dfr(nv.l):'')+(nv.ok?' · livré':''):'engagement annulé');
         ops.push(()=>{if(nv){st.paye[id]=nv;if(!st.ch[id]||st.ch[id].k==='off')st.ch[id]={k:'own',v:nv.v}}else delete st.paye[id]});
       }}
     if(ch.length){if(it.nouveau!=null)lignes[it.nouveau]+=' ; '+ch.join(' ; ');else lignes.push('• '+it.name+' : '+ch.join(' ; '))}
@@ -203,8 +205,8 @@ function recherches(it) {
 function csv() {
   const c = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
   const lignes = [['Pièce', 'Article', 'Choix', 'Prévu (MAD)', 'Engagé (MAD)', 'Déjà payé (MAD)', 'Reste à payer (MAD)', 'Où', 'Livraison', 'Livré', 'Offre (MAD)', 'Vendeur de l\'offre', 'Bas', 'Haut'].map(c).join(';')];
-  L.forEach(it => { const ch = st.ch[it.id], p = st.paye[it.id], of = st.of[it.id] || {};
-    lignes.push([it.room, it.name, ch ? label[ch.k] : 'À choisir', val(it) ?? '', p ? p.v : '', p ? verse(it) : '', p ? Number(p.v) - verse(it) : '', p ? p.s : '', p && p.l ? p.l : '', p ? (p.ok ? 'oui' : 'non') : '', of.p ?? '', of.s ?? '', it.lo, it.hi].map(c).join(';')); });
+  L.forEach(it => { const ch = st.ch[it.id], p0 = st.paye[it.id], p = p0 && p0.v != null ? p0 : null, of = st.of[it.id] || {};
+    lignes.push([it.room, it.name, ch ? label[ch.k] : 'À choisir', val(it) ?? '', p ? p.v : '', p ? verse(it) : '', p ? Number(p.v) - verse(it) : '', p ? p.s : '', p0 && p0.l ? p0.l : '', p0 && p0.l ? (p0.ok ? 'oui' : 'non') : '', of.p ?? '', of.s ?? '', it.lo, it.hi].map(c).join(';')); });
   const T = totals(); lignes.push('');
   lignes.push([c('Total prévu'), '', '', c(Math.round(T.t)), c(Math.round(T.eng)), c(Math.round(T.ver)), c(Math.round(T.eng - T.ver)), '', '', '', '', '', c('Plafond'), c(st.plafond)].join(';'));
   lignes.push([c('Reste à engager'), '', '', c(Math.round(T.rest))].join(';'));
