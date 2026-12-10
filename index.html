@@ -580,6 +580,7 @@
             <div v-show="!chatFullScreen" class="sticky top-0 shrink-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
                 <!-- v37.114 : en voyage, un ruban fin — où en sont les dépenses du voyage par rapport au prévu -->
                 <ruban-voyage :r="rubanVoyage" @voir="allerAuVoyage"></ruban-voyage>
+                <template v-if="!studioSansBandeau">
                 <div class="px-6 py-1.5 flex flex-wrap gap-4 justify-between items-center bg-slate-50 border-b border-gray-200">
                     <div class="flex items-center gap-3">
                         <!-- v37.63 : « Année : » sous 1 536 px — le patrimoine projeté garde sa place, en haut à droite -->
@@ -799,6 +800,7 @@
                         </div>
                     </div>
                 </div>
+                </template>
             </div>
 
             <div class="flex-1 md:overflow-y-auto custom-scroll p-4 md:p-8 pb-32" v-if="donneesAnnuelles[anneeAffichage]">
@@ -2192,13 +2194,9 @@
                         </div>
                     </div>
                     </template>
-                    <div v-for="o in STUDIO_VUES.filter(x => x.src)" :key="'sf' + o.id" v-show="studioVue === o.id" :data-studio-panneau="o.id">
-                        <div class="flex items-center justify-between gap-3 mb-2 px-1">
-                            <p class="text-xs font-semibold text-slate-500">{{ o.aide }}</p>
-                            <a :href="o.plein" target="_blank" rel="noopener" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Plein écran ↗</a>
-                        </div>
-                        <iframe v-if="!isMobile && studioCharge[o.id]" :src="o.src" :data-studio-frame="o.id" :title="o.titre" class="w-full rounded-2xl border border-slate-200 bg-white block" :style="{ height: studioFrameH + 'px' }"></iframe>
-                    </div>
+                    <!-- v37.193 — l'ameublement et les mesures, modules natifs de Finance -->
+                    <studio-ameublement v-if="studioVue === 'ameublement'" :on-resume="appliquerResumeStudio" class="max-w-3xl"></studio-ameublement>
+                    <studio-mesures v-if="studioVue === 'mesures'" class="max-w-3xl"></studio-mesures>
                 </div>
 
                 <!-- === AUDIT FINANCIER (fusionné dans CFO & Audit) === -->
@@ -3681,8 +3679,10 @@
         <div v-if="isMobile && appMode === 'previsionnel'" class="mobile-app-layout w-full min-h-screen bg-gray-50 pb-24 relative">
 
             <!-- TOP BAR (sticky) -->
-            <div class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm px-4 py-3">
+            <div :class="['sticky top-0 z-40 bg-white/95 backdrop-blur-md', studioSansBandeau ? (rubanVoyage ? 'px-4 pt-3 -mb-px' : 'hidden') : 'border-b border-gray-200 shadow-sm px-4 py-3']">
                 <ruban-voyage :r="rubanVoyage" @voir="allerAuVoyage" class="-mx-4 -mt-3 mb-2"></ruban-voyage>
+                <!-- v37.193 : dans l'Ameublement et les Mesures du Studio, plus de bandeau fixe (sauf le ruban du voyage) -->
+                <template v-if="!studioSansBandeau">
                 <div class="flex items-start justify-between mb-2 gap-3">
                     <div class="flex-1 min-w-0">
                         <p class="text-[9px] font-black uppercase tracking-widest text-gray-400">Patrimoine Liquide ({{ nomDuMois(soldesInitiaux.moisActuel) }})</p>
@@ -3818,6 +3818,7 @@
                             </div>
                     </div>
                 </div>
+                </template>
             </div>
 
             <!-- CONTENT -->
@@ -4172,10 +4173,8 @@
                     <button @click="appliquerMensualiteStudio" class="w-full py-4 mb-3 bg-blue-600 text-white font-black rounded-2xl shadow-xl uppercase text-xs tracking-widest">👉 Injecter dans Charges Fixes</button>
                     <button @click="injecterFluxCashStudio" class="w-full py-4 bg-indigo-600 text-white font-black rounded-2xl shadow-xl uppercase text-xs tracking-widest">👉 Injecter Flux Cash (Flux Exc.)</button>
                     </template>
-                    <div v-for="o in STUDIO_VUES.filter(x => x.src)" :key="'sfm' + o.id" v-show="studioVue === o.id" :data-studio-panneau="o.id">
-                        <iframe v-if="isMobile && studioCharge[o.id]" :src="o.src" :data-studio-frame="o.id" :title="o.titre" class="w-full rounded-xl border border-slate-200 bg-white block" :style="{ height: studioFrameH + 'px' }"></iframe>
-                        <a :href="o.plein" target="_blank" rel="noopener" class="block text-center text-xs font-bold text-amber-700 mt-2">Ouvrir en plein écran ↗</a>
-                    </div>
+                    <studio-ameublement v-if="studioVue === 'ameublement'" :on-resume="appliquerResumeStudio"></studio-ameublement>
+                    <studio-mesures v-if="studioVue === 'mesures'"></studio-mesures>
                 </div>
 
                 <!-- ━━ AUDIT FINANCIER (v15.10 - embedded in CFO tab) ━━ -->
@@ -8682,6 +8681,317 @@
     </div>
 
     <!-- v37.161 : le gabarit du bloc « Intelligence marché » (composant bloc-intel : tableau du bureau, plein écran au téléphone) -->
+    <!-- v37.193 — Studio natif : l'ameublement (gabarit du composant StudioAmeublement) -->
+    <script type="text/x-template" id="tpl-studio-am">
+        <div data-studio-am class="space-y-3 text-slate-800">
+            <div v-if="erreur" data-am-erreur class="rounded-2xl bg-rose-50 ring-1 ring-rose-200 p-4 text-sm font-bold text-rose-800">⚠️ Studio injoignable : {{ erreur }} <button type="button" @click="charger()" class="ml-2 underline">Réessayer</button></div>
+            <div v-else-if="!calc" class="rounded-2xl bg-white ring-1 ring-slate-200 p-6 text-center text-sm font-bold text-slate-400">⏳ Chargement de l'ameublement…</div>
+            <template v-else>
+                <!-- le résumé : un coup d'œil, pas de bandeau collé -->
+                <section data-am-resume class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Ameublement · total prévu</p>
+                            <p data-am-total class="text-2xl font-black tabular-nums text-slate-900">{{ fmt(calc.T.t) }}</p>
+                            <p class="text-[11px] font-semibold text-slate-500">{{ calc.T.n }} article{{ calc.T.n > 1 ? 's' : '' }} choisi{{ calc.T.n > 1 ? 's' : '' }} sur {{ calc.L.length }}</p>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <p :class="['text-sm font-black tabular-nums', calc.T.t > st.plafond ? 'text-rose-600' : 'text-emerald-600']">{{ calc.T.t > st.plafond ? '+' + fmt(calc.T.t - st.plafond) + ' au-dessus' : fmt(st.plafond - calc.T.t) + ' de marge' }}</p>
+                            <p class="text-[11px] font-semibold text-slate-400">plafond {{ fmt(st.plafond) }}</p>
+                            <p data-am-sync :class="['text-[10px] font-bold mt-1', sync === 'erreur' ? 'text-rose-600' : sync === 'ok' ? 'text-emerald-600' : 'text-slate-400']">{{ sync === 'ok' ? '✓ enregistré' : sync === 'erreur' ? '⚠ pas encore enregistré' : '⏳ enregistrement…' }}</p>
+                        </div>
+                    </div>
+                    <div class="relative h-2 rounded-full bg-slate-100 overflow-hidden mt-3" title="Clair : prévu · foncé : engagé · trait : plafond">
+                        <span :class="['absolute inset-y-0 left-0 rounded-full', calc.T.t > st.plafond ? 'bg-rose-300' : 'bg-emerald-300']" :style="{ width: Math.min(100, calc.T.t / Math.max(st.plafond * 1.25, calc.T.t) * 100) + '%' }"></span>
+                        <span :class="['absolute inset-y-0 left-0 rounded-full', calc.T.t > st.plafond ? 'bg-rose-600' : 'bg-emerald-600']" :style="{ width: Math.min(100, calc.T.eng / Math.max(st.plafond * 1.25, calc.T.t) * 100) + '%' }"></span>
+                        <span class="absolute inset-y-0 w-0.5 bg-slate-800" :style="{ left: (st.plafond / Math.max(st.plafond * 1.25, calc.T.t) * 100) + '%' }"></span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+                        <div class="rounded-xl bg-slate-50 p-2"><p class="text-[9px] font-black uppercase tracking-widest text-slate-500">Engagé</p><p data-am-k-engage class="text-base font-black tabular-nums text-slate-800">{{ fmt(calc.T.eng) }}</p></div>
+                        <div class="rounded-xl bg-emerald-50 p-2"><p class="text-[9px] font-black uppercase tracking-widest text-emerald-700">Déjà payé</p><p data-am-k-paye class="text-base font-black tabular-nums text-emerald-700">{{ fmt(calc.T.ver) }}</p></div>
+                        <div class="rounded-xl bg-amber-50 p-2"><p class="text-[9px] font-black uppercase tracking-widest text-amber-700">Reste à payer</p><p data-am-k-reste class="text-base font-black tabular-nums text-amber-700">{{ fmt(calc.T.t - calc.T.ver) }}</p></div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] font-semibold text-slate-500">
+                        <span v-if="calc.T.k">{{ calc.T.k }} à choisir → total final entre <b class="text-slate-700">{{ fmt(calc.T.t + calc.T.rLo) }}</b> et <b class="text-slate-700">{{ fmt(calc.T.t + calc.T.rHi) }}</b></span>
+                        <span v-else class="text-emerald-700 font-bold">Tout est choisi ✓</span>
+                        <button v-if="livraisons.length" type="button" data-am-livinfo @click="voirVue('suivi')" :class="['font-black', livraisons.some(l => l.retard) ? 'text-rose-600' : 'text-indigo-600']">🚚 {{ livraisons.length }} livraison{{ livraisons.length > 1 ? 's' : '' }}{{ livraisons.some(l => l.retard) ? ' · ' + livraisons.filter(l => l.retard).length + ' en retard' : '' }}</button>
+                    </div>
+                </section>
+
+                <!-- trois vues -->
+                <div data-am-vues role="tablist" class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl">
+                    <button v-for="o in [['articles', '🛋️ Articles'], ['suivi', '📦 Suivi'], ['outils', '🧰 Outils']]" :key="'av' + o[0]" type="button" role="tab" :data-am-vue="o[0]" :aria-selected="vue === o[0]" @click="voirVue(o[0])"
+                            :class="['py-2 rounded-xl text-[12px] font-black transition-colors', vue === o[0] ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:text-slate-800']">{{ o[1] }}</button>
+                </div>
+
+                <!-- ARTICLES -->
+                <template v-if="vue === 'articles'">
+                    <div data-am-pieces class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style="scrollbar-width:none">
+                        <button v-for="c in chipsPieces" :key="'ap' + c.v" type="button" :data-am-piece="c.v" :aria-pressed="piece === c.v" @click="voirPiece(c.v)"
+                                :class="['shrink-0 text-left rounded-xl px-3 py-1.5 ring-1 transition-colors', piece === c.v ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-200 hover:ring-slate-400']">
+                            <span class="block text-[12px] font-black whitespace-nowrap">{{ c.nom }}</span>
+                            <span :class="['block text-[10px] font-bold tabular-nums whitespace-nowrap', piece === c.v ? 'text-slate-300' : 'text-slate-400']">{{ fmt(c.t) }} · <span :class="c.k ? (piece === c.v ? 'text-amber-300' : 'text-amber-600') : (piece === c.v ? 'text-emerald-300' : 'text-emerald-600')">{{ c.k ? c.k + ' à choisir' : '✓' }}</span></span>
+                        </button>
+                    </div>
+                    <div data-am-filtres class="flex gap-1.5 overflow-x-auto -mx-1 px-1" style="scrollbar-width:none">
+                        <button v-for="f in FILTRES" :key="'af' + f[0]" type="button" :data-am-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])"
+                                :class="['px-2.5 py-1 rounded-full text-[11px] font-bold ring-1', filtre === f[0] ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-600 ring-slate-200', 'shrink-0 whitespace-nowrap']">{{ f[1] }} <b>{{ compteFiltres[f[0]] }}</b></button>
+                    </div>
+                    <div data-am-liste class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
+                        <p v-if="!lignes.length" class="p-5 text-center text-sm font-semibold text-slate-400">{{ filtre === 'choisir' ? 'Tout est choisi ici 🎉' : filtre === 'livrer' ? 'Plus rien à livrer 🎉' : 'Aucun article ici.' }}</p>
+                        <div v-for="l in lignes" :key="'ai' + l.it.id">
+                            <button type="button" :data-am-it="l.it.id" :aria-expanded="ouvert === l.it.id" @click="ouvrir(l.it.id)"
+                                    :class="['w-full text-left px-3 py-2.5 flex items-start gap-2 transition-colors', ouvert === l.it.id ? 'bg-indigo-50' : 'hover:bg-slate-50']">
+                                <span :class="['mt-1.5 w-2 h-2 rounded-full shrink-0', l.ton === 'emerald' ? 'bg-emerald-500' : l.ton === 'amber' ? 'bg-amber-400' : l.off ? 'bg-slate-300' : 'bg-indigo-400']"></span>
+                                <span class="flex-1 min-w-0">
+                                    <span :class="['block text-[13px] font-bold leading-snug', l.off ? 'line-through text-slate-400' : 'text-slate-800']">{{ l.it.name }}
+                                        <span v-if="l.protege" class="ml-1 align-middle text-[9px] font-black text-rose-600 ring-1 ring-rose-300 rounded-full px-1.5">à ne pas sacrifier</span>
+                                        <span v-if="l.it.perso" class="ml-1 align-middle text-[9px] font-black text-indigo-600 ring-1 ring-indigo-300 rounded-full px-1.5">ajouté</span>
+                                        <span v-if="l.it.modif" class="ml-1 align-middle text-[9px] font-black text-sky-700 ring-1 ring-sky-300 rounded-full px-1.5">mis à jour</span></span>
+                                    <span :class="['block text-[11px] font-semibold', l.ton === 'emerald' ? 'text-emerald-700' : l.ton === 'amber' ? 'text-amber-700' : 'text-slate-500']">{{ l.etat }}</span>
+                                    <span v-if="l.liv" :class="['block text-[11px] font-bold', l.retard ? 'text-rose-600' : 'text-slate-500']">{{ l.liv }}</span>
+                                    <span v-if="l.offre" class="block text-[11px] font-semibold text-indigo-600">{{ l.offre }}</span>
+                                </span>
+                                <span class="shrink-0 text-right">
+                                    <span :class="['block text-sm font-black tabular-nums', l.v === null ? 'text-slate-300' : 'text-slate-900']">{{ l.v === null ? '—' : fmt(l.v) }}</span>
+                                    <span class="block text-[11px] text-indigo-400">{{ ouvert === l.it.id ? '▴' : '▾' }}</span>
+                                </span>
+                            </button>
+                            <!-- la fiche, juste sous sa ligne -->
+                            <div v-if="ouvert === l.it.id && cur" data-am-fiche class="px-3 pb-3 pt-1 bg-indigo-50/60 space-y-3">
+                                <p class="text-[11px] font-semibold text-slate-500">{{ cur.note ? cur.note + ' · ' : '' }}Fourchette : {{ fmt(cur.lo) }} à {{ fmt(cur.hi) }}</p>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button v-for="k in ['lo', 'mid', 'hi']" :key="'ao' + k" type="button" :data-am-opt="k" :aria-pressed="!!(st.ch[cur.id] && st.ch[cur.id].k === k)" @click="choisir(k)"
+                                            :class="['rounded-xl px-2 py-2 text-left ring-2 transition-colors', st.ch[cur.id] && st.ch[cur.id].k === k ? 'bg-white ring-indigo-500' : 'bg-white ring-transparent hover:ring-slate-300']">
+                                        <span class="block text-[10px] font-black uppercase tracking-widest text-slate-400">{{ C.budget.label[k] }}</span>
+                                        <span class="block text-sm font-black tabular-nums text-slate-900">{{ fmt(cur[k]) }}</span>
+                                    </button>
+                                </div>
+                                <div class="flex gap-2">
+                                    <label :class="['flex-1 flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 ring-2', st.ch[cur.id] && st.ch[cur.id].k === 'own' ? 'ring-indigo-500' : 'ring-transparent']">
+                                        <span class="text-[11px] font-bold text-slate-500 whitespace-nowrap">Autre montant</span>
+                                        <input data-am-own v-model="f.own" @change="montant()" @keydown.enter.prevent="$event.target.blur()" type="text" inputmode="numeric" placeholder="ex. 4 200" class="w-full min-w-0 bg-transparent text-sm font-black tabular-nums outline-none">
+                                        <span class="text-[11px] font-bold text-slate-400">DH</span>
+                                    </label>
+                                    <button type="button" data-am-off @click="choisir('off')" :class="['rounded-xl px-3 text-[12px] font-black ring-1', st.ch[cur.id] && st.ch[cur.id].k === 'off' ? 'bg-slate-800 text-white ring-slate-800' : 'bg-white text-slate-600 ring-slate-200']">Je ne prends pas</button>
+                                </div>
+                                <!-- engagé -->
+                                <div data-am-engage class="rounded-xl bg-white ring-1 ring-slate-200 p-3 space-y-2">
+                                    <p class="text-[11px] font-black uppercase tracking-widest text-slate-500">Engagé ?</p>
+                                    <p v-if="st.paye[cur.id]" data-am-engage-etat class="text-[12px] font-bold text-emerald-700">✓ {{ fmt(st.paye[cur.id].v) }}{{ st.paye[cur.id].s ? ' chez ' + st.paye[cur.id].s : '' }}{{ st.paye[cur.id].d ? ' le ' + dfr(st.paye[cur.id].d) : '' }} ·
+                                        <span class="text-slate-600">{{ C.budget.verse(cur) < Number(st.paye[cur.id].v) ? 'payé ' + fmt(C.budget.verse(cur)) + ', reste ' + fmt(Number(st.paye[cur.id].v) - C.budget.verse(cur)) : 'tout est payé' }}{{ st.paye[cur.id].ok ? ' · ✓ livré' : st.paye[cur.id].l ? ' · livraison ' + dfr(st.paye[cur.id].l) : '' }}</span></p>
+                                    <p v-else class="text-[11px] font-semibold text-slate-500">Commandé ou acheté : le montant engagé remplace l'estimation. Acompte et livraison facultatifs.</p>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Montant engagé<input data-am-pyv v-model="f.v" type="text" inputmode="numeric" :placeholder="'ex. ' + cur.mid" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Déjà payé <span class="normal-case">(vide = tout)</span><input data-am-pya v-model="f.a" type="text" inputmode="numeric" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Où<input data-am-pys v-model="f.s" type="text" maxlength="80" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Livraison<input data-am-pyl v-model="f.l" type="date" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                    </div>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" data-am-engager @click="engager()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black hover:bg-indigo-500">{{ st.paye[cur.id] ? 'Corriger' : 'Engager' }}</button>
+                                        <button v-if="st.paye[cur.id] && C.budget.verse(cur) < Number(st.paye[cur.id].v)" type="button" data-am-solde @click="toutPaye()" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-[12px] font-black ring-1 ring-emerald-200">Tout est payé</button>
+                                        <button v-if="st.paye[cur.id]" type="button" data-am-livre @click="livre(cur.id)" :class="['px-3 py-1.5 rounded-lg text-[12px] font-black ring-1', st.paye[cur.id].ok ? 'bg-emerald-600 text-white ring-emerald-600' : 'bg-white text-slate-700 ring-slate-200']">{{ st.paye[cur.id].ok ? '✓ Livré' : 'Marquer livré' }}</button>
+                                        <button v-if="st.paye[cur.id]" type="button" data-am-annuler @click="annulerEngagement()" class="ml-auto px-2 py-1.5 text-[11px] font-bold text-rose-600 hover:underline">Annuler l'engagement</button>
+                                    </div>
+                                </div>
+                                <!-- les offres -->
+                                <div data-am-offres class="rounded-xl bg-white ring-1 ring-slate-200 p-3">
+                                    <button type="button" data-am-offres-btn :aria-expanded="offres" @click="offres = !offres" class="w-full text-left text-[11px] font-black uppercase tracking-widest text-slate-500">{{ offres ? '▾' : '▸' }} 🔎 Chercher les offres<span v-if="st.of[cur.id] && st.of[cur.id].p" class="normal-case tracking-normal font-bold text-indigo-600"> · {{ fmt(st.of[cur.id].p) }}</span></button>
+                                    <template v-if="offres">
+                                    <p class="mt-2 text-[11px] font-semibold text-slate-500">{{ rech.aide }}</p>
+                                    <div class="flex flex-wrap gap-1.5 mt-2"><a v-for="r in rech.liens" :key="r.nom" :href="r.url" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700 hover:ring-indigo-400 hover:text-indigo-700">{{ r.nom }} ↗</a></div>
+                                    <div class="grid grid-cols-[1fr_1.4fr] gap-2 mt-2">
+                                        <input data-am-ofp v-model="f.op" @change="noterOffre()" type="text" inputmode="numeric" placeholder="Prix trouvé" class="rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black outline-none focus:ring-indigo-400">
+                                        <input data-am-ofs v-model="f.os" @change="noterOffre()" type="text" maxlength="80" placeholder="Magasin ou vendeur" class="rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold outline-none focus:ring-indigo-400">
+                                    </div>
+                                    <button type="button" data-am-ofuse @click="utiliserOffre()" class="mt-2 px-3 py-1.5 rounded-lg ring-1 ring-indigo-300 text-indigo-700 text-[12px] font-black">Utiliser ce prix</button>
+                                    </template>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" data-am-prev :disabled="!voisins.prev" @click="aller(voisins.prev)" class="px-3 py-1.5 rounded-lg bg-white ring-1 ring-slate-200 text-[12px] font-black text-slate-700 disabled:opacity-40">‹ Précédent</button>
+                                    <button v-if="prochain" type="button" data-am-todo @click="aller(prochain)" class="px-3 py-1.5 rounded-lg text-[12px] font-black text-amber-700 hover:underline">Prochain à choisir</button>
+                                    <button v-if="cur.perso" type="button" data-am-suppr @click="supprimer()" class="px-2 py-1.5 text-[11px] font-bold text-rose-600 hover:underline">Supprimer</button>
+                                    <button type="button" data-am-next :disabled="!voisins.next" @click="aller(voisins.next)" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[12px] font-black disabled:opacity-40">Suivant ›</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- SUIVI -->
+                <template v-if="vue === 'suivi'">
+                    <section data-am-suivi class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4 space-y-3">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="rounded-xl bg-slate-50 p-2.5"><p class="text-[10px] font-bold text-slate-500">Engagé ({{ calc.T.ne }})</p><p class="text-base font-black tabular-nums">{{ fmt(calc.T.eng) }}</p></div>
+                            <div class="rounded-xl bg-slate-50 p-2.5"><p class="text-[10px] font-bold text-slate-500">Reste à engager<span v-if="calc.T.k"> (+ {{ calc.T.k }} à choisir)</span></p><p class="text-base font-black tabular-nums">{{ fmt(calc.T.rest) }}</p></div>
+                            <div class="rounded-xl bg-emerald-50 p-2.5"><p class="text-[10px] font-bold text-emerald-700">Déjà payé</p><p class="text-base font-black tabular-nums text-emerald-700">{{ fmt(calc.T.ver) }}</p></div>
+                            <div class="rounded-xl bg-amber-50 p-2.5"><p class="text-[10px] font-bold text-amber-700">Reste à payer (dont {{ fmt(calc.T.eng - calc.T.ver) }} sur l'engagé)</p><p class="text-base font-black tabular-nums text-amber-700">{{ fmt(calc.T.t - calc.T.ver) }}</p></div>
+                        </div>
+                        <div>
+                            <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">🚚 Livraisons à venir</h4>
+                            <p v-if="!livraisons.length" class="text-[12px] font-semibold text-slate-400">Aucune livraison attendue.</p>
+                            <div v-for="x in livraisons" :key="'al' + x.it.id" data-am-liv class="flex items-center gap-2 py-1.5 border-t border-slate-100">
+                                <span :class="['text-[12px] font-black tabular-nums whitespace-nowrap', x.retard ? 'text-rose-600' : 'text-slate-700']">{{ dfr(x.p.l) }}{{ x.retard ? ' · retard' : '' }}</span>
+                                <button type="button" @click="allerVoir(x.it.id)" class="flex-1 min-w-0 text-left text-[12px] font-bold text-slate-700 underline decoration-slate-300 truncate">{{ x.it.name }}</button>
+                                <button type="button" :data-am-livre-id="x.it.id" @click="livre(x.it.id)" class="px-2 py-1 rounded-lg bg-emerald-50 ring-1 ring-emerald-200 text-[11px] font-black text-emerald-700">✓ Livré</button>
+                            </div>
+                        </div>
+                    </section>
+                    <section data-am-pieces-tab class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4">
+                        <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-2">Par pièce</h4>
+                        <button v-for="x in parPiece" :key="'pp' + x.p" type="button" @click="voirPiece(x.p); voirVue('articles')" class="w-full flex items-center gap-2 py-1.5 border-t border-slate-100 text-left">
+                            <span class="flex-1 min-w-0 text-[12px] font-bold text-slate-700">{{ x.p }} <span class="font-semibold text-slate-400">· {{ x.n }} article{{ x.n > 1 ? 's' : '' }}{{ x.k ? ', ' + x.k + ' à choisir' : '' }}</span></span>
+                            <span class="text-[12px] font-black tabular-nums text-slate-900">{{ fmt(x.t) }}</span>
+                            <span class="w-20 text-right text-[11px] font-bold tabular-nums text-emerald-700">{{ x.eng ? 'engagé ' + fmt(x.eng) : '' }}</span>
+                        </button>
+                    </section>
+                    <section v-if="calc.pistes.length || calc.T.t > st.plafond" data-am-eco class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4">
+                        <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500">{{ calc.T.t > st.plafond ? 'Pour rentrer dans le budget' : 'Pistes d\'économie' }}</h4>
+                        <p class="text-[12px] font-semibold text-slate-500 mt-1">{{ calc.T.t > st.plafond ? 'Il faut économiser ' + fmt(calc.T.t - st.plafond) + '. Passer au prix bas :' : 'Tu es dans le budget. Si besoin, passer au prix bas :' }}</p>
+                        <div v-for="x in calc.pistes.slice(0, 6)" :key="'pe' + x.it.id" class="flex items-center gap-2 py-1.5 border-t border-slate-100">
+                            <span class="flex-1 min-w-0 text-[12px] font-bold text-slate-700">{{ x.it.name }}</span>
+                            <button type="button" :data-am-bas="x.it.id" @click="passerEnBas(x.it.id)" class="px-2 py-1 rounded-lg ring-1 ring-indigo-300 text-[11px] font-black text-indigo-700">−{{ fmt(x.gain) }}</button>
+                        </div>
+                    </section>
+                </template>
+
+                <!-- OUTILS -->
+                <template v-if="vue === 'outils'">
+                    <section class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4 space-y-4">
+                        <div>
+                            <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">Plafond du budget</h4>
+                            <div class="flex gap-2"><input data-am-plafond v-model="plafondSaisi" :placeholder="String(st.plafond)" @keydown.enter.prevent="majPlafond()" type="text" inputmode="numeric" class="flex-1 rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black outline-none focus:ring-indigo-400"><button type="button" @click="majPlafond()" class="px-3 rounded-lg bg-slate-900 text-white text-[12px] font-black">OK</button></div>
+                        </div>
+                        <form data-am-ajout @submit.prevent="ajouter()">
+                            <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">Ajouter un article</h4>
+                            <div class="grid grid-cols-2 gap-2">
+                                <select v-model="ajout.room" class="rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold bg-white"><option value="">{{ calc.pieces[0] }}</option><option v-for="p in calc.pieces.slice(1)" :key="'ar' + p" :value="p">{{ p }}</option></select>
+                                <input v-model="ajout.name" data-am-ajout-nom maxlength="80" placeholder="Article" class="rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold">
+                                <input v-model="ajout.lo" data-am-ajout-lo type="number" min="0" placeholder="Prix bas" class="rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold">
+                                <input v-model="ajout.hi" data-am-ajout-hi type="number" min="0" placeholder="Prix haut" class="rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold">
+                            </div>
+                            <button type="submit" class="mt-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black">➕ Ajouter</button>
+                        </form>
+                        <div>
+                            <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">Tout remplir d'un coup <span class="normal-case tracking-normal font-semibold">(sans toucher à tes montants, exclusions, engagements)</span></h4>
+                            <div class="flex flex-wrap gap-1.5"><button v-for="o in [['lo', 'en bas'], ['mid', 'en moyen'], ['hi', 'en haut'], ['reset', 'effacer les choix']]" :key="'rp' + o[0]" type="button" :data-am-remplir="o[0]" @click="remplir(o[0])" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700">{{ o[1] }}</button></div>
+                        </div>
+                        <div>
+                            <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">Exports et mise à jour par fichier</h4>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" data-am-csv @click="exporterCsv()" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700">📊 Exporter (Excel)</button>
+                                <button type="button" data-am-claude @click="exporterClaude()" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700">🤖 Fichier pour Claude</button>
+                                <label class="px-2.5 py-1 rounded-full ring-1 ring-indigo-300 text-[11px] font-bold text-indigo-700 cursor-pointer">📥 Importer une mise à jour<input data-am-maj type="file" accept="application/json,.json" class="hidden" @change="importerMaj"></label>
+                            </div>
+                            <div v-if="maj" data-am-majbox class="mt-2 rounded-xl ring-2 ring-indigo-300 bg-indigo-50 p-3">
+                                <template v-if="maj.fait !== undefined"><p class="text-[12px] font-black text-emerald-700">✓ Mise à jour appliquée : {{ maj.fait }} changement{{ maj.fait > 1 ? 's' : '' }}.</p></template>
+                                <template v-else>
+                                    <p class="text-[12px] font-black text-slate-800">{{ maj.ops.length ? 'Mise à jour : ' + maj.lignes.length + ' changement' + (maj.lignes.length > 1 ? 's' : '') : 'Rien à changer' }}</p>
+                                    <p v-if="maj.note" class="text-[11px] font-semibold text-slate-600">{{ maj.note }}</p>
+                                    <ul class="mt-1 text-[11px] font-semibold text-slate-700 list-disc pl-4 max-h-60 overflow-auto"><li v-for="(x, i) in maj.lignes" :key="'ml' + i">{{ x }}</li><li v-for="(x, i) in maj.err" :key="'me' + i" class="text-rose-600">⚠ {{ x }}</li></ul>
+                                </template>
+                                <div class="flex gap-2 mt-2"><button v-if="maj.ops && maj.ops.length" type="button" data-am-maj-ok @click="appliquerMaj()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black">Appliquer</button><button type="button" @click="maj = null" class="px-3 py-1.5 rounded-lg bg-white ring-1 ring-slate-200 text-[12px] font-black text-slate-600">Fermer</button></div>
+                            </div>
+                        </div>
+                        <p class="text-[11px] font-semibold text-slate-400">Déjà en place, hors budget : cuisine complète, salle de bain, clim, interphone, faux plafond et spots, mur TV marbre et claustra, placard, garde-corps du balcon.</p>
+                    </section>
+                </template>
+            </template>
+        </div>
+    </script>
+    <!-- v37.193 — Studio natif : les mesures de l'appartement (gabarit du composant StudioMesures) -->
+    <script type="text/x-template" id="tpl-studio-me">
+        <div data-studio-me class="space-y-3 text-slate-800">
+            <div v-if="erreur" data-me-erreur class="rounded-2xl bg-rose-50 ring-1 ring-rose-200 p-4 text-sm font-bold text-rose-800">⚠️ Mesures injoignables : {{ erreur }} <button type="button" @click="charger()" class="ml-2 underline">Réessayer</button></div>
+            <div v-else-if="!A" class="rounded-2xl bg-white ring-1 ring-slate-200 p-6 text-center text-sm font-bold text-slate-400">⏳ Chargement des mesures…</div>
+            <template v-else>
+                <section data-me-resume class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Appartement 5 · relevé</p>
+                            <p data-me-compte class="text-2xl font-black tabular-nums text-slate-900">{{ fait }} / {{ M.length }} <span class="text-sm font-bold text-slate-400">mesures</span></p>
+                        </div>
+                        <div class="text-right text-[11px] font-bold">
+                            <p v-if="ecarts.b" class="text-rose-600">{{ ecarts.b }} écart{{ ecarts.b > 1 ? 's' : '' }} &gt; 10 cm</p>
+                            <p v-if="ecarts.w" class="text-amber-600">{{ ecarts.w }} écart{{ ecarts.w > 1 ? 's' : '' }} &gt; 3 cm</p>
+                            <p v-if="!ecarts.b && !ecarts.w" class="text-emerald-600">aucun écart</p>
+                            <p data-me-sync :class="['mt-1 text-[10px]', sync === 'erreur' ? 'text-rose-600' : sync === 'ok' ? 'text-emerald-600' : 'text-slate-400']">{{ sync === 'ok' ? '✓ enregistré' : sync === 'erreur' ? '⚠ pas encore enregistré' : '⏳ enregistrement…' }}</p>
+                        </div>
+                    </div>
+                    <div class="h-2 rounded-full bg-slate-100 overflow-hidden mt-3"><span class="block h-full rounded-full bg-emerald-500" :style="{ width: (fait / M.length * 100) + '%' }"></span></div>
+                    <button v-if="fait < M.length" type="button" data-me-manquante @click="premiereManquante()" class="mt-2 text-[11px] font-black text-indigo-600 hover:underline">→ Aller à la 1re mesure manquante</button>
+                </section>
+                <div data-me-vues role="tablist" class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl">
+                    <button v-for="o in [['releve', '📏 Relevé'], ['meubles', '🪑 Meubles'], ['plans', '🗺️ Plans']]" :key="'mv' + o[0]" type="button" role="tab" :data-me-vue="o[0]" :aria-selected="vue === o[0]" @click="voirVue(o[0])"
+                            :class="['py-2 rounded-xl text-[12px] font-black transition-colors', vue === o[0] ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:text-slate-800']">{{ o[1] }}</button>
+                </div>
+                <template v-if="vue === 'releve'">
+                    <div data-me-zones class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style="scrollbar-width:none">
+                        <button v-for="c in chipsZones" :key="'mz' + c.v" type="button" :data-me-zone="c.v" :aria-pressed="zone === c.v" @click="voirZone(c.v)"
+                                :class="['shrink-0 text-left rounded-xl px-3 py-1.5 ring-1 transition-colors', zone === c.v ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-200 hover:ring-slate-400']">
+                            <span class="block text-[12px] font-black whitespace-nowrap">{{ c.nom }}</span>
+                            <span :class="['block text-[10px] font-bold tabular-nums', c.n === c.t ? (zone === c.v ? 'text-emerald-300' : 'text-emerald-600') : (zone === c.v ? 'text-slate-300' : 'text-slate-400')]">{{ c.n }}/{{ c.t }}{{ c.n === c.t ? ' ✓' : '' }}</span>
+                        </button>
+                    </div>
+                    <div data-me-filtres class="flex gap-1.5 overflow-x-auto -mx-1 px-1" style="scrollbar-width:none">
+                        <button v-for="f in FILTRES" :key="'mf' + f[0]" type="button" :data-me-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])"
+                                :class="['px-2.5 py-1 rounded-full text-[11px] font-bold ring-1', filtre === f[0] ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-600 ring-slate-200', 'shrink-0 whitespace-nowrap']">{{ f[1] }} <b>{{ compteFiltres[f[0]] }}</b></button>
+                    </div>
+                    <div data-me-liste class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
+                        <p v-if="!lignes.length" class="p-5 text-center text-sm font-semibold text-slate-400">{{ filtre === 'manque' ? 'Toutes les mesures sont prises ici 🎉' : filtre === 'ecart' ? 'Aucun écart de plus de 3 cm ici.' : 'Aucune mesure ici.' }}</p>
+                        <div v-for="m in lignes" :key="'mi' + m.id">
+                            <button type="button" :data-me-it="m.id" :aria-expanded="ouvert === m.id" @click="ouvrir(m.id)" :class="['w-full text-left px-3 py-2.5 flex items-start gap-2', ouvert === m.id ? 'bg-indigo-50' : 'hover:bg-slate-50']">
+                                <span :class="['mt-1 w-3 h-3 rounded-full shrink-0 ring-2', classe(m) === 'ok' ? 'bg-emerald-500 ring-emerald-500' : classe(m) === 'warn' ? 'bg-amber-500 ring-amber-500' : classe(m) === 'bad' ? 'bg-rose-500 ring-rose-500' : 'bg-white ring-slate-300']"></span>
+                                <span class="flex-1 min-w-0"><span class="block text-[13px] font-bold text-slate-800 leading-snug">{{ m.label }}</span><span v-if="x(m) && x(m).note" class="block text-[11px] font-semibold text-slate-500">{{ x(m).note }}</span></span>
+                                <span :class="['shrink-0 text-sm font-black tabular-nums', A.done(m) ? 'text-slate-900' : 'text-slate-300']">{{ affiche(m) }} <span class="text-[11px] text-indigo-400">{{ ouvert === m.id ? '▴' : '▾' }}</span></span>
+                            </button>
+                            <div v-if="ouvert === m.id && cur" data-me-fiche class="px-3 pb-3 pt-1 bg-indigo-50/60 space-y-2">
+                                <div v-if="figure" class="rounded-xl bg-white ring-1 ring-slate-200 p-2 flex gap-2" style="--bg:#ffffff;--sand:#f1f5f9;--mute:#64748b;--ink:#0f172a;--line:#e2e8f0">
+                                    <svg data-me-plan :viewBox="figure.vb" preserveAspectRatio="xMidYMid meet" class="flex-1 min-w-0 h-56" v-html="figure.svg"></svg>
+                                    <svg v-if="figure.elev" viewBox="0 0 96 300" class="w-16 h-56 shrink-0" v-html="figure.elev"></svg>
+                                </div>
+                                <p v-if="figure" class="text-[10px] font-semibold text-slate-500">{{ figure.cap }}</p>
+                                <p class="text-[12px] font-semibold text-slate-700 bg-white rounded-lg px-3 py-2 border-l-4 border-indigo-400">{{ cur.how }}</p>
+                                <p class="text-[11px] font-semibold text-slate-500">{{ cur.yn ? 'Oui ou non ; si oui, note la taille en remarque.' : cur.exp == null ? 'Pas de valeur prévue sur le plan : mesure et note.' : 'Valeur du plan : ' + cur.exp + ' cm' }}</p>
+                                <div v-if="cur.yn" class="grid grid-cols-2 gap-2">
+                                    <button v-for="r in ['oui', 'non']" :key="'yn' + r" type="button" :data-me-yn="r" @click="ouiNon(r)" :class="['py-2 rounded-xl text-sm font-black ring-2', x(cur) && x(cur).val === r ? 'bg-white ring-indigo-500 text-indigo-700' : 'bg-white ring-transparent text-slate-600']">{{ r === 'oui' ? 'Oui' : 'Non' }}</button>
+                                </div>
+                                <div v-else class="flex items-center gap-2">
+                                    <label class="flex-1 flex items-center gap-2 rounded-xl bg-white ring-2 ring-slate-200 focus-within:ring-indigo-500 px-3 py-1.5">
+                                        <input data-me-val v-model="saisie" @input="taper()" type="text" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="—" class="w-full min-w-0 bg-transparent text-2xl font-black tabular-nums outline-none">
+                                        <span class="text-sm font-bold text-slate-400">cm</span>
+                                    </label>
+                                    <span v-if="A.dev(cur) !== null" data-me-delta :class="['px-2 py-1 rounded-full text-[11px] font-black whitespace-nowrap', A.cls(A.dev(cur)) === 'ok' ? 'bg-emerald-100 text-emerald-700' : A.cls(A.dev(cur)) === 'warn' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700']">{{ A.fd(A.dev(cur)) }}</span>
+                                    <button v-if="cur.exp != null" type="button" data-me-egal @click="egalPlan()" class="px-2.5 py-2 rounded-xl ring-2 ring-indigo-300 text-[12px] font-black text-indigo-700 whitespace-nowrap">= plan ({{ cur.exp }})</button>
+                                </div>
+                                <input data-me-note :value="x(cur) && x(cur).note || ''" @change="noter($event)" type="text" maxlength="200" placeholder="Remarque (facultatif)" class="w-full rounded-lg ring-1 ring-slate-200 px-3 py-1.5 text-sm font-semibold outline-none focus:ring-indigo-400">
+                                <div class="flex items-center gap-2">
+                                    <button type="button" data-me-prev :disabled="!voisins.prev" @click="aller(voisins.prev)" class="px-3 py-1.5 rounded-lg bg-white ring-1 ring-slate-200 text-[12px] font-black text-slate-700 disabled:opacity-40">‹ Précédente</button>
+                                    <button type="button" data-me-next :disabled="!voisins.next" @click="aller(voisins.next)" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[12px] font-black disabled:opacity-40">Suivante ›</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <template v-if="vue === 'meubles'">
+                    <p class="text-[11px] font-semibold text-slate-500 px-1">Dimensions des meubles, en cm (au demi-centimètre). Les plans et la fiche de fabrication suivent. Une valeur modifiée est marquée d'un point.</p>
+                    <section v-for="g in groupesMeubles" :key="'mg' + g.nom" data-me-meubles class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-3">
+                        <h4 class="text-[11px] font-black uppercase tracking-widest text-indigo-600 mb-1">{{ g.nom }}</h4>
+                        <div v-for="m in g.L" :key="'mm' + m.id" class="flex items-center gap-2 py-1 border-t border-slate-100">
+                            <span :class="['w-1.5 h-1.5 rounded-full shrink-0', st.k[m.id] !== undefined ? 'bg-indigo-500' : 'bg-transparent']"></span>
+                            <span class="flex-1 min-w-0 text-[12px] font-semibold text-slate-700">{{ m.libelle }}</span>
+                            <input :data-me-meuble="m.id" :value="String(st.k[m.id] !== undefined ? st.k[m.id] : m.defaut).replace('.', ',')" @change="meuble(m, $event)" type="text" inputmode="decimal" class="w-16 rounded-lg ring-1 ring-slate-200 px-2 py-1 text-right text-sm font-black tabular-nums outline-none focus:ring-indigo-400">
+                            <button type="button" :disabled="st.k[m.id] === undefined" @click="meubleDefaut(m)" class="w-7 text-sm font-black text-slate-400 disabled:opacity-20" :title="'Remettre ' + m.defaut + ' cm'">↺</button>
+                        </div>
+                    </section>
+                </template>
+                <template v-if="vue === 'plans'">
+                    <p class="text-[11px] font-semibold text-slate-500 px-1">Plans, chambre, salon et fiche de fabrication, recalculés avec tes mesures et tes meubles.</p>
+                    <iframe data-me-plans :key="'pl' + plansCle" src="studio/atelier.html?embed=1&vue=plans" title="Plans et fiche de fabrication" class="w-full rounded-2xl ring-1 ring-slate-200 bg-white block" style="height:78vh"></iframe>
+                </template>
+            </template>
+        </div>
+    </script>
     <script type="text/x-template" id="tpl-bloc-intel">
                                                 <template v-for="mi in [marketIntel[asset.id] || {}]" :key="'mi'+asset.id">
                                                 <div class="rounded-2xl border-2 border-slate-700 overflow-hidden">
@@ -9044,6 +9354,270 @@
                 <button v-else type="button" @click="reduire(false)" data-ruban-voyage-mini class="px-3 md:px-6 py-0.5 font-black tabular-nums whitespace-nowrap" title="Afficher le ruban du voyage">✈️ {{ r.budget ? r.pct + ' %' : fmt(r.depense) + ' DH' }} ▾</button>
             </div>`,
         };
+        /*  v37.193 — LE STUDIO, MODULE NATIF DE FINANCE (plus d'iframe, plus d'appli à part) : l'ameublement et les mesures de
+            l'appartement, dessinés par Finance, avec son thème. Les données restent celles du Studio (studio/studio_api.php,
+            studio/atelier_api.php : les mêmes sur le PC, le téléphone et les pages seules) ; les calculs viennent de studio/core.js.
+            Ergonomie : une pièce (ou une zone) à la fois ; toucher une ligne ouvre sa fiche juste en dessous, la ligne ne bouge pas
+            à l'écran ; rien ne défile ni n'avance tout seul. */
+        const _studioCore = { p: null };
+        const chargerStudioCore = () => {
+            if (window.StudioCore) return Promise.resolve(window.StudioCore);
+            if (_studioCore.p) return _studioCore.p;
+            _studioCore.p = fetch('studio/core.js', { cache: 'no-cache' })
+                .then(r => r.ok && /javascript/i.test(r.headers.get('content-type') || '') ? r.text() : Promise.reject(new Error('studio/core.js introuvable')))
+                .then(t => { const s = document.createElement('script'); s.textContent = t; document.head.appendChild(s); if (!window.StudioCore) throw new Error('studio/core.js illisible'); return window.StudioCore; })
+                .catch(e => { _studioCore.p = null; throw e; });
+            return _studioCore.p;
+        };
+        //  garder un élément au même endroit de l'écran pendant un redessin (la page — ou le panneau qui défile — ne saute pas)
+        const _studioDefileur = (el) => { for (let n = el && el.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n; } return null; };
+        const studioAncrer = (vm, sel, fn) => {
+            const el0 = sel ? vm.$el.querySelector(sel) : null, t0 = el0 ? el0.getBoundingClientRect().top : null, box = el0 ? _studioDefileur(el0) : null;
+            fn();
+            if (t0 === null) return;
+            vm.$nextTick(() => { const el = vm.$el.querySelector(sel); if (!el) return; const d = el.getBoundingClientRect().top - t0; if (Math.abs(d) < 1) return;
+                if (box) box.scrollTop += d; else window.scrollBy({ top: d, behavior: 'instant' }); });
+        };
+        const _studioFmt = (n) => Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/[  ]/g, ' ') + ' DH';
+        const _studioTelecharger = (nom, type, texte) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texte], { type })); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
+        const _studioLire = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (_) { return d; } };
+        const _studioGarder = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { } };
+
+        const StudioAmeublement = {
+            props: { onResume: { type: Function, default: null } },
+            data() {
+                return { C: null, erreur: '', st: null, version: null, base: null, sync: 'chargement', timer: null, envoi: false, encore: false,
+                         vue: _studioLire('fm-studio-am-vue', 'articles'), piece: _studioLire('fm-studio-am-piece', null), filtre: _studioLire('fm-studio-am-filtre', 'tous'),
+                         ouvert: null, f: { v: '', a: '', s: '', l: '', own: '', op: '', os: '' }, ajout: { room: '', name: '', lo: '', hi: '' }, maj: null, plafondSaisi: '', offres: false };
+            },
+            computed: {
+                calc() {
+                    if (!this.C || !this.st) return null;
+                    const B = this.C.budget, L = B.lier(this.st), T = B.totals();
+                    return { L, T, R: B.resume(), pistes: B.pistes(), pieces: [...new Set(L.map(it => it.room))] };
+                },
+                FILTRES() {
+                    const B = this.C && this.C.budget, st = this.st;
+                    return [['tous', 'Tous', () => true], ['choisir', 'À choisir', it => B.libre(it)], ['choisis', 'Choisis', it => !!st.ch[it.id] && !st.paye[it.id]],
+                            ['engages', 'Engagés', it => !!st.paye[it.id]], ['livrer', 'À livrer', it => !!st.paye[it.id] && !st.paye[it.id].ok]];
+                },
+                garde() { const f = (this.FILTRES.find(x => x[0] === this.filtre) || this.FILTRES[0])[2]; return it => (!this.piece || it.room === this.piece) && f(it); },
+                lignes() { if (!this.calc) return []; return this.calc.L.filter(this.garde).map(it => this.ligne(it)); },
+                chipsPieces() {
+                    if (!this.calc) return [];
+                    const B = this.C.budget, L = this.calc.L, r = this.calc.T.r;
+                    return [{ v: '', nom: 'Toutes', t: this.calc.T.t, k: L.filter(B.libre).length }]
+                        .concat(this.calc.pieces.map(p => ({ v: p, nom: p, t: r[p] || 0, k: L.filter(it => it.room === p && B.libre(it)).length })));
+                },
+                compteFiltres() { if (!this.calc) return {}; const o = {}; this.FILTRES.forEach(([k, , f]) => { o[k] = this.calc.L.filter(it => (!this.piece || it.room === this.piece) && f(it)).length; }); return o; },
+                livraisons() {
+                    if (!this.calc) return [];
+                    return this.calc.L.filter(it => { const p = this.st.paye[it.id]; return p && p.l && !p.ok; })
+                        .map(it => ({ it, p: this.st.paye[it.id], retard: this.C.budget.enRetard(this.st.paye[it.id]) })).sort((a, b) => a.p.l < b.p.l ? -1 : 1);
+                },
+                parPiece() {
+                    if (!this.calc) return [];
+                    const B = this.C.budget;
+                    return this.calc.pieces.map(p => { const L = this.calc.L.filter(it => it.room === p); let t = 0, eng = 0, ver = 0;
+                        L.forEach(it => { const v = B.engage(it); if (v !== null) t += v; const q = B.paye(it); if (q !== null) { eng += q; ver += B.verse(it); } });
+                        return { p, n: L.length, k: L.filter(B.libre).length, t, eng, ver }; });
+                },
+                cur() { return this.calc && this.ouvert !== null ? this.calc.L.find(it => it.id === this.ouvert) || null : null; },
+                rech() { return this.cur ? this.C.budget.recherches(this.cur) : { liens: [], aide: '' }; },
+                voisins() { const L = this.lignes, i = L.findIndex(x => x.it.id === this.ouvert); return { prev: i > 0 ? L[i - 1].it.id : null, next: i >= 0 && i < L.length - 1 ? L[i + 1].it.id : null }; },
+                prochain() { if (!this.calc) return null; const B = this.C.budget, L = this.calc.L, i0 = Math.max(0, L.findIndex(it => it.id === this.ouvert));
+                    for (let k = 1; k <= L.length; k++) { const it = L[(i0 + k) % L.length]; if (B.libre(it)) return it.id; } return null; },
+            },
+            methods: {
+                fmt: _studioFmt,
+                dfr(d) { return d ? String(d).split('-').reverse().join('/') : ''; },
+                ligne(it) {
+                    const B = this.C.budget, st = this.st, c = st.ch[it.id], p = st.paye[it.id], of = st.of[it.id], v = B.engage(it);
+                    let etat = '', ton = 'slate';
+                    if (p) { const ver = B.verse(it); etat = '✓ Engagé ' + this.fmt(p.v) + (p.s ? ' · ' + p.s : '') + (ver < Number(p.v) ? ' · reste ' + this.fmt(Number(p.v) - ver) : ' · payé'); ton = 'emerald'; }
+                    else if (c) etat = c.k === 'off' ? 'Exclu' : B.label[c.k] + (c.k === 'own' ? '' : ' (' + this.fmt(it[c.k]) + ')');
+                    else { etat = 'À choisir · ' + this.fmt(it.lo) + ' – ' + this.fmt(it.hi); ton = 'amber'; }
+                    const liv = p ? (p.ok ? '✓ livré' : p.l ? (B.enRetard(p) ? '🚚 en retard · ' : '🚚 ') + this.dfr(p.l) : '') : '';
+                    return { it, etat, ton, liv, retard: !!(p && B.enRetard(p)), off: !!(c && c.k === 'off' && !p), v, offre: of && of.p ? 'Offre ' + this.fmt(of.p) + (of.s ? ' · ' + of.s : '') : '', protege: B.protege(it) };
+                },
+                //  ── le serveur (le même que la page Budget du studio)
+                async charger() {
+                    try {
+                        this.C = Vue.markRaw(await chargerStudioCore());
+                        const r = await fetch('studio/studio_api.php', { cache: 'no-store', credentials: 'same-origin' }); const j = await r.json();
+                        if (!r.ok || !j || !j.ok) throw new Error('réponse ' + r.status);
+                        const srv = this.C.budget.propre(j.etat || {});
+                        this.st = srv; this.version = j.version || null; this.base = JSON.stringify(srv); this.sync = 'ok'; this.erreur = '';
+                        if (this.piece === null) { const L = this.C.budget.lier(srv), it = L.find(x => this.C.budget.libre(x)) || L[0]; this.piece = it ? it.room : ''; }
+                        this.$nextTick(() => this.prevenir());
+                    } catch (e) { this.erreur = e.message || String(e); this.sync = 'erreur'; }
+                },
+                prevenir() { if (this.onResume && this.calc) { try { this.onResume(this.calc.R, true); } catch (_) { } } },
+                sauver() { this.sync = 'attente'; clearTimeout(this.timer); this.timer = setTimeout(() => this.envoyer(), 600); },
+                async envoyer() {
+                    if (this.envoi) { this.encore = true; return; }
+                    this.envoi = true; this.sync = 'envoi';
+                    try {
+                        for (let essai = 0; essai < 4; essai++) {
+                            const B = this.C.budget; B.lier(this.st);
+                            const etat = JSON.parse(JSON.stringify(this.st)), envoye = JSON.stringify(etat);
+                            const r = await fetch('studio/studio_api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ etat: Object.assign({}, etat, { resume: B.resume() }), base: this.version }) });
+                            const j = await r.json().catch(() => null);
+                            if (r.status === 409 && j && j.etat) { const srv = B.propre(j.etat); this.st = B.fusion3(B.propre(this.base ? JSON.parse(this.base) : {}), B.propre(this.st), srv); this.base = JSON.stringify(srv); this.version = j.version; continue; }
+                            if (!r.ok || !j || !j.ok) throw new Error((j && j.erreur) || 'réponse ' + r.status);
+                            this.version = j.version; this.base = envoye; this.sync = 'ok'; this.prevenir(); break;
+                        }
+                    } catch (e) { this.sync = 'erreur'; clearTimeout(this.timer); this.timer = setTimeout(() => this.envoyer(), 15000); }
+                    finally { this.envoi = false; if (this.encore) { this.encore = false; this.envoyer(); } }
+                },
+                //  ── la navigation : jamais de défilement automatique
+                voirVue(v) { this.vue = v; _studioGarder('fm-studio-am-vue', v); },
+                voirPiece(p) { studioAncrer(this, '[data-am-pieces]', () => { this.piece = p; _studioGarder('fm-studio-am-piece', p); if (this.cur && p && this.cur.room !== p) this.ouvert = null; }); },
+                voirFiltre(k) { studioAncrer(this, '[data-am-filtres]', () => { this.filtre = k; _studioGarder('fm-studio-am-filtre', k); }); },
+                remplirForm() {
+                    const it = this.cur; if (!it) return; const st = this.st, p = st.paye[it.id], c = st.ch[it.id], of = st.of[it.id] || {};
+                    this.f = { v: p ? String(p.v) : '', a: p && p.a != null ? String(p.a) : '', s: p ? p.s || '' : '', l: p ? p.l || '' : '', own: c && c.k === 'own' ? String(c.v) : '', op: of.p != null ? String(of.p) : '', os: of.s || '' };
+                    this.offres = !!(of.p || of.s);
+                },
+                ouvrir(id) { studioAncrer(this, '[data-am-it="' + id + '"]', () => { this.ouvert = this.ouvert === id ? null : id; this.remplirForm(); }); },
+                aller(id) {
+                    if (id === null || id === undefined) return;
+                    const it = this.calc.L.find(x => x.id === id); if (!it) return;
+                    studioAncrer(this, '[data-am-fiche]', () => { if (this.piece && it.room !== this.piece) { this.piece = it.room; _studioGarder('fm-studio-am-piece', it.room); }
+                        if (!this.garde(it)) { this.filtre = 'tous'; _studioGarder('fm-studio-am-filtre', 'tous'); } this.ouvert = id; this.remplirForm(); });
+                },
+                allerVoir(id) { this.voirVue('articles'); this.aller(id); this.$nextTick(() => { const el = this.$el.querySelector('[data-am-it="' + id + '"]'); if (el) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight - 120) el.scrollIntoView({ block: 'center', behavior: 'instant' }); } }); },
+                //  ── les gestes (une fiche ouverte)
+                choisir(k) { const id = this.cur.id; if (k === 'off' && this.st.ch[id] && this.st.ch[id].k === 'off') delete this.st.ch[id]; else this.st.ch[id] = { k }; this.f.own = ''; this.sauver(); },
+                montant() { const v = parseFloat(String(this.f.own).replace(',', '.')), id = this.cur.id; if (isNaN(v) || v < 0) { if (this.st.ch[id] && this.st.ch[id].k === 'own') delete this.st.ch[id]; } else this.st.ch[id] = { k: 'own', v: Math.round(v) }; this.sauver(); },
+                engager() {
+                    const id = this.cur.id, v = parseFloat(String(this.f.v).replace(',', '.')), a = parseFloat(String(this.f.a).replace(',', '.'));
+                    if (isNaN(v) || v < 0) return;
+                    const p = this.st.paye[id] || { d: this.C.budget.jour() };
+                    p.v = Math.round(v); p.s = String(this.f.s || '').trim().slice(0, 80);
+                    if (!isNaN(a) && a >= 0 && a < v) p.a = Math.round(a); else delete p.a;
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(this.f.l)) p.l = this.f.l; else delete p.l;
+                    this.st.paye[id] = p;
+                    if (!this.st.ch[id] || this.st.ch[id].k === 'off') this.st.ch[id] = { k: 'own', v: p.v };
+                    this.remplirForm(); this.sauver();
+                },
+                annulerEngagement() { if (!confirm('Annuler l\'engagement noté ?')) return; delete this.st.paye[this.cur.id]; this.remplirForm(); this.sauver(); },
+                toutPaye() { const p = this.st.paye[this.cur.id]; if (p) { delete p.a; this.remplirForm(); this.sauver(); } },
+                livre(id) { const p = this.st.paye[id]; if (!p) return; if (p.ok) delete p.ok; else p.ok = true; this.sauver(); },
+                noterOffre() { const id = this.cur.id, p = parseFloat(String(this.f.op).replace(',', '.')), s = String(this.f.os || '').trim().slice(0, 80);
+                    if (isNaN(p) && !s) delete this.st.of[id]; else this.st.of[id] = { p: isNaN(p) ? null : Math.round(p), s }; this.sauver(); },
+                utiliserOffre() { const p = parseFloat(String(this.f.op).replace(',', '.')); if (isNaN(p) || p < 0) return; this.noterOffre(); this.st.ch[this.cur.id] = { k: 'own', v: Math.round(p) }; this.f.own = String(Math.round(p)); this.sauver(); },
+                supprimer() { const it = this.cur; if (!it || !it.perso || !confirm('Supprimer « ' + it.name + ' » ?')) return; this.st.perso = this.st.perso.filter(p => p.id !== it.id); ['ch', 'of', 'paye'].forEach(k => delete this.st[k][it.id]); this.ouvert = null; this.sauver(); },
+                passerEnBas(id) { this.st.ch[id] = { k: 'lo' }; this.sauver(); },
+                //  ── les outils
+                majPlafond() { const v = parseFloat(String(this.plafondSaisi).replace(/\s/g, '').replace(',', '.')); if (!isNaN(v) && v >= 1000) { this.st.plafond = Math.round(v); this.sauver(); } this.plafondSaisi = ''; },
+                ajouter() {
+                    const nom = String(this.ajout.name || '').trim(), lo = parseFloat(this.ajout.lo), hi0 = parseFloat(this.ajout.hi); if (!nom || isNaN(lo) || lo < 0) return;
+                    const hi = isNaN(hi0) ? lo : hi0, id = 'p' + Date.now().toString().slice(-9), room = this.ajout.room || this.calc.pieces[0];
+                    this.st.perso.push({ id, room, name: nom.slice(0, 80), note: '', lo: Math.min(lo, hi), hi: Math.max(lo, hi) });
+                    this.ajout = { room, name: '', lo: '', hi: '' }; this.sauver();
+                    this.piece = room; _studioGarder('fm-studio-am-piece', room); this.filtre = 'tous'; this.voirVue('articles'); this.ouvert = id; this.$nextTick(() => this.remplirForm());
+                },
+                remplir(k) {
+                    if (k === 'reset') { if (!confirm('Effacer tous les choix (tes engagements restent) ?')) return; Object.keys(this.st.ch).forEach(id => { if (!this.st.paye[id]) delete this.st.ch[id]; }); }
+                    else this.calc.L.forEach(it => { const c = this.st.ch[it.id]; if (this.st.paye[it.id]) return; if (!c || (c.k !== 'own' && c.k !== 'off')) this.st.ch[it.id] = { k }; });
+                    this.sauver();
+                },
+                exporterCsv() { _studioTelecharger('budget-studio-' + this.C.budget.jour() + '.csv', 'text/csv;charset=utf-8', this.C.budget.csv()); },
+                exporterClaude() { _studioTelecharger('studio-pour-claude-' + this.C.budget.jour() + '.json', 'application/json', JSON.stringify(this.C.budget.exportClaude(), null, 1)); },
+                async importerMaj(e) {
+                    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+                    try { const j = JSON.parse(await f.text()); this.C.budget.lier(this.st); this.maj = this.C.budget.planMaj(j); }
+                    catch (_) { alert('Ce fichier n\'est pas une mise à jour du budget du studio (il faut "appli": "budget-studio" et "type": "mise-a-jour").'); }
+                },
+                appliquerMaj() { if (!this.maj) return; this.C.budget.lier(this.st); this.maj.ops.forEach(op => op()); const n = this.maj.lignes.length; this.maj = { fait: n }; this.sauver(); },
+            },
+            mounted() { this.charger(); },
+            beforeUnmount() { if (this.timer && this.sync === 'attente') { clearTimeout(this.timer); this.envoyer(); } },
+            template: '#tpl-studio-am',
+        };
+
+        const StudioMesures = {
+            data() {
+                return { C: null, erreur: '', st: null, ver: null, base: null, baseK: null, sync: 'chargement', timer: null, envoi: false, encore: false,
+                         vue: _studioLire('fm-studio-me-vue', 'releve'), zone: _studioLire('fm-studio-me-zone', null), filtre: _studioLire('fm-studio-me-filtre', 'tout'), ouvert: null, saisie: '', plansCle: 0 };
+            },
+            computed: {
+                A() { if (!this.C || !this.st) return null; this.C.atelier.lier(this.st); return this.C.atelier; },
+                M() { return this.C ? this.C.atelier.M : []; },
+                fait() { return this.A ? this.M.filter(m => this.A.done(m)).length : 0; },
+                ecarts() { if (!this.A) return { w: 0, b: 0 }; let w = 0, b = 0; this.M.forEach(m => { const c = this.A.cls(this.A.dev(m)); if (c === 'warn') w++; if (c === 'bad') b++; }); return { w, b }; },
+                FILTRES() { const A = this.A; return [['tout', 'Toutes', () => true], ['manque', 'À prendre', m => !A.done(m)], ['ecart', 'Écarts', m => { const c = A.cls(A.dev(m)); return c === 'warn' || c === 'bad'; }]]; },
+                garde() { const f = (this.FILTRES.find(x => x[0] === this.filtre) || this.FILTRES[0])[2]; return m => (!this.zone || m.zone === this.zone) && f(m); },
+                lignes() { if (!this.A) return []; return this.M.filter(this.garde); },
+                chipsZones() { if (!this.A) return []; return [{ v: '', nom: 'Toutes', n: this.fait, t: this.M.length }].concat(this.C.atelier.zones.map(z => { const L = this.M.filter(m => m.zone === z); return { v: z, nom: z, n: L.filter(m => this.A.done(m)).length, t: L.length }; })); },
+                compteFiltres() { if (!this.A) return {}; const o = {}; this.FILTRES.forEach(([k, , f]) => { o[k] = this.M.filter(m => (!this.zone || m.zone === this.zone) && f(m)).length; }); return o; },
+                cur() { return this.ouvert ? this.M.find(m => m.id === this.ouvert) || null : null; },
+                figure() {
+                    const m = this.cur; if (!m || !this.C) return null; const g = this.C.atelier.G[m.id]; if (!g) return null;
+                    const r = this.C.atelier.planSVG(g), hh = !Array.isArray(g) && g.h;
+                    return { vb: r.vb, svg: r.svg, elev: hh ? this.C.atelier.elevSVG(g.h) : '', cap: (Array.isArray(g) ? 'Vue de dessus : mesure de A à B (trait orange). ' : hh ? 'Vue de dessus : l’endroit en orange ; à droite, la hauteur depuis le sol. ' : 'Vue de dessus : la zone en orange. ') + (this.C.atelier.CAPS[m.id] || 'Entrée en haut, fenêtres en bas.') };
+                },
+                voisins() { const L = this.lignes, i = L.findIndex(m => m.id === this.ouvert); return { prev: i > 0 ? L[i - 1].id : null, next: i >= 0 && i < L.length - 1 ? L[i + 1].id : null }; },
+                groupesMeubles() { if (!this.C) return []; const o = []; this.C.atelier.MEUBLES.forEach(m => { let g = o.find(x => x.nom === m.groupe); if (!g) o.push(g = { nom: m.groupe, L: [] }); g.L.push(m); }); return o; },
+            },
+            methods: {
+                x(m) { return (this.st.v || {})[m.id] || null; },
+                affiche(m) { const x = this.x(m); if (this.A.done(m)) return m.yn ? x.val : this.A.fv(x.val) + ' cm'; return m.exp != null ? 'plan ' + m.exp : '—'; },
+                classe(m) { const c = this.A.cls(this.A.dev(m)); return this.A.done(m) ? (c === 'bad' ? 'bad' : c === 'warn' ? 'warn' : 'ok') : 'vide'; },
+                async charger() {
+                    try {
+                        this.C = Vue.markRaw(await chargerStudioCore());
+                        const r = await fetch('studio/atelier_api.php', { cache: 'no-store', credentials: 'same-origin' }); const j = await r.json();
+                        if (!r.ok || !j || !j.ok) throw new Error('réponse ' + r.status);
+                        const A = this.C.atelier, e = j.etat || {};
+                        this.st = { v: A.copie(e.v), k: A.copieK(e.k), cur: Number(e.cur) || 0 }; this.base = A.copie(e.v); this.baseK = A.copieK(e.k); this.ver = j.version || null; this.sync = 'ok'; this.erreur = '';
+                        if (this.zone === null) { A.lier(this.st); const m = A.M.find(x => !A.done(x)) || A.M[0]; this.zone = m.zone; }
+                    } catch (e) { this.erreur = e.message || String(e); this.sync = 'erreur'; }
+                },
+                sauver() { this.sync = 'attente'; clearTimeout(this.timer); this.timer = setTimeout(() => this.envoyer(), 800); },
+                async envoyer() {
+                    if (this.envoi) { this.encore = true; return; }
+                    this.envoi = true; this.sync = 'envoi';
+                    try {
+                        const A = this.C.atelier;
+                        for (let essai = 0; essai < 4; essai++) {
+                            const v = JSON.parse(JSON.stringify(this.st.v)), k = JSON.parse(JSON.stringify(this.st.k));
+                            const r = await fetch('studio/atelier_api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ base: this.ver, etat: { v, cur: this.st.cur || 0, k } }) });
+                            const j = await r.json().catch(() => ({}));
+                            if (r.status === 409 && j.conflit) { const rv = A.copie((j.etat || {}).v), rk = A.copieK((j.etat || {}).k); this.st.v = A.fusionV(this.base, this.st.v, rv); this.st.k = A.fusionK(this.baseK, this.st.k, rk); this.base = rv; this.baseK = rk; this.ver = j.version; continue; }
+                            if (!r.ok || !j.ok) throw new Error(j.erreur || 'réponse ' + r.status);
+                            this.ver = j.version; this.base = v; this.baseK = k; this.sync = 'ok'; this.plansCle++; break;
+                        }
+                    } catch (e) { this.sync = 'erreur'; clearTimeout(this.timer); this.timer = setTimeout(() => this.envoyer(), 15000); }
+                    finally { this.envoi = false; if (this.encore) { this.encore = false; this.envoyer(); } }
+                },
+                voirVue(v) { this.vue = v; _studioGarder('fm-studio-me-vue', v); },
+                voirZone(z) { studioAncrer(this, '[data-me-zones]', () => { this.zone = z; _studioGarder('fm-studio-me-zone', z); if (this.cur && z && this.cur.zone !== z) this.ouvert = null; }); },
+                voirFiltre(k) { studioAncrer(this, '[data-me-filtres]', () => { this.filtre = k; _studioGarder('fm-studio-me-filtre', k); }); },
+                remplir() { const x = this.cur && this.x(this.cur); this.saisie = x && x.val != null && !this.cur.yn ? this.C.atelier.fv(x.val) : ''; },
+                ouvrir(id) { studioAncrer(this, '[data-me-it="' + id + '"]', () => { this.ouvert = this.ouvert === id ? null : id; const i = this.M.findIndex(m => m.id === id); if (i >= 0) this.st.cur = i; this.remplir(); }); },
+                aller(id) {
+                    if (!id) return; const m = this.M.find(x => x.id === id); if (!m) return;
+                    studioAncrer(this, '[data-me-fiche]', () => { if (this.zone && m.zone !== this.zone) { this.zone = m.zone; _studioGarder('fm-studio-me-zone', m.zone); } if (!this.garde(m)) { this.filtre = 'tout'; _studioGarder('fm-studio-me-filtre', 'tout'); } this.ouvert = id; this.remplir(); });
+                },
+                premiereManquante() { const m = this.M.find(x => !this.A.done(x)); if (!m) return; this.voirVue('releve'); this.aller(m.id); this.$nextTick(() => { const el = this.$el.querySelector('[data-me-it="' + m.id + '"]'); if (el) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight - 120) el.scrollIntoView({ block: 'center', behavior: 'instant' }); } }); },
+                poser(champ, valeur) {
+                    const id = this.cur.id, o = Object.assign({}, this.st.v[id] || {}, { [champ]: valeur, maj: new Date().toISOString() });
+                    if (!o.note) delete o.note; if ((o.val ?? '') === '' && !o.note) delete this.st.v[id]; else this.st.v[id] = o; this.sauver();
+                },
+                taper() { const t = String(this.saisie).replace(/[^0-9.,]/g, ''); if (t !== this.saisie) this.saisie = t; this.poser('val', t.replace(',', '.')); },
+                egalPlan() { this.saisie = String(this.cur.exp).replace('.', ','); this.poser('val', String(this.cur.exp)); },
+                ouiNon(r) { const x = this.x(this.cur); this.poser('val', x && x.val === r ? '' : r); },
+                noter(e) { this.poser('note', String(e.target.value).slice(0, 200)); },
+                meuble(m, e) { const v = parseFloat(String(e.target.value).replace(',', '.')); if (isNaN(v) || v < 0 || v > 999.5) { delete this.st.k[m.id]; } else { const r = Math.round(v * 2) / 2; if (r === m.defaut) delete this.st.k[m.id]; else this.st.k[m.id] = r; } this.sauver(); },
+                meubleDefaut(m) { delete this.st.k[m.id]; this.sauver(); },
+            },
+            mounted() { this.charger(); },
+            beforeUnmount() { if (this.timer && this.sync === 'attente') { clearTimeout(this.timer); this.envoyer(); } },
+            template: '#tpl-studio-me',
+        };
+
         const ChoixCategorie = {
             props: { modelValue: { type: [String, Number], default: '' }, groupes: { type: Array, required: true }, vide: { type: String, default: '' },
                      placeholder: { type: String, default: 'Choisir une catégorie' }, action: { type: Boolean, default: false },
@@ -10081,10 +10655,16 @@
 
         try {
             const app = createApp({
-                components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
+                components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.192 Studio intégré";
+                    const CURRENT_VERSION = "37.193 Studio natif";
                     const CHANGELOG = [
+        { version: "37.193 Studio natif", date: "2026-12-10", changes: [
+            "🧱 Le Studio n'est plus une appli à part glissée dans Finance : l'ameublement et les mesures sont maintenant dessinés par Finance elle-même, avec son thème clair, ses cartes et ses boutons (fini le cadre sombre). Les données restent les mêmes que la page Studio seule (PC, téléphone).",
+            "📌 Dans 🛋️ Ameublement et 📐 Mesures, le bandeau fixe du haut (patrimoine, chiffres) disparaît pour laisser la place ; seul le ruban du voyage reste.",
+            "🛋️ Ameublement repensé : une carte résumé (total, marge sur le plafond, jauge, engagé / déjà payé / reste à payer, livraisons), trois vues Articles · Suivi · Outils, les pièces en pastilles qu'on fait glisser, des filtres (à choisir, choisis, engagés, à livrer) et la fiche qui s'ouvre sous l'article touché — l'écran ne bouge pas.",
+            "📐 Mesures repensées : progression, pastilles par zone, filtres (à prendre, écarts), fiche sous la mesure avec son petit plan, la valeur du plan, l'écart en couleur et « = plan » ; les meubles en champs simples ; les plans et la fiche de fabrication dans la vue Plans.",
+        ] },
         { version: "37.192 Studio intégré", date: "2026-12-10", changes: [
             "🛋️ « Intègre l'appli Studio à Finance, en sous-module, dans la même vue » : l'onglet Studio a trois sous-onglets — 🏢 Projet & crédit (comme avant), 🛋️ Ameublement (le budget poste par poste) et 📐 Mesures & plans (relevé, meubles, plans, fiche de fabrication). Plus besoin d'ouvrir une autre page ; « Plein écran ↗ » reste possible.",
             "🔄 L'ameublement se reporte tout seul : chaque changement fait dans le sous-onglet (un choix, un engagement, un acompte) met à jour la carte « Ameublement » et la dépense liée (reste à payer), sans appuyer sur « Reporter ».",
@@ -28001,14 +28581,14 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  les sous-onglets du Studio : le projet (crédit, flux), l'ameublement (studio/), les mesures et plans (studio/atelier.html)
                     const STUDIO_VUES = [
                         { id: 'projet', lib: '🏢 Projet & crédit', court: '🏢 Projet' },
-                        { id: 'ameublement', lib: '🛋️ Ameublement', court: '🛋️ Ameublement', src: 'studio/?embed=1', plein: 'studio/', titre: 'Ameublement du studio',
-                          aide: 'Rangé par pièce : touche un article, sa fiche s\'ouvre dessous. Engagé, payé et reste à payer reviennent tout seuls dans « Projet & crédit ».' },
-                        { id: 'mesures', lib: '📐 Mesures & plans', court: '📐 Mesures', src: 'studio/atelier.html?embed=1', plein: 'studio/atelier.html', titre: 'Mesures et plans du studio',
-                          aide: 'Rangé par zone : touche une mesure, sa fiche s\'ouvre dessous. Plans, meubles et fiche de fabrication dans les onglets.' },
+                        { id: 'ameublement', lib: '🛋️ Ameublement', court: '🛋️ Ameublement' },
+                        { id: 'mesures', lib: '📐 Mesures & plans', court: '📐 Mesures' },
                     ];
                     const studioVue = ref((() => { try { const v = localStorage.getItem('finance-studio-vue'); return ['projet', 'ameublement', 'mesures'].includes(v) ? v : 'projet'; } catch (_) { return 'projet'; } })());
                     const studioCharge = reactive({ ameublement: studioVue.value === 'ameublement', mesures: studioVue.value === 'mesures' });
                     const studioFrameH = ref(640);
+                    //  v37.193 — dans l'ameublement et les mesures, le bandeau fixe de Finance (patrimoine, chiffres) laisse la place : seul le ruban du voyage reste
+                    const studioSansBandeau = computed(() => studioVue.value !== 'projet' && (isMobile.value ? activeMobileTab.value === 'studio' : activeTab.value === 'studio'));
                     const majStudioFrameH = () => { if (typeof window === 'undefined') return; studioFrameH.value = Math.max(420, Math.round(window.innerHeight - (window.innerWidth <= 768 ? 150 : 110))); };
                     majStudioFrameH();
                     if (typeof window !== 'undefined') window.addEventListener('resize', majStudioFrameH);
@@ -30722,7 +31302,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         pilotageViewedCycle, pilotageViewedMois, pilotageViewedAn, isPilotageRetro, pilotageCycleLabel,
                         bilanAnnee, bilanTrajectoire, bilanSignaux, bilanVerdict, bilanTrajectoireChart, bilanMoisChart,
                         bilanComptesSel, basculerCompteBilan, bilanComptesCoches, bilanPointBasSel, bilanTypesSel, basculerTypeBilan, bilanTypesChoix,
-                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, appliquerResumeStudio, STUDIO_VUES, studioVue, studioCharge, studioFrameH, choisirStudioVue, reportAmeublementEnCours, reporterAmeublementStudio, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
+                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, appliquerResumeStudio, STUDIO_VUES, studioVue, studioSansBandeau, studioCharge, studioFrameH, choisirStudioVue, reportAmeublementEnCours, reporterAmeublementStudio, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
                         showPoidsTooltip, showInlineReleve,
                         // v32.80 UI-Compacte
                         isSidebarCollapsed, toggleSidebar,
