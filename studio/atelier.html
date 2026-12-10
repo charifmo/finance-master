@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Atelier appt 5 — Studio</title>
+<script src="inline.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -151,7 +152,22 @@ main{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);padding-block:18p
 .seg a:not([aria-current]):hover{color:var(--acc)}
 .applis{flex:none;margin-left:auto;font:600 14px Inter,system-ui,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;cursor:pointer;white-space:nowrap;min-height:40px}
 @media(max-width:600px){.snav{margin-bottom:12px}.snav .brand{display:none}.applis .tx{display:none}.applis{padding:8px 11px}.lead{font-size:14px}.bar{padding-block:8px}.barin{gap:8px 12px}.cnt{font-size:19px}.sync{font-size:12px}.tabs button{font-size:14px;padding:7px 12px}}
-@media print{.snav,.bar,.tools,.filt,.nav{display:none!important}}
+/* v2.0 — sous-module de Finance : les mesures rangées par zone, la fiche s'ouvre sous sa ligne, la page ne saute plus */
+html.embed header{display:none}
+main.releve{display:block;max-width:900px}
+.ltools{display:flex;flex-wrap:wrap;gap:6px}
+.zones{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.zones button{font:500 14px Inter;color:var(--ink);background:var(--sand);border:2px solid transparent;border-radius:12px;padding:6px 12px;cursor:pointer;min-height:44px;display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1.2;white-space:nowrap}
+.zones button b{font:600 12px Inter;color:var(--mute)}
+.zones button b.ok{color:var(--ok)}
+.zones button[aria-pressed=true]{border-color:var(--acc);background:var(--bg)}
+.liste .card{margin:0 0 14px;border:2px solid var(--acc);border-top:0;border-radius:0 0 14px 14px;padding:clamp(14px,2.4vw,22px)}
+.liste .card .q{display:none}
+.it.ouvert{background:var(--sand);border-radius:12px 12px 0 0;border:2px solid var(--acc);border-bottom:0;box-shadow:none;margin-top:6px}
+.it .chev{color:var(--acc);font-size:13px;margin-left:4px}
+.astuce{font-size:13px;color:var(--mute);margin:10px 0 0}
+@media(max-width:600px){.ltools .exbtn{font-size:13px;padding:7px 11px}.zones{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-4px;padding:0 4px 2px}.zones::-webkit-scrollbar{display:none}.zones button{flex:none}}
+@media print{.snav,.bar,.tools,.ltools,.zones,.astuce,.filt,.nav{display:none!important}}
 </style>
 
 <header class="wrap">
@@ -167,10 +183,16 @@ main{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);padding-block:18p
 <div class="asum" id="alertSum"></div>
 </div><div class="wrap"><nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-t="releve">1. Relevé</button><button role="tab" data-t="meubles">2. Meubles</button><button role="tab" data-t="plan">3. Plan</button><button role="tab" data-t="chambre">4. Chambre</button><button role="tab" data-t="salon">5. Salon</button><button role="tab" data-t="fiche">6. Fiche fabrication</button></nav></div></div>
 
-<div class="view" id="v-releve"><main class="wrap">
-<section class="card" aria-live="polite">
-<div class="step"><span id="stepTxt"></span><span id="zoneCnt"></span></div>
-<div class="zone" id="zone"></div>
+<div class="view" id="v-releve"><main class="wrap releve">
+<div class="lhead"><h2>Mesures</h2><div class="ltools"><button type="button" class="btn ghost exbtn" id="firstEmpty">Aller à la 1re mesure manquante</button><button type="button" class="btn ghost exbtn" id="copy">Copier le relevé</button><button type="button" class="btn ghost exbtn" id="exportBtn" title="Le relevé enregistré sur le serveur, en JSON (55 mesures)">⬇️ Exporter le relevé</button></div></div>
+<div class="msg" id="msg"></div>
+<div class="exbox" id="exportBox" hidden><div class="exact"><button type="button" class="btn pri" id="exportCopier">Copier</button><button type="button" class="btn ghost" id="exportTelecharger">Télécharger</button><button type="button" class="exx" id="exportFermer" aria-label="Fermer l'export">✕</button></div><p class="exinfo" id="exportInfo" aria-live="polite"></p><pre class="expre" id="exportPre" tabindex="0" aria-label="Aperçu du JSON exporté"></pre></div>
+<div class="zones" id="zones" role="group" aria-label="Zone"></div>
+<div class="filt" id="filt" role="group" aria-label="Filtrer les mesures"></div>
+<div class="liste" id="list"><div id="listA"></div>
+<section class="card" id="carte" aria-label="Fiche de la mesure">
+<div class="step" hidden><span id="stepTxt"></span><span id="zoneCnt"></span></div>
+<div class="zone" id="zone" hidden></div>
 <div class="q" id="q"></div>
 <div class="figs" id="figs"><svg id="plan" role="img" aria-label="Plan vu de dessus avec la mesure à prendre"></svg><svg id="elev" viewBox="0 0 96 300" role="img" aria-label="Vue de face : hauteur à mesurer"></svg></div>
 <p class="cap" id="cap"></p>
@@ -179,18 +201,13 @@ main{display:grid;gap:24px;grid-template-columns:minmax(0,1fr);padding-block:18p
 <div id="inputArea"></div>
 <input class="note" id="note" type="text" maxlength="200" placeholder="Remarque (facultatif)" aria-label="Remarque">
 <div class="nav">
-<button class="btn ghost" id="prev">Précédent</button>
-<button class="btn ghost" id="skip">Passer</button>
-<button class="btn pri" id="next">Suivant</button>
+<button type="button" class="btn ghost" id="prev">Précédent</button>
+<button type="button" class="btn ghost" id="skip">Passer</button>
+<button type="button" class="btn pri" id="next">Suivant</button>
 </div>
-<div class="tools">
-<button class="btn ghost" id="copy">Copier le relevé</button>
-<button class="btn ghost" id="firstEmpty">Aller à la 1re mesure manquante</button>
-</div>
-<div class="msg" id="msg"></div>
 </section>
-<aside class="list"><div class="lhead"><h2>Toutes les mesures</h2><button type="button" class="btn ghost exbtn" id="exportBtn" title="Le relevé enregistré sur le serveur, en JSON (55 mesures)">⬇️ Exporter le relevé</button></div>
-<div class="exbox" id="exportBox" hidden><div class="exact"><button type="button" class="btn pri" id="exportCopier">Copier</button><button type="button" class="btn ghost" id="exportTelecharger">Télécharger</button><button type="button" class="exx" id="exportFermer" aria-label="Fermer l'export">✕</button></div><p class="exinfo" id="exportInfo" aria-live="polite"></p><pre class="expre" id="exportPre" tabindex="0" aria-label="Aperçu du JSON exporté"></pre></div><div class="filt" id="filt" role="group" aria-label="Filtrer les mesures"></div><div id="list"></div></aside>
+<div id="listB"></div></div>
+<p class="astuce">Touche une mesure pour ouvrir sa fiche juste en dessous ; touche-la encore pour la replier. La page ne bouge pas toute seule.</p>
 </main></div><div class="view" id="v-meubles" hidden><div class="wrap vw wd"><div class="g2 gm"><div>
 <div class="mhead"><div><h2>Dimensions des meubles</h2><p class="small">En cm, au demi-centimètre. Les plans, la chambre, le salon, la fiche de fabrication, les alertes et le plan de coupe se recalculent aussitôt. Gardé sur le serveur, comme les mesures.</p></div>
 <div class="mtools"><span class="mcompte" id="mbCompte"></span><button type="button" class="btn ghost" id="mbTout">↺ Tout remettre</button></div></div>
@@ -397,28 +414,54 @@ function renderCard(focus){
 //  le filtre de la liste (gardé sur l'appareil) : toutes, à prendre, écarts
 let filtre='tout';try{filtre=localStorage.getItem('appt5-filtre')||'tout'}catch(e){}
 const FILTRES={tout:['Toutes',()=>true],manque:['À prendre',m=>!done(m)],ecart:['Écarts',m=>{const c=cls(dev(m));return c==='warn'||c==='bad'}]};
+//  v2.0 — la zone affichée (gardée sur l'appareil ; « » = toutes), la fiche repliée ou non ; la fiche est posée sous la ligne ouverte
+const AI=window.StudioInline||{ancrer:(s,f)=>f(),montrer:()=>{}};
+let zone=null,ferme=false;try{const z=localStorage.getItem('appt5-zone');if(z!==null)zone=z}catch(e){}
+const voirZone=z=>{zone=z;try{localStorage.setItem('appt5-zone',z)}catch(e){}};
+const enZone=m=>!zone||m.zone===zone;
+const visible=m=>enZone(m)&&FILTRES[filtre][1](m);
+function voisine(sens){for(let i=st.cur+sens;i>=0&&i<M.length;i+=sens)if(visible(M[i]))return i;return -1}
+function renderZones(){const Z=[...new Set(M.map(m=>m.zone))];
+  $('zones').innerHTML=[['','Toutes']].concat(Z.map(z=>[z,z])).map(([v,nom])=>{const zm=M.filter(m=>!v||m.zone===v),n=zm.filter(done).length;
+    return `<button type="button" data-zone="${esc(v)}" aria-pressed="${zone===v}"><span>${esc(nom)}</span><b class="${n===zm.length?'ok':''}">${n}/${zm.length}${n===zm.length?' ✓':''}</b></button>`}).join('')}
 function renderList(){if(!FILTRES[filtre])filtre='tout';
-  $('filt').innerHTML=Object.entries(FILTRES).map(([k,[nom,f]])=>`<button type="button" data-f="${k}" aria-pressed="${k===filtre}">${nom} <b>${M.filter(f).length}</b></button>`).join('');
-  const garde=FILTRES[filtre][1];let h='',last='';
-  M.forEach((m,i)=>{if(!garde(m))return;
+  if(zone===null)zone=M[st.cur]?M[st.cur].zone:'';
+  if(zone&&!M.some(m=>m.zone===zone))zone='';
+  renderZones();
+  $('filt').innerHTML=Object.entries(FILTRES).map(([k,[nom,f]])=>`<button type="button" data-f="${k}" aria-pressed="${k===filtre}">${nom} <b>${M.filter(m=>enZone(m)&&f(m)).length}</b></button>`).join('');
+  let a='',b='',last='',vu=false;
+  M.forEach((m,i)=>{if(!visible(m))return;let h='';
     if(m.zone!==last){const zm=M.filter(z=>z.zone===m.zone);h+=`<div class="grp"><span>${esc(m.zone)}</span><span>${zm.filter(done).length}/${zm.length}</span></div>`;last=m.zone}
-    const x=val(m),d=dev(m),c=cls(d);
-    h+=`<div class="it ${done(m)?'done':''} ${c==='warn'?'w':c==='bad'?'b':''} ${i===st.cur?'cur':''}" data-i="${i}"><span class="dot"></span><span class="n">${esc(m.label)}${x&&x.note?`<span class="no">${esc(x.note)}</span>`:''}</span><span class="v ${done(m)?'':'e'}">${done(m)?esc(m.yn?x.val:fv(x.val))+(m.yn?'':' cm'):(m.exp!=null?'plan '+m.exp:'—')}</span></div>`});
-  $('list').innerHTML=h||`<p class="vide">${filtre==='manque'?'Toutes les mesures sont prises 🎉':'Aucun écart de plus de 3 cm.'}</p>`}
+    const x=val(m),d=dev(m),c=cls(d),ouv=i===st.cur&&!ferme;
+    h+=`<div class="it ${done(m)?'done':''} ${c==='warn'?'w':c==='bad'?'b':''} ${i===st.cur?'cur':''} ${ouv?'ouvert':''}" data-i="${i}" role="button" tabindex="0" aria-expanded="${ouv}"><span class="dot"></span><span class="n">${esc(m.label)}${x&&x.note?`<span class="no">${esc(x.note)}</span>`:''}</span><span class="v ${done(m)?'':'e'}">${done(m)?esc(m.yn?x.val:fv(x.val))+(m.yn?'':' cm'):(m.exp!=null?'plan '+m.exp:'—')}<span class="chev" aria-hidden="true">${ouv?'▴':'▾'}</span></span></div>`;
+    if(vu)b+=h;else a+=h;if(i===st.cur)vu=true});
+  $('listA').innerHTML=a||`<p class="vide">${filtre==='manque'?'Toutes les mesures sont prises ici 🎉':filtre==='ecart'?'Aucun écart de plus de 3 cm ici.':'Aucune mesure ici.'}</p>`;
+  $('listB').innerHTML=b;$('carte').hidden=!vu||ferme}
 function setField(k,v){const id=M[st.cur].id;st.v[id]=Object.assign({},st.v[id],{[k]:v,maj:new Date().toISOString()});if(!st.v[id].note)delete st.v[id].note;if((st.v[id].val??'')===''&&!st.v[id].note)delete st.v[id];save()}
 function onVal(e){const t=e.target.value.replace(/[^0-9.,]/g,'');if(t!==e.target.value)e.target.value=t;
   setField('val',t.replace(',','.'));const m=M[st.cur],d=dev(m),el=$('delta');el.className='delta '+cls(d);el.textContent=fd(d);renderBar();renderList()}
 $('inputArea').addEventListener('click',e=>{
-  if(e.target.closest('#eqPlan')){const m=M[st.cur];setField('val',String(m.exp));renderCard(false);renderBar();renderList();setTimeout(()=>go(1),250);return}
+  if(e.target.closest('#eqPlan')){const m=M[st.cur];setField('val',String(m.exp));renderCard(false);renderBar();renderList();return}   // v2.0 : on reste sur la mesure (plus de passage automatique)
   const b=e.target.closest('[data-y]');if(!b)return;const x=val(M[st.cur]);setField('val',x&&x.val===b.dataset.y?'':b.dataset.y);renderCard(false);renderBar();renderList()});   // re-toucher « Oui » l'enlève
 $('note').addEventListener('input',e=>{setField('note',e.target.value.slice(0,200));renderList()});
 $('note').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go(1)}});
-function go(dir){st.cur=Math.max(0,Math.min(M.length-1,st.cur+dir));saveLocal();renderCard(true);renderList();
-  const c=document.querySelector('.it.cur');if(c&&innerWidth>=960)c.scrollIntoView({block:'nearest'})}
-const aller=i=>{st.cur=i;saveLocal();renderCard(true);renderList();if(innerWidth<960)document.querySelector('.card').scrollIntoView({behavior:'smooth',block:'start'})};
+//  v2.0 — précédent / suivant : la fiche glisse à la mesure voisine de la liste affichée et reste au même endroit de l'écran
+const dessinerReleve=f=>{renderCard(f);renderList()};
+function placerSur(i){const m=M[i];if(!enZone(m))voirZone(m.zone);if(!FILTRES[filtre][1](m)){filtre='tout';try{localStorage.setItem('appt5-filtre',filtre)}catch(_){}}st.cur=i;ferme=false;saveLocal()}
+function go(dir){const i=voisine(dir);if(i<0)return;placerSur(i);AI.ancrer('#carte:not([hidden])',()=>dessinerReleve(true))}
+//  aller à une mesure précise (1re manquante…) : on la rejoint, puis on la montre si besoin, au plus court
+const aller=i=>{placerSur(i);AI.ancrer('#carte:not([hidden])',()=>dessinerReleve(innerWidth>=960));AI.montrer($('carte'))};
+//  toucher une ligne : sa fiche s'ouvre juste en dessous (ou se replie) ; la ligne touchée ne bouge pas à l'écran
+function ouvrirLigne(r){const i=+r.dataset.i;if(i===st.cur)ferme=!ferme;else{st.cur=i;ferme=false;saveLocal()}
+  AI.ancrer('.it[data-i="'+i+'"]',()=>dessinerReleve(!ferme&&innerWidth>=960))}
 $('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);$('skip').onclick=()=>go(1);
-$('list').addEventListener('click',e=>{const r=e.target.closest('.it');if(r)aller(+r.dataset.i)});
-$('filt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;filtre=b.dataset.f;try{localStorage.setItem('appt5-filtre',filtre)}catch(_){}renderList()});
+$('list').addEventListener('click',e=>{const r=e.target.closest('.it');if(r)ouvrirLigne(r)});
+$('list').addEventListener('keydown',e=>{const r=e.target.closest('.it');if(r&&e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();ouvrirLigne(r)}});
+$('filt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;filtre=b.dataset.f;try{localStorage.setItem('appt5-filtre',filtre)}catch(_){}AI.ancrer('#filt',renderList)});
+//  la zone : la liste ne montre que ses mesures ; la fiche s'ouvre sur la première encore à prendre (sinon reste repliée)
+$('zones').addEventListener('click',e=>{const b=e.target.closest('[data-zone]');if(!b)return;const z=b.dataset.zone;voirZone(z);
+  if(z&&M[st.cur]&&M[st.cur].zone!==z){const i=M.findIndex(m=>m.zone===z&&!done(m));if(i>=0){st.cur=i;ferme=false}else{st.cur=M.findIndex(m=>m.zone===z);ferme=true}saveLocal()}
+  AI.ancrer('#zones',()=>dessinerReleve(false))});
 let msgT=null;const dire=t=>{$('msg').textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>$('msg').textContent='',5000)};
 $('firstEmpty').onclick=()=>{const i=M.findIndex(m=>!done(m));if(i<0){dire('Toutes les mesures sont prises.');return}aller(i)};
 //  copier : le presse-papiers, sinon l'ancienne méthode (page en http, vieux navigateur)
@@ -867,7 +910,7 @@ function render(){
    <h2>Points à surveiller</h2>${ah}</div>`;
    $('cpF').onclick=async()=>{$('cpMsg').textContent=await window.copierTexte(specText(sp,c))?'Fiche copiée : colle-la dans WhatsApp.':'Copie impossible ici.'}}
 }
-document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;tab=b.dataset.t;try{localStorage.setItem('appt5-tab',tab)}catch(e){}render();window.scrollTo({top:0})});
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;tab=b.dataset.t;try{localStorage.setItem('appt5-tab',tab)}catch(e){}render();const v=document.getElementById('v-'+tab),hb=document.querySelector('.bar').offsetHeight;if(v){const t=v.getBoundingClientRect().top;if(t<hb)window.scrollBy(0,t-hb)}});
 A.alertesPour=(v,k)=>{SRC=v||{};SRCK=k||null;try{return alerts(calc())}finally{SRC=null;SRCK=null}};
 A.calc=()=>calc();
 let rt=null;window.onVals=()=>{clearTimeout(rt);rt=setTimeout(render,150)};

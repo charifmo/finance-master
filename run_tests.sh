@@ -130,6 +130,7 @@ suite "Le bandeau reste visible quand on défile"  node test_cfo_engine_parity/t
 suite "L'ameublement du studio, reporté d'un appui depuis l'appli Studio"  node test_cfo_engine_parity/test_ameublement_studio.mjs
 suite "La semaine complète : toutes les catégories, échéances à leur place (frise)"  node test_cfo_engine_parity/test_frise_semaine_complete.mjs
 suite "Charge fixe : « En faire une opération du journal » marche (frise)"  node test_cfo_engine_parity/test_frise_fixe_journal.mjs
+suite "Le Studio, sous-module de Finance : sous-onglets, report automatique"  node test_cfo_engine_parity/test_studio_integre.mjs
 suite "Banque : calibrage RIB, lecture locale, réconciliation"  node test_cfo_engine_parity/test_banque.mjs
 suite "Banque : vraies captures, téléphone d'abord"  node test_cfo_engine_parity/test_banque_reel.mjs
 suite "Banque : calibrer une fois, le bon solde toujours"  node test_cfo_engine_parity/test_calibrage_rib.mjs

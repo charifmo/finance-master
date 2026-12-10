@@ -126,6 +126,22 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
   étiquette « mis à jour » sur la fiche.
 - Téléphone : le champ Plafond passe dans « ▾ détail par pièce » (le plafond reste écrit sous la marge).
 
+## v2.0 — Sous-module de Finance, rangé par pièce, sans saut de page
+
+- **Dans Finance (v37.192)** : l'onglet Studio a trois sous-onglets — 🏢 Projet & crédit, 🛋️ Ameublement (cette page),
+  📐 Mesures & plans (l'Atelier). Les pages s'ouvrent dans Finance (`?embed=1` ou iframe : en-tête masqué), chargées à la demande.
+  « Plein écran ↗ » ouvre la page seule.
+- **Report automatique** : après chaque enregistrement réussi, la page envoie ses totaux à Finance (`postMessage`
+  `{type:'studio-resume', resume}`, même origine) ; Finance met à jour la carte Ameublement et la dépense liée, sans question.
+- **Rangé par pièce / par zone** : des onglets de pièces (Budget) et de zones (Atelier) au-dessus de la liste ; une pièce à la fois
+  (gardée sur l'appareil, « Toutes » possible). Fini la liste interminable.
+- **La fiche s'ouvre sous sa ligne** : toucher un article (ou une mesure) ouvre sa fiche juste en dessous ; le retoucher la replie.
+  La ligne touchée ne bouge pas à l'écran ; « Précédent / Suivant » font glisser la fiche à la ligne voisine, au même endroit.
+  Plus aucun `scrollIntoView` qui ramène en haut, plus de passage automatique à l'article suivant après un choix (ni après « = plan »).
+  Le code commun est dans `inline.js` (`ancrer`, `montrer`, `prevenirFinance`).
+- **Téléphone** : trois vues — Articles, Suivi (engagements, livraisons, pistes d'économie), Outils (ajouter, remplir d'un coup,
+  exports, fichier pour Claude). Sur ordinateur : la liste à gauche, le suivi et les outils à droite.
+
 ## Où sont les données
 
 - `studio/studio_api.php` : GET l'état, POST l'état complet (normalisé, borné). Une version empêche un appareil d'écraser ce
