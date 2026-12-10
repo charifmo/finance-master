@@ -273,6 +273,9 @@ const M=[
 ['Chambre','ch_inter','Interrupteur : position','Depuis l’angle le plus proche, et noter la hauteur en remarque.',null],
 ['Balcon','bal_larg','Balcon : largeur','D’un mur à l’autre.',314],
 ['Balcon','bal_prof','Balcon : profondeur','De la baie au garde-corps.',110],
+['Balcon','bal_long_baie','Balcon : longueur côté baie','Du mur du fond (côté siphon) jusqu’au pilier, le long de la baie vitrée.',null],
+['Balcon','bal_pilier','Balcon : longueur du pilier','Le long du pilier, du mur du bout jusqu’au coin du pilier (côté baie).',null],
+['Balcon','bal_bout','Balcon : largeur au bout','Au bout du balcon, d’un mur à l’autre.',null],
 ].map(r=>({zone:r[0],id:r[1],label:r[2],how:r[3],exp:r[4]==='yn'?null:r[4],yn:r[4]==='yn'}));
 
 const G={porte_entree:[2.20,0.10,3.20,0.10],cuis_retour:[0.20,0.95,2.20,0.95],cuis_long:[0.95,0.20,0.95,2.65],cuis_prof:[0.20,1.60,0.80,1.60],
@@ -289,8 +292,10 @@ ch_mur_tv:[3.42,1.70,3.42,5.30],ch_porte_dist:[3.30,1.88,3.36,1.88],ch_porte:[3.
 ch_larg_porte:[3.30,2.45,6.44,2.45],ch_larg_baie:[3.30,5.15,6.44,5.15],ch_hsp:{p:[4.90,3.80],h:[0,262]},
 ch_placard_larg:[4.34,2.40,6.44,2.40],ch_placard_prof:[5.40,1.70,5.40,2.30],ch_baie_larg:[3.70,5.45,6.04,5.45],ch_baie_pos:[3.30,5.22,3.70,5.22],ch_baie_haut:{a:[3.70,5.30,6.04,5.60],h:[0,215]},
 ch_prise_tv_pos:[3.42,5.30,3.42,3.10],ch_prise_tv_h:{p:[3.36,3.10],h:[0,40]},ch_prise_lit_g:[6.32,2.30,6.32,2.62],ch_prise_lit_d:[6.32,2.30,6.32,4.98],
-ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.30,6.20,6.44,6.20],bal_prof:[4.90,5.60,4.90,6.70]};
-const CAPS={sal_canape_total:'Mur extérieur gauche, entrée en haut, fenêtre en bas',ch_mur_tv:'Mur partagé avec le salon',ch_tete:'Mur extérieur, derrière la tête de lit'};
+ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.30,6.20,6.44,6.20],bal_prof:[4.90,5.60,4.90,6.70],bal_long_baie:[6.44,5.72,4.04,5.72],bal_pilier:[3.30,5.62,3.88,5.62],bal_bout:[3.62,5.60,3.62,6.70]};
+//  v2.3 — relevés faits sur photos (10/12/2026) : Finance les inscrit une fois dans le relevé s'ils n'y sont pas encore
+const PHOTO={bal_long_baie:240,bal_pilier:58,bal_bout:130};
+const CAPS={bal_long_baie:'Position approchée sur le plan : le balcon réel est en L',bal_pilier:'Position approchée sur le plan',bal_bout:'Position approchée sur le plan',sal_canape_total:'Mur extérieur gauche, entrée en haut, fenêtre en bas',ch_mur_tv:'Mur partagé avec le salon',ch_tete:'Mur extérieur, derrière la tête de lit'};
 const WALLS=[[0,0,6.64,0.20],[0,0,0.20,6.82],[6.44,0,6.64,6.80],[0,6.52,3.30,6.82],[3.20,1.32,3.30,6.52],[4.39,0.20,4.49,1.60],[4.39,1.60,6.44,1.70],[3.30,1.62,4.34,1.70],[4.28,1.70,4.34,2.30],[3.30,5.30,6.44,5.60]];
 const LBL=[['CUISINE',1.45,1.45],['SALON',1.75,4.10],['ENTRÉE',2.70,0.55],['DÉGAG.',3.85,1.20],['S.D.B',5.20,0.75],['CHAMBRE',4.90,3.60],['BALCON',4.90,6.15],['PLACARD',5.40,2.00]];
 function planSVG(g){
@@ -409,7 +414,7 @@ const done=m=>{const x=val(m);return !!(x&&x.val!==''&&x.val!=null&&(m.yn||!isNa
 const fv=v=>String(v??'').replace('.',',');
 const fd=d=>d==null?'':(d===0?'pile le plan ✓':(d>0?'+':'')+String(d).replace('.',',')+' cm'+(Math.abs(d)<=3?' ✓':''));function lier(e) { st = e || { v: {}, k: {} }; if (!st.v) st.v = {}; if (!st.k) st.k = {}; }
 const zones = [...new Set(M.map(m => m.zone))];
-return { M, G, CAPS, planSVG, planGeneral, elevSVG, MEUBLES, DEF, zones, copie, copieK, fusionV: fusion3, fusionK, val, num, dev, cls, done, fv, fd, lier };
+return { M, G, CAPS, PHOTO, planSVG, planGeneral, elevSVG, MEUBLES, DEF, zones, copie, copieK, fusionV: fusion3, fusionK, val, num, dev, cls, done, fv, fd, lier };
 })();
 window.StudioCore = { version: '2.1', budget, atelier };
 })();

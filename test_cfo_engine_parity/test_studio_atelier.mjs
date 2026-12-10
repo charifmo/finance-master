@@ -109,7 +109,7 @@ if (pw && fs.existsSync(chromium)) {
         await p2.click('#zones [data-zone=""]'); await p2.waitForTimeout(100);
         await p2.click('#filt [data-f="manque"]');
         const nManque = (await p2.$$('.it')).length; await p2.click('#filt [data-f="tout"]');
-        v('  → filtre « À prendre » : seules les mesures manquantes ; « Toutes » les remet', nManque === 55 - 3 && (await p2.$$('.it')).length === 55, nManque);
+        v('  → filtre « À prendre » : seules les mesures manquantes ; « Toutes » les remet', nManque === 58 - 3 && (await p2.$$('.it')).length === 58, nManque);
         //  une mesure EFFACÉE sur le téléphone ne revient plus depuis le PC (avant : le PC la renvoyait au serveur)
         await p2.click('.it[data-i="0"]'); await p2.fill('#val', ''); await p2.locator('#val').dispatchEvent('input'); await p2.fill('#note', '');
         for (let i = 0; i < 40; i++) { await p2.waitForTimeout(150); const e = JSON.parse(fs.readFileSync(DATA, 'utf8') || '{}'); if (e.v && !e.v[premier]) break; }
@@ -133,7 +133,7 @@ if (pw && fs.existsSync(chromium)) {
         await p2.waitForFunction(() => /depuis le serveur|injoignable/.test(document.getElementById('exportInfo').textContent), null, { timeout: 8000 });
         const brut = await p2.textContent('#exportPre');
         let ex = null; try { ex = JSON.parse(brut); } catch { }
-        v('D. v1.4 « Exporter le relevé » : un JSON valide, 55 entrées, lu depuis le serveur', cSrv === 200 && !!ex && Array.isArray(ex.mesures) && ex.mesures.length === 55
+        v('D. v1.4 « Exporter le relevé » : un JSON valide, 55 entrées, lu depuis le serveur', cSrv === 200 && !!ex && Array.isArray(ex.mesures) && ex.mesures.length === 58
           && /depuis le serveur/.test(await p2.textContent('#exportInfo')), (brut || '').slice(0, 200));
         const ids = await p2.evaluate(() => window.APP.M.map(m => m.id));
         const CLES = 'id,piece,libelle,valeur,plan,ecart,remarque,maj';
@@ -154,11 +154,11 @@ if (pw && fs.existsSync(chromium)) {
         const nMes = ex ? ex.mesures.filter(x => x.valeur !== null).length : -1;
         const tapee = ex && ex.mesures.find(x => x.id === i6);
         v('  → résumé : total 55, mesurées = celles avec une valeur, à vérifier = les alertes affichées ; une mesure tapée ici porte sa date de saisie',
-          !!ex && ex.resume.total === 55 && ex.resume.mesurees === nMes && nMes >= 4 && ex.resume.a_verifier === att && !!tapee && tapee.valeur === 61 && !isNaN(Date.parse(tapee.maj)), { resume: ex && ex.resume, nMes, att, tapee });
+          !!ex && ex.resume.total === 58 && ex.resume.mesurees === nMes && nMes >= 4 && ex.resume.a_verifier === att && !!tapee && tapee.valeur === 61 && !isNaN(Date.parse(tapee.maj)), { resume: ex && ex.resume, nMes, att, tapee });
         const [dl] = await Promise.all([p2.waitForEvent('download'), p2.click('#exportTelecharger')]);
         const fichier = fs.readFileSync(await dl.path(), 'utf8'); let exF = null; try { exF = JSON.parse(fichier); } catch { }
         v('  → « Télécharger » : releve-appt5-AAAAMMJJ-HHMM.json, le même JSON (55 entrées) ; « Copier » répond', /^releve-appt5-\d{8}-\d{4}\.json$/.test(dl.suggestedFilename())
-          && !!exF && exF.mesures.length === 55 && fichier === brut && await p2.isVisible('#exportCopier'), dl.suggestedFilename());
+          && !!exF && exF.mesures.length === 58 && fichier === brut && await p2.isVisible('#exportCopier'), dl.suggestedFilename());
         await ctx2.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: U.replace(/\/$/, '') });
         await p2.click('#exportCopier'); await p2.waitForTimeout(200);
         const presse = await p2.evaluate(() => navigator.clipboard.readText().catch(() => ''));
@@ -211,7 +211,7 @@ if (pw && fs.existsSync(chromium)) {
         await p2.waitForTimeout(100);
         const ex2 = JSON.parse(await p2.textContent('#exportPre'));
         const mt = ex2.meubles.find(m => m.id === 'mtv_L'), cd = ex2.meubles.find(m => m.id === 'coif_d');
-        v('  → l’export (lu sur le serveur) : 55 mesures + 39 meubles ; mtv_L 110 (défaut 130, modifié), coif_d 40.5 (point décimal)', ex2.mesures.length === 55 && ex2.meubles.length === 39
+        v('  → l’export (lu sur le serveur) : 55 mesures + 39 meubles ; mtv_L 110 (défaut 130, modifié), coif_d 40.5 (point décimal)', ex2.mesures.length === 58 && ex2.meubles.length === 39
           && mt.valeur === 110 && mt.defaut === 130 && mt.modifie === true && cd.valeur === 40.5 && cd.modifie === true && ex2.meubles.filter(m => m.modifie).length === 2, { mt, cd });
         //  ↺ par champ, puis « Tout remettre »
         await p2.click('.tabs [data-t="meubles"]'); await p2.click('[data-mr="coif_d"]'); await p2.waitForTimeout(150);

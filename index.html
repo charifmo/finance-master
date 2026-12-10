@@ -9880,6 +9880,9 @@
                         if (!r.ok || !j || !j.ok) throw new Error('réponse ' + r.status);
                         const A = this.C.atelier, e = j.etat || {};
                         this.st = { v: A.copie(e.v), k: A.copieK(e.k), cur: Number(e.cur) || 0 }; this.base = A.copie(e.v); this.baseK = A.copieK(e.k); this.ver = j.version || null; this.sync = 'ok'; this.erreur = '';
+                        //  v37.201 — les mesures relevées sur photo (balcon) : inscrites une fois, si la case est encore vide
+                        let photos = 0; Object.entries(A.PHOTO || {}).forEach(([id, val]) => { if (!this.st.v[id] && A.M.some(m => m.id === id)) { this.st.v[id] = { val: String(val), note: 'relevé sur photo (10/12/2026)', maj: new Date().toISOString() }; photos++; } });
+                        if (photos) this.$nextTick(() => this.sauver());
                         A.lier(this.st); if (this.zone === null) { const m = A.M.find(x => !A.done(x)) || A.M[0]; this.zone = m.zone; }
                         if (!this.sel) { const L = A.M.filter(x => !this.zone || x.zone === this.zone); const m = L.find(x => !A.done(x)) || L[0]; if (m) { this.sel = m.id; this.$nextTick(() => this.remplir()); } }
                         this.$nextTick(() => this.majDecal());
@@ -10975,8 +10978,11 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.200 Fiches modifiables";
+                    const CURRENT_VERSION = "37.201 Mesures du balcon";
                     const CHANGELOG = [
+        { version: "37.201 Mesures du balcon", date: "2026-12-10", changes: [
+            "📐 Studio › Mesures › Balcon : trois mesures en plus, relevées sur tes photos et déjà remplies (remarque « relevé sur photo ») — longueur côté baie, du mur du siphon au pilier : 240 cm ; longueur du pilier, du mur du bout à son coin : 58 cm ; largeur au bout, d'un mur à l'autre : 130 cm. Leur place sur le plan est approchée (le balcon réel est en L). Une valeur à corriger se retape comme les autres.",
+        ] },
         { version: "37.200 Fiches modifiables", date: "2026-12-10", changes: [
             "✏️ Studio › Ameublement : chaque article se modifie — « ✏️ Modifier » dans sa fiche : le nom, la description, la pièce et la fourchette de prix (bas / haut). Pour un article de la liste d'origine, « ↺ Remettre la fiche d'origine » annule les changements.",
             "🔁 Le nouveau nom se retrouve partout : la liste, le calendrier des livraisons, le Suivi, les PDF et la page Studio seule.",
