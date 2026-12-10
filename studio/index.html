@@ -613,7 +613,9 @@ const saveOf=()=>{const id=cur().id,p=parseFloat($('ofP').value),sv=$('ofS').val
 $('ofP').addEventListener('input',saveOf);$('ofS').addEventListener('input',saveOf);
 $('ofUse').addEventListener('click',()=>{const p=parseFloat($('ofP').value);if(isNaN(p)||p<0){$('ofP').focus();return}pick('own',p)});
 $('pyBtn').addEventListener('click',()=>{
-  const id=cur().id,v=parseFloat($('pyV').value),a=parseFloat($('pyA').value),l=$('pyL').value;
+  //  montant vide = le prix choisi (sinon le moyen) : « Engager » ne reste plus sans effet, la date de livraison n'est plus perdue
+  const it=cur(),id=it.id,a=parseFloat($('pyA').value),l=$('pyL').value;let v=parseFloat($('pyV').value);
+  if(isNaN(v)||v<0)v=st.paye[id]?Number(st.paye[id].v):(val(it)>0?val(it):it.mid);
   const remplir=p=>{p.v=v;p.s=$('pyS').value.trim();if(!isNaN(a)&&a>=0)p.a=Math.min(a,v);else delete p.a;if(/^\d{4}-\d{2}-\d{2}$/.test(l))p.l=l;else delete p.l;return p};
   if(st.paye[id]){if($('pyBtn').textContent.startsWith('Corriger')){if(isNaN(v)||v<0){$('pyV').focus();return}remplir(st.paye[id])}else if(confirm('Annuler l\'engagement noté ?'))delete st.paye[id];all();return}
   if(isNaN(v)||v<0){$('pyV').focus();return}
@@ -621,6 +623,10 @@ $('pyBtn').addEventListener('click',()=>{
   if(!st.ch[id]||st.ch[id].k==='off')st.ch[id]={k:'own',v};       // engagé : forcément pris
   all();
 });
+//  la date de livraison s'enregistre dès qu'elle est choisie (l'article est engagé au prix choisi s'il ne l'était pas)
+$('pyL').addEventListener('change',()=>{const it=cur(),id=it.id,l=$('pyL').value;
+  if(st.paye[id]){if(/^\d{4}-\d{2}-\d{2}$/.test(l))st.paye[id].l=l;else delete st.paye[id].l;all();return}
+  if(/^\d{4}-\d{2}-\d{2}$/.test(l))$('pyBtn').click()});
 ['pyV','pyA','pyS','pyL'].forEach(x=>{$(x).addEventListener('input',majPyBtn);$(x).addEventListener('change',majPyBtn);$(x).addEventListener('keydown',e=>{if(e.key==='Enter')$('pyBtn').click()})});
 $('pySolde').addEventListener('click',()=>{const p=st.paye[cur().id];if(p){delete p.a;all()}});
 $('pyLivre').addEventListener('click',()=>{const p=st.paye[cur().id];if(!p)return;if(p.ok)delete p.ok;else p.ok=true;all()});
