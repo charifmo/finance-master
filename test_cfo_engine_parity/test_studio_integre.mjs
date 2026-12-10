@@ -198,6 +198,16 @@ try {
         await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; for (let k = 1; k <= 6; k++) delete vm.st.paye[String(k)]; vm.calTout = false; await Vue.nextTick(); });
         if (!(await page.$('[data-am-fiche]'))) await page.click('[data-am-it="0"]');
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.reste === 10000, ST, { timeout: 8000 });
+        //  v37.200 — la fiche se modifie : nom, description, pièce, prix
+        await page.click('[data-am-modifier]');
+        await page.fill('[data-am-ed-nom]', 'Canapé convertible 3 places'); await page.fill('[data-am-ed-note]', 'Velours vert'); await page.fill('[data-am-ed-hi]', '13000');
+        await page.click('[data-am-ed-ok]'); await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
+        const ed = await page.evaluate(() => ({ ligne: document.querySelector('[data-am-it="0"]').textContent.replace(/\s+/g, ' '), fiche: document.querySelector('[data-am-fiche]').textContent.replace(/\s+/g, ' ').slice(0, 160) }));
+        v('  → « ✏️ Modifier » : le nouveau nom, la description et le prix haut sont enregistrés (seulement les différences) et affichés',
+          /Canapé convertible 3 places/.test(ed.ligne) && /Velours vert/.test(ed.fiche) && /13 000 DH/.test(ed.fiche) && ETAT.mod && ETAT.mod['0'] && ETAT.mod['0'].name === 'Canapé convertible 3 places' && ETAT.mod['0'].hi === 13000 && ETAT.mod['0'].lo === undefined && ETAT.mod['0'].room === undefined, JSON.stringify([ed, ETAT.mod]));
+        await page.click('[data-am-modifier]'); await page.click('[data-am-ed-origine]'); await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
+        const orig = await page.evaluate(() => document.querySelector('[data-am-it="0"]').textContent);
+        v('  → « ↺ Remettre la fiche d\'origine » rend le nom d\'origine', /Canapé d'angle/.test(orig) && !(ETAT.mod && ETAT.mod['0']), JSON.stringify(ETAT.mod));
         await page.click('[data-studio-vue="projet"]:visible'); await page.waitForTimeout(150);
         const carte = await page.locator('[data-studio-ameublement]:visible').innerText();
         v('  → retour à « Projet & crédit » : la carte Ameublement montre déjà le reste à payer (10 000 DH)', /Reste à payer 10 000 DH/i.test(carte.replace(/[\s\u00a0\u202f]+/g, ' ')), carte.replace(/\s+/g, ' ').slice(0, 300));
