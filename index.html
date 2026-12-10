@@ -9500,16 +9500,18 @@
             const trait = (c) => P.setDrawColor(c[0], c[1], c[2]);
             const font = (t, g) => { P.setFontSize(t); P.setFont('helvetica', g ? 'bold' : 'normal'); };
             const hl = (t) => t * 0.3528 * 1.22;                                   // hauteur d'une ligne (mm) pour une taille en points
-            const saut = (h) => { if (y + h > BAS) { P.addPage(); y = M; return true; } return false; };
+            let suite = null;                                                      //  v37.203 — ce qui se réécrit en haut d'une nouvelle page (« … (suite) »)
+            const saut = (h) => { if (y + h > BAS) { P.addPage(); y = M; if (suite) suite(); return true; } return false; };
             const ecr = (s, x, yy, o) => P.text(_pdfTxt(s), x, yy, o || {});
             const coupe = (s, w) => P.splitTextToSize(_pdfTxt(s), w);
             const un = (s, w) => { const l = coupe(s, w); return l.length > 1 ? l[0].replace(/\s*\S*$/, '') + '…' : (l[0] || ''); };
             const tons = { retard: C.rose, semaine: C.indigo, prochaine: C.indigo, tard: C.mute };
             const section = (s, n) => {
-                saut(tel ? 16 : 18); y += tel ? 5 : 6;
+                suite = null; saut(tel ? 19 : 20); y += tel ? 8 : 8;
                 font(tel ? 12 : 12, true); col(C.ink); ecr(s, M, y);
                 if (n !== undefined) { const w = P.getTextWidth(_pdfTxt(s)); font(tel ? 10 : 10, false); col(C.mute); ecr('· ' + n, M + w + 2, y); }
                 y += 2; trait(C.ink); P.setLineWidth(0.4); P.line(M, y, M + LW, y); y += tel ? 4.5 : 5;
+                suite = () => { y += 3; font(9, true); col(C.mute); ecr(s + ' (suite)', M, y); y += 2; };
             };
             //  ── l'en-tête
             fill(C.indigo); P.rect(0, 0, W, tel ? 3 : 4, 'F');
@@ -9520,7 +9522,7 @@
             y += tel ? 6 : 7;
             //  ── les chiffres
             const tuiles = [['Total prévu', d.T.total, C.fond, C.ink, d.T.depasse > 0 ? '+' + _pdfDH(d.T.depasse) + ' au-dessus' : _pdfDH(d.T.marge) + ' de marge', d.T.depasse > 0 ? C.rose : C.vert],
-                            ['Engagé', d.T.eng, C.fIndigo, C.indigo, d.T.ne + ' article' + (d.T.ne > 1 ? 's' : ''), C.mute],
+                            ['Engagé', d.T.eng, C.fIndigo, C.indigo, d.T.ne + ' sur ' + d.T.nTotal + ' articles', C.mute],
                             ['Déjà payé', d.T.paye, C.fVert, C.vert, 'sur l\'engagé', C.mute],
                             ['Reste à payer', d.T.reste, C.fAmbre, C.ambre, 'dont ' + _pdfDH(d.T.resteEng) + ' sur l\'engagé', C.mute]];
             const par = tel ? 2 : 4, gap = tel ? 2.5 : 3, tw = (LW - gap * (par - 1)) / par, th = tel ? 19 : 21;
@@ -9574,8 +9576,10 @@
             section('Livraisons à venir', nLiv);
             if (!nLiv) { font(10, false); col(C.vert); ecr('Aucune livraison attendue.', M, y); y += 5; }
             if (tel) d.groupes.forEach(g => {
-                saut(16); font(9, true); col(tons[g.cle]); y += 4; ecr(g.titre.toUpperCase() + '  · ' + g.L.length, M, y); y += 1.8;
-                g.L.forEach(l => carte(l.jour, l.reste > 0 ? _pdfDH(l.reste) : 'payé', l.nom + (l.magasin ? ' — ' + l.magasin : '') + (l.reste > 0 ? ' · reste à payer' : ''), g.cle === 'retard' ? C.rose : C.indigo, l.reste > 0 ? C.ambre : C.vert));
+                suite = () => { y += 3; font(9, true); col(C.mute); ecr('Livraisons à venir (suite)', M, y); y += 2; };
+                saut(18); font(9, true); col(tons[g.cle]); y += 6; ecr(g.titre.toUpperCase() + '  · ' + g.L.length, M, y); y += 1.8;
+                suite = () => { y += 3; font(9, true); col(tons[g.cle]); ecr(g.titre.toUpperCase() + ' (suite)', M, y); y += 1.8; };
+                g.L.forEach(l => carte(l.jour, l.reste > 0 ? _pdfDH(l.reste) : 'payé', l.nom + (l.magasin ? ' — ' + l.magasin : '') + (l.reste > 0 ? ' · reste ' + _pdfDH(l.reste) + ' à payer sur ' + _pdfDH(l.engage) + (l.paye > 0 ? ' (déjà payé ' + _pdfDH(l.paye) + ')' : '') : ' · tout est payé'), g.cle === 'retard' ? C.rose : C.indigo, l.reste > 0 ? C.ambre : C.vert));
             });
             else if (nLiv) tableau([{ t: 'Jour', w: 28, g: true, c: C.indigo }, { t: 'Article', w: 58, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 22 }, { t: 'Magasin', w: 26 }, { t: 'Engagé', w: 22, a: 'r' }, { t: 'Reste à payer', w: 26, a: 'r', g: true }],
                 d.groupes.flatMap(g => [{ groupe: g.titre, cle: g.cle, n: g.L.length }].concat(g.L.map(l => ({ v: [l.jour, l.nom, l.piece, l.magasin, _pdfDH(l.engage), l.reste > 0 ? _pdfDH(l.reste) : 'payé'],
@@ -9585,16 +9589,24 @@
             section(tel ? 'Reste à payer' : 'Reste à payer sur l\'engagé', tel ? _pdfDH(d.T.resteEng) : d.engages.filter(e => e.reste > 0).length + ' article(s) · ' + _pdfDH(d.T.resteEng));
             const dus = d.engages.filter(e => e.reste > 0);
             if (!dus.length) { font(10, false); col(C.vert); ecr('Tout l\'engagé est payé.', M, y); y += 5; }
-            if (tel) dus.forEach(e => carte(e.nom, _pdfDH(e.reste), (e.magasin ? e.magasin + ' · ' : '') + 'engagé ' + _pdfDH(e.engage) + ', payé ' + _pdfDH(e.paye) + (e.liv ? ' · ' + e.liv : ''), C.ink, C.ambre));
+            if (tel) dus.forEach(e => carte(e.nom, _pdfDH(e.reste), (e.magasin ? e.magasin + ' · ' : '') + 'engagé ' + _pdfDH(e.engage) + ', payé ' + _pdfDH(e.paye) + (e.liv ? ' · ' + (e.liv === 'livré' ? 'déjà livré' : e.liv) : ''), C.ink, C.ambre));
             else if (dus.length) tableau([{ t: 'Article', w: 52, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 22 }, { t: 'Magasin', w: 26 }, { t: 'Engagé', w: 20, a: 'r' }, { t: 'Payé', w: 20, a: 'r', c: C.vert }, { t: 'Reste', w: 22, a: 'r', g: true, c: C.ambre }, { t: 'Livraison', w: 20, a: 'r' }],
                 dus.map(e => ({ v: [e.nom, e.piece, e.magasin, _pdfDH(e.engage), _pdfDH(e.paye), _pdfDH(e.reste), e.livCourt] })));
 
+            //  2 bis. v37.203 — ce qui est choisi mais pas encore engagé : le détail du « reste à engager »
+            if (d.aEngager.length) {
+                section('À engager', tel ? _pdfDH(d.T.aEngager) : d.aEngager.length + ' article(s) · ' + _pdfDH(d.T.aEngager));
+                if (tel) d.aEngager.forEach(a => carte(a.nom, _pdfDH(a.prix), a.piece + ' · ' + a.choix, C.ink, C.indigo));
+                else tableau([{ t: 'Article', w: 92, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 34 }, { t: 'Prix retenu', w: 30 }, { t: 'Montant', w: 26, a: 'r', g: true, c: C.indigo }],
+                    d.aEngager.map(a => ({ v: [a.nom, a.piece, a.choix, _pdfDH(a.prix)] })).concat([{ v: ['Total à engager', '', '', _pdfDH(d.T.aEngager)], g: [true, false, false, true] }]));
+            }
+
             //  3. par pièce
             section('Par pièce', d.pieces.length);
-            if (tel) d.pieces.forEach(x => carte(x.p, _pdfDH(x.t), x.n + ' article(s)' + (x.k ? ', ' + x.k + ' à choisir' : '') + (x.eng ? ' · engagé ' + _pdfDH(x.eng) + ', payé ' + _pdfDH(x.ver) : ''), C.ink, C.ink));
-            else tableau([{ t: 'Pièce', w: 44, g: true, c: C.ink }, { t: 'Articles', w: 20, a: 'r' }, { t: 'À choisir', w: 20, a: 'r' }, { t: 'Total prévu', w: 30, a: 'r', g: true, c: C.ink }, { t: 'Engagé', w: 34, a: 'r' }, { t: 'Déjà payé', w: 34, a: 'r', c: C.vert }],
-                d.pieces.map(x => ({ v: [x.p, String(x.n), x.k ? String(x.k) : '—', _pdfDH(x.t), x.eng ? _pdfDH(x.eng) : '—', x.ver ? _pdfDH(x.ver) : '—'], c: [null, null, x.k ? C.ambre : C.mute] }))
-                    .concat([{ v: ['Total', String(d.T.nTotal), d.T.aChoisir ? String(d.T.aChoisir) : '—', _pdfDH(d.T.total), _pdfDH(d.T.eng), _pdfDH(d.T.paye)], g: [true, true, true, true, true, true] }]));
+            if (tel) d.pieces.forEach(x => carte(x.p, _pdfDH(x.t), x.n + ' article(s)' + (x.k ? ', ' + x.k + ' à choisir' : '') + (x.eng ? ' · engagé ' + _pdfDH(x.eng) + ', payé ' + _pdfDH(x.ver) : '') + (x.t - x.eng > 0 ? ' · à engager ' + _pdfDH(x.t - x.eng) : ''), C.ink, C.ink));
+            else tableau([{ t: 'Pièce', w: 34, g: true, c: C.ink }, { t: 'Articles', w: 16, a: 'r' }, { t: 'À choisir', w: 18, a: 'r' }, { t: 'Total prévu', w: 28, a: 'r', g: true, c: C.ink }, { t: 'Engagé', w: 28, a: 'r' }, { t: 'À engager', w: 28, a: 'r', c: C.indigo }, { t: 'Déjà payé', w: 30, a: 'r', c: C.vert }],
+                d.pieces.map(x => ({ v: [x.p, String(x.n), x.k ? String(x.k) : '—', _pdfDH(x.t), x.eng ? _pdfDH(x.eng) : '—', x.t - x.eng > 0 ? _pdfDH(x.t - x.eng) : '—', x.ver ? _pdfDH(x.ver) : '—'], c: [null, null, x.k ? C.ambre : C.mute] }))
+                    .concat([{ v: ['Total', String(d.T.nTotal), d.T.aChoisir ? String(d.T.aChoisir) : '—', _pdfDH(d.T.total), _pdfDH(d.T.eng), _pdfDH(d.T.aEngager), _pdfDH(d.T.paye)], g: [true, true, true, true, true, true, true] }]));
 
             //  4. encore à choisir, 5. déjà livré
             if (d.aChoisir.length) {
@@ -9605,7 +9617,7 @@
             if (d.livrees.length) {
                 section('Déjà livré', d.livrees.length);
                 if (tel) d.livrees.forEach(l => carte(l.nom, 'OK', l.jour + (l.magasin ? ' · ' + l.magasin : ''), C.mute, C.vert));
-                else tableau([{ t: 'Livré le', w: 34, c: C.vert }, { t: 'Article', w: 100, wrap: true }, { t: 'Magasin', w: 48 }], d.livrees.map(l => ({ v: [l.jour, l.nom, l.magasin] })));
+                else tableau([{ t: 'Livré le', w: 34, wrap: true, c: C.vert }, { t: 'Article', w: 100, wrap: true }, { t: 'Magasin', w: 48 }], d.livrees.map(l => ({ v: [l.jour, l.nom, l.magasin] })));
             }
             //  le pied de page : n° de page
             const n = P.getNumberOfPages();
@@ -9787,7 +9799,8 @@
                 },
                 annulerEngagement() { if (!confirm('Annuler l\'engagement noté ?')) return; delete this.st.paye[this.cur.id]; this.remplirForm(); this.sauver(); },
                 toutPaye() { const p = this.st.paye[this.cur.id]; if (p) { delete p.a; this.remplirForm(); this.sauver(); } },
-                livre(id) { const p = this.st.paye[id]; if (!p) return; if (p.ok) delete p.ok; else p.ok = true; this.sauver(); },
+                //  v37.203 — « ✓ Livré » avant la date prévue : la date devient aujourd'hui (le jour réel de la livraison)
+                livre(id) { const p = this.st.paye[id]; if (!p) return; if (p.ok) delete p.ok; else { p.ok = true; const auj = this.C.budget.jour(); if (p.l && p.l > auj) p.l = auj; } this.sauver(); },
                 noterOffre() { const id = this.cur.id, p = parseFloat(String(this.f.op).replace(',', '.')), s = String(this.f.os || '').trim().slice(0, 80);
                     if (isNaN(p) && !s) delete this.st.of[id]; else this.st.of[id] = { p: isNaN(p) ? null : Math.round(p), s }; this.sauver(); },
                 utiliserOffre() { const p = parseFloat(String(this.f.op).replace(',', '.')); if (isNaN(p) || p < 0) return; this.noterOffre(); this.st.ch[this.cur.id] = { k: 'own', v: Math.round(p) }; this.f.own = String(Math.round(p)); this.sauver(); },
@@ -9820,9 +9833,13 @@
                              aEngager: T.rest, aChoisir: T.k, rLo: T.rLo, rHi: T.rHi, nTotal: this.calc.L.length, nChoisis: T.n },
                         groupes: this.groupesLiv.map(x => ({ cle: x.cle, titre: x.titre, L: x.L.map(l => Object.assign(ligne(l.it), { jour: jourAbs(l.d) })) })),
                         engages: this.calc.L.filter(it => st.paye[it.id]).map(ligne),
-                        livrees: this.calLiv.filter(l => l.ok).map(l => ({ nom: l.it.name, magasin: l.p.s || '', jour: jourAbs(l.d) })),
+                        //  v37.203 — coché « livré » alors que la date prévue est encore à venir : on le dit, au lieu d'écrire une date future comme date de livraison
+                        livrees: this.calLiv.filter(l => l.ok).map(l => ({ nom: l.it.name, magasin: l.p.s || '', jour: l.d > auj ? 'livré en avance (prévu ' + jourAbs(l.d).toLowerCase() + ')' : jourAbs(l.d) })),
                         pieces: this.parPiece,
                         aChoisir: this.calc.L.filter(B.libre).map(it => ({ nom: it.name, piece: it.room, lo: it.lo, hi: it.hi })),
+                        aEngager: this.calc.L.filter(it => B.engage(it) !== null && B.paye(it) === null).map(it => { const c = st.ch[it.id] || {};
+                            return { nom: it.name, piece: it.room, prix: B.engage(it), choix: c.k === 'lo' ? 'prix bas' : c.k === 'hi' ? 'prix haut' : c.k === 'mid' ? 'prix moyen' : c.k === 'own' ? 'ton prix' : 'prix retenu' }; })
+                            .sort((a, b) => this.calc.pieces.indexOf(a.piece) - this.calc.pieces.indexOf(b.piece) || b.prix - a.prix),
                     };
                 },
                 async exporterPdf(format) {
@@ -10978,8 +10995,15 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.202 Balcon redessiné";
+                    const CURRENT_VERSION = "37.203 PDF Suivi plus clair";
                     const CHANGELOG = [
+        { version: "37.203 PDF Suivi plus clair", date: "2026-12-10", changes: [
+            "📄 PDF du Suivi : une liste « À engager » détaille le reste à engager, article par article (pièce, prix retenu, montant), avec le total. « Par pièce » montre aussi ce qui reste à engager dans chaque pièce.",
+            "🧮 La tuile « Engagé » dit « 23 sur 46 articles » au lieu de « 23 articles » : on ne confond plus avec le nombre total d'articles.",
+            "🚚 Chaque livraison à venir dit « reste 3 600 DH à payer sur 4 400 DH (déjà payé 800 DH) », ou « tout est payé ».",
+            "📑 Après un saut de page, le titre se répète : « CETTE SEMAINE (suite) », « Par pièce (suite) »… Les titres de section sont plus détachés de la ligne d'avant.",
+            "✅ « ✓ Livré » coché avant la date prévue : la date devient aujourd'hui. Pour les anciens cas, le PDF écrit « livré en avance (prévu vendredi 11/12) » au lieu d'une date future.",
+        ] },
         { version: "37.202 Balcon redessiné", date: "2026-12-10", changes: [
             "📐 Studio › Mesures › Balcon : le plan suit tes photos — 299 × 130 le long de la façade : côté siphon la partie devant la baie (240), au bout le sndoq 58 × 130, à gauche quand on sort sur le balcon (en pointillé sur le plan).",
             "🪟 La baie de la chambre est dessinée à sa vraie place, comme sur ton relevé : 182 cm à 53 cm du mur TV (elle donne sur la partie de 240, pas sur le sndoq).",
