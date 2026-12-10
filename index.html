@@ -8863,6 +8863,11 @@
 
                 <!-- SUIVI -->
                 <template v-if="vue === 'suivi'">
+                    <div data-am-pdf-barre class="flex flex-wrap items-center gap-2 bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm px-3 py-2">
+                        <p class="flex-1 min-w-[10rem] text-[11px] font-semibold text-slate-500">📄 Le suivi en PDF (livraisons, reste à payer, pièces) — à garder ou envoyer.</p>
+                        <button type="button" data-am-pdf="tel" @click="exporterPdf('tel')" :disabled="!!pdfEnCours" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[12px] font-black disabled:opacity-50">{{ pdfEnCours === 'tel' ? '⏳…' : '📱 PDF téléphone' }}</button>
+                        <button type="button" data-am-pdf="pc" @click="exporterPdf('pc')" :disabled="!!pdfEnCours" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black disabled:opacity-50">{{ pdfEnCours === 'pc' ? '⏳…' : '🖥️ PDF PC (A4)' }}</button>
+                    </div>
                     <section data-am-suivi class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4 space-y-3">
                         <div class="grid grid-cols-2 gap-2">
                             <div class="rounded-xl bg-slate-50 p-2.5"><p class="text-[10px] font-bold text-slate-500">Engagé ({{ calc.T.ne }})</p><p class="text-base font-black tabular-nums">{{ fmt(calc.T.eng) }}</p></div>
@@ -8936,6 +8941,8 @@
                             <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">Exports et mise à jour par fichier</h4>
                             <div class="flex flex-wrap gap-1.5">
                                 <button type="button" data-am-csv @click="exporterCsv()" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700">📊 Exporter (Excel)</button>
+                                <button type="button" @click="exporterPdf('pc')" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700">📄 Suivi PDF (PC)</button>
+                                <button type="button" @click="exporterPdf('tel')" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700">📱 Suivi PDF (téléphone)</button>
                                 <button type="button" data-am-claude @click="exporterClaude()" class="px-2.5 py-1 rounded-full ring-1 ring-slate-200 text-[11px] font-bold text-slate-700">🤖 Fichier pour Claude</button>
                                 <label class="px-2.5 py-1 rounded-full ring-1 ring-indigo-300 text-[11px] font-bold text-indigo-700 cursor-pointer">📥 Importer une mise à jour<input data-am-maj type="file" accept="application/json,.json" class="hidden" @change="importerMaj"></label>
                             </div>
@@ -9451,12 +9458,148 @@
         const _studioLire = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (_) { return d; } };
         const _studioGarder = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { } };
 
+        /*  v37.199 — le Suivi de l'ameublement en PDF : du vrai texte (net, cherchable), pas une capture d'écran.
+            « tel » : une page étroite et haute, gros caractères, une colonne — se lit au doigt sur le téléphone.
+            « pc »  : A4, en tableaux. Les jours sont écrits en clair (« Samedi 12/12 ») : le PDF reste juste les jours suivants. */
+        const _pdfTxt = (s) => String(s == null ? '' : s).replace(/[   ]/g, ' ').replace(/→/g, '->').replace(/✓/g, 'OK')
+            .replace(/[^\x20-\x7e -ÿ’‘“”–—…•€]/g, '').replace(/\s+/g, ' ').trim();
+        const _pdfDH = (n) => Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/[  \s]/g, ' ') + ' DH';
+        const _chargerJsPdf = () => window.jspdf ? Promise.resolve(window.jspdf) : new Promise((ok, ko) => {
+            const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+            s.onload = () => window.jspdf ? ok(window.jspdf) : ko(new Error('jsPDF illisible')); s.onerror = () => ko(new Error('le module PDF ne se charge pas (connexion ?)'));
+            document.head.appendChild(s);
+        });
+        const _studioSuiviPdf = (jsPDF, d, format) => {
+            const tel = format === 'tel';
+            const P = new jsPDF({ unit: 'mm', format: tel ? [100, 190] : 'a4', orientation: 'portrait' });
+            const W = P.internal.pageSize.getWidth(), H = P.internal.pageSize.getHeight(), M = tel ? 6 : 14, LW = W - 2 * M, BAS = H - M - 5;
+            const C = { ink: [15, 23, 42], txt: [51, 65, 85], mute: [100, 116, 139], line: [226, 232, 240], indigo: [79, 70, 229], vert: [4, 120, 87], ambre: [180, 83, 9], rose: [225, 29, 72],
+                        fond: [248, 250, 252], fVert: [236, 253, 245], fAmbre: [255, 251, 235], fIndigo: [238, 242, 255], fRose: [255, 241, 242] };
+            let y = M;
+            const col = (c) => P.setTextColor(c[0], c[1], c[2]);
+            const fill = (c) => P.setFillColor(c[0], c[1], c[2]);
+            const trait = (c) => P.setDrawColor(c[0], c[1], c[2]);
+            const font = (t, g) => { P.setFontSize(t); P.setFont('helvetica', g ? 'bold' : 'normal'); };
+            const hl = (t) => t * 0.3528 * 1.22;                                   // hauteur d'une ligne (mm) pour une taille en points
+            const saut = (h) => { if (y + h > BAS) { P.addPage(); y = M; return true; } return false; };
+            const ecr = (s, x, yy, o) => P.text(_pdfTxt(s), x, yy, o || {});
+            const coupe = (s, w) => P.splitTextToSize(_pdfTxt(s), w);
+            const un = (s, w) => { const l = coupe(s, w); return l.length > 1 ? l[0].replace(/\s*\S*$/, '') + '…' : (l[0] || ''); };
+            const tons = { retard: C.rose, semaine: C.indigo, prochaine: C.indigo, tard: C.mute };
+            const section = (s, n) => {
+                saut(tel ? 16 : 18); y += tel ? 5 : 6;
+                font(tel ? 12 : 12, true); col(C.ink); ecr(s, M, y);
+                if (n !== undefined) { const w = P.getTextWidth(_pdfTxt(s)); font(tel ? 10 : 10, false); col(C.mute); ecr('· ' + n, M + w + 2, y); }
+                y += 2; trait(C.ink); P.setLineWidth(0.4); P.line(M, y, M + LW, y); y += tel ? 4.5 : 5;
+            };
+            //  ── l'en-tête
+            fill(C.indigo); P.rect(0, 0, W, tel ? 3 : 4, 'F');
+            y = M + (tel ? 5 : 6);
+            font(tel ? 17 : 20, true); col(C.ink); ecr('Suivi de l\'ameublement', M, y);
+            y += tel ? 6 : 7; font(tel ? 9.5 : 10, false); col(C.mute); ecr('Studio · ' + d.genere, M, y);
+            if (!tel) ecr(d.T.nChoisis + ' articles choisis sur ' + d.T.nTotal, M + LW, y, { align: 'right' });
+            y += tel ? 6 : 7;
+            //  ── les chiffres
+            const tuiles = [['Total prévu', d.T.total, C.fond, C.ink, d.T.depasse > 0 ? '+' + _pdfDH(d.T.depasse) + ' au-dessus' : _pdfDH(d.T.marge) + ' de marge', d.T.depasse > 0 ? C.rose : C.vert],
+                            ['Engagé', d.T.eng, C.fIndigo, C.indigo, d.T.ne + ' article' + (d.T.ne > 1 ? 's' : ''), C.mute],
+                            ['Déjà payé', d.T.paye, C.fVert, C.vert, 'sur l\'engagé', C.mute],
+                            ['Reste à payer', d.T.reste, C.fAmbre, C.ambre, 'dont ' + _pdfDH(d.T.resteEng) + ' sur l\'engagé', C.mute]];
+            const par = tel ? 2 : 4, gap = tel ? 2.5 : 3, tw = (LW - gap * (par - 1)) / par, th = tel ? 19 : 21;
+            tuiles.forEach((u, i) => {
+                const cx = M + (i % par) * (tw + gap), cy = y + Math.floor(i / par) * (th + gap);
+                fill(u[2]); P.roundedRect(cx, cy, tw, th, 2, 2, 'F');
+                font(tel ? 8 : 8, true); col(C.mute); ecr(u[0].toUpperCase(), cx + 3, cy + 5.5);
+                font(tel ? 14 : 15, true); col(u[3]); ecr(_pdfDH(u[1]), cx + 3, cy + 12);
+                font(tel ? 7.5 : 8, false); col(u[5]); ecr(un(u[4], tw - 6), cx + 3, cy + 16.5);
+            });
+            y += Math.ceil(tuiles.length / par) * (th + gap) + 1;
+            font(tel ? 9.5 : 10, false); col(C.txt);
+            coupe('Plafond ' + _pdfDH(d.T.plafond) + ' · reste à engager ' + _pdfDH(d.T.aEngager) + (d.T.aChoisir ? ' · ' + d.T.aChoisir + ' article(s) encore à choisir (total final entre ' + _pdfDH(d.T.total + d.T.rLo) + ' et ' + _pdfDH(d.T.total + d.T.rHi) + ')' : ' · tout est choisi'), LW)
+                .forEach(l => { ecr(l, M, y + 3); y += hl(tel ? 9.5 : 10); });
+
+            //  ── les tableaux (PC) : en-tête, lignes qui passent à la ligne, en-tête répété après un saut de page
+            const tableau = (cols, lignesT, o) => {
+                o = o || {}; const fs = 9, pad = 1.8;
+                const tete = () => { fill(C.fond); P.rect(M, y, LW, 6.5, 'F'); font(8, true); col(C.mute); let x = M;
+                    cols.forEach(c => { ecr(c.t.toUpperCase(), c.a === 'r' ? x + c.w - pad : x + pad, y + 4.4, c.a === 'r' ? { align: 'right' } : {}); x += c.w; }); y += 6.5; };
+                tete();
+                lignesT.forEach(r => {
+                    if (r.groupe) { if (saut(14)) tete(); font(8.5, true); col(tons[r.cle] || C.ink); y += 4.5; ecr(r.groupe.toUpperCase() + (r.n ? '  · ' + r.n : ''), M + pad, y); y += 2; return; }
+                    font(fs, false); const cells = cols.map((c, i) => c.wrap ? coupe(r.v[i], c.w - 2 * pad) : [un(r.v[i], c.w - 2 * pad)]);
+                    const h = Math.max(...cells.map(c => c.length)) * hl(fs) + 2.6;
+                    if (saut(h)) tete();
+                    trait(C.line); P.setLineWidth(0.2); P.line(M, y, M + LW, y);
+                    let x = M; cols.forEach((c, i) => {
+                        font(fs, !!(c.g || (r.g && r.g[i]))); col((r.c && r.c[i]) || c.c || C.txt);
+                        cells[i].forEach((l, k) => ecr(l, c.a === 'r' ? x + c.w - pad : x + pad, y + 4 + k * hl(fs), c.a === 'r' ? { align: 'right' } : {}));
+                        x += c.w; });
+                    y += h;
+                });
+                trait(C.line); P.setLineWidth(0.2); P.line(M, y, M + LW, y); y += 1;
+            };
+            //  ── les cartes (téléphone) : une livraison / un article par bloc, gros caractères
+            const carte = (haut, droite, sous, tonHaut, tonDroite) => {
+                font(11.5, true); const l1 = coupe(haut, LW - (droite ? P.getTextWidth(_pdfTxt(droite)) + 4 : 0));
+                font(9.5, false); const l2 = sous ? coupe(sous, LW) : [];
+                const h = l1.length * hl(11.5) + l2.length * hl(9.5) + 3.2;
+                saut(h); trait(C.line); P.setLineWidth(0.2); P.line(M, y, M + LW, y);
+                let yy = y + 4.6;
+                font(11.5, true); col(tonHaut || C.ink); l1.forEach((l, k) => ecr(l, M, yy + k * hl(11.5)));
+                if (droite) { col(tonDroite || C.ink); ecr(droite, M + LW, yy, { align: 'right' }); }
+                yy += l1.length * hl(11.5) - 0.6; font(9.5, false); col(C.txt); l2.forEach((l, k) => ecr(l, M, yy + k * hl(9.5) + 0.6));
+                y += h;
+            };
+
+            //  1. les livraisons à venir
+            const nLiv = d.groupes.reduce((s, g) => s + g.L.length, 0);
+            section('Livraisons à venir', nLiv);
+            if (!nLiv) { font(10, false); col(C.vert); ecr('Aucune livraison attendue.', M, y); y += 5; }
+            if (tel) d.groupes.forEach(g => {
+                saut(16); font(9, true); col(tons[g.cle]); y += 4; ecr(g.titre.toUpperCase() + '  · ' + g.L.length, M, y); y += 1.8;
+                g.L.forEach(l => carte(l.jour, l.reste > 0 ? _pdfDH(l.reste) : 'payé', l.nom + (l.magasin ? ' — ' + l.magasin : '') + (l.reste > 0 ? ' · reste à payer' : ''), g.cle === 'retard' ? C.rose : C.indigo, l.reste > 0 ? C.ambre : C.vert));
+            });
+            else if (nLiv) tableau([{ t: 'Jour', w: 28, g: true, c: C.indigo }, { t: 'Article', w: 58, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 22 }, { t: 'Magasin', w: 26 }, { t: 'Engagé', w: 22, a: 'r' }, { t: 'Reste à payer', w: 26, a: 'r', g: true }],
+                d.groupes.flatMap(g => [{ groupe: g.titre, cle: g.cle, n: g.L.length }].concat(g.L.map(l => ({ v: [l.jour, l.nom, l.piece, l.magasin, _pdfDH(l.engage), l.reste > 0 ? _pdfDH(l.reste) : 'payé'],
+                    c: [g.cle === 'retard' ? C.rose : C.indigo, null, null, null, null, l.reste > 0 ? C.ambre : C.vert] })))));
+
+            //  2. ce qu'il reste à payer sur les engagements
+            section(tel ? 'Reste à payer' : 'Reste à payer sur l\'engagé', tel ? _pdfDH(d.T.resteEng) : d.engages.filter(e => e.reste > 0).length + ' article(s) · ' + _pdfDH(d.T.resteEng));
+            const dus = d.engages.filter(e => e.reste > 0);
+            if (!dus.length) { font(10, false); col(C.vert); ecr('Tout l\'engagé est payé.', M, y); y += 5; }
+            if (tel) dus.forEach(e => carte(e.nom, _pdfDH(e.reste), (e.magasin ? e.magasin + ' · ' : '') + 'engagé ' + _pdfDH(e.engage) + ', payé ' + _pdfDH(e.paye) + (e.liv ? ' · ' + e.liv : ''), C.ink, C.ambre));
+            else if (dus.length) tableau([{ t: 'Article', w: 52, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 22 }, { t: 'Magasin', w: 26 }, { t: 'Engagé', w: 20, a: 'r' }, { t: 'Payé', w: 20, a: 'r', c: C.vert }, { t: 'Reste', w: 22, a: 'r', g: true, c: C.ambre }, { t: 'Livraison', w: 20, a: 'r' }],
+                dus.map(e => ({ v: [e.nom, e.piece, e.magasin, _pdfDH(e.engage), _pdfDH(e.paye), _pdfDH(e.reste), e.livCourt] })));
+
+            //  3. par pièce
+            section('Par pièce', d.pieces.length);
+            if (tel) d.pieces.forEach(x => carte(x.p, _pdfDH(x.t), x.n + ' article(s)' + (x.k ? ', ' + x.k + ' à choisir' : '') + (x.eng ? ' · engagé ' + _pdfDH(x.eng) + ', payé ' + _pdfDH(x.ver) : ''), C.ink, C.ink));
+            else tableau([{ t: 'Pièce', w: 44, g: true, c: C.ink }, { t: 'Articles', w: 20, a: 'r' }, { t: 'À choisir', w: 20, a: 'r' }, { t: 'Total prévu', w: 30, a: 'r', g: true, c: C.ink }, { t: 'Engagé', w: 34, a: 'r' }, { t: 'Déjà payé', w: 34, a: 'r', c: C.vert }],
+                d.pieces.map(x => ({ v: [x.p, String(x.n), x.k ? String(x.k) : '—', _pdfDH(x.t), x.eng ? _pdfDH(x.eng) : '—', x.ver ? _pdfDH(x.ver) : '—'], c: [null, null, x.k ? C.ambre : C.mute] }))
+                    .concat([{ v: ['Total', String(d.T.nTotal), d.T.aChoisir ? String(d.T.aChoisir) : '—', _pdfDH(d.T.total), _pdfDH(d.T.eng), _pdfDH(d.T.paye)], g: [true, true, true, true, true, true] }]));
+
+            //  4. encore à choisir, 5. déjà livré
+            if (d.aChoisir.length) {
+                section('Encore à choisir', d.aChoisir.length);
+                if (tel) d.aChoisir.forEach(a => carte(a.nom, '', a.piece + ' · entre ' + _pdfDH(a.lo) + ' et ' + _pdfDH(a.hi), C.ink));
+                else tableau([{ t: 'Article', w: 90, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 40 }, { t: 'Fourchette', w: 52, a: 'r' }], d.aChoisir.map(a => ({ v: [a.nom, a.piece, _pdfDH(a.lo) + ' – ' + _pdfDH(a.hi)] })));
+            }
+            if (d.livrees.length) {
+                section('Déjà livré', d.livrees.length);
+                if (tel) d.livrees.forEach(l => carte(l.nom, 'OK', l.jour + (l.magasin ? ' · ' + l.magasin : ''), C.mute, C.vert));
+                else tableau([{ t: 'Livré le', w: 34, c: C.vert }, { t: 'Article', w: 100, wrap: true }, { t: 'Magasin', w: 48 }], d.livrees.map(l => ({ v: [l.jour, l.nom, l.magasin] })));
+            }
+            //  le pied de page : n° de page
+            const n = P.getNumberOfPages();
+            for (let i = 1; i <= n; i++) { P.setPage(i); font(7.5, false); col(C.mute); ecr('Studio · suivi de l\'ameublement · ' + d.genereCourt, M, H - M + 1); ecr(i + ' / ' + n, M + LW, H - M + 1, { align: 'right' }); }
+            return P;
+        };
+
         const StudioAmeublement = {
             props: { onResume: { type: Function, default: null } },
             data() {
                 return { C: null, erreur: '', st: null, version: null, base: null, sync: 'chargement', timer: null, envoi: false, encore: false,
                          vue: _studioLire('fm-studio-am-vue', 'articles'), piece: _studioLire('fm-studio-am-piece', null), filtre: _studioLire('fm-studio-am-filtre', 'tous'),
-                         ouvert: null, f: { v: '', a: '', s: '', l: '', own: '', op: '', os: '' }, ajout: { room: '', name: '', lo: '', hi: '' }, maj: null, plafondSaisi: '', offres: false, calMois: null, calJour: null, calOuvert: false, calTout: false, suiviLivrees: false };
+                         ouvert: null, f: { v: '', a: '', s: '', l: '', own: '', op: '', os: '' }, ajout: { room: '', name: '', lo: '', hi: '' }, maj: null, plafondSaisi: '', offres: false, calMois: null, calJour: null, calOuvert: false, calTout: false, suiviLivrees: false, pdfEnCours: null };
             },
             computed: {
                 calc() {
@@ -9625,6 +9768,30 @@
                     if (k === 'reset') { if (!confirm('Effacer tous les choix (tes engagements restent) ?')) return; Object.keys(this.st.ch).forEach(id => { if (!this.st.paye[id]) delete this.st.ch[id]; }); }
                     else this.calc.L.forEach(it => { const c = this.st.ch[it.id]; if (this.st.paye[it.id]) return; if (!c || (c.k !== 'own' && c.k !== 'off')) this.st.ch[it.id] = { k }; });
                     this.sauver();
+                },
+                //  v37.199 — le Suivi en PDF (téléphone ou PC)
+                donneesSuivi() {
+                    const B = this.C.budget, T = this.calc.T, st = this.st, auj = B.jour();
+                    const jourAbs = (d) => { const s = new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' }); return s.charAt(0).toUpperCase() + s.slice(1) + ' ' + this.dfr(d).slice(0, 5); };
+                    const ligne = (it) => { const p = st.paye[it.id], v = Number(p.v) || 0, ver = B.verse(it); return { nom: it.name, piece: it.room, magasin: p.s || '', engage: v, paye: ver, reste: Math.max(0, v - ver),
+                        liv: p.ok ? 'livré' : p.l ? 'livraison ' + jourAbs(p.l).toLowerCase() : '', livCourt: p.ok ? 'livré' : p.l ? this.dfr(p.l).slice(0, 5) : '' }; };
+                    const g = new Date(auj + 'T12:00:00Z');
+                    return {
+                        genere: 'le ' + g.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }), genereCourt: this.dfr(auj),
+                        T: { total: T.t, plafond: st.plafond, depasse: T.t - st.plafond, marge: st.plafond - T.t, eng: T.eng, ne: T.ne, paye: T.ver, reste: T.t - T.ver, resteEng: T.eng - T.ver,
+                             aEngager: T.rest, aChoisir: T.k, rLo: T.rLo, rHi: T.rHi, nTotal: this.calc.L.length, nChoisis: T.n },
+                        groupes: this.groupesLiv.map(x => ({ cle: x.cle, titre: x.titre, L: x.L.map(l => Object.assign(ligne(l.it), { jour: jourAbs(l.d) })) })),
+                        engages: this.calc.L.filter(it => st.paye[it.id]).map(ligne),
+                        livrees: this.calLiv.filter(l => l.ok).map(l => ({ nom: l.it.name, magasin: l.p.s || '', jour: jourAbs(l.d) })),
+                        pieces: this.parPiece,
+                        aChoisir: this.calc.L.filter(B.libre).map(it => ({ nom: it.name, piece: it.room, lo: it.lo, hi: it.hi })),
+                    };
+                },
+                async exporterPdf(format) {
+                    if (this.pdfEnCours) return; this.pdfEnCours = format;
+                    try { const { jsPDF } = await _chargerJsPdf(); _studioSuiviPdf(jsPDF, this.donneesSuivi(), format).save('suivi-studio-' + (format === 'tel' ? 'telephone-' : 'pc-') + this.C.budget.jour() + '.pdf'); }
+                    catch (e) { alert('❌ PDF impossible : ' + (e.message || e)); }
+                    finally { this.pdfEnCours = null; }
                 },
                 exporterCsv() { _studioTelecharger('budget-studio-' + this.C.budget.jour() + '.csv', 'text/csv;charset=utf-8', this.C.budget.csv()); },
                 exporterClaude() { _studioTelecharger('studio-pour-claude-' + this.C.budget.jour() + '.json', 'application/json', JSON.stringify(this.C.budget.exportClaude(), null, 1)); },
@@ -10770,8 +10937,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.198 Livraisons par semaine";
+                    const CURRENT_VERSION = "37.199 Suivi en PDF";
                     const CHANGELOG = [
+        { version: "37.199 Suivi en PDF", date: "2026-12-10", changes: [
+            "📄 Studio › Ameublement › Suivi : deux boutons PDF. « 📱 PDF téléphone » : page étroite, gros caractères, une livraison ou un article par bloc. « 🖥️ PDF PC (A4) » : en tableaux. Aussi dans Outils.",
+            "🧾 Dedans : les chiffres (total, engagé, déjà payé, reste à payer, plafond), les livraisons à venir rangées par semaine avec le jour écrit en clair (« Samedi 12/12 »), le reste à payer article par article, le détail par pièce, ce qui reste à choisir et ce qui est déjà livré. Du vrai texte, net et cherchable.",
+        ] },
         { version: "37.198 Livraisons par semaine", date: "2026-12-10", changes: [
             "🚚 Studio › Ameublement › Suivi : les livraisons à venir sont rangées « En retard », « Cette semaine », « Semaine prochaine », « Plus tard », avec le nom du jour (Aujourd'hui, Demain, Samedi, Lundi 21/12…) et la date dessous. Les livraisons déjà reçues sont repliées dans « Déjà livrées ».",
             "📅 Le petit calendrier en haut range aussi ses livraisons par semaine, et « Voir les N autres » déplie toute la liste (« Réduire » la replie).",
