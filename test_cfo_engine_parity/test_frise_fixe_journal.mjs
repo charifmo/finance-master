@@ -1,0 +1,117 @@
+/**
+ * v37.191 — « JE CLIQUE ICI, ÇA NE DONNE RIEN » : dans la frise, le détail d'une CHARGE FIXE réglée dans le Réalisé (sans opération)
+ *   proposait « 📝 En faire une opération du journal (modifiable) », mais le bouton ne faisait rien (seules les factures passaient).
+ *     A. le bouton crée l'opération (montant réglé, catégorie de la ligne, source « realise ») ; le Réalisé ne garde plus de montant à part
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { twCompiler } from './tw_cache.mjs';
+
+const ICI = path.dirname(fileURLToPath(import.meta.url));
+const RACINE = path.resolve(ICI, '..');
+const html = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8').split('\r\n').join('\n');
+
+let ko = 0, n = 0;
+const v = (t, ok, d = '') => { n++; if (!ok) ko++; console.log(`  ${ok ? '✅' : '❌'} ${t.padEnd(78)} ${ok ? '' : String(d).slice(0, 600)}`); };
+const section = async (nom, f) => { try { await f(); } catch (e) { v(`${nom} : exécution sans exception`, false, String(e && e.stack || e).slice(0, 400)); } };
+console.log('\n  FRISE : CHARGE FIXE → OPÉRATION DU JOURNAL\n  ' + '─'.repeat(80));
+
+const require = createRequire(import.meta.url);
+const essai = (f) => { try { return f(); } catch { return null; } };
+const pw = essai(() => require('playwright-core'));
+const vueJs = essai(() => require.resolve('vue/dist/vue.global.js'));
+const chartJs = essai(() => fs.existsSync(path.join(RACINE, 'node_modules/chart.js/dist/chart.umd.js'))
+                           && path.join(RACINE, 'node_modules/chart.js/dist/chart.umd.js'));
+const chromium = process.env.CHROMIUM || ['/opt/pw-browsers/chromium']
+    .find(p => essai(() => fs.existsSync(p) && fs.statSync(p).isFile()));
+
+v('0. version ≥ 37.191', /const CURRENT_VERSION = "37\.(19[1-9]|2\d\d) /.test(html));
+
+if (!pw || !vueJs || !chartJs || !chromium) {
+    console.log('  ⏭️  partie navigateur ignorée (playwright-core, vue, chart.js ou Chromium absent)');
+    console.log(ko === 0 ? `  ✅ TOUT PASSE — ${n} contrôles` : `  ❌ ${ko} contrôle(s) en échec`);
+    process.exit(ko === 0 ? 0 : 1);
+}
+
+const fixture = () => {
+    const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
+    const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
+    fx.donneesAnnuelles = { 2026: JSON.parse(JSON.stringify(base)) };
+    Object.assign(fx.soldesInitiaux, { moisActuel: 10, anneeActuelle: 2026, jourDePaie: 27, voyageDebut: '', voyageFin: '' });
+    //  une dépense exceptionnelle et une charge fixe datées dans le cycle (15 et 16 oct.)
+    const a26 = fx.donneesAnnuelles[2026];
+    a26.depensesIrregulieres = (a26.depensesIrregulieres || []).concat([{ id: 901, mois: 10, annee: 2026, nom: 'Huile d’olive', montant: 1000, paye: false, montantPaye: 0, jourPrevu: 15, categorieId: 'cat_irr_depense_exceptionnelle' }]);
+    const kf = Object.keys(a26.chargesFixes || {})[0]; if (kf) a26.chargesFixes[kf].jourPrevu = 16;
+    return fx;
+};
+const page0 = html
+    .replace('<script src="https://unpkg.com/vue@3/dist/vue.global.js"', '<script src="/vue.js"')
+    .replace('<script src="https://cdn.jsdelivr.net/npm/chart.js"', '<script src="/chart.js"')
+    .replace(/<script src="https:\/\/cdn\.tailwindcss\.com"[^>]*><\/script>/, '')
+    .replace(/<script[^>]*src="https:\/\/[^"]*"[^>]*><\/script>/g, '');
+//  le vrai CSS Tailwind de l'appli (compilé une fois, en cache) : le collage dépend des classes réelles
+const twBin = path.join(RACINE, 'node_modules/.bin/tailwindcss');
+let twCss = '';
+if (fs.existsSync(twBin)) {
+    const tmp = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'tw-sc-'));
+    fs.writeFileSync(path.join(tmp, 'in.css'), '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
+    fs.writeFileSync(path.join(tmp, 'cfg.js'), 'module.exports={content:[' + JSON.stringify(path.join(RACINE, 'index.html')) + '],theme:{extend:{}}};');
+    essai(() => twCompiler(twBin, ['-c', path.join(tmp, 'cfg.js'), '-i', path.join(tmp, 'in.css'), '-o', path.join(tmp, 'out.css'), '--minify'], { stdio: 'ignore' }));
+    twCss = essai(() => fs.readFileSync(path.join(tmp, 'out.css'), 'utf8')) || '';
+}
+const tw = twCss ? '<link rel="stylesheet" href="/tw.css">' : '<style>.sticky{position:sticky}.top-0{top:0}.hidden{display:none}</style>';
+const srv = http.createServer((req, res) => {
+    const p = req.url.split('?')[0];
+    const s = (c, b, t = 'application/json') => { res.writeHead(c, { 'Content-Type': t }); res.end(b); };
+    if (p === '/finance/') return s(200, page0.replace('</head>', tw + '</head>'), 'text/html; charset=utf-8');
+    if (p === '/tw.css') return s(200, twCss, 'text/css');
+    if (p === '/vue.js') return s(200, fs.readFileSync(vueJs), 'text/javascript');
+    if (p === '/chart.js') return s(200, fs.readFileSync(chartJs), 'text/javascript');
+    if (p === '/finance/finance_data.json') return s(200, JSON.stringify(fixture()));
+    return s(200, '{"status":"ok"}');
+});
+await new Promise(r => srv.listen(0, '127.0.0.1', r));
+const port = srv.address().port;
+const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--no-sandbox', '--force-prefers-reduced-motion'] });
+const ST = 'document.querySelector("#app").__vue_app__._instance.setupState';
+const erreurs = [];
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const page = await ctx.newPage();
+await page.clock.setFixedTime(new Date(2026, 9, 13, 12, 0, 0));
+page.on('pageerror', e => erreurs.push(String(e)));
+page.on('dialog', d => d.accept());
+await page.goto(`http://127.0.0.1:${port}/finance/`, { waitUntil: 'load' });
+await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && a.__vue_app__._instance && a.__vue_app__._instance.setupState.moisBudgetaire; }, null, { timeout: 30000 });
+try {
+    await section('A', async () => {
+        const r = await page.evaluate(async (ST) => {
+            const st = eval(ST), d = st.donneesAnnuelles[2026], mb = st.moisBudgetaire, k = mb.an + '-' + String(mb.mois).padStart(2, '0');
+            st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
+            const c = st.friseCycle.categories.find(x => x.key === '__fixes');
+            const l = c && c.lignes.find(y => y.ref && y.ref.categorieId && Number(y.due) > 300);
+            if (!l) return { erreur: "pas de charge fixe", lignes: JSON.stringify(c.lignes.slice(0,2), (k2, v2) => k2 === "cellules" ? undefined : (v2 && typeof v2 === "object" && k2 === "ref" ? Object.keys(v2) : v2)).slice(0, 900) };
+            const item = l.ref, avant = (d.transactionsReelles || []).length;
+            item.trackerRealise = { ...(item.trackerRealise || {}), [k]: { paye: false, montantPaye: 208 } };
+            st.calculationTick++; await Vue.nextTick();
+            const c2 = st.friseCycle.categories.find(x => x.key === '__fixes'), l2 = c2.lignes.find(y => y.ref === item || (y.ref && y.ref.categorieId === item.categorieId));
+            st.ouvrirApercuFrise(c2, l2, null); await Vue.nextTick(); await new Promise(r => setTimeout(r, 50));
+            const note = document.querySelector('[data-frise-apercu-realise]')?.textContent.replace(/\s+/g, ' ').trim() || '';
+            const bouton = !!document.querySelector('[data-frise-apercu-vers-journal]');
+            document.querySelector('[data-frise-apercu-vers-journal]')?.click(); await Vue.nextTick(); await new Promise(r => setTimeout(r, 50));
+            const nouvelles = (d.transactionsReelles || []).slice(avant).map(t => [t.montant, t.source, t.categorieId === item.categorieId, t.date]);
+            const ops = st.apercuFriseOps.ops.map(o => o.montant), reste = document.querySelector('[data-frise-apercu-realise]');
+            const e = (item.trackerRealise || {})[k] || {};
+            return { nom: item.nom || item.label, note, bouton, nouvelles, ops, resteNote: !!reste, montantPaye: e.montantPaye || 0, paye: st.getPaidAmount(item, l2.due, st._cleCycle ? st._cleCycle(mb.mois, mb.an) : undefined) };
+        }, ST);
+        v('A. charge fixe « ' + (r.nom || '?') + ' » réglée 208 DH dans le Réalisé : l\'aperçu le dit et propose le bouton', /208/.test(r.note || '') && r.bouton, JSON.stringify(r));
+        v('  → un clic crée l\'opération du journal : 208 DH, sa catégorie, source « realise »', (r.nouvelles || []).length === 1 && r.nouvelles[0][0] === 208 && r.nouvelles[0][1] === 'realise' && r.nouvelles[0][2], JSON.stringify(r.nouvelles));
+        v('  → l\'opération apparaît dans l\'aperçu ; plus de montant à part dans le Réalisé', (r.ops || []).includes(208) && !r.resteNote && !r.montantPaye, JSON.stringify(r));
+    });
+    v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
+} finally { await browser.close(); srv.close(); }
+console.log('  ' + '─'.repeat(80));
+console.log(ko === 0 ? `  ✅ TOUT PASSE — ${n} contrôles` : `  ❌ ${ko} contrôle(s) en échec sur ${n}`);
+process.exit(ko === 0 ? 0 : 1);
