@@ -94,7 +94,8 @@ const ST = 'document.querySelector("#app").__vue_app__._instance.setupState';
 const erreurs = [], dialogues = [];
 const ouvrir = async (opts) => {
     const ctx = await browser.newContext(opts);
-    await ctx.route(/^https:\/\//, rt => rt.fulfill({ body: '', contentType: 'text/css' }));
+    await ctx.route(/^https:\/\//, rt => { const u = rt.request().url(); const j = /jspdf\.umd\.min\.js$/.test(u) && (essai(() => require.resolve('jspdf/dist/jspdf.umd.min.js')) || process.env.JSPDF);
+        return j && fs.existsSync(j) ? rt.fulfill({ body: fs.readFileSync(j, 'utf8'), contentType: 'text/javascript' }) : rt.fulfill({ body: '', contentType: 'text/css' }); });
     const page = await ctx.newPage();
     page.on('pageerror', e => erreurs.push(String(e)));
     page.on('dialog', d => { dialogues.push(d.message()); d.accept(); });
@@ -181,6 +182,18 @@ try {
             jours: [...document.querySelectorAll('[data-am-liv]')].map(e => e.textContent.replace(/\s+/g, ' ').trim().split(' ')[0]) }));
         if (process.env.CAPTURE) { await page.waitForTimeout(200); await page.screenshot({ path: process.env.CAPTURE + '-pc-suivi.png' }); }
         v('  → Suivi : « Cette semaine », « Semaine prochaine », « Plus tard », avec le nom du jour (pas de date brute en tête)', s.groupes.join() === 'semaine,prochaine,tard' && s.n === 7 && s.jours.every(j => /^(Demain|Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche|Aujourd)/i.test(j)), JSON.stringify(s));
+        //  v37.199 — le Suivi en PDF, téléphone et PC (jsPDF servi en local à la place du CDN)
+        const jsPdfLocal = essai(() => require.resolve('jspdf/dist/jspdf.umd.min.js')) || (process.env.JSPDF && fs.existsSync(process.env.JSPDF) ? process.env.JSPDF : null);
+        if (jsPdfLocal) {
+            const pdfs = {};
+            for (const f of ['tel', 'pc']) {
+                const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click(`[data-am-pdf="${f}"]`)]);
+                const chemin = await dl.path(); const b = fs.readFileSync(chemin).toString('latin1');
+                pdfs[f] = { nom: dl.suggestedFilename(), pdf: b.startsWith('%PDF'), pages: (b.match(/\/Type \/Page\b/g) || []).length, livraisons: /Livraisons/.test(b), semaine: /CETTE SEMAINE/.test(b), format: (/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(b) || []).slice(1).map(Number).map(Math.round) };
+            }
+            v('  → Suivi en PDF : « téléphone » (page étroite) et « PC » (A4), du vrai texte avec les livraisons par semaine',
+              pdfs.tel.pdf && pdfs.pc.pdf && pdfs.tel.livraisons && pdfs.pc.semaine && pdfs.tel.format[0] < 300 && pdfs.pc.format[0] === 595 && /telephone/.test(pdfs.tel.nom) && !dialogues.some(m => /PDF/.test(m)), JSON.stringify(pdfs));
+        } else console.log('  ⏭️  PDF non testé (jspdf absent : npm i --no-save jspdf@2.5.1, ou JSPDF=chemin du jspdf.umd.min.js)');
         await page.click('[data-am-vue="articles"]');
         await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; for (let k = 1; k <= 6; k++) delete vm.st.paye[String(k)]; vm.calTout = false; await Vue.nextTick(); });
         if (!(await page.$('[data-am-fiche]'))) await page.click('[data-am-it="0"]');
