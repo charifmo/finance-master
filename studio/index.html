@@ -253,7 +253,7 @@ html.embed .bar{top:0}
 <p id="achatTxt">Commandé ou acheté : note le montant engagé, il remplace l'estimation. L'acompte et la date de livraison sont facultatifs.</p>
 <div class="engage">
 <label>Montant engagé (MAD)<input id="pyV" type="number" inputmode="numeric" min="0" step="10"></label>
-<label><span>Déjà payé <small>(vide = tout)</small></span><input id="pyA" type="number" inputmode="numeric" min="0" step="10"></label>
+<label><span>Déjà payé <small>(vide = rien)</small></span><input id="pyA" type="number" inputmode="numeric" min="0" step="10"></label>
 <label>Où (magasin, artisan)<input id="pyS" type="text" maxlength="80"></label>
 <label>Livraison prévue<input id="pyL" type="date"></label>
 <div class="act"><button id="pyBtn" type="button">Engager</button><button id="pySolde" class="sec" type="button" hidden>Tout est payé</button><button id="pyLivre" class="sec" type="button" aria-pressed="false" hidden>Marquer livré</button></div>
@@ -402,10 +402,12 @@ const items=()=>{const B=BASE.map(corrige),P=st.perso.map(p=>Object.assign({},p,
 let L=items();
 const protege=it=>/ne pas sacrifier/i.test(it.note||'');
 const val=it=>{const c=st.ch[it.id];if(!c)return null;if(c.k==='off')return 0;if(c.k==='own')return Number(c.v)||0;return it[c.k]};
-const paye=it=>st.paye[it.id]?Number(st.paye[it.id].v)||0:null;
+//  v2.2 — une entrée sans montant = seulement une date de livraison (notée depuis Finance) : pas engagé
+const engP=id=>{const p=st.paye[id];return p&&p.v!=null?p:null};
+const paye=it=>{const p=engP(it.id);return p?Number(p.v)||0:null};
 const engage=it=>{const p=paye(it);return p!==null?p:val(it)};        // l'engagé remplace l'estimation
-//  v1.6 — sur un engagement : « a » = déjà versé (absent = tout versé), « l » = date de livraison, « ok » = livré
-const verse=it=>{const p=st.paye[it.id];if(!p)return 0;const v=Number(p.v)||0;return p.a==null?v:Math.min(Math.max(0,Number(p.a)||0),v)};
+//  v1.6 — sur un engagement : « a » = déjà versé, « l » = date de livraison, « ok » = livré ; v2.2 : « a » absent = RIEN versé
+const verse=it=>{const p=engP(it.id);if(!p)return 0;const v=Number(p.v)||0;return p.a==null?0:Math.min(Math.max(0,Number(p.a)||0),v)};
 const dfr=d=>d?d.split('-').reverse().join('/'):'';
 const enRetard=p=>!!(p&&p.l&&!p.ok&&p.l<jour());
 const label={lo:'Bas',mid:'Moyen',hi:'Haut',own:'Mon montant',off:'Exclu'};
@@ -442,7 +444,7 @@ function renderBar(){
 }
 let dernier=null;
 //  « Acheté » : annuler, ou corriger le prix / le magasin sans annuler d'abord
-function majPyBtn(){const it=cur(),p=it&&st.paye[it.id];if(!p){$('pyBtn').textContent='Engager';return}
+function majPyBtn(){const it=cur(),p=it&&engP(it.id);if(!p){$('pyBtn').textContent='Engager';return}
   const v=parseFloat($('pyV').value),a=parseFloat($('pyA').value),pa=p.a==null?NaN:Number(p.a);
   const change=(!isNaN(v)&&v>=0&&v!==Number(p.v))||$('pyS').value.trim()!==(p.s||'')||$('pyL').value!==(p.l||'')||(isNaN(a)?!isNaN(pa):a!==pa);
   $('pyBtn').textContent=change?'Corriger l\'engagement':'Annuler l\'engagement'}
@@ -455,14 +457,14 @@ function renderCard(){
   const own=c&&c.k==='own';$('customBox').classList.toggle('on',!!own);$('customIn').value=own?c.v:'';
   $('skip').setAttribute('aria-pressed',String(!!(c&&c.k==='off')));
   //  acheté
-  const p=st.paye[it.id];
+  const p=engP(it.id);
   $('payeOk').hidden=!p;$('achatTxt').hidden=!!p;
   if(p){const a=verse(it),av=Number(p.v)-a;
     $('payeOk').innerHTML='✓ Engagé '+fmt(p.v)+(p.s?' chez '+esc(p.s):'')+(p.d?' le '+dfr(p.d):'')+(c&&c.k!=='off'&&val(it)!==null&&val(it)!==Number(p.v)?' (prévu : '+fmt(val(it))+')':'')
       +'<small>'+(av>0?'payé <b>'+fmt(a)+'</b> · reste à payer <b>'+fmt(av)+'</b>':'tout est payé')
       +(p.ok?' · ✓ livré':p.l?(enRetard(p)?' · <span class="retard">livraison prévue le '+dfr(p.l)+' : en retard</span>':' · livraison le '+dfr(p.l)):' · pas de date de livraison')+'</small>'}
   $('pyV').value=p?p.v:'';$('pyV').placeholder=val(it)!==null&&c.k!=='off'?'prévu '+Math.round(val(it)):'ex. '+it.mid;
-  $('pyA').value=p&&p.a!=null?p.a:'';$('pyS').value=p?p.s||'':'';$('pyL').value=p?p.l||'':'';
+  $('pyA').value=p&&p.a!=null?p.a:'';$('pyS').value=p?p.s||'':'';$('pyL').value=(st.paye[it.id]||{}).l||'';
   $('pySolde').hidden=!p||verse(it)>=Number(p.v);$('pyLivre').hidden=!p;
   $('pyLivre').setAttribute('aria-pressed',String(!!(p&&p.ok)));$('pyLivre').textContent=p&&p.ok?'✓ Livré':'Marquer livré';majPyBtn();
   //  recherches
@@ -481,7 +483,7 @@ function renderCard(){
 //  le filtre du récapitulatif (gardé sur l'appareil) : tout, à choisir, choisis, achetés
 let filtre='tous';try{filtre=localStorage.getItem('studio-filtre')||'tous'}catch(e){}
 if(filtre==='achetes')filtre='engages';
-const FILTRES={tous:['Tous',()=>true],choisir:['À choisir',it=>libre(it)],choisis:['Choisis',it=>!!st.ch[it.id]&&!st.paye[it.id]],engages:['Engagés',it=>!!st.paye[it.id]],livrer:['À livrer',it=>!!st.paye[it.id]&&!st.paye[it.id].ok]};
+const FILTRES={tous:['Tous',()=>true],choisir:['À choisir',it=>libre(it)],choisis:['Choisis',it=>!!st.ch[it.id]&&!engP(it.id)],engages:['Engagés',it=>!!engP(it.id)],livrer:['À livrer',it=>!!st.paye[it.id]&&!st.paye[it.id].ok]};
 //  v2.0 — la pièce affichée (gardée sur l'appareil ; « » = toutes) et la fiche repliée ou non
 let piece=null,ferme=false;try{const x=localStorage.getItem('studio-piece');if(x!==null)piece=x}catch(e){}
 const voirPiece=p=>{piece=p;try{localStorage.setItem('studio-piece',p)}catch(e){}};
@@ -528,7 +530,7 @@ function resume(){const T=totals(),E=L.map(it=>st.paye[it.id]).filter(p=>p&&p.l&
     aChoisir:T.k,articles:L.length,engages:T.ne,plafond:st.plafond,livAvenir:E.length,livRetard:E.filter(enRetard).length,prochaineLiv:E.map(p=>p.l).sort()[0]||''}}
 //  v1.6 — le suivi : engagé, reste à engager, versé, à verser, puis les livraisons à venir (les plus proches d'abord)
 function renderSuivi(){
-  const {t,eng,ver,ne,rest,k}=totals(),e=$('suivi'),E=L.filter(it=>st.paye[it.id]);
+  const {t,eng,ver,ne,rest,k}=totals(),e=$('suivi'),E=L.filter(it=>engP(it.id));
   const cases=`<div class="g"><div class="e"><span>Engagé${ne?' ('+ne+')':''}</span><b>${fmt(eng)}</b></div><div><span>Reste à engager${k?' (+ '+k+' à choisir)':''}</span><b>${fmt(rest)}</b></div>`
     +`<div><span>Déjà payé</span><b>${fmt(ver)}</b></div><div class="av"><span>Reste à payer (dont ${fmt(eng-ver)} sur l'engagé)</span><b>${fmt(t-ver)}</b></div></div>`;
   if(!E.length){e.innerHTML='<h3>Suivi des engagements</h3>'+cases+'<p>Quand tu commandes ou achètes un article, note-le sur sa fiche (« Engagé ? ») avec ce qui est déjà payé et la date de livraison.</p>';return}
@@ -556,7 +558,7 @@ function renderEco(){
   e.innerHTML=tete+'<ul>'+P.slice(0,Math.max(nb,5)).map(x=>`<li><span>${esc(x.it.name)} <span style="color:var(--mute)">(${label[st.ch[x.it.id].k].toLowerCase()} → bas)</span></span><button type="button" class="mini" data-bas="${esc(x.it.id)}">−${fmt(x.gain)}</button></li>`).join('')+'</ul>';
 }
 //  le prochain article sans choix ni achat (après celui affiché, puis depuis le début)
-const libre=it=>!st.ch[it.id]&&!st.paye[it.id];
+const libre=it=>!st.ch[it.id]&&!engP(it.id);
 function prochain(){for(let k=1;k<=L.length;k++){const i=(st.cur+k)%L.length;if(i!==st.cur&&libre(L[i]))return i}return -1}
 //  v2.0 — tout redessiner sans que la page bouge : la fiche ouverte reste à sa place à l'écran
 const dessiner=()=>{L=items();renderBar();renderCard();renderList();renderEco()};
@@ -615,20 +617,21 @@ $('ofUse').addEventListener('click',()=>{const p=parseFloat($('ofP').value);if(i
 $('pyBtn').addEventListener('click',()=>{
   //  montant vide = le prix choisi (sinon le moyen) : « Engager » ne reste plus sans effet, la date de livraison n'est plus perdue
   const it=cur(),id=it.id,a=parseFloat($('pyA').value),l=$('pyL').value;let v=parseFloat($('pyV').value);
-  if(isNaN(v)||v<0)v=st.paye[id]?Number(st.paye[id].v):(val(it)>0?val(it):it.mid);
-  const remplir=p=>{p.v=v;p.s=$('pyS').value.trim();if(!isNaN(a)&&a>=0)p.a=Math.min(a,v);else delete p.a;if(/^\d{4}-\d{2}-\d{2}$/.test(l))p.l=l;else delete p.l;return p};
-  if(st.paye[id]){if($('pyBtn').textContent.startsWith('Corriger')){if(isNaN(v)||v<0){$('pyV').focus();return}remplir(st.paye[id])}else if(confirm('Annuler l\'engagement noté ?'))delete st.paye[id];all();return}
+  if(isNaN(v)||v<0)v=engP(id)?Number(st.paye[id].v):(val(it)>0?val(it):it.mid);
+  const remplir=p=>{p.v=v;p.s=$('pyS').value.trim();if(!isNaN(a)&&a>0)p.a=Math.min(a,v);else delete p.a;if(/^\d{4}-\d{2}-\d{2}$/.test(l))p.l=l;else delete p.l;return p};
+  if(engP(id)){if($('pyBtn').textContent.startsWith('Corriger')){if(isNaN(v)||v<0){$('pyV').focus();return}remplir(st.paye[id])}else if(confirm('Annuler l\'engagement noté ?'))delete st.paye[id];all();return}
   if(isNaN(v)||v<0){$('pyV').focus();return}
-  st.paye[id]=remplir({d:jour()});
+  st.paye[id]=remplir(Object.assign(st.paye[id]||{},{d:jour()}));
   if(!st.ch[id]||st.ch[id].k==='off')st.ch[id]={k:'own',v};       // engagé : forcément pris
   all();
 });
-//  la date de livraison s'enregistre dès qu'elle est choisie (l'article est engagé au prix choisi s'il ne l'était pas)
-$('pyL').addEventListener('change',()=>{const it=cur(),id=it.id,l=$('pyL').value;
-  if(st.paye[id]){if(/^\d{4}-\d{2}-\d{2}$/.test(l))st.paye[id].l=l;else delete st.paye[id].l;all();return}
-  if(/^\d{4}-\d{2}-\d{2}$/.test(l))$('pyBtn').click()});
+//  la date de livraison s'enregistre dès qu'elle est choisie ; v2.2 : elle n'engage plus rien (le prix choisi reste le prévu)
+$('pyL').addEventListener('change',()=>{const it=cur(),id=it.id,l=$('pyL').value,ok=/^\d{4}-\d{2}-\d{2}$/.test(l);
+  if(engP(id)){if(ok)st.paye[id].l=l;else delete st.paye[id].l;all();return}
+  if(ok){st.paye[id]=Object.assign(st.paye[id]||{},{l});if(!st.ch[id]||st.ch[id].k==='off')st.ch[id]={k:'mid'}}else delete st.paye[id];
+  const garde=['pyV','pyA','pyS'].map(x=>$(x).value);all();['pyV','pyA','pyS'].forEach((x,i)=>{$(x).value=garde[i]});majPyBtn()});   // ce qui est déjà tapé n'est pas perdu
 ['pyV','pyA','pyS','pyL'].forEach(x=>{$(x).addEventListener('input',majPyBtn);$(x).addEventListener('change',majPyBtn);$(x).addEventListener('keydown',e=>{if(e.key==='Enter')$('pyBtn').click()})});
-$('pySolde').addEventListener('click',()=>{const p=st.paye[cur().id];if(p){delete p.a;all()}});
+$('pySolde').addEventListener('click',()=>{const p=engP(cur().id);if(p){p.a=Number(p.v);all()}});
 $('pyLivre').addEventListener('click',()=>{const p=st.paye[cur().id];if(!p)return;if(p.ok)delete p.ok;else p.ok=true;all()});
 //  le suivi : un nom ouvre la fiche, « ✓ Livré » coche la livraison ; le rappel du bandeau ouvre la liste « À livrer »
 $('suivi').addEventListener('click',e=>{const g=e.target.closest('[data-go]'),lv=e.target.closest('[data-livre]');
@@ -663,8 +666,8 @@ $('list').addEventListener('click',e=>{const r=e.target.closest('.it');if(r)ouvr
 $('list').addEventListener('keydown',e=>{const r=e.target.closest('.it');if(r&&e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();ouvrirLigne(r)}});
 $('eco').addEventListener('click',e=>{const b=e.target.closest('[data-bas]');if(!b)return;st.ch[b.dataset.bas]={k:'lo'};all()});
 document.querySelector('.presets').addEventListener('click',e=>{const p=e.target.dataset.p;if(!p)return;
-  if(p==='reset'){if(!confirm('Effacer tous les choix (tes engagements restent) ?'))return;Object.keys(st.ch).forEach(id=>{if(!st.paye[id])delete st.ch[id]})}
-  else L.forEach(it=>{const c=st.ch[it.id];if(st.paye[it.id])return;if(!c||(c.k!=='own'&&c.k!=='off'))st.ch[it.id]={k:p}});all()});
+  if(p==='reset'){if(!confirm('Effacer tous les choix (tes engagements restent) ?'))return;Object.keys(st.ch).forEach(id=>{if(!engP(id))delete st.ch[id]})}
+  else L.forEach(it=>{const c=st.ch[it.id];if(engP(it.id))return;if(!c||(c.k!=='own'&&c.k!=='off'))st.ch[it.id]={k:p}});all()});
 //  le plafond : redessiné seulement s'il change (sinon, en quittant le champ, le premier clic sur une suggestion se perdait)
 const majPlafond=e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>=1000){if(Math.round(v)!==st.plafond){st.plafond=Math.round(v);all()}}else if(e.type==='change')e.target.value=st.plafond};
 $('capIn').addEventListener('change',majPlafond);
@@ -699,7 +702,7 @@ $('imprimer').addEventListener('click',()=>print());
 const CH_IN={bas:'lo',moyen:'mid',haut:'hi',exclu:'off'},CH_OUT={lo:'bas',mid:'moyen',hi:'haut',off:'exclu'};
 const AIDE_MAJ='Fichier de mise à jour du Budget du studio. Modifie les valeurs puis réimporte-le (bouton « Importer une mise à jour »). '
   +'Garde les « id » ; pour un nouvel article, omets « id » et donne piece, nom, bas, haut. Montants en MAD (nombres), dates AAAA-MM-JJ. '
-  +'choix : "bas" | "moyen" | "haut" | "exclu" | "aucun" | {"montant": N}. engage : null (rien d\'engagé) ou {montant, paye (déjà payé ; absent = tout payé), ou, date, livraison, livre}. '
+  +'choix : "bas" | "moyen" | "haut" | "exclu" | "aucun" | {"montant": N}. engage : null (rien d\'engagé) ou {montant, paye (déjà payé ; absent = rien payé), ou, date, livraison, livre}. '
   +'Un champ absent n\'est pas modifié.';
 function exportClaude(){
   return{appli:'budget-studio',type:'mise-a-jour',version:1,date:jour(),aide:AIDE_MAJ,plafond:st.plafond,

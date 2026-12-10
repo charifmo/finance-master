@@ -89,10 +89,12 @@ const items=()=>{const B=BASE.map(corrige),P=st.perso.map(p=>Object.assign({},p,
   return pieces.flatMap(r=>B.filter(it=>it.room===r).concat(P.filter(p=>p.room===r))).map(it=>Object.assign({},it,{mid:arr50((it.lo+it.hi)/2)}))};
 const protege=it=>/ne pas sacrifier/i.test(it.note||'');
 const val=it=>{const c=st.ch[it.id];if(!c)return null;if(c.k==='off')return 0;if(c.k==='own')return Number(c.v)||0;return it[c.k]};
-const paye=it=>st.paye[it.id]?Number(st.paye[it.id].v)||0:null;
+//  v2.2 — une entrée sans montant (v) = seulement une date de livraison : PAS engagé, le prix choisi reste le prévu
+const paye=it=>{const p=st.paye[it.id];return p&&p.v!=null?Number(p.v)||0:null};
 const engage=it=>{const p=paye(it);return p!==null?p:val(it)};        // l'engagé remplace l'estimation
-//  v1.6 — sur un engagement : « a » = déjà versé (absent = tout versé), « l » = date de livraison, « ok » = livré
-const verse=it=>{const p=st.paye[it.id];if(!p)return 0;const v=Number(p.v)||0;return p.a==null?v:Math.min(Math.max(0,Number(p.a)||0),v)};
+//  v1.6 — sur un engagement : « a » = déjà versé, « l » = date de livraison, « ok » = livré
+//  v2.2 — « a » absent = RIEN versé (avant : tout versé — une date de livraison seule comptait l'article comme payé)
+const verse=it=>{const p=st.paye[it.id];if(!p||p.v==null)return 0;const v=Number(p.v)||0;return p.a==null?0:Math.min(Math.max(0,Number(p.a)||0),v)};
 const dfr=d=>d?d.split('-').reverse().join('/'):'';
 const enRetard=p=>!!(p&&p.l&&!p.ok&&p.l<jour());
 const label={lo:'Bas',mid:'Moyen',hi:'Haut',own:'Mon montant',off:'Exclu'};
@@ -121,14 +123,14 @@ const jour=()=>new Date().toISOString().slice(0,10);
 const CH_IN={bas:'lo',moyen:'mid',haut:'hi',exclu:'off'},CH_OUT={lo:'bas',mid:'moyen',hi:'haut',off:'exclu'};
 const AIDE_MAJ='Fichier de mise à jour du Budget du studio. Modifie les valeurs puis réimporte-le (bouton « Importer une mise à jour »). '
   +'Garde les « id » ; pour un nouvel article, omets « id » et donne piece, nom, bas, haut. Montants en MAD (nombres), dates AAAA-MM-JJ. '
-  +'choix : "bas" | "moyen" | "haut" | "exclu" | "aucun" | {"montant": N}. engage : null (rien d\'engagé) ou {montant, paye (déjà payé ; absent = tout payé), ou, date, livraison, livre}. '
+  +'choix : "bas" | "moyen" | "haut" | "exclu" | "aucun" | {"montant": N}. engage : null (rien d\'engagé) ou {montant, paye (déjà payé ; absent = rien payé), ou, date, livraison, livre}. '
   +'Un champ absent n\'est pas modifié.';
 function exportClaude(){
   return{appli:'budget-studio',type:'mise-a-jour',version:1,date:jour(),aide:AIDE_MAJ,plafond:st.plafond,
     articles:L.map(it=>{const c=st.ch[it.id],p=st.paye[it.id],of=st.of[it.id];
       const o={id:it.id,piece:it.room,nom:it.name,note:it.note||'',bas:it.lo,haut:it.hi,choix:!c?'aucun':c.k==='own'?{montant:c.v}:CH_OUT[c.k]};
       if(of&&(of.p!=null||of.s))o.offre={prix:of.p,vendeur:of.s||''};
-      o.engage=p?{montant:Number(p.v),paye:verse(it),ou:p.s||'',date:p.d||'',livraison:p.l||'',livre:!!p.ok}:null;return o})}}
+      o.engage=p&&p.v!=null?{montant:Number(p.v),paye:verse(it),ou:p.s||'',date:p.d||'',livraison:p.l||'',livre:!!p.ok}:null;return o})}}
 const numMaj=x=>{const v=typeof x==='string'?parseFloat(x.replace(/[\s\u00a0\u202f]/g,'').replace(',','.')):x;return typeof v==='number'&&isFinite(v)&&v>=0&&v<=1e7?Math.round(v):null};
 const dateMaj=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)?x:'';
 const normNom=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -181,12 +183,12 @@ function planMaj(f){
         else{nv=Object.assign({},old||{},{v});if(!nv.d)nv.d=jour();
           if(e.ou!==undefined)nv.s=String(e.ou||'').trim().slice(0,80);if(nv.s==null)nv.s='';
           if(dateMaj(e.date))nv.d=e.date;
-          if(e.paye!==undefined){const pa=numMaj(e.paye);if(pa===null||pa>=v)delete nv.a;else nv.a=pa}else if(nv.a!=null&&nv.a>v)nv.a=v;
+          if(e.paye!==undefined){const pa=numMaj(e.paye);if(pa===null||pa<=0)delete nv.a;else nv.a=Math.min(pa,v)}else if(nv.a!=null&&nv.a>v)nv.a=v;
           if(e.livraison!==undefined){if(dateMaj(e.livraison))nv.l=e.livraison;else delete nv.l}
           if(e.livre!==undefined){if(e.livre===true)nv.ok=true;else delete nv.ok}}}
-      const norm=x=>x&&J(Object.assign({},x,{a:x.a==null||x.a>=x.v?undefined:x.a}));
+      const norm=x=>x&&J(Object.assign({},x,{a:x.a==null||x.a<=0?undefined:Math.min(x.a,x.v)}));
       if(nv!==undefined&&norm(nv)!==norm(old)){
-        ch.push(nv?'engagé '+fmt(nv.v)+(nv.a!=null&&nv.a<nv.v?' (payé '+fmt(nv.a)+', reste '+fmt(nv.v-nv.a)+')':' (tout payé)')+(nv.l?' · livraison '+dfr(nv.l):'')+(nv.ok?' · livré':''):'engagement annulé');
+        ch.push(nv?'engagé '+fmt(nv.v)+(nv.a>=nv.v?' (tout payé)':nv.a>0?' (payé '+fmt(nv.a)+', reste '+fmt(nv.v-nv.a)+')':' (rien payé)')+(nv.l?' · livraison '+dfr(nv.l):'')+(nv.ok?' · livré':''):'engagement annulé');
         ops.push(()=>{if(nv){st.paye[id]=nv;if(!st.ch[id]||st.ch[id].k==='off')st.ch[id]={k:'own',v:nv.v}}else delete st.paye[id]});
       }}
     if(ch.length){if(it.nouveau!=null)lignes[it.nouveau]+=' ; '+ch.join(' ; ');else lignes.push('• '+it.name+' : '+ch.join(' ; '))}
@@ -203,8 +205,8 @@ function recherches(it) {
 function csv() {
   const c = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
   const lignes = [['Pièce', 'Article', 'Choix', 'Prévu (MAD)', 'Engagé (MAD)', 'Déjà payé (MAD)', 'Reste à payer (MAD)', 'Où', 'Livraison', 'Livré', 'Offre (MAD)', 'Vendeur de l\'offre', 'Bas', 'Haut'].map(c).join(';')];
-  L.forEach(it => { const ch = st.ch[it.id], p = st.paye[it.id], of = st.of[it.id] || {};
-    lignes.push([it.room, it.name, ch ? label[ch.k] : 'À choisir', val(it) ?? '', p ? p.v : '', p ? verse(it) : '', p ? Number(p.v) - verse(it) : '', p ? p.s : '', p && p.l ? p.l : '', p ? (p.ok ? 'oui' : 'non') : '', of.p ?? '', of.s ?? '', it.lo, it.hi].map(c).join(';')); });
+  L.forEach(it => { const ch = st.ch[it.id], p0 = st.paye[it.id], p = p0 && p0.v != null ? p0 : null, of = st.of[it.id] || {};
+    lignes.push([it.room, it.name, ch ? label[ch.k] : 'À choisir', val(it) ?? '', p ? p.v : '', p ? verse(it) : '', p ? Number(p.v) - verse(it) : '', p ? p.s : '', p0 && p0.l ? p0.l : '', p0 && p0.l ? (p0.ok ? 'oui' : 'non') : '', of.p ?? '', of.s ?? '', it.lo, it.hi].map(c).join(';')); });
   const T = totals(); lignes.push('');
   lignes.push([c('Total prévu'), '', '', c(Math.round(T.t)), c(Math.round(T.eng)), c(Math.round(T.ver)), c(Math.round(T.eng - T.ver)), '', '', '', '', '', c('Plafond'), c(st.plafond)].join(';'));
   lignes.push([c('Reste à engager'), '', '', c(Math.round(T.rest))].join(';'));
@@ -271,11 +273,12 @@ const M=[
 ['Chambre','ch_prise_lit_g','Prise côté placard (chevet) : position','Depuis l’angle côté placard, le long du mur tête de lit.',null],
 ['Chambre','ch_prise_lit_d','Prise côté baie (chevet) : position','Depuis l’angle côté placard, le long du mur tête de lit.',null],
 ['Chambre','ch_inter','Interrupteur : position','Depuis l’angle le plus proche, et noter la hauteur en remarque.',null],
-['Balcon','bal_larg','Balcon : longueur totale','Le long de la façade, du mur côté siphon au mur du sndoq (partie baie + sndoq).',314],
+['Balcon','bal_larg','Balcon : longueur totale','Le long de la façade, d’un mur à l’autre (niche gauche + partie devant la baie + niche droite).',314],
 ['Balcon','bal_prof','Balcon : profondeur','De la façade au garde-corps.',110],
-['Balcon','bal_long_baie','Balcon : partie devant la baie','Le long de la baie vitrée : du mur côté siphon (à droite en sortant) jusqu’au début du sndoq.',null],
-['Balcon','bal_pilier','Balcon : sndoq, largeur','Le sndoq = le coin au bout du balcon, à gauche quand on sort (mur sans baie) : sa largeur le long de la façade.',null],
-['Balcon','bal_bout','Balcon : sndoq, profondeur','Dans le sndoq : de la façade jusqu’au garde-corps.',null],
+['Balcon','bal_long_baie','Balcon : du mur côté siphon à la niche droite','Le long de la façade : du mur côté siphon jusqu’au début de la niche droite (niche gauche + partie devant la baie).',null],
+['Balcon','bal_niche_g','Balcon : niche gauche, largeur','La niche côté siphon (à gauche sur le plan) : sa largeur le long de la façade.',null],
+['Balcon','bal_pilier','Balcon : niche droite (sndoq), largeur','La niche à l’autre bout (à droite sur le plan) : sa largeur le long de la façade.',null],
+['Balcon','bal_bout','Balcon : niches, profondeur','Dans une niche : de la façade jusqu’au garde-corps (les deux niches ont la même).',null],
 ].map(r=>({zone:r[0],id:r[1],label:r[2],how:r[3],exp:r[4]==='yn'?null:r[4],yn:r[4]==='yn'}));
 
 const G={porte_entree:[2.20,0.10,3.20,0.10],cuis_retour:[0.20,0.95,2.20,0.95],cuis_long:[0.95,0.20,0.95,2.65],cuis_prof:[0.20,1.60,0.80,1.60],
@@ -292,19 +295,20 @@ ch_mur_tv:[3.42,1.70,3.42,5.30],ch_porte_dist:[3.30,1.88,3.36,1.88],ch_porte:[3.
 ch_larg_porte:[3.30,2.45,6.44,2.45],ch_larg_baie:[3.30,5.15,6.44,5.15],ch_hsp:{p:[4.90,3.80],h:[0,262]},
 ch_placard_larg:[4.34,2.40,6.44,2.40],ch_placard_prof:[5.40,1.70,5.40,2.30],ch_baie_larg:[3.83,5.45,5.65,5.45],ch_baie_pos:[3.30,5.22,3.83,5.22],ch_baie_haut:{a:[3.83,5.30,5.65,5.60],h:[0,215]},
 ch_prise_tv_pos:[3.42,5.30,3.42,3.10],ch_prise_tv_h:{p:[3.36,3.10],h:[0,40]},ch_prise_lit_g:[6.32,2.30,6.32,2.62],ch_prise_lit_d:[6.32,2.30,6.32,4.98],
-ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.45,6.72,6.44,6.72],bal_prof:[3.66,5.60,3.66,6.90],bal_long_baie:[3.45,5.72,5.86,5.72],bal_pilier:[5.86,5.72,6.44,5.72],bal_bout:[6.30,5.60,6.30,6.90]};
+ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.45,6.72,6.44,6.72],bal_prof:[4.20,5.60,4.20,6.90],bal_long_baie:[3.45,5.72,5.86,5.72],bal_niche_g:[3.45,5.72,4.03,5.72],bal_pilier:[5.86,5.72,6.44,5.72],bal_bout:[6.30,5.60,6.30,6.90]};
 //  v2.3 — relevés faits sur photos (10/12/2026) : Finance les inscrit une fois dans le relevé s'ils n'y sont pas encore
-const PHOTO={bal_long_baie:240,bal_pilier:58,bal_bout:130};
-const CAPS={bal_larg:'Balcon = partie devant la baie + sndoq (au bout, à gauche en sortant)',bal_long_baie:'Du mur côté siphon jusqu’au sndoq',bal_pilier:'Le sndoq : le coin au bout, à gauche quand on sort',bal_bout:'Le sndoq fait toute la profondeur du balcon',sal_canape_total:'Mur extérieur gauche, entrée en haut, fenêtre en bas',ch_mur_tv:'Mur partagé avec le salon',ch_tete:'Mur extérieur, derrière la tête de lit'};
+const PHOTO={bal_long_baie:240,bal_niche_g:58,bal_pilier:58,bal_bout:130};
+const CAPS={bal_larg:'Balcon = niche gauche (58) + partie devant la baie + niche droite (58)',bal_long_baie:'Du mur côté siphon jusqu’à la niche droite',bal_niche_g:'Niche gauche, côté siphon',bal_pilier:'Niche droite (sndoq), à l’autre bout',bal_bout:'Les niches font toute la profondeur du balcon',sal_canape_total:'Mur extérieur gauche, entrée en haut, fenêtre en bas',ch_mur_tv:'Mur partagé avec le salon',ch_tete:'Mur extérieur, derrière la tête de lit'};
 const WALLS=[[0,0,6.64,0.20],[0,0,0.20,6.82],[6.44,0,6.64,6.80],[0,6.52,3.30,6.82],[3.20,1.32,3.30,6.52],[4.39,0.20,4.49,1.60],[4.39,1.60,6.44,1.70],[3.30,1.62,4.34,1.70],[4.28,1.70,4.34,2.30],[3.30,5.30,6.44,5.60]];
-//  balcon réel (photos du 10/12) : 299 × 130 le long de la façade, calé sur le mur extérieur ; côté siphon la partie devant la baie (240), au bout le sndoq 58 × 130 (à gauche en sortant).
+//  balcon réel (photos du 10/12, v37.203) : 299 × 130 le long de la façade, calé sur le mur extérieur ; DEUX niches de 58 × 130, une à chaque bout
+//  (gauche côté siphon, droite = le sndoq) ; entre elles, la partie devant la baie (299 − 2 × 58 = 183).
 //  baie de la chambre dessinée au relevé : 182 cm à 53 cm du mur TV.
-const BALC=[3.45,5.60,6.44,6.90],SNDOQ=[5.86,5.60,6.44,6.90];
+const BALC=[3.45,5.60,6.44,6.90],NICHES=[[3.45,5.60,4.03,6.90],[5.86,5.60,6.44,6.90]];
 const LBL=[['CUISINE',1.45,1.45],['SALON',1.75,4.10],['ENTRÉE',2.70,0.55],['DÉGAG.',3.85,1.20],['S.D.B',5.20,0.75],['CHAMBRE',4.90,3.60],['BALCON',4.65,6.30],['PLACARD',5.40,2.00]];
 function planSVG(g){
   const c=v=>Math.round(v*100);let o='';
   const R=(a,f,st,sw)=>`<rect x="${c(a[0])}" y="${c(a[1])}" width="${c(a[2]-a[0])}" height="${c(a[3]-a[1])}" fill="${f}" ${st?`stroke="${st}" stroke-width="${sw||2}"`:''}/>`;
-  o+=R([0.20,0.20,6.44,6.52],'var(--bg)');o+=R(BALC,'color-mix(in srgb,var(--mute) 12%,var(--bg))')+`<rect x="${c(SNDOQ[0])}" y="${c(SNDOQ[1])}" width="${c(SNDOQ[2]-SNDOQ[0])}" height="${c(SNDOQ[3]-SNDOQ[1])}" fill="color-mix(in srgb,var(--mute) 22%,var(--bg))" stroke="var(--mute)" stroke-width="2" stroke-dasharray="8 6"/>`+R([3.37,5.60,3.45,6.90],'var(--ink)')+R([6.44,6.80,6.64,6.90],'var(--ink)')+R([3.45,6.86,6.44,6.90],'var(--mute)');
+  o+=R([0.20,0.20,6.44,6.52],'var(--bg)');o+=R(BALC,'color-mix(in srgb,var(--mute) 12%,var(--bg))')+NICHES.map(n=>`<rect x="${c(n[0])}" y="${c(n[1])}" width="${c(n[2]-n[0])}" height="${c(n[3]-n[1])}" fill="color-mix(in srgb,var(--mute) 22%,var(--bg))" stroke="var(--mute)" stroke-width="2" stroke-dasharray="8 6"/>`).join('')+R([3.37,5.60,3.45,6.90],'var(--ink)')+R([6.44,6.80,6.64,6.90],'var(--ink)')+R([3.45,6.86,6.44,6.90],'var(--mute)');
   o+=R([0.20,0.20,2.20,0.80],'var(--sand)','var(--mute)',1.5)+R([0.20,0.20,0.80,2.65],'var(--sand)','var(--mute)',1.5);
   o+=R([4.34,1.70,6.44,2.30],'var(--sand)','var(--mute)',1.5)+R([5.71,0.50,6.44,1.60],'none','var(--mute)',1.5);
   WALLS.forEach(w=>o+=R(w,'var(--ink)'));
@@ -319,7 +323,7 @@ function planSVG(g){
   if(w>6.84){x0=-0.1;w=6.84}if(h>7.12){y0=-0.1;h=7.12}
   const fs=Math.round(Math.max(w,h)*100/16);
   LBL.forEach(([t,x,y])=>{o+=`<text x="${c(x)}" y="${c(y)}" font-size="${fs*0.75}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">${t}</text>`});
-  o+=`<text x="${c(6.15)}" y="${c(6.25)}" transform="rotate(-90 ${c(6.15)} ${c(6.25)})" font-size="${fs*0.55}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">SNDOQ</text>`;
+  NICHES.forEach(n=>{const x=(n[0]+n[2])/2;o+=`<text x="${c(x)}" y="${c(6.25)}" transform="rotate(-90 ${c(x)} ${c(6.25)})" font-size="${fs*0.55}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">NICHE</text>`});
   const A='#e25b2c',sw=Math.max(6,fs*0.32);
   if(Array.isArray(g)){const[x1,y1,x2,y2]=g.map(c);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,nx=-dy/L*fs*0.5,ny=dx/L*fs*0.5;
     o+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${A}" stroke-width="${sw}" stroke-linecap="round"/>`;
@@ -344,13 +348,13 @@ function planGeneral(cotes,sel,petit){
   const x0=Math.max(-0.15,Math.min(6.79-w,cx-w/2)),y0=Math.max(-0.15,Math.min(7.07-h,cy-h/2));
   const fs=Math.round(Math.max(w,h)*100/(petit?22:44));
   const R=(a,f,s,sw)=>`<rect x="${c(a[0])}" y="${c(a[1])}" width="${c(a[2]-a[0])}" height="${c(a[3]-a[1])}" fill="${f}" ${s?`stroke="${s}" stroke-width="${sw||2}"`:''}/>`;
-  let o=R([0.20,0.20,6.44,6.52],'#ffffff')+R(BALC,'#f1f5f9')+`<rect x="${c(SNDOQ[0])}" y="${c(SNDOQ[1])}" width="${c(SNDOQ[2]-SNDOQ[0])}" height="${c(SNDOQ[3]-SNDOQ[1])}" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 6"/>`+R([3.37,5.60,3.45,6.90],'#1e293b')+R([6.44,6.80,6.64,6.90],'#1e293b')+R([3.45,6.86,6.44,6.90],'#64748b');
+  let o=R([0.20,0.20,6.44,6.52],'#ffffff')+R(BALC,'#f1f5f9')+NICHES.map(n=>`<rect x="${c(n[0])}" y="${c(n[1])}" width="${c(n[2]-n[0])}" height="${c(n[3]-n[1])}" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 6"/>`).join('')+R([3.37,5.60,3.45,6.90],'#1e293b')+R([6.44,6.80,6.64,6.90],'#1e293b')+R([3.45,6.86,6.44,6.90],'#64748b');
   o+=R([0.20,0.20,2.20,0.80],'#f8fafc','#cbd5e1',1.5)+R([0.20,0.20,0.80,2.65],'#f8fafc','#cbd5e1',1.5)+R([4.34,1.70,6.44,2.30],'#f8fafc','#cbd5e1',1.5)+R([5.71,0.50,6.44,1.60],'none','#cbd5e1',1.5);
   WALLS.forEach(a=>o+=R(a,'#1e293b'));
   o+=R([2.20,0,3.20,0.20],'#ffffff')+R([4.39,0.80,4.49,1.50],'#ffffff')+R([3.36,1.62,4.26,1.70],'#ffffff');
   o+=R([0.95,6.52,2.45,6.82],'#93c5fd')+R([3.83,5.30,5.65,5.60],'#93c5fd');
   LBL.forEach(([t,x,y])=>{o+=`<text x="${c(x)}" y="${c(y)}" font-size="${fs*0.8}" font-weight="800" fill="#cbd5e1" text-anchor="middle" dominant-baseline="central" letter-spacing="2">${t}</text>`});
-  o+=`<text x="${c(6.15)}" y="${c(6.25)}" transform="rotate(-90 ${c(6.15)} ${c(6.25)})" font-size="${fs*0.7}" font-weight="800" fill="#94a3b8" text-anchor="middle" dominant-baseline="central" letter-spacing="1">SNDOQ</text>`;
+  NICHES.forEach(n=>{const x=(n[0]+n[2])/2;o+=`<text x="${c(x)}" y="${c(6.25)}" transform="rotate(-90 ${c(x)} ${c(6.25)})" font-size="${fs*0.7}" font-weight="800" fill="#94a3b8" text-anchor="middle" dominant-baseline="central" letter-spacing="1">NICHE</text>`});
   //  les cotes parallèles qui se chevauchent sont décalées en couloirs ; chacune s'écarte du mur le plus proche
   const pris=[],pts={},lane=0.17;
   const cote=(k)=>{const g=G[k.id];if(!g)return'';const choisi=k.id===sel,col=choisi?TONS.sel:TONS[k.ton]||TONS.vide,op=sel&&!choisi?0.6:1,sw=choisi?fs*0.22:fs*0.12;

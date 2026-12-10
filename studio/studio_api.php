@@ -65,10 +65,13 @@ function studio_normaliser(array $e): array {
     }
     foreach ((is_array($e['paye'] ?? null) ? $e['paye'] : []) as $k => $c) {
         if (!preg_match($id, (string)$k) || !is_array($c)) continue;
-        $v = studio_num($c['v'] ?? null, 0, 10000000); if ($v === null) continue;
+        $v = studio_num($c['v'] ?? null, 0, 10000000);
+        $l = (string)($c['l'] ?? '');
+        //  v2.2 — sans montant : seulement une date de livraison (pas engagé, rien payé)
+        if ($v === null) { if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $l)) { $o['paye']->{$k} = ['l' => $l] + ((($c['ok'] ?? false) === true) ? ['ok' => true] : []); } continue; }
         $d = (string)($c['d'] ?? ''); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) $d = '';
         $p = ['v' => $v, 's' => studio_txt($c['s'] ?? '', 80), 'd' => $d];
-        //  v1.6 — engagé : déjà versé (acompte, borné au montant engagé ; absent = tout versé), date de livraison, livré
+        //  v1.6 — engagé : déjà versé (acompte, borné au montant engagé ; v2.2 : absent = rien versé), date de livraison, livré
         $a = studio_num($c['a'] ?? null, 0, 10000000); if ($a !== null) $p['a'] = min($a, $v);
         $l = (string)($c['l'] ?? ''); if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $l)) $p['l'] = $l;
         if (($c['ok'] ?? false) === true) $p['ok'] = true;

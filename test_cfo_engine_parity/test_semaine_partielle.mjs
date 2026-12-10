@@ -25,6 +25,12 @@
  *     • COURSES = 725 × 31 / 7 + 1 000 = 4 211 ; SORTIES = 400 × 31 / 7 = 1 771 ; budget 5 982 ;
  *     • du 8 au 11, rien saisi : Marjane 343, Œufs 28, Samak 43, SORTIES 228 — soit 642 au prévu
  *       (COURSES 414) ; la semaine du 12 au 18, entière, garde ses 1 125.
+ *
+ *   v37.166 — « VIDE = PRÉVU » EST RETIRÉ, À LA DEMANDE : une ligne laissée vide dans une semaine écoulée vaut 0 et
+ *   devient « à renseigner » (test_semaines_a_renseigner.mjs). « Tapé = compté » reste la règle (Œufs 45, pas 50).
+ *   Recalculé à la main : le morceau du 8 au 11 vide vaut 0 (642 à renseigner) ; dimanche 21 h, engagé 225 ; lundi, la
+ *   semaine du 12 se clôt SANS rien ajouter (Samak 75 et SORTIES 400 passent à renseigner) — l'annonce de dimanche
+ *   (475) dit désormais ce qui sera à renseigner, pas ce qui sera compté.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -39,12 +45,12 @@ const html = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8').split('\r\
 let ko = 0;
 const v = (t, ok, d = '') => { if (!ok) ko++; console.log(`  ${ok ? '✅' : '❌'} ${t.padEnd(64)} ${ok ? '' : d}`); };
 const section = async (nom, f) => { try { await f(); } catch (e) { v(`${nom} : exécution sans exception`, false, String(e && e.stack || e).slice(0, 300)); } };
-console.log('\n  SEMAINE SAISIE EN PARTIE : TAPÉ = COMPTÉ, VIDE = PRÉVU\n  ' + '─'.repeat(80));
+console.log('\n  SEMAINE SAISIE EN PARTIE : TAPÉ = COMPTÉ, VIDE = À RENSEIGNER\n  ' + '─'.repeat(80));
 
 /* ── A. Statique ─────────────────────────────────────────────────────── */
-const corps = (html.match(/const defautsSemaine = \(debutISO[^]*?\n {20}\};/) || [''])[0];
-v('A. le défaut d\'une semaine ne « règle plus en vrac » une catégorie à lignes', !!corps && !/nonVentile/.test(corps) && !/vals\[key\]/.test(corps), corps.slice(0, 120));
-v('  → la semaine en cours annonce sa clôture (note + projection)', /data-semaine-a-venir/.test(html) && /defautsSemaine\(debutSel, true\)/.test(html));
+const corps = (html.match(/const trousSemaine = \(debutISO[^]*?\n {20}\};/) || [''])[0];
+v('A. les trous d\'une semaine ne « règlent plus en vrac » une catégorie à lignes', !!corps && !/nonVentile/.test(corps) && !/vals\[key\]/.test(corps), corps.slice(0, 120));
+v('  → la semaine en cours annonce sa clôture (note + projection des trous)', /data-semaine-a-venir/.test(html) && /trousSemaine\(debutSel, true\)/.test(html));
 
 const require = createRequire(import.meta.url);
 const essai = (f) => { try { return f(); } catch { return null; } };
@@ -65,7 +71,8 @@ const JDP = 8;
 const S1 = '2026-10-08', S2 = '2026-10-12', S3 = '2026-10-19';   // v37.65 : le cycle commence le jeudi 8
 const SEMAINE = 600 + 50 + 75 + 400;                         // 1 125 (une semaine entière)
 const MORCEAU1 = { 'alimentation::1': 343, 'alimentation::2': 28, 'alimentation::3': 43, sorties: 228 };   // du 8 au 11 : 4 j sur 31
-const DEBUT = 343 + 28 + 43 + 228, COURSES1 = 343 + 28 + 43;   // 642, 414
+const TROUS1 = 343 + 28 + 43 + 228;                           // 642 : du 8 au 11, laissés vides — à renseigner (v37.166)
+const DEBUT = 0, COURSES1 = 0;                                // v37.166 : un trou vaut 0 (avant : 642 et 414, au prévu)
 const BUDGET = 4211 + 1771;                                  // 5 982
 const fixture = () => {
     const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
@@ -139,7 +146,7 @@ const ouvrir = async (maintenant) => {
 const etat = (page) => page.evaluate((ST) => { const st = eval(ST), L = st.liberteCycle;
     const c = (k) => L.categories.find(x => x.key === k) || {};
     return { engage: L.engage, budget: L.budget, env: Math.round(st.enveloppeConsoRestante), semaine: JSON.parse(JSON.stringify(L.semaine)),
-             defauts: JSON.parse(JSON.stringify(st.consoDefautsDuCycle)), alim: c('alimentation').engage, sorties: c('sorties').engage,
+             defauts: JSON.parse(JSON.stringify(st.consoTrousDuCycle)) /* v37.166 : les cases à renseigner */, alim: c('alimentation').engage, sorties: c('sorties').engage,
              alimSem: (c('alimentation').sem || {}).engage, postesSem: Object.fromEntries(((c('alimentation').sem || {}).postes || []).map(p => [p.nom, p.engage])),
              catId: st.donneesAnnuelles[st.moisBudgetaire.an].chargesVariables.alimentation.categorieId,
              samakId: st.donneesAnnuelles[st.moisBudgetaire.an].chargesVariables.alimentation.details[2].categorieId }; }, ST);
@@ -153,20 +160,20 @@ try {
         const { page, erreurs } = await ouvrir(new Date(2026, 9, 18, 21, 0, 0));
         const e = await etat(page);
         dimanche = e;
-        v(`B. dimanche 21 h : seul le morceau du 8 au 11 est clos (rien saisi → ${nf(DEBUT)} au prévu, 4/7 d'une semaine)`,
+        v(`B. dimanche 21 h : seul le morceau du 8 au 11 est écoulé — rien saisi : ${nf(TROUS1)} à renseigner (4/7 d'une semaine), 0 compté`,
           JSON.stringify(Object.keys(e.defauts)) === JSON.stringify([S1]) && trie(e.defauts[S1]) === trie(MORCEAU1),
           JSON.stringify(e.defauts));
         v('  → semaine du 12 : COURSES = 45 + 180 = 225 (le ticket 100 non rangé : max(225, 100))',
           e.semaine.debut === S2 && e.semaine.statut === 'en_cours' && e.alimSem === 225, JSON.stringify([e.semaine.debut, e.alimSem]));
         v(`  → cycle : engagé ${nf(DEBUT)} + 225 = ${nf(DEBUT + 225)}, enveloppe ${nf(BUDGET)} − ${nf(DEBUT + 225)} = ${nf(BUDGET - DEBUT - 225)}`,
           e.engage === DEBUT + 225 && e.budget === BUDGET && e.env === BUDGET - DEBUT - 225, JSON.stringify([e.engage, e.budget, e.env]));
-        v('  → la clôture annoncée : SORTIES 400, Samak 75 — soit 475 (Œufs et Marjane : tapés)',
+        v('  → la clôture annoncée : SORTIES 400, Samak 75 seront à renseigner — soit 475 (Œufs et Marjane : tapés)',
           JSON.stringify(e.semaine.aVenir.map(l => [l.nom, l.montant])) === '[["SORTIES",400],["Samak",75]]' && e.semaine.aVenirTotal === 475,
           JSON.stringify([e.semaine.aVenir, e.semaine.aVenirTotal]));
         await (await page.$('[data-semaine-nav]')).scrollIntoViewIfNeeded();
         const n = await note(page, '[data-semaine-a-venir]');
-        v('  → la note le dit : « Dimanche soir… tapée compte ce que vous avez tapé… SORTIES 400 DH · Samak 75 DH, soit 475 DH »',
-          !!n && n.includes('une ligne tapée compte ce que vous avez tapé') && sansEsp(n).includes('SORTIES400DH·Samak75DH,soit475DH') && n.includes('Tapez 0'), String(n));
+        v('  → la note le dit : « Dimanche soir… tapée compte ce que vous avez tapé… vide sera à renseigner… SORTIES 400 DH · Samak 75 DH, soit 475 DH »',
+          !!n && n.includes('une ligne tapée compte ce que vous avez tapé') && n.includes('sera à renseigner') && sansEsp(n).includes('SORTIES400DH·Samak75DH,soit475DH') && n.includes('Tapez 0'), String(n));
         v('aucune erreur JavaScript (dimanche)', erreurs.length === 0, erreurs[0] || '');
         await page.close();
     });
@@ -175,26 +182,26 @@ try {
     const { page, erreurs } = await ouvrir(new Date(2026, 9, 19, 9, 0, 0));
     await section('C', async () => {
         const e = await etat(page);
-        v('C. lundi 9 h : la semaine du 12 se clôt — seul Samak (vide) et SORTIES reçoivent leur prévu',
+        v('C. lundi 9 h : la semaine du 12 se clôt — Samak (vide) et SORTIES passent à renseigner',
           trie(e.defauts[S2]) === trie({ 'alimentation::3': 75, sorties: 400 }), JSON.stringify(e.defauts[S2]));
         const sem2 = await page.evaluate(async ({ ST }) => { const st = eval(ST); st.semaineDecalage = -1; await new Promise(r => setTimeout(r, 120));
             const c = st.liberteCycle.categories.find(x => x.key === 'alimentation'); const out = { total: c.sem.engage, postes: Object.fromEntries(c.sem.postes.map(p => [p.nom, p.engage])), lundi: st.liberteCycle.semaine.debut, aVenir: st.liberteCycle.semaine.aVenirTotal };
             st.semaineDecalage = 0; await new Promise(r => setTimeout(r, 120)); return out; }, { ST });
-        v('  → ligne par ligne : Œufs 45, Marjane 180, Samak 75, Hri 0 — total 300',
-          sem2.lundi === S2 && sem2.postes['Œufs'] === 45 && sem2.postes.Marjane === 180 && sem2.postes.Samak === 75 && sem2.postes.Hri === 0 && sem2.total === 300, JSON.stringify(sem2));
+        v('  → ligne par ligne : Œufs 45 (tapé, pas 50), Marjane 180, Samak 0 (à renseigner), Hri 0 — total 225',
+          sem2.lundi === S2 && sem2.postes['Œufs'] === 45 && sem2.postes.Marjane === 180 && sem2.postes.Samak === 0 && sem2.postes.Hri === 0 && sem2.total === 225, JSON.stringify(sem2));
         v('  → une semaine close n\'a plus rien à annoncer (sa clôture est faite)', sem2.aVenir === 0, JSON.stringify(sem2));
-        v('  → cycle : COURSES 414 + 300 = 714, SORTIES 228 + 400 = 628, engagé 1 342',
-          e.alim === COURSES1 + 300 && e.sorties === 228 + 400 && e.engage === DEBUT + 300 + 400, JSON.stringify([e.alim, e.sorties, e.engage]));
-        v(`  → l'engagé monte de 475 depuis dimanche soir : exactement la clôture annoncée ; enveloppe ${nf(BUDGET - DEBUT - 225)} − 475 = ${nf(BUDGET - DEBUT - 700)}`,
-          !!dimanche && e.engage - dimanche.engage === dimanche.semaine.aVenirTotal && e.env === BUDGET - DEBUT - 700, JSON.stringify([dimanche && dimanche.engage, e.engage, e.env]));
+        v('  → cycle : COURSES 225, SORTIES 0, engagé 225 (les cases vides ne comptent rien)',
+          e.alim === COURSES1 + 225 && e.sorties === 0 && e.engage === DEBUT + 225, JSON.stringify([e.alim, e.sorties, e.engage]));
+        v(`  → l'engagé ne bouge pas depuis dimanche soir : les 475 annoncés sont à renseigner, pas comptés ; enveloppe ${nf(BUDGET - 225)}`,
+          !!dimanche && e.engage === dimanche.engage && dimanche.semaine.aVenirTotal === 475 && Object.values(e.defauts[S2]).reduce((a, b) => a + b, 0) === 475 && e.env === BUDGET - DEBUT - 225, JSON.stringify([dimanche && dimanche.engage, e.engage, e.env]));
     });
 
     /* ── D. « Autre » est hors de la liste : il ne vide pas les lignes ── */
     await section('D', async () => {
         await saisir(page, S2, 'alimentation', 900);
         const e = await etat(page);
-        v('D. « Autre » 900 la semaine du 12 : Samak garde son prévu — COURSES 714 + 900 = 1 614',
-          e.defauts[S2]['alimentation::3'] === 75 && e.alim === COURSES1 + 300 + 900, JSON.stringify([e.defauts[S2], e.alim]));
+        v('D. « Autre » 900 la semaine du 12 : Samak reste à renseigner (75) — COURSES 225 + 900 = 1 125',
+          e.defauts[S2]['alimentation::3'] === 75 && e.alim === COURSES1 + 225 + 900, JSON.stringify([e.defauts[S2], e.alim]));
         await saisir(page, S2, 'alimentation', '');
     });
 
@@ -202,20 +209,20 @@ try {
     await section('E', async () => {
         await saisir(page, S2, 'alimentation::3', 0);
         let e = await etat(page);
-        v('E. Samak tapé 0 (« rien dépensé ») : plus de prévu — COURSES 414 + 225 = 639',
+        v('E. Samak tapé 0 (« rien dépensé ») : plus à renseigner — COURSES 225',
           !('alimentation::3' in (e.defauts[S2] || {})) && e.alim === COURSES1 + 225, JSON.stringify([e.defauts[S2], e.alim]));
         await saisir(page, S2, 'alimentation::3', '');
         await saisir(page, S2, 'alimentation::2', '');
         e = await etat(page);
-        v('  → vider Œufs lui rend son prévu (50) : COURSES 414 + 180 + 50 + 75 = 719',
-          e.defauts[S2]['alimentation::2'] === 50 && e.alim === COURSES1 + 180 + 50 + 75, JSON.stringify([e.defauts[S2], e.alim]));
+        v('  → vider Œufs : à renseigner (50), 0 compté — COURSES 180',
+          e.defauts[S2]['alimentation::2'] === 50 && e.alim === COURSES1 + 180, JSON.stringify([e.defauts[S2], e.alim]));
         await saisir(page, S2, 'alimentation::2', 45);
         await page.evaluate(async ({ ST }) => { const st = eval(ST), an = st.moisBudgetaire.an;
             const samak = st.donneesAnnuelles[an].chargesVariables.alimentation.details[2].categorieId;
             st.donneesAnnuelles[an].transactionsReelles.push({ id: 9102, date: '2026-10-14', libelle: 'POISSONNIER', montant: 60, categorieId: samak, compteId: 1, source: 'test' });
             st.forceUpdateCalculations(); await new Promise(r => setTimeout(r, 150)); }, { ST });
         e = await etat(page);
-        v('  → un ticket rangé sur Samak (60, le 14) remplace son prévu cette semaine-là',
+        v('  → un ticket rangé sur Samak (60, le 14) : renseigné, plus à renseigner cette semaine-là',
           !('alimentation::3' in (e.defauts[S2] || {})) && e.defauts[S2].sorties === 400, JSON.stringify(e.defauts[S2]));
         await page.evaluate(async ({ ST }) => { const st = eval(ST), an = st.moisBudgetaire.an;
             st.donneesAnnuelles[an].transactionsReelles = st.donneesAnnuelles[an].transactionsReelles.filter(t => t.id !== 9102);
@@ -234,11 +241,11 @@ try {
         const vue = await page.evaluate(() => ({
             cases: Object.fromEntries([...document.querySelectorAll('[data-pulse-poste-saisie][data-poste^="alimentation::"]')].map(i => [i.dataset.poste, [i.value, i.dataset.defaut || '']])),
             aVenir: !!document.querySelector('[data-semaine-a-venir]'),
-            defaut: document.querySelector('[data-semaine-defaut]')?.textContent.replace(/\s+/g, ' ').trim() }));
-        v('  → semaine du 12 close : Œufs « 45 », Marjane « 180 » (tapés) ; Samak « 75 » retenu au prévu',
-          JSON.stringify(vue.cases['alimentation::2']) === '["45",""]' && JSON.stringify(vue.cases['alimentation::1']) === '["180",""]' && JSON.stringify(vue.cases['alimentation::3']) === '["75","1"]',
+            defaut: document.querySelector('[data-semaine-trou]')?.textContent.replace(/\s+/g, ' ').trim(), auPrevu: !!document.querySelector('[data-semaine-defaut]') }));
+        v('  → semaine du 12 close : Œufs « 45 », Marjane « 180 » (tapés) ; Samak vide (à renseigner, plus « au prévu »)',
+          JSON.stringify(vue.cases['alimentation::2']) === '["45",""]' && JSON.stringify(vue.cases['alimentation::1']) === '["180",""]' && JSON.stringify(vue.cases['alimentation::3']) === '["",""]',
           JSON.stringify(vue.cases));
-        v('  → la note de semaine close (475 au prévu) remplace l\'annonce', !vue.aVenir && !!vue.defaut && sansEsp(vue.defaut).includes('(475DH)'), JSON.stringify(vue));
+        v('  → la note de semaine close (475 à renseigner) remplace l\'annonce', !vue.aVenir && !vue.auPrevu && !!vue.defaut && sansEsp(vue.defaut).includes('(prévu475DH)'), JSON.stringify(vue));
         await page.evaluate(async (ST) => { eval(ST).semaineDecalage = 1; await new Promise(r => setTimeout(r, 150)); }, ST);
         v('  → une semaine à venir n\'annonce rien', !(await page.$('[data-semaine-a-venir]')));
         v('aucune erreur JavaScript (lundi)', erreurs.length === 0, erreurs[0] || '');

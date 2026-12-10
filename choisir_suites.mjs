@@ -84,7 +84,7 @@ const SOCLE_MOYEN = {
     finance: new RegExp('test_cfo_engine_parity/(' + ['test_une_seule_verite', 'test_projection', 'test_releve_cycle', 'test_mois_budgetaire', 'test_cycle_realise',
         'test_resolution', 'test_integrite', 'test_robustesse', 'test_schema_goals', 'test_surplus_fonctionnement', 'test_meteo', 'test_journal', 'test_comptes_cycle',
         'test_epargne_du_mois', 'test_depenses_exceptionnelles', 'test_frise_cycle', 'test_cfo_lit_le_moteur', 'test_pointage_tiroirs', 'test_rafraichissement',
-        'test_compte_par_ligne', 'test_prevu_par_defaut'].join('|') + ')\\.'),
+        'test_compte_par_ligne', 'test_semaines_a_renseigner'].join('|') + ')\\.'),
     descFinance: /^Parité différentielle|^Schéma n8n/,
 };
 const SOCLE = {   // rapides et larges : le moteur, l'atterrissage, le Relevé, le cycle

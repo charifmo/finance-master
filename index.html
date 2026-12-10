@@ -5448,14 +5448,14 @@
                     </div>
 
                     <!-- v37.152 : LES RESTES DU CYCLE D'AVANT — surlignés en haut du nouveau cycle : payé, reporté ou clos -->
-                    <details v-if="!isPilotageRetro && restesCyclePrecedent.lignes.length" data-restes-precedent :open="uiOuvert('pilotage.restes', true)" @toggle="uiFixer('pilotage.restes', $event.target.open)"
+                    <details v-if="!isPilotageRetro && (restesCyclePrecedent.lignes.length || trousCyclePrecedent.lignes.length)" data-restes-precedent :open="uiOuvert('pilotage.restes', true)" @toggle="uiFixer('pilotage.restes', $event.target.open)"
                              class="rounded-2xl border-2 border-amber-400 bg-amber-50 shadow-md overflow-hidden">
                         <summary class="cursor-pointer list-none px-4 py-3 flex items-center gap-2 flex-wrap">
                             <span class="text-base">⏮️</span>
                             <span class="text-[11px] font-black uppercase tracking-widest text-amber-900">Restés sans suite — cycle de {{ restesCyclePrecedent.nom }}</span>
-                            <span class="ml-auto text-[11px] font-black text-amber-900 tabular-nums" data-restes-total>{{ restesCyclePrecedent.lignes.length }} ligne{{ restesCyclePrecedent.lignes.length > 1 ? 's' : '' }}<template v-if="restesCyclePrecedent.aPayer"> · {{ formatMAD(restesCyclePrecedent.aPayer) }} à payer</template><template v-if="restesCyclePrecedent.aEncaisser"> · +{{ formatMAD(restesCyclePrecedent.aEncaisser) }} à encaisser</template></span>
+                            <span class="ml-auto text-[11px] font-black text-amber-900 tabular-nums" data-restes-total><template v-if="restesCyclePrecedent.lignes.length">{{ restesCyclePrecedent.lignes.length }} ligne{{ restesCyclePrecedent.lignes.length > 1 ? 's' : '' }}</template><template v-if="trousCyclePrecedent.lignes.length"><template v-if="restesCyclePrecedent.lignes.length"> · </template><span data-restes-trous-total>{{ trousCyclePrecedent.lignes.length }} case{{ trousCyclePrecedent.lignes.length > 1 ? 's' : '' }} d'enveloppe vide{{ trousCyclePrecedent.lignes.length > 1 ? 's' : '' }} ({{ formatMAD(trousCyclePrecedent.total) }} prévus)</span></template><template v-if="restesCyclePrecedent.aPayer"> · {{ formatMAD(restesCyclePrecedent.aPayer) }} à payer</template><template v-if="restesCyclePrecedent.aEncaisser"> · +{{ formatMAD(restesCyclePrecedent.aEncaisser) }} à encaisser</template></span>
                         </summary>
-                        <p class="px-4 -mt-1 pb-2 text-[11px] font-semibold text-amber-800">Ce cycle est clos et ces lignes n'ont pas été réglées. Elles ne passent pas toutes seules dans le cycle en cours : <b>✓ payé</b> (dans son cycle), <b>↪ reporter</b> (le reste devient un flux du cycle choisi) ou <b>✕ clore</b> (rien de plus attendu).</p>
+                        <p v-if="restesCyclePrecedent.lignes.length" class="px-4 -mt-1 pb-2 text-[11px] font-semibold text-amber-800">Ce cycle est clos et ces lignes n'ont pas été réglées. Elles ne passent pas toutes seules dans le cycle en cours : <b>✓ payé</b> (dans son cycle), <b>↪ reporter</b> (le reste devient un flux du cycle choisi) ou <b>✕ clore</b> (rien de plus attendu).</p>
                         <div class="px-3 pb-3 space-y-2">
                             <div v-for="l in restesCyclePrecedent.lignes" :key="l.cle" data-reste-ligne :data-libelle="l.libelle"
                                  :class="['bg-white rounded-xl border p-2.5 flex items-center gap-2 flex-wrap', l.regle > 0 ? 'border-amber-200' : 'border-amber-400 ring-1 ring-amber-300']">
@@ -5474,6 +5474,60 @@
                                         <button type="button" data-reste-reporter @click="resteReporter(l)" class="text-[10px] font-black px-2 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">↪ Reporter</button>
                                     </template>
                                     <button type="button" data-reste-clore @click="resteClore(l)" :title="l.sens === 'credit' ? 'Cette entrée n\'arrivera pas' : 'Rien de plus à payer (une enveloppe pas toute dépensée n\'est pas une dette)'" class="text-[10px] font-black px-2 py-1 rounded-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-100">✕ Clore</button>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- v37.167 : les SOUS-CYCLES DE DÉPENSE du cycle terminé laissés vides — avec son prévu à lui -->
+                        <div v-if="trousCyclePrecedent.lignes.length" data-restes-trous class="px-3 pb-3 space-y-2">
+                            <p class="px-1 text-[11px] font-black uppercase tracking-widest text-amber-900">🕳️ Semaines d'enveloppe laissées vides — {{ formatMAD(trousCyclePrecedent.total) }} prévus</p>
+                            <p class="px-1 -mt-1 text-[11px] font-semibold text-amber-800">Rien n'a été tapé ni pointé sur ces cases : elles comptent 0. <b>✓ dépensé</b> (le montant), <b>↪ reporter</b> (dépense exceptionnelle du cycle choisi) ou <b>🔒 rien dépensé</b>.</p>
+                            <div v-for="t in trousCyclePrecedent.lignes" :key="t.id" data-reste-trou :data-cle="t.cle" :data-lundi="t.lundi"
+                                 class="bg-white rounded-xl border border-amber-400 ring-1 ring-amber-300 p-2.5 flex items-center gap-2 flex-wrap">
+                                <span class="text-base shrink-0">🛒</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-black text-gray-800 truncate">{{ t.nom }}<span v-if="t.ligne" class="text-[10px] font-bold text-gray-400"> · {{ t.categorie }}</span></p>
+                                    <p class="text-[10px] font-bold text-amber-700 truncate" data-trou-quand>{{ t.quand }} · rien saisi · prévu {{ formatMAD(t.prevu) }}</p>
+                                </div>
+                                <div class="flex items-center gap-1 flex-wrap w-full sm:w-auto justify-end">
+                                    <input type="number" min="0" inputmode="numeric" data-trou-montant :placeholder="String(t.prevu)" :value="trouMontant[t.id] ?? ''" @input="trouMontant[t.id] = $event.target.value"
+                                           class="w-20 text-[11px] font-bold border border-emerald-300 rounded-lg px-1.5 py-1 text-right tabular-nums"/>
+                                    <button type="button" data-trou-depense @click="trouDepense(t)" class="text-[10px] font-black px-2 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">✓ Dépensé</button>
+                                    <select data-trou-cible :value="trouCible[t.id] || (ciblesReport[0] && ciblesReport[0].cle)" @change="trouCible[t.id] = $event.target.value" class="text-[10px] font-bold border border-indigo-200 rounded-lg px-1 py-1 bg-indigo-50 text-indigo-800 max-w-[11.5rem]">
+                                        <option v-for="c in ciblesReport" :key="c.cle" :value="c.cle">{{ c.nom }}</option>
+                                    </select>
+                                    <button type="button" data-trou-reporter @click="trouPasseReporter(t)" class="text-[10px] font-black px-2 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">↪ Reporter</button>
+                                    <button type="button" data-trou-clore @click="trouClore(t)" title="Rien n'a été dépensé : la case est close" class="text-[10px] font-black px-2 py-1 rounded-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-100">🔒 Rien dépensé</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+
+                    <!-- v37.166 : LES SOUS-CYCLES DE DÉPENSE écoulés laissés vides — plus comptés au prévu : surlignés, à renseigner -->
+                    <details v-if="!isPilotageRetro && trousARenseigner.lignes.length" data-trous :open="uiOuvert('pilotage.trous', true)" @toggle="uiFixer('pilotage.trous', $event.target.open)"
+                             class="rounded-2xl border-2 border-orange-400 bg-orange-50 shadow-md overflow-hidden">
+                        <summary class="cursor-pointer list-none px-4 py-3 flex items-center gap-2 flex-wrap">
+                            <span class="text-base">🕳️</span>
+                            <span class="text-[11px] font-black uppercase tracking-widest text-orange-900">À renseigner — semaines écoulées sans saisie</span>
+                            <span class="ml-auto text-[11px] font-black text-orange-900 tabular-nums" data-trous-total>{{ trousARenseigner.lignes.length }} case{{ trousARenseigner.lignes.length > 1 ? 's' : '' }} · prévu {{ formatMAD(trousARenseigner.total) }}</span>
+                        </summary>
+                        <p class="px-4 -mt-1 pb-2 text-[11px] font-semibold text-orange-800">Les <b>sous-cycles de dépense</b> (les semaines des enveloppes) de ce <b>cycle de paiement</b> : rien n'a été tapé ni pointé sur ces cases. Elles comptent <b>0</b> en attendant — dites ce qu'il en est : <b>✓ dépensé</b> (le montant), <b>↪ reporter</b> (sur une autre semaine du cycle ou sur un cycle de paiement, au choix) ou <b>🔒 rien dépensé</b>.</p>
+                        <div class="px-3 pb-3 space-y-2">
+                            <div v-for="t in trousARenseigner.lignes" :key="t.id" data-trou-ligne :data-cle="t.cle" :data-lundi="t.lundi"
+                                 class="bg-white rounded-xl border border-orange-400 ring-1 ring-orange-300 p-2.5 flex items-center gap-2 flex-wrap">
+                                <span class="text-base shrink-0">🛒</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-black text-gray-800 truncate">{{ t.nom }}<span v-if="t.ligne" class="text-[10px] font-bold text-gray-400"> · {{ t.categorie }}</span></p>
+                                    <p class="text-[10px] font-bold text-orange-700 truncate" data-trou-quand>{{ t.quand }} · rien saisi · prévu {{ formatMAD(t.prevu) }}</p>
+                                </div>
+                                <div class="flex items-center gap-1 flex-wrap w-full sm:w-auto justify-end">
+                                    <input type="number" min="0" inputmode="numeric" data-trou-montant :placeholder="String(t.prevu)" :value="trouMontant[t.id] ?? ''" @input="trouMontant[t.id] = $event.target.value"
+                                           class="w-20 text-[11px] font-bold border border-emerald-300 rounded-lg px-1.5 py-1 text-right tabular-nums"/>
+                                    <button type="button" data-trou-depense @click="trouDepense(t)" class="text-[10px] font-black px-2 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">✓ Dépensé</button>
+                                    <select data-trou-cible :value="trouCible[t.id] || (trousARenseigner.cibles[0] && trousARenseigner.cibles[0].val)" @change="trouCible[t.id] = $event.target.value" class="text-[10px] font-bold border border-indigo-200 rounded-lg px-1 py-1 bg-indigo-50 text-indigo-800 max-w-[13rem]">
+                                        <option v-for="c in trousARenseigner.cibles" :key="c.val" :value="c.val">{{ c.nom }}</option>
+                                    </select>
+                                    <button type="button" data-trou-reporter @click="trouReporter(t)" class="text-[10px] font-black px-2 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">↪ Reporter</button>
+                                    <button type="button" data-trou-clore @click="trouClore(t)" title="Rien n'a été dépensé : la case est close, son prévu est libéré" class="text-[10px] font-black px-2 py-1 rounded-lg bg-white border border-gray-300 text-gray-600 hover:bg-gray-100">🔒 Rien dépensé</button>
                                 </div>
                             </div>
                         </div>
@@ -8244,9 +8298,9 @@
                         <div v-for="l in c.lignes" :key="'fl' + l.cle" data-frise-ligne :data-poste="l.cle" :data-unite="l.unite" class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 items-center pt-1 md:pt-0 border-t border-slate-100 md:border-0">
                             <p class="min-w-0 md:truncate text-[12px] md:text-[11px] font-semibold text-slate-700 md:text-slate-600 pl-1 cursor-pointer select-none leading-snug" data-frise-nom @dblclick="ouvrirPrevuFrise(c, l)" title="Double-clic (ou ✏️) : changer le prévu de cette ligne"><button type="button" @click.stop="ouvrirPrevuFrise(c, l)" data-frise-vers-prevu class="mr-0.5 opacity-50 hover:opacity-100" title="Changer le prévu (Budget Structurel ou Calendrier Pluriannuel)" aria-label="Changer le prévu">✏️</button>{{ l.emoji }} {{ l.nom }} <span class="text-slate-400">{{ l.unite === 'semaine' ? '/ sem' : (l.unite === 'quinzaine' ? '/ 15 j' : '/ cycle') }}</span><span v-if="l.compte" data-frise-compte :title="'Prélevé sur ' + l.compte + (l.compteRegle ? ' — ' + l.compteRegle : '')" class="ml-1 inline-block align-middle max-w-[9rem] truncate px-1.5 rounded-full bg-slate-100 ring-1 ring-slate-200 text-[10px] font-bold text-slate-600">💳 {{ l.compte }}</span></p>
                             <div v-if="l.cellules" class="flex rounded-md overflow-hidden ring-1 ring-slate-200">
-                                <span v-for="(x, i) in l.cellules" :key="'fx' + i" data-frise-case role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, x)" @keydown.enter="ouvrirApercuFrise(c, l, x)" :data-etat="x.depasse && !x.avenir ? 'depasse' : (x.avenir ? 'avenir' : (x.auPrevu ? 'auprevu' : (x.encours ? 'encours' : 'tenu')))" :style="{ width: x.part + '%' }" :data-voyage="x.voyage ? x.voyage : null" :title="x.titre + ' : ' + x.reel + ' / ' + x.prevu + ' DH' + (x.auPrevu ? ' (au prévu, rien tapé)' : '') + (x.voyage ? ' — ✈️ ' + x.voyage + ' j de voyage : prévu réduit' : '')"
+                                <span v-for="(x, i) in l.cellules" :key="'fx' + i" data-frise-case role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, x)" @keydown.enter="ouvrirApercuFrise(c, l, x)" :data-etat="x.depasse && !x.avenir ? 'depasse' : (x.avenir ? 'avenir' : (x.trou ? 'trou' : (x.auPrevu ? 'auprevu' : (x.encours ? 'encours' : 'tenu'))))" :data-reporte="x.reporte ? 'oui' : null" :data-recu="x.recu || null" :style="{ width: x.part + '%' }" :data-voyage="x.voyage ? x.voyage : null" :title="x.titre + ' : ' + x.reel + ' / ' + x.prevu + ' DH' + (x.auPrevu ? ' (au prévu, rien tapé)' : '') + (x.voyage ? ' — ✈️ ' + x.voyage + ' j de voyage : prévu réduit' : '') + (x.trou ? ' — rien saisi : à renseigner (dépensé, reporter ou rien dépensé)' : '') + (x.reporte ? ' — ↪ ' + x.reporte.montant + ' DH reportés (' + x.reporte.nom + ')' : '') + (x.recu ? ' — dont +' + x.recu + ' DH reportés d’une autre semaine' : '')"
                                       :class="['h-7 md:h-6 flex items-center justify-center text-[11px] md:text-[10px] font-bold tabular-nums border-r border-white leading-none cursor-pointer hover:brightness-95 hover:ring-2 hover:ring-inset hover:ring-blue-400',
-                                               x.clos && !x.depasse ? 'bg-slate-200 text-slate-700 ring-2 ring-inset ring-slate-500' : (x.avenir ? 'bg-slate-50 text-slate-400' : (x.depasse ? 'bg-rose-200 text-rose-900' : (x.auPrevu ? 'bg-emerald-50 text-emerald-700 italic' : (x.encours ? 'bg-sky-100 text-sky-900' : 'bg-emerald-200 text-emerald-900'))))]" :data-clos="x.clos ? 'oui' : 'non'">{{ x.clos ? '🔒 ' : '' }}{{ x.voyage ? '✈️' : '' }}{{ x.avenir ? x.prevu : x.reel + '/' + x.prevu }}</span>
+                                               x.clos && !x.depasse ? 'bg-slate-200 text-slate-700 ring-2 ring-inset ring-slate-500' : (x.avenir ? 'bg-slate-50 text-slate-400' : (x.depasse ? 'bg-rose-200 text-rose-900' : (x.trou ? 'bg-orange-100 text-orange-900 ring-2 ring-inset ring-orange-400' : (x.auPrevu ? 'bg-emerald-50 text-emerald-700 italic' : (x.encours ? 'bg-sky-100 text-sky-900' : 'bg-emerald-200 text-emerald-900')))))]" :data-clos="x.clos ? 'oui' : 'non'">{{ x.clos && !x.reporte ? '🔒 ' : '' }}{{ x.reporte ? '↪ ' : '' }}{{ x.trou ? '⚠️ ' : '' }}{{ x.voyage ? '✈️' : '' }}{{ x.avenir ? x.prevu : x.reel + '/' + x.prevu }}<sup v-if="x.recu" data-frise-recu class="ml-0.5 text-[8px] font-black text-indigo-700">+{{ x.recu }}</sup></span>
                             </div>
                             <div v-else class="min-w-0">
                                 <div class="flex items-stretch gap-1">
@@ -8840,20 +8894,20 @@
                                 <!-- engagé -->
                                 <div data-am-engage class="rounded-xl bg-white ring-1 ring-slate-200 p-3 space-y-2">
                                     <p class="text-[11px] font-black uppercase tracking-widest text-slate-500">Engagé ?</p>
-                                    <p v-if="st.paye[cur.id]" data-am-engage-etat class="text-[12px] font-bold text-emerald-700">✓ {{ fmt(st.paye[cur.id].v) }}{{ st.paye[cur.id].s ? ' chez ' + st.paye[cur.id].s : '' }}{{ st.paye[cur.id].d ? ' le ' + dfr(st.paye[cur.id].d) : '' }} ·
+                                    <p v-if="estEngage(cur.id)" data-am-engage-etat class="text-[12px] font-bold text-emerald-700">✓ {{ fmt(st.paye[cur.id].v) }}{{ st.paye[cur.id].s ? ' chez ' + st.paye[cur.id].s : '' }}{{ st.paye[cur.id].d ? ' le ' + dfr(st.paye[cur.id].d) : '' }} ·
                                         <span class="text-slate-600">{{ C.budget.verse(cur) < Number(st.paye[cur.id].v) ? 'payé ' + fmt(C.budget.verse(cur)) + ', reste ' + fmt(Number(st.paye[cur.id].v) - C.budget.verse(cur)) : 'tout est payé' }}{{ st.paye[cur.id].ok ? ' · ✓ livré' : st.paye[cur.id].l ? ' · livraison ' + dfr(st.paye[cur.id].l) : '' }}</span></p>
-                                    <p v-else class="text-[11px] font-semibold text-slate-500">Commandé ou acheté : le montant engagé remplace l'estimation (vide = le prix choisi). Choisir une date de livraison engage l'article tout seul.</p>
+                                    <p v-else class="text-[11px] font-semibold text-slate-500">Rien à engager pour compter : le prix choisi est déjà ton prévu. Engage seulement ce qui est commandé ; la date de livraison seule n'engage rien et ne compte rien comme payé.</p>
                                     <div class="grid grid-cols-2 gap-2">
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Montant engagé<input data-am-pyv v-model="f.v" @change="st.paye[cur.id] && engager()" type="text" inputmode="numeric" :placeholder="'ex. ' + montantDefaut(cur)" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Déjà payé <span class="normal-case">(vide = tout)</span><input data-am-pya v-model="f.a" @change="st.paye[cur.id] && engager()" type="text" inputmode="numeric" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Où<input data-am-pys v-model="f.s" @change="st.paye[cur.id] && engager()" type="text" maxlength="80" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Livraison<input data-am-pyl v-model="f.l" @change="engager()" type="date" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Montant engagé<input data-am-pyv v-model="f.v" @change="estEngage(cur.id) && engager()" type="text" inputmode="numeric" :placeholder="'ex. ' + montantDefaut(cur)" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Déjà payé <span class="normal-case">(vide = rien)</span><input data-am-pya v-model="f.a" @change="estEngage(cur.id) && engager()" type="text" inputmode="numeric" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Où<input data-am-pys v-model="f.s" @change="estEngage(cur.id) && engager()" type="text" maxlength="80" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Livraison<input data-am-pyl v-model="f.l" @change="dateLivraison()" type="date" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
                                     </div>
                                     <div class="flex flex-wrap gap-2">
-                                        <button type="button" data-am-engager @click="engager()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black hover:bg-indigo-500">{{ st.paye[cur.id] ? 'Corriger' : 'Engager' }}</button>
-                                        <button v-if="st.paye[cur.id] && C.budget.verse(cur) < Number(st.paye[cur.id].v)" type="button" data-am-solde @click="toutPaye()" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-[12px] font-black ring-1 ring-emerald-200">Tout est payé</button>
-                                        <button v-if="st.paye[cur.id]" type="button" data-am-livre @click="livre(cur.id)" :class="['px-3 py-1.5 rounded-lg text-[12px] font-black ring-1', st.paye[cur.id].ok ? 'bg-emerald-600 text-white ring-emerald-600' : 'bg-white text-slate-700 ring-slate-200']">{{ st.paye[cur.id].ok ? '✓ Livré' : 'Marquer livré' }}</button>
-                                        <button v-if="st.paye[cur.id]" type="button" data-am-annuler @click="annulerEngagement()" class="ml-auto px-2 py-1.5 text-[11px] font-bold text-rose-600 hover:underline">Annuler l'engagement</button>
+                                        <button type="button" data-am-engager @click="engager()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black hover:bg-indigo-500">{{ estEngage(cur.id) ? 'Corriger' : 'Engager' }}</button>
+                                        <button v-if="estEngage(cur.id) && C.budget.verse(cur) < Number(st.paye[cur.id].v)" type="button" data-am-solde @click="toutPaye()" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-[12px] font-black ring-1 ring-emerald-200">Tout est payé</button>
+                                        <button v-if="st.paye[cur.id] && (estEngage(cur.id) || st.paye[cur.id].l)" type="button" data-am-livre @click="livre(cur.id)" :class="['px-3 py-1.5 rounded-lg text-[12px] font-black ring-1', st.paye[cur.id].ok ? 'bg-emerald-600 text-white ring-emerald-600' : 'bg-white text-slate-700 ring-slate-200']">{{ st.paye[cur.id].ok ? '✓ Livré' : 'Marquer livré' }}</button>
+                                        <button v-if="estEngage(cur.id)" type="button" data-am-annuler @click="annulerEngagement()" class="ml-auto px-2 py-1.5 text-[11px] font-bold text-rose-600 hover:underline">Annuler l'engagement</button>
                                     </div>
                                 </div>
                                 <!-- les offres -->
@@ -9500,7 +9554,7 @@
             const trait = (c) => P.setDrawColor(c[0], c[1], c[2]);
             const font = (t, g) => { P.setFontSize(t); P.setFont('helvetica', g ? 'bold' : 'normal'); };
             const hl = (t) => t * 0.3528 * 1.22;                                   // hauteur d'une ligne (mm) pour une taille en points
-            let suite = null;                                                      //  v37.203 — ce qui se réécrit en haut d'une nouvelle page (« … (suite) »)
+            let suite = null;                                                      //  v37.206 — ce qui se réécrit en haut d'une nouvelle page (« … (suite) »)
             const saut = (h) => { if (y + h > BAS) { P.addPage(); y = M; if (suite) suite(); return true; } return false; };
             const ecr = (s, x, yy, o) => P.text(_pdfTxt(s), x, yy, o || {});
             const coupe = (s, w) => P.splitTextToSize(_pdfTxt(s), w);
@@ -9593,7 +9647,7 @@
             else if (dus.length) tableau([{ t: 'Article', w: 52, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 22 }, { t: 'Magasin', w: 26 }, { t: 'Engagé', w: 20, a: 'r' }, { t: 'Payé', w: 20, a: 'r', c: C.vert }, { t: 'Reste', w: 22, a: 'r', g: true, c: C.ambre }, { t: 'Livraison', w: 20, a: 'r' }],
                 dus.map(e => ({ v: [e.nom, e.piece, e.magasin, _pdfDH(e.engage), _pdfDH(e.paye), _pdfDH(e.reste), e.livCourt] })));
 
-            //  2 bis. v37.203 — ce qui est choisi mais pas encore engagé : le détail du « reste à engager »
+            //  2 bis. v37.206 — ce qui est choisi mais pas encore engagé : le détail du « reste à engager »
             if (d.aEngager.length) {
                 section('À engager', tel ? _pdfDH(d.T.aEngager) : d.aEngager.length + ' article(s) · ' + _pdfDH(d.T.aEngager));
                 if (tel) d.aEngager.forEach(a => carte(a.nom, _pdfDH(a.prix), a.piece + ' · ' + a.choix, C.ink, C.indigo));
@@ -9640,8 +9694,8 @@
                 },
                 FILTRES() {
                     const B = this.C && this.C.budget, st = this.st;
-                    return [['tous', 'Tous', () => true], ['choisir', 'À choisir', it => B.libre(it)], ['choisis', 'Choisis', it => !!st.ch[it.id] && !st.paye[it.id]],
-                            ['engages', 'Engagés', it => !!st.paye[it.id]], ['livrer', 'À livrer', it => !!st.paye[it.id] && !st.paye[it.id].ok]];
+                    return [['tous', 'Tous', () => true], ['choisir', 'À choisir', it => B.libre(it)], ['choisis', 'Choisis', it => !!st.ch[it.id] && B.paye(it) === null],
+                            ['engages', 'Engagés', it => B.paye(it) !== null], ['livrer', 'À livrer', it => { const p = st.paye[it.id]; return !!p && (p.v != null || !!p.l) && !p.ok; }]];
                 },
                 garde() { const f = (this.FILTRES.find(x => x[0] === this.filtre) || this.FILTRES[0])[2]; return it => (!this.piece || it.room === this.piece) && f(it); },
                 lignes() { if (!this.calc) return []; return this.calc.L.filter(this.garde).map(it => this.ligne(it)); },
@@ -9706,11 +9760,11 @@
                 ligne(it) {
                     const B = this.C.budget, st = this.st, c = st.ch[it.id], p = st.paye[it.id], of = st.of[it.id], v = B.engage(it);
                     let etat = '', ton = 'slate';
-                    if (p) { const ver = B.verse(it); etat = '✓ Engagé ' + this.fmt(p.v) + (p.s ? ' · ' + p.s : '') + (ver < Number(p.v) ? ' · reste ' + this.fmt(Number(p.v) - ver) : ' · payé'); ton = 'emerald'; }
+                    if (p && p.v != null) { const ver = B.verse(it); etat = '✓ Engagé ' + this.fmt(p.v) + (p.s ? ' · ' + p.s : '') + (ver >= Number(p.v) ? ' · payé' : ver > 0 ? ' · payé ' + this.fmt(ver) + ', reste ' + this.fmt(Number(p.v) - ver) : ' · rien payé'); ton = 'emerald'; }
                     else if (c) etat = c.k === 'off' ? 'Exclu' : B.label[c.k] + (c.k === 'own' ? '' : ' (' + this.fmt(it[c.k]) + ')');
                     else { etat = 'À choisir · ' + this.fmt(it.lo) + ' – ' + this.fmt(it.hi); ton = 'amber'; }
                     const liv = p ? (p.ok ? '✓ livré' : p.l ? (B.enRetard(p) ? '🚚 en retard · ' : '🚚 ') + this.dfr(p.l) : '') : '';
-                    return { it, etat, ton, liv, retard: !!(p && B.enRetard(p)), off: !!(c && c.k === 'off' && !p), v, offre: of && of.p ? 'Offre ' + this.fmt(of.p) + (of.s ? ' · ' + of.s : '') : '', protege: B.protege(it) };
+                    return { it, etat, ton, liv, retard: !!(p && B.enRetard(p)), off: !!(c && c.k === 'off' && !(p && p.v != null)), v, offre: of && of.p ? 'Offre ' + this.fmt(of.p) + (of.s ? ' · ' + of.s : '') : '', protege: B.protege(it) };
                 },
                 //  ── le serveur (le même que la page Budget du studio)
                 async charger() {
@@ -9748,7 +9802,7 @@
                 voirFiltre(k) { studioAncrer(this, '[data-am-filtres]', () => { this.filtre = k; _studioGarder('fm-studio-am-filtre', k); }); },
                 remplirForm() {
                     const it = this.cur; if (!it) return; const st = this.st, p = st.paye[it.id], c = st.ch[it.id], of = st.of[it.id] || {};
-                    this.f = { v: p ? String(p.v) : '', a: p && p.a != null ? String(p.a) : '', s: p ? p.s || '' : '', l: p ? p.l || '' : '', own: c && c.k === 'own' ? String(c.v) : '', op: of.p != null ? String(of.p) : '', os: of.s || '' };
+                    this.f = { v: p && p.v != null ? String(p.v) : '', a: p && p.a != null ? String(p.a) : '', s: p ? p.s || '' : '', l: p ? p.l || '' : '', own: c && c.k === 'own' ? String(c.v) : '', op: of.p != null ? String(of.p) : '', os: of.s || '' };
                     this.offres = !!(of.p || of.s);
                 },
                 ouvrir(id) { studioAncrer(this, '[data-am-it="' + id + '"]', () => { this.ouvert = this.ouvert === id ? null : id; this.edit = null; this.remplirForm(); }); },
@@ -9779,31 +9833,47 @@
                 },
                 allerVoir(id) { this.voirVue('articles'); this.aller(id); this.$nextTick(() => { const el = this.$el.querySelector('[data-am-it="' + id + '"]'); if (el) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight - 120) el.scrollIntoView({ block: 'center', behavior: 'instant' }); } }); },
                 //  ── les gestes (une fiche ouverte)
-                choisir(k) { const id = this.cur.id; if (k === 'off' && this.st.ch[id] && this.st.ch[id].k === 'off') delete this.st.ch[id]; else this.st.ch[id] = { k }; this.f.own = ''; this.sauver(); },
-                montant() { const v = parseFloat(String(this.f.own).replace(',', '.')), id = this.cur.id; if (isNaN(v) || v < 0) { if (this.st.ch[id] && this.st.ch[id].k === 'own') delete this.st.ch[id]; } else this.st.ch[id] = { k: 'own', v: Math.round(v) }; this.sauver(); },
+                choisir(k) { const id = this.cur.id; if (k === 'off' && this.st.ch[id] && this.st.ch[id].k === 'off') delete this.st.ch[id]; else this.st.ch[id] = { k }; this.f.own = ''; this.suivreChoix(); this.sauver(); },
+                //  v37.205 — « JE DOIS PAS ENGAGER AVANT QUE TU COMMENCES LE CALCUL » : choisir = prévu, tout de suite ; un article déjà engagé prend le nouveau prix
+                estEngage(id) { const p = this.st && this.st.paye[id]; return !!(p && p.v != null); },
+                suivreChoix() {
+                    const it = this.cur; if (!it || !this.estEngage(it.id)) return; const c = this.st.ch[it.id]; if (!c || c.k === 'off') return;
+                    const nv = Math.round(Number(this.C.budget.val(it)) || 0), p = this.st.paye[it.id]; if (nv <= 0 || nv === Number(p.v)) return;
+                    const plein = p.a != null && Number(p.a) >= Number(p.v); p.v = nv; if (plein) p.a = nv; else if (p.a != null && p.a > nv) p.a = nv;
+                    this.remplirForm();
+                },
+                //  la date de livraison seule : notée, mais rien n'est engagé ni payé (l'article garde son prix choisi)
+                dateLivraison() {
+                    const id = this.cur.id; if (this.estEngage(id)) return this.engager();
+                    const ok = /^\d{4}-\d{2}-\d{2}$/.test(this.f.l), p = this.st.paye[id];
+                    if (ok) { if (p) p.l = this.f.l; else this.st.paye[id] = { l: this.f.l }; if (!this.st.ch[id] || this.st.ch[id].k === 'off') this.st.ch[id] = { k: 'mid' }; }
+                    else if (p) delete this.st.paye[id];
+                    this.remplirForm(); this.sauver();
+                },
+                montant() { const v = parseFloat(String(this.f.own).replace(',', '.')), id = this.cur.id; if (isNaN(v) || v < 0) { if (this.st.ch[id] && this.st.ch[id].k === 'own') delete this.st.ch[id]; } else this.st.ch[id] = { k: 'own', v: Math.round(v) }; this.suivreChoix(); this.sauver(); },
                 //  le montant pris quand la case « Montant engagé » est vide : le prix choisi, sinon le prix moyen
                 montantDefaut(it) { const v = this.C.budget.val(it); return v !== null && v > 0 ? v : it.mid; },
                 engager() {
                     //  v37.197 — montant vide = le prix choisi (avant : « Engager » ne faisait rien et la date de livraison était perdue)
                     const id = this.cur.id, a = parseFloat(String(this.f.a).replace(/\s/g, '').replace(',', '.'));
                     let v = parseFloat(String(this.f.v).replace(/\s/g, '').replace(',', '.'));
-                    if (isNaN(v) || v < 0) { const p0 = this.st.paye[id]; v = p0 ? Number(p0.v) : this.montantDefaut(this.cur); }
+                    if (isNaN(v) || v < 0) { const p0 = this.st.paye[id]; v = p0 && p0.v != null ? Number(p0.v) : this.montantDefaut(this.cur); }
                     if (isNaN(v) || v < 0) return;
                     const p = this.st.paye[id] || { d: this.C.budget.jour() };
                     p.v = Math.round(v); p.s = String(this.f.s || '').trim().slice(0, 80);
-                    if (!isNaN(a) && a >= 0 && a < v) p.a = Math.round(a); else delete p.a;
+                    if (!isNaN(a) && a > 0) p.a = Math.min(Math.round(a), p.v); else delete p.a;   //  v37.205 — vide = RIEN payé
                     if (/^\d{4}-\d{2}-\d{2}$/.test(this.f.l)) p.l = this.f.l; else delete p.l;
                     this.st.paye[id] = p;
                     if (!this.st.ch[id] || this.st.ch[id].k === 'off') this.st.ch[id] = { k: 'own', v: p.v };
                     this.remplirForm(); this.sauver();
                 },
                 annulerEngagement() { if (!confirm('Annuler l\'engagement noté ?')) return; delete this.st.paye[this.cur.id]; this.remplirForm(); this.sauver(); },
-                toutPaye() { const p = this.st.paye[this.cur.id]; if (p) { delete p.a; this.remplirForm(); this.sauver(); } },
-                //  v37.203 — « ✓ Livré » avant la date prévue : la date devient aujourd'hui (le jour réel de la livraison)
+                toutPaye() { const p = this.st.paye[this.cur.id]; if (p && p.v != null) { p.a = Number(p.v); this.remplirForm(); this.sauver(); } },
+                //  v37.206 — « ✓ Livré » avant la date prévue : la date devient aujourd'hui (le jour réel de la livraison)
                 livre(id) { const p = this.st.paye[id]; if (!p) return; if (p.ok) delete p.ok; else { p.ok = true; const auj = this.C.budget.jour(); if (p.l && p.l > auj) p.l = auj; } this.sauver(); },
                 noterOffre() { const id = this.cur.id, p = parseFloat(String(this.f.op).replace(',', '.')), s = String(this.f.os || '').trim().slice(0, 80);
                     if (isNaN(p) && !s) delete this.st.of[id]; else this.st.of[id] = { p: isNaN(p) ? null : Math.round(p), s }; this.sauver(); },
-                utiliserOffre() { const p = parseFloat(String(this.f.op).replace(',', '.')); if (isNaN(p) || p < 0) return; this.noterOffre(); this.st.ch[this.cur.id] = { k: 'own', v: Math.round(p) }; this.f.own = String(Math.round(p)); this.sauver(); },
+                utiliserOffre() { const p = parseFloat(String(this.f.op).replace(',', '.')); if (isNaN(p) || p < 0) return; this.noterOffre(); this.st.ch[this.cur.id] = { k: 'own', v: Math.round(p) }; this.f.own = String(Math.round(p)); this.suivreChoix(); this.sauver(); },
                 supprimer() { const it = this.cur; if (!it || !it.perso || !confirm('Supprimer « ' + it.name + ' » ?')) return; this.st.perso = this.st.perso.filter(p => p.id !== it.id); ['ch', 'of', 'paye'].forEach(k => delete this.st[k][it.id]); this.ouvert = null; this.sauver(); },
                 passerEnBas(id) { this.st.ch[id] = { k: 'lo' }; this.sauver(); },
                 //  ── les outils
@@ -9816,15 +9886,15 @@
                     this.piece = room; _studioGarder('fm-studio-am-piece', room); this.filtre = 'tous'; this.voirVue('articles'); this.ouvert = id; this.$nextTick(() => this.remplirForm());
                 },
                 remplir(k) {
-                    if (k === 'reset') { if (!confirm('Effacer tous les choix (tes engagements restent) ?')) return; Object.keys(this.st.ch).forEach(id => { if (!this.st.paye[id]) delete this.st.ch[id]; }); }
-                    else this.calc.L.forEach(it => { const c = this.st.ch[it.id]; if (this.st.paye[it.id]) return; if (!c || (c.k !== 'own' && c.k !== 'off')) this.st.ch[it.id] = { k }; });
+                    if (k === 'reset') { if (!confirm('Effacer tous les choix (tes engagements restent) ?')) return; Object.keys(this.st.ch).forEach(id => { if (!this.estEngage(id)) delete this.st.ch[id]; }); }
+                    else this.calc.L.forEach(it => { const c = this.st.ch[it.id]; if (this.estEngage(it.id)) return; if (!c || (c.k !== 'own' && c.k !== 'off')) this.st.ch[it.id] = { k }; });
                     this.sauver();
                 },
                 //  v37.199 — le Suivi en PDF (téléphone ou PC)
                 donneesSuivi() {
                     const B = this.C.budget, T = this.calc.T, st = this.st, auj = B.jour();
                     const jourAbs = (d) => { const s = new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' }); return s.charAt(0).toUpperCase() + s.slice(1) + ' ' + this.dfr(d).slice(0, 5); };
-                    const ligne = (it) => { const p = st.paye[it.id], v = Number(p.v) || 0, ver = B.verse(it); return { nom: it.name, piece: it.room, magasin: p.s || '', engage: v, paye: ver, reste: Math.max(0, v - ver),
+                    const ligne = (it) => { const p = st.paye[it.id], v = Number(B.engage(it)) || 0, ver = B.verse(it); return { nom: it.name, piece: it.room, magasin: p.s || '', engage: v, paye: ver, reste: Math.max(0, v - ver),
                         liv: p.ok ? 'livré' : p.l ? 'livraison ' + jourAbs(p.l).toLowerCase() : '', livCourt: p.ok ? 'livré' : p.l ? this.dfr(p.l).slice(0, 5) : '' }; };
                     const g = new Date(auj + 'T12:00:00Z');
                     return {
@@ -9832,12 +9902,12 @@
                         T: { total: T.t, plafond: st.plafond, depasse: T.t - st.plafond, marge: st.plafond - T.t, eng: T.eng, ne: T.ne, paye: T.ver, reste: T.t - T.ver, resteEng: T.eng - T.ver,
                              aEngager: T.rest, aChoisir: T.k, rLo: T.rLo, rHi: T.rHi, nTotal: this.calc.L.length, nChoisis: T.n },
                         groupes: this.groupesLiv.map(x => ({ cle: x.cle, titre: x.titre, L: x.L.map(l => Object.assign(ligne(l.it), { jour: jourAbs(l.d) })) })),
-                        engages: this.calc.L.filter(it => st.paye[it.id]).map(ligne),
-                        //  v37.203 — coché « livré » alors que la date prévue est encore à venir : on le dit, au lieu d'écrire une date future comme date de livraison
+                        engages: this.calc.L.filter(it => B.paye(it) !== null).map(ligne),
+                        //  v37.206 — coché « livré » alors que la date prévue est encore à venir : on le dit, au lieu d'écrire une date future comme date de livraison
                         livrees: this.calLiv.filter(l => l.ok).map(l => ({ nom: l.it.name, magasin: l.p.s || '', jour: l.d > auj ? 'livré en avance (prévu ' + jourAbs(l.d).toLowerCase() + ')' : jourAbs(l.d) })),
                         pieces: this.parPiece,
                         aChoisir: this.calc.L.filter(B.libre).map(it => ({ nom: it.name, piece: it.room, lo: it.lo, hi: it.hi })),
-                        aEngager: this.calc.L.filter(it => B.engage(it) !== null && B.paye(it) === null).map(it => { const c = st.ch[it.id] || {};
+                        aEngager: this.calc.L.filter(it => B.engage(it) !== null && B.paye(it) === null && (st.ch[it.id] || {}).k !== 'off').map(it => { const c = st.ch[it.id] || {};
                             return { nom: it.name, piece: it.room, prix: B.engage(it), choix: c.k === 'lo' ? 'prix bas' : c.k === 'hi' ? 'prix haut' : c.k === 'mid' ? 'prix moyen' : c.k === 'own' ? 'ton prix' : 'prix retenu' }; })
                             .sort((a, b) => this.calc.pieces.indexOf(a.piece) - this.calc.pieces.indexOf(b.piece) || b.prix - a.prix),
                     };
@@ -10308,6 +10378,7 @@
                 //  v37.51 : le 🔒 d'une case — / sem : la semaine affichée ; / 15 j et / cycle : le cycle
                 //  v37.163 : le ↪ d'une case — reporter son reste au cycle prochain (la case est close ici)
                 titreReport(nom, unite, rep) {
+                    if (rep && rep.versSemaine) return '↪ ' + this.formatMad(rep.montant) + ' reporté(s) sur la semaine du ' + rep.versSemaine.split('-').reverse().slice(0, 2).join('/') + ' — toucher pour annuler le report';   // v37.166
                     if (rep) return '↪ ' + this.formatMad(rep.montant) + ' reporté(s) au cycle prochain — toucher pour annuler le report (la case est rouverte)';
                     return 'Reporter le reste de ' + nom + (unite === 'semaine' ? ' (cette semaine)' : ' (ce cycle)') + ' au cycle prochain : la case est close ici, le reste devient une dépense du cycle suivant';
                 },
@@ -10617,12 +10688,16 @@
                 <p v-if="!sm.dansCycle" data-semaine-hors class="mb-2 rounded-lg bg-white/[0.07] ring-1 ring-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-white/75 leading-snug">
                     ℹ️ {{ sm.coupe ? 'Ces jours appartiennent' : 'Cette semaine appartient' }} au cycle {{ sm.cycleRel === 'precedent' ? 'précédent' : 'suivant' }} : {{ sm.coupe ? 'ils ne changent' : 'elle ne change' }} pas le Reste à dépenser ci-dessus.
                 </p>
+                <!-- v37.166 : une semaine écoulée laissée vide n'est plus comptée au prévu : surlignée, à renseigner -->
+                <p v-if="sm.trou > 0" data-semaine-trou class="mb-2 rounded-lg bg-amber-400/20 ring-1 ring-amber-300/60 px-2.5 py-1.5 text-[10px] font-semibold text-amber-50 leading-snug">
+                    ⚠️ Semaine écoulée, des lignes sont restées vides (prévu {{ formatMad(sm.trou) }}) : elles comptent 0 en attendant. Dites ce qu'il en est — tapez le montant dépensé, ↪ reportez le reste ou 🔒 clôturez (rien dépensé).
+                </p>
                 <p v-if="sm.defaut > 0" data-semaine-defaut class="mb-2 rounded-lg bg-emerald-400/15 ring-1 ring-emerald-200/30 px-2.5 py-1.5 text-[10px] font-semibold text-white/85 leading-snug">
                     ✓ Semaine écoulée : les lignes laissées vides comptent leur prévu ({{ formatMad(sm.defaut) }}). Tapez le vrai montant pour corriger — 0 si rien n'a été dépensé.
                 </p>
-                <!-- v37.48 : la semaine en cours annonce sa clôture — tapé = compté, vide = prévu -->
+                <!-- v37.48 : la semaine en cours annonce sa clôture — tapé = compté ; v37.166 : vide = à renseigner -->
                 <p v-if="sm.statut === 'en_cours' && sm.dansCycle && sm.aVenirTotal > 0" data-semaine-a-venir class="mb-2 rounded-lg bg-white/[0.07] ring-1 ring-white/15 px-2.5 py-1.5 text-[10px] font-semibold text-white/80 leading-snug">
-                    ⏳ {{ sm.cloture }}, la semaine se clôt : une ligne tapée compte ce que vous avez tapé ; une ligne encore vide comptera son prévu — {{ sm.aVenir.slice(0, 3).map(l => l.nom + ' ' + formatMad(l.montant)).join(' · ') }}{{ sm.aVenir.length > 3 ? ' · + ' + (sm.aVenir.length - 3) + ' autre(s)' : '' }}, soit {{ formatMad(sm.aVenirTotal) }}. Rien dépensé ? Tapez 0.
+                    ⏳ {{ sm.cloture }}, la semaine se clôt : une ligne tapée compte ce que vous avez tapé ; une ligne encore vide sera à renseigner (0 en attendant) — {{ sm.aVenir.slice(0, 3).map(l => l.nom + ' ' + formatMad(l.montant)).join(' · ') }}{{ sm.aVenir.length > 3 ? ' · + ' + (sm.aVenir.length - 3) + ' autre(s)' : '' }}, soit {{ formatMad(sm.aVenirTotal) }}. Rien dépensé ? Tapez 0.
                 </p>
                 <div data-pulse-categories class="space-y-1 md:space-y-1.5">
                     <div v-for="c in p.categories" :key="'pc_' + c.key" data-pulse-categorie :data-cat="c.key">
@@ -10647,7 +10722,7 @@
                                     <span data-pulse-prevu>Prévu : {{ chiffre(c.sem.prevuSemaine) }} DH</span>
                                     <template v-if="c.sem.declare"> · <template v-if="c.sem.hebdo.reste >= 0">reste <span class="font-black text-white/90">{{ chiffre(c.sem.hebdo.reste) }}</span></template><span v-else class="font-black text-rose-200">dépassé de {{ chiffre(-c.sem.hebdo.reste) }}</span></template>
                                     <template v-if="c.sem.tickets > 0"> · 🧾 {{ chiffre(c.sem.tickets) }}</template>
-                                    <template v-if="c.sem.defaut > 0"> · <span class="text-emerald-200" data-pulse-defaut>✓ au prévu</span></template>
+                                    <template v-if="c.sem.defaut > 0"> · <span class="text-emerald-200" data-pulse-defaut>✓ au prévu</span></template><template v-if="!c.sem.postes.length && c.sem.trou > 0"> · <span class="font-black text-amber-200" data-pulse-trou>⚠️ à renseigner</span></template>
                                     <template v-if="c.sem.ecoS > 0"> · <span class="font-black text-white/85" data-pulse-libere>🔒 {{ chiffre(c.sem.ecoS) }} libérés</span></template>
                                 </span>
                                 <span v-if="c.sem.prevuCycle > 0" data-pulse-prevu-cycle class="block text-[10px] font-semibold text-white/50 tabular-nums leading-tight whitespace-nowrap overflow-hidden text-ellipsis">{{ '+ ' + chiffre(c.sem.prevuCycle) + ' DH sur le cycle (' + c.sem.postes.filter(p => p.unite !== 'semaine').map(p => p.nom).join(' · ') + ') ↓' }}</span>
@@ -10694,7 +10769,7 @@
                             <span aria-hidden="true" class="shrink-0 w-5 text-center text-base leading-none">{{ d.emoji }}</span>
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate text-[12px] md:text-[13px] font-bold text-white leading-tight">{{ d.nom }}</span>
-                                <span class="block text-[10px] font-semibold text-white/45 tabular-nums leading-tight" data-pulse-prevu :data-unite="d.unite">Prévu : {{ chiffre(d.prevu) }} DH{{ d.unite !== 'semaine' ? ' ' + uniteCourte(d.unite) : '' }}<template v-if="d.unite !== 'semaine' && d.cycleEngage > 0"> · <span class="text-white/75">{{ chiffre(d.cycleEngage) }} ce cycle</span></template><template v-if="d.tickets > 0"> · 🧾 {{ chiffre(d.tickets) }}</template><template v-if="d.defaut > 0"> · <span class="text-emerald-200" data-pulse-poste-defaut>✓ au prévu</span></template><template v-if="d.exces > 0"> · <span class="font-black text-rose-200" data-pulse-poste-depasse>dépassement +{{ chiffre(d.exces) }}</span></template><template v-else-if="d.clos"> · <span class="font-black text-white/85" data-pulse-poste-clos>🔒 {{ d.eco > 0 ? chiffre(d.eco) + ' libérés' : 'clôturé' }}</span></template></span>
+                                <span class="block text-[10px] font-semibold text-white/45 tabular-nums leading-tight" data-pulse-prevu :data-unite="d.unite">Prévu : {{ chiffre(d.prevu) }} DH{{ d.unite !== 'semaine' ? ' ' + uniteCourte(d.unite) : '' }}<template v-if="d.unite !== 'semaine' && d.cycleEngage > 0"> · <span class="text-white/75">{{ chiffre(d.cycleEngage) }} ce cycle</span></template><template v-if="d.tickets > 0"> · 🧾 {{ chiffre(d.tickets) }}</template><template v-if="d.defaut > 0"> · <span class="text-emerald-200" data-pulse-poste-defaut>✓ au prévu</span></template><template v-if="d.trou > 0"> · <span class="font-black text-amber-200" data-pulse-poste-trou>⚠️ à renseigner</span></template><template v-if="d.exces > 0"> · <span class="font-black text-rose-200" data-pulse-poste-depasse>dépassement +{{ chiffre(d.exces) }}</span></template><template v-else-if="d.clos"> · <span class="font-black text-white/85" data-pulse-poste-clos>🔒 {{ d.eco > 0 ? chiffre(d.eco) + ' libérés' : 'clôturé' }}</span></template></span>
                                 <span class="block h-[3px] mt-1 rounded-full bg-black/25 overflow-hidden"><span :class="['block h-full rounded-full transition-all duration-300', d.depasse ? 'bg-rose-300' : 'bg-white/75']" :style="{ width: d.pct + '%' }"></span></span>
                             </span>
                             <label class="shrink-0 flex items-center gap-1 rounded-lg ring-1 px-2 py-1 bg-black/30 ring-white/35 hover:ring-white/70 focus-within:ring-2 focus-within:ring-white focus-within:bg-black/45 cursor-text transition-colors shadow-inner">
@@ -10995,14 +11070,33 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.203 PDF Suivi plus clair";
+                    const CURRENT_VERSION = "37.206 PDF Suivi plus clair";
                     const CHANGELOG = [
-        { version: "37.203 PDF Suivi plus clair", date: "2026-12-10", changes: [
+        { version: "37.206 PDF Suivi plus clair", date: "2026-12-10", changes: [
             "📄 PDF du Suivi : une liste « À engager » détaille le reste à engager, article par article (pièce, prix retenu, montant), avec le total. « Par pièce » montre aussi ce qui reste à engager dans chaque pièce.",
             "🧮 La tuile « Engagé » dit « 23 sur 46 articles » au lieu de « 23 articles » : on ne confond plus avec le nombre total d'articles.",
             "🚚 Chaque livraison à venir dit « reste 3 600 DH à payer sur 4 400 DH (déjà payé 800 DH) », ou « tout est payé ».",
             "📑 Après un saut de page, le titre se répète : « CETTE SEMAINE (suite) », « Par pièce (suite) »… Les titres de section sont plus détachés de la ligne d'avant.",
             "✅ « ✓ Livré » coché avant la date prévue : la date devient aujourd'hui. Pour les anciens cas, le PDF écrit « livré en avance (prévu vendredi 11/12) » au lieu d'une date future.",
+        ] },
+        { version: "37.205 Choisir = prévu", date: "2026-12-10", changes: [
+            "🛋️ « J'AI FAIT PLEIN DE CHANGEMENTS ET LE RESTE NE CHANGE PAS — JE DOIS PAS ENGAGER AVANT QUE TU COMMENCES LE CALCUL, IL FAUT JUSTE CHOISIR POUR MARQUER PRÉVU » — Studio › Ameublement : choisir Bas, Moyen, Haut ou un montant suffit, le total ET le reste à payer suivent tout de suite. Sur un article déjà engagé, changer le choix change aussi le montant engagé (avant : l'engagé figé gagnait, le choix ne faisait plus rien).",
+            "DEUX FAUTES DE CALCUL CORRIGÉES — 1) une date de livraison engageait l'article toute seule ; elle est maintenant notée (calendrier, « À livrer ») sans rien engager. 2) « Déjà payé » laissé vide comptait l'article comme TOUT PAYÉ : il compte maintenant 0 (« Tout est payé » le solde d'un appui). Tes engagements existants sans « déjà payé » repassent donc à 0 payé : le « déjà payé » et le reste à payer redeviennent justes ; saisis ce que tu as vraiment versé.",
+            "Partout pareil : l'appli Studio seule, le serveur (une date seule est gardée sans montant), l'export tableur, le fichier pour Claude et le Suivi en PDF.",
+        ] },
+        { version: "37.204 Semaines vides à renseigner", date: "2026-12-10", changes: [
+            "RATTRAPAGE — ce travail (deux versions faites le 30 nov., numérotées alors 37.166 et 37.167) était resté sur sa branche sans arriver dans l'appli ; il est intégré ici, par-dessus 37.203.",
+            "⏮️ « OUI, C'EST ESSENTIEL » — les semaines d'enveloppe laissées vides du cycle de paiement TERMINÉ arrivent dans « Restés sans suite », sous les lignes non réglées : « 🕳️ Semaines d'enveloppe laissées vides », chaque case avec son prévu calculé sur CE cycle-là (son budget, ses exceptions, ses jours). ✓ Dépensé (saisi dans sa semaine), ↪ Reporter vers un cycle de paiement au choix (dépense exceptionnelle, la case est close), 🔒 Rien dépensé. Le résumé du bandeau les compte ; la Météo les surligne quand on remonte dans ce cycle.",
+            "📈 « POURQUOI LA FRISE N'AFFICHE PAS ? » — la frise montre maintenant les cases vides écoulées (orange, « ⚠️ »), la case reportée (« ↪ », le détail au survol) et la semaine qui reçoit un report (« +111 », son prévu augmenté).",
+            "PREUVE — test_semaines_a_renseigner.mjs (26 contrôles) : au 11 nov., le cycle 8 oct. → 7 nov. laisse 20 cases vides, 7 060 DH sur son budget (2 657 + 1 772 + 1 771 + 860 ; 911 puis 1 594 par semaine) ; Marjane 450 saisie et SORTIES close dans leur semaine sans toucher le cycle en cours ; ESSENCE du 2 au 7 nov. (167) reportée en décembre ; frise : ESSENCE du 8 au 11 « ↪ 111 », semaine du 19 prévue 305 « +111 », Marjane du 8 au 11 « ⚠️ ».",
+            "🕳️ « NON : ON AVAIT DIT QUE TU LE SURLIGNES ET QUE TU ME DIS EN HAUT, COMME ALERTE : VOICI LES RÉSIDUS, SONT-ILS PAYÉS OU REPORTÉS ? » — une ligne laissée vide dans une semaine écoulée ne compte PLUS son prévu (l'appli ne suppose plus « dépensé normalement », règle v37.31 retirée) : elle vaut 0 en attendant, elle est surlignée dans la Météo (« ⚠️ à renseigner ») et listée en haut du Pilotage, dans « 🕳️ À renseigner — semaines écoulées sans saisie ».",
+            "DEUX NOTIONS, DEUX BANDEAUX — le CYCLE DE PAIEMENT (de la paie à la veille de la suivante) : ses lignes datées non réglées arrivent au cycle suivant dans « ⏮️ Restés sans suite » (v37.152). Ses SOUS-CYCLES DE DÉPENSE (les semaines des enveloppes, coupées par la paie) : leurs cases restées vides arrivent dans « 🕳️ À renseigner », pendant le cycle.",
+            "TROIS GESTES par case — ✓ Dépensé : le montant tapé (prérempli au prévu) devient la saisie de la semaine. ↪ Reporter, OÙ ON VEUT (« c'est moi qui choisis ») : sur une semaine suivante du même cycle (le reste s'ajoute au prévu de cette case-là ; le budget du cycle ne bouge pas) ou sur un cycle de paiement, celui-ci ou un suivant (le reste devient une dépense exceptionnelle, la case est close). 🔒 Rien dépensé : la case est close, son prévu libéré. La semaine en cours annonce ce qui sera à renseigner à sa clôture.",
+            "PREUVE — nouvelle suite test_semaines_a_renseigner.mjs (vrai navigateur, horloges fixes mercredi 21 et dimanche 18 oct. 2026, 21 contrôles) : 911 + 1 594 de cases vides, engagé 0, enveloppe entière ; bandeau (8 cases, 2 505 DH, cibles 19 · 26 oct. · 2 nov. puis cycles) ; Marjane 450 et L7m au prévu (engagé 850) ; SORTIES close (228 libérés) ; ESSENCE 111 reportée sur la semaine du 19 (194 + 111 = 305, puis annulée) ; Marjane au cycle de décembre et L7m à ce cycle (deux dépenses exceptionnelles). Remplace « semaine écoulée sans saisie = son prévu » ; Clôture, Reste à dépenser et Semaine saisie en partie recalculées à la main sur la nouvelle règle, sans en affaiblir aucune. Rayons X : date figée (fixture et horloge), la suite ne dépend plus du jour.",
+        ] },
+        { version: "37.203 Deux niches au balcon", date: "2026-12-10", changes: [
+            "STUDIO › MESURES › BALCON — le balcon a DEUX niches de 58 cm, une à chaque bout (côté siphon à gauche, à l'autre bout à droite), toutes deux de 130 cm de profondeur. Le plan les dessine en pointillé, chacune marquée « NICHE », avec sa cote de 58 ; la partie devant la baie se déduit (longueur totale − les deux niches).",
+            "NOUVELLE MESURE « Balcon : niche gauche, largeur » (58 cm, relevée sur photo) ; la niche droite garde sa mesure ; « du mur côté siphon à la niche droite » vaut 240 (niche gauche + partie devant la baie). La cote de profondeur du balcon est déplacée pour ne plus couvrir la niche gauche. Même plan dans l'Atelier autonome.",
         ] },
         { version: "37.202 Balcon redessiné", date: "2026-12-10", changes: [
             "📐 Studio › Mesures › Balcon : le plan suit tes photos — 299 × 130 le long de la façade : côté siphon la partie devant la baie (240), au bout le sndoq 58 × 130, à gauche quand on sort sur le balcon (en pointillé sur le plan).",
@@ -25889,12 +25983,15 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const valsSem = _valeursSemaine(debutSel);
                         const baseCycle = consoT0SaisiesCycle.value;
                         const aSaisie = (cle) => Object.prototype.hasOwnProperty.call(valsSem, cle);
-                        const defsSem = defautsSemaine(debutSel);                        // v37.31 : {} si pas écoulée
+                        const defsSem = defautsSemaine(debutSel);                        // v37.166 : toujours {} (plus rien « au prévu »)
+                        //  v37.166 : les lignes vides d'un morceau écoulé DU CYCLE, à renseigner — v37.167 : et du cycle terminé (« Restés sans suite »)
+                        const trousSem = dansSel ? trousSemaine(debutSel) : (trousCyclePrecedent.value.parSemaine[debutSel] || {});
+                        const deltaSem = (cle) => dansSel ? Number((_transfertsSemaines.value[debutSel] || {})[cle] || 0) : 0;   // v37.166 : reports de semaine à semaine
                         //  v37.51 : les cases closes — du morceau affiché (/ sem) et du cycle (/ 15 j, / cycle)
                         const closS = _cloturesConso.value['S' + debutSel] || {}, closC = _cloturesConso.value['C' + consoT0CycleKey.value] || {};
                         const repS = _reportsConso.value['S' + debutSel] || {}, repC = _reportsConso.value['C' + consoT0CycleKey.value] || {};   // v37.163
                         //  v37.48 : le morceau EN COURS — ce que ses lignes encore vides compteront à sa clôture
-                        const defsAVenir = decal === 0 && _semaineDansCycle(debutSel) ? defautsSemaine(debutSel, true) : {};
+                        const defsAVenir = decal === 0 && _semaineDansCycle(debutSel) ? trousSemaine(debutSel, true) : {};   // v37.166 : à renseigner à la clôture
                         const categories = consoCategoriesT0.value.map(c => {
                             const cv = (d.chargesVariables || {})[c.key] || {};
                             const g = T.parCle[c.key] || { total: 0, tx: [], parPoste: {} };
@@ -25961,9 +26058,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 //  v37.31 : semaine écoulée, rien saisi ni ticketé → son prévu
                                 const defaut = Math.round(defsSem[p.cle] || 0);
                                 const eng = Math.max(sai, tk) + defaut;
-                                const base = { cle: p.cle, nom: p.nom, emoji: p.emoji, unite: p.unite, saisi: sai, declare: aSaisie(p.cle), tickets: tk, engage: eng, defaut };
+                                const trou = p.unite === 'semaine' ? Math.round(trousSem[p.cle] || 0) : 0;   // v37.166
+                                const base = { cle: p.cle, nom: p.nom, emoji: p.emoji, unite: p.unite, saisi: sai, declare: aSaisie(p.cle), tickets: tk, engage: eng, defaut, trou };
                                 if (p.unite === 'semaine') {
-                                    const bud = pj && p.jour !== null ? Math.round(Number(pj[p.cle] || 0)) : partSem(p.partBrute, p.partCycle);
+                                    const bud = pj && p.jour !== null ? Math.round(Number(pj[p.cle] || 0)) : Math.max(0, partSem(p.partBrute, p.partCycle) + deltaSem(p.cle));
                                     const clos = !!closS[p.cle];
                                     return { ...base, budget: bud, prevu: bud, planifie: 0, reporte: (repS[p.cle] || null),
                                              pct: bud > 0 ? Math.min(100, Math.round(eng / bud * 100)) : (eng > 0 ? 100 : 0), depasse: eng > bud,
@@ -25984,7 +26082,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             //  v37.65 : avec des lignes « / sem », la somme de leurs prévus (la case tenue au prévu = la catégorie tenue)
                             const lignesSem = postesSem.filter(p => p.unite === 'semaine');
                             const prevuSemaine = lignesSem.length ? lignesSem.reduce((s, p) => s + p.budget, 0)
-                                : (pj && !prevu.length && cv.periode === 'semaine' && jourHebdo(null, cv) !== null) ? Math.round(Number(pj[c.key] || 0)) : partSem(budgetCategorieRevise(cv) - prevu.filter(p => p.unite !== 'semaine').reduce((s, p) => s + p.partBrute, 0), c.budget - prevuCycleLignes);
+                                : (pj && !prevu.length && cv.periode === 'semaine' && jourHebdo(null, cv) !== null) ? Math.round(Number(pj[c.key] || 0)) : Math.max(0, partSem(budgetCategorieRevise(cv) - prevu.filter(p => p.unite !== 'semaine').reduce((s, p) => s + p.partBrute, 0), c.budget - prevuCycleLignes) + (prevu.length ? 0 : deltaSem(c.key)));
                             const semBudget = prevuSemaine + postesSem.reduce((s, p) => s + p.planifie, 0);
                             const libreS = Math.max(0, Math.round(Number(valsSem[c.key] || 0)));
                             const saisiS = libreS + postesSem.reduce((s, p) => s + p.saisi, 0);
@@ -25993,14 +26091,15 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const defautS = Math.round(defsSem[c.key] || 0) + postesSem.reduce((s, p) => s + (p.defaut || 0), 0);
                             //  v37.51 : la catégorie sans poste se clôt d'un bloc ; une ligne / sem close libère sa semaine
                             const closCat = !postesSem.length && !!closS[c.key];
-                            const declS = closCat || postesSem.some(p => p.clos && p.unite === 'semaine') || saisiS > 0 || ticketsS > 0 || defautS > 0 || Object.keys(valsSem).some(k => k === c.key || k.startsWith(c.key + '::'));
+                            const trouS = (postesSem.length ? 0 : Math.round(trousSem[c.key] || 0)) + postesSem.reduce((s, p) => s + (p.trou || 0), 0);   // v37.166
+                            const declS = closCat || postesSem.some(p => p.clos && p.unite === 'semaine') || saisiS > 0 || ticketsS > 0 || defautS > 0 || trouS > 0 || Object.keys(valsSem).some(k => k === c.key || k.startsWith(c.key + '::'));
                             //  v37.28 : la semaine en cours (et à venir) vaut ce qui a été TAPÉ (ou
                             //  ticketé), rien d'autre ; aucune estimation n'entre dans une case.
                             const engS = declS ? Math.max(saisiS, ticketsS) + defautS : 0;
                             const ecoCat = closCat ? Math.max(0, semBudget - engS) : 0;
                             const ecoS = ecoCat + postesSem.reduce((s, p) => s + (p.unite === 'semaine' ? (p.eco || 0) : 0), 0);
                             const sem = {
-                                budget: semBudget, prevuSemaine, prevuCycle: prevuCycleLignes, engage: engS, saisi: saisiS, libre: libreS, tickets: ticketsS, declare: declS, defaut: defautS,
+                                budget: semBudget, prevuSemaine, prevuCycle: prevuCycleLignes, engage: engS, saisi: saisiS, libre: libreS, tickets: ticketsS, declare: declS, defaut: defautS, trou: trouS,
                                 clos: closCat, eco: ecoCat, ecoS, exces: Math.max(0, engS - semBudget), reporte: !postesSem.length ? (repS[c.key] || null) : null,
                                 reste: semBudget - engS - ecoS, pct: semBudget > 0 ? Math.min(100, Math.round(engS / semBudget * 100)) : (engS > 0 ? 100 : 0),
                                 source: declS ? (saisiS === 0 && ticketsS === 0 && defautS > 0 ? 'defaut' : (ticketsS > saisiS ? 'tickets' : 'compteur')) : 'vide',
@@ -26102,7 +26201,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                          //  v37.29 : « semaine 2 sur 5 » du cycle — v37.65 : son morceau
                                          nb: mSel.nb, rang: dans ? mSel.rang : null, joursCycle: mSel.cycle.jours, nbLib: libSemaines(nSem),
                                          defaut: categories.reduce((s, c) => s + (c.sem.defaut || 0), 0),
-                                         //  v37.48 : retenu au prévu à la clôture — les lignes encore vides, du plus gros au plus petit
+                                         trou: categories.reduce((s, c) => s + (c.sem.trou || 0), 0),   // v37.166 : prévu des lignes laissées vides (à renseigner)
+                                         //  v37.48 / v37.166 : à renseigner à la clôture — les lignes encore vides, du plus gros au plus petit
                                          aVenir: (() => {
                                              const noms = {};
                                              categories.forEach(c => { noms[c.key] = c.label; c.sem.postes.forEach(p => { noms[p.cle] = p.nom; }); });
@@ -26156,7 +26256,12 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 //  v37.143 — la case close pour SA semaine (le 🔒 de la Météo) : la frise le montre, et la case close vide vaut 0
                                 const clos = !!(_cloturesConso.value['S' + m.debut] || {})[cle];
                                 const auP = auPrevu && !clos, reelC = clos && auPrevu ? Math.round(Math.max(sai, tk)) : reel;
-                                return { voyage: suspendueV ? m.voyage : 0, prevu, reel: reelC, auPrevu: auP, clos, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
+                                //  v37.167 — « POURQUOI LA FRISE N'AFFICHE PAS ? » : la case vide d'un morceau écoulé (à renseigner), le report
+                                //  qui en part (↪ vers une autre semaine ou un cycle) et le reste reçu d'une autre semaine (+ montant)
+                                const rep = (_reportsConso.value['S' + m.debut] || {})[cle] || null;
+                                const recu = Math.max(0, Math.round(Number((_transfertsSemaines.value[m.debut] || {})[cle]) || 0));
+                                const trou = m.etat === 'passe' && !tape && tk <= 0 && !clos && !rep && prevu > 0;
+                                return { voyage: suspendueV ? m.voyage : 0, prevu, reel: reelC, auPrevu: auP, clos, trou, reporte: rep ? { montant: Math.round(Number(rep.montant) || 0), nom: rep.nom || '', semaine: rep.versSemaine || null } : null, recu, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
                             };
                             const lignes = [];
                             //  v37.128 — AUDIT Réalisé ↔ frise : une sous-catégorie cochée (ou « + ajouter ») dans le Réalisé, sans semaine.
@@ -27798,7 +27903,37 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             return w;
                         };
                     };
+                    //  v37.166 — ↪ REPORTER UNE SEMAINE SUR UNE AUTRE DU MÊME CYCLE : le reste d'une case passe au prévu de la case choisie
+                    //  (la même ligne, un morceau suivant du cycle). consoReportsT0['S' + lundi][clé] = { montant, versSemaine, nom } : le
+                    //  morceau d'origine perd ce montant, la cible le gagne — le budget du cycle ne bouge pas, rien n'est compté deux fois.
+                    //  → { lundi (ISO): { clé: ± montant } }
+                    const _transfertsSemaines = computed(() => {
+                        calculationTick.value;
+                        const out = {}, ajouter = (iso, cle, v) => { out[iso] = out[iso] || {}; out[iso][cle] = (out[iso][cle] || 0) + v; };
+                        Object.values(donneesAnnuelles.value || {}).forEach(a => {
+                            const r = a && a.consoReportsT0;
+                            if (!r || typeof r !== 'object') return;
+                            Object.entries(r).forEach(([k, v]) => {
+                                if (!/^S\d{4}-\d{2}-\d{2}$/.test(k) || !v || typeof v !== 'object') return;
+                                Object.entries(v).forEach(([cle, e]) => {
+                                    const m = Math.round(Number(e && e.montant) || 0);
+                                    if (!e || !e.versSemaine || !(m > 0)) return;
+                                    ajouter(k.slice(1), cle, -m); ajouter(e.versSemaine, cle, m);
+                                });
+                            });
+                        });
+                        return out;
+                    });
+                    const _avecTransferts = (out, q) => {
+                        const T = _transfertsSemaines.value[_ymd(q.debut)];
+                        if (T) Object.entries(T).forEach(([cle, v]) => { if (Object.prototype.hasOwnProperty.call(out, cle)) out[cle] = Math.max(0, Math.round((Number(out[cle]) || 0) + v)); });
+                        return out;
+                    };
                     const prevuHebdoLignes = (key, cv, budget, n, q = 1) => {
+                        if (q && typeof q === 'object') return _avecTransferts(_prevuHebdoLignesBrut(key, cv, budget, n, q), q);
+                        return _prevuHebdoLignesBrut(key, cv, budget, n, q);
+                    };
+                    const _prevuHebdoLignesBrut = (key, cv, budget, n, q = 1) => {
                         const dets = (cv.details || []).filter(x => x && Number(x.montant) > 0);
                         if (q && typeof q === 'object') {
                             const B = budgetCategorieRevise(cv), pA = poidsAbsenceMorceau(cv, q);
@@ -27947,7 +28082,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const x = _reportConso(k, cle);
                         if (!x) return false;
                         const id = x.e && x.e.id;
-                        Object.values(donneesAnnuelles.value || {}).forEach(a => {
+                        if (id != null) Object.values(donneesAnnuelles.value || {}).forEach(a => {
                             if (!a || !Array.isArray(a.depensesIrregulieres)) return;
                             const i = a.depensesIrregulieres.findIndex(f => f && String(f.id) === String(id));
                             if (i >= 0) a.depensesIrregulieres.splice(i, 1);
@@ -27956,12 +28091,27 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (!Object.keys(x.r).length) delete x.a.consoReportsT0[k];
                         return true;
                     };
-                    const reporterCaseConso = (lundiISO, cle, unite, nom) => {
+                    //  v37.166 : vers = { semaine: lundi ISO } (un morceau suivant du même cycle) · { cycle: 'M-AAAA' } (ce cycle de paiement ou
+                    //  un suivant, en dépense exceptionnelle) · rien = le cycle prochain (comme avant)
+                    const reporterCaseConso = (lundiISO, cle, unite, nom, vers = null) => {
                         const d = donneesAnnuelles.value[consoT0Annee.value];
                         if (!d || !cle) return null;
                         const k = _cleCaseConso(lundiISO, unite);
                         if (_reportConso(k, cle)) return null;
-                        const cible = cycleSuivantReport.value, dc = donneesAnnuelles.value[cible.an];
+                        if (vers && vers.semaine) {
+                            if (k[0] !== 'S' || !_semaineDansCycle(vers.semaine) || vers.semaine === lundiISO) return null;
+                            const resteS = resteCaseConso(lundiISO, cle, unite);
+                            if (!(resteS >= 1)) { addLog('↪ Rien à reporter : ' + (nom || 'cette case') + ' n’a plus de reste.'); return null; }
+                            const nomS = (nom || 'Reste') + ' → semaine du ' + _libJourFrise(vers.semaine);
+                            if (!d.consoReportsT0 || typeof d.consoReportsT0 !== 'object') d.consoReportsT0 = {};
+                            if (!d.consoReportsT0[k] || typeof d.consoReportsT0[k] !== 'object') d.consoReportsT0[k] = {};
+                            d.consoReportsT0[k][cle] = { montant: resteS, versSemaine: vers.semaine, vers: 'S' + vers.semaine, nom: nomS };
+                            calculationTick.value++;
+                            handleDataChange();
+                            addLog('↪ ' + (nom || 'Reste') + ' : ' + formatMAD(resteS) + ' reporté(s) sur la semaine du ' + _libJourFrise(vers.semaine) + ' (même cycle de paiement).');
+                            return 'S' + vers.semaine;
+                        }
+                        const cible = (vers && vers.cycle && ciblesReport.value.find(c => c.cle === vers.cycle)) || cycleSuivantReport.value, dc = donneesAnnuelles.value[cible.an];
                         if (!dc) { addLog('↪ Impossible de reporter : l’année ' + cible.an + ' n’existe pas encore (créez-la d’abord).'); return null; }
                         const reste = resteCaseConso(lundiISO, cle, unite);
                         if (!(reste >= 1)) { addLog('↪ Rien à reporter : ' + (nom || 'cette case') + ' n’a plus de reste.'); return null; }
@@ -27987,7 +28137,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         d.consoReportsT0[k][cle] = { id: flux.id, montant: reste, vers: cible.cle, nom: flux.nom };
                         calculationTick.value++;
                         handleDataChange();
-                        addLog('↪ ' + libelle + ' : ' + formatMAD(reste) + ' reporté(s) au cycle de ' + cible.nom + ' (case close ' + (k[0] === 'S' ? 'pour cette semaine' : 'pour ce cycle') + ').');
+                        addLog('↪ ' + libelle + ' : ' + formatMAD(reste) + ' reporté(s) au cycle de ' + (cible.nom || '').replace(' (ce cycle)', '') + ' (case close ' + (k[0] === 'S' ? 'pour cette semaine' : 'pour ce cycle') + ').');
                         return flux.id;
                     };
                     //  Annuler le report : le flux du cycle prochain disparaît ; la case est rouverte (ou reste close : rouvrir = false)
@@ -28004,6 +28154,143 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         return true;
                     };
                     const basculerReportConso = (lundiISO, cle, unite, nom) => reportCaseConso(lundiISO, cle, unite) ? annulerReportConso(lundiISO, cle, unite) : reporterCaseConso(lundiISO, cle, unite, nom);
+                    /*  v37.166 — « À RENSEIGNER » : DEUX NOTIONS, DEUX BANDEAUX.
+                        Le CYCLE DE PAIEMENT (de la paie à la veille de la suivante) porte ses lignes datées — ce qui n'en a pas été réglé
+                        arrive, au cycle suivant, dans « Restés sans suite » (v37.152). Ses SOUS-CYCLES DE DÉPENSE (les semaines des
+                        enveloppes, coupées par la paie) : une ligne laissée vide dans un sous-cycle écoulé ne compte plus son prévu — elle
+                        vaut 0 et arrive ici, en haut du Pilotage, surlignée, avec trois gestes :
+                          ✓ Dépensé    — le montant (prérempli au prévu) devient la saisie de la semaine ;
+                          ↪ Reporter   — VOUS choisissez où : une semaine suivante du même cycle (le reste s'ajoute à son prévu) ou un
+                                          cycle de paiement (ce cycle ou un suivant : le reste devient une dépense exceptionnelle) ;
+                          🔒 Rien dépensé — la case est close, son prévu est libéré. */
+                    const trousARenseigner = computed(() => {
+                        calculationTick.value;
+                        const d = donneesAnnuelles.value[consoT0Annee.value];
+                        const T = consoTrousDuCycle.value, lignes = [];
+                        if (!d || !Object.keys(T).length) return { lignes, total: 0, semaines: [] };
+                        const noms = {}, cats = {};
+                        Object.entries(d.chargesVariables || {}).forEach(([key, cv]) => {
+                            if (!cv) return;
+                            noms[key] = cv.label || key; cats[key] = cv.label || key;
+                            (cv.details || []).forEach(x => { if (x) noms[cleDetailT0(key, x)] = x.nom || cv.label || key; });
+                        });
+                        const { debut, fin } = consoT0Fenetre.value, ms = morceauxEntre(debut, fin), aujIso = _ymd(new Date());
+                        const libM = (m) => m.jours > 1 && m.debut.getMonth() === m.fin.getMonth() && _ymd(m.debut) !== _ymd(m.lundi)
+                            ? 'du ' + m.debut.getDate() + ' au ' + _libJourFrise(_ymd(m.fin)) : 'semaine du ' + _libJourFrise(_ymd(m.debut));
+                        Object.entries(T).sort(([a], [b]) => a.localeCompare(b)).forEach(([lundi, w]) => {
+                            const m = ms.find(x => _ymd(x.debut) === lundi);
+                            Object.entries(w).forEach(([cle, v]) => {
+                                const key = cle.split('::')[0];
+                                lignes.push({ id: lundi + '|' + cle, lundi, cle, nom: String(noms[cle] || cle).trim(), categorie: cats[key] || key,
+                                              ligne: cle.includes('::'), prevu: Math.round(v), quand: m ? libM(m) : 'semaine du ' + _libJourFrise(lundi) });
+                            });
+                        });
+                        //  Où reporter : les sous-cycles du cycle qui ne sont pas encore écoulés, puis les cycles de paiement
+                        const semaines = ms.filter(m => _ymd(m.fin) >= aujIso).map(m => ({ val: 'S:' + _ymd(m.debut), nom: (_ymd(m.debut) <= aujIso ? 'Cette semaine (' + libM(m) + ')' : libM(m).replace(/^./, c => c.toUpperCase())) + ' · même cycle' }));
+                        const cycles = ciblesReport.value.map(c => ({ val: 'C:' + c.cle, nom: 'Cycle de ' + c.nom.replace(' (ce cycle)', '') + (c.nom.includes('(ce cycle)') ? ' (ce cycle, en dépense exceptionnelle)' : '') }));
+                        return { lignes, total: lignes.reduce((s, l) => s + l.prevu, 0), cibles: [...semaines, ...cycles] };
+                    });
+                    /*  v37.167 — « OUI, C'EST ESSENTIEL » : LES SEMAINES VIDES DU CYCLE TERMINÉ, DANS « RESTÉS SANS SUITE ».
+                        Le cycle de paiement précédent est clos : toutes ses semaines sont écoulées. Chaque case d'enveloppe « / sem »
+                        (ou catégorie sans ligne) laissée vide — ni tapée, ni ticket, ni close, ni reportée — y figure avec son prévu,
+                        calculé sur CE cycle-là (son budget, ses exceptions, ses jours, ses morceaux), pas sur le cycle en cours.
+                        Gestes : ✓ dépensé (la saisie de cette semaine-là), ↪ reporter vers un cycle de paiement (dépense
+                        exceptionnelle, la case est close), 🔒 rien dépensé. → { lignes, total, parSemaine: { lundi: { clé: prévu } } } */
+                    const trousCyclePrecedent = computed(() => {
+                        calculationTick.value;
+                        const mb = moisBudgetaire.value, { mois: pm, an: pa } = _cyclePrecedentDe(mb.mois, mb.an);
+                        const nomCycle = nomDuMois(pm) + ' ' + pa, out = { lignes: [], total: 0, parSemaine: {}, nom: nomCycle };
+                        const d = donneesAnnuelles.value[pa];
+                        if (!d) return out;
+                        const jdp = Number(jourDePaie.value) || 27;
+                        const debut = new Date(pa, pm - 2, jdp), fin = new Date(pa, pm - 1, jdp - 1), aujIso = _ymd(new Date());
+                        const ms = morceauxEntre(debut, fin), CL = _cloturesConso.value, RP = _reportsConso.value;
+                        const libM = (m) => m.debut.getMonth() === m.fin.getMonth() && _ymd(m.debut) !== _ymd(m.lundi)
+                            ? 'du ' + m.debut.getDate() + ' au ' + _libJourFrise(_ymd(m.fin)) : 'semaine du ' + _libJourFrise(_ymd(m.debut));
+                        //  Le prévu de chaque case de chaque morceau, sur le budget de CE cycle
+                        const cases = [];   // [cle, key, nom, categorie, prévu(morceau) => number, categorieId]
+                        Object.entries(d.chargesVariables || {}).forEach(([key, cv]) => {
+                            if (!cv || cv.categorieId === 'cat_cv_factures') return;
+                            const B = Math.round(coutVariableDuCycle(cv, pm, pa, true));
+                            if (!(B > 0)) return;
+                            const dets = (cv.details || []).filter(x => x && Number(x.montant) > 0);
+                            if (!dets.length) {
+                                const jc = cv.periode === 'semaine' ? jourHebdo(null, cv) : null;
+                                cases.push([key, key, cv.label || key, cv.label || key, (m) => jc !== null ? partJourHebdo(B, null, cv, m) : partDuMorceau(B, B, m), null]);
+                                return;
+                            }
+                            const poids = (x) => Number(x.montant) * facteurLigne(x, cv, pm, pa), W = dets.reduce((t, x) => t + poids(x), 0);
+                            dets.forEach(x => {
+                                if (periodeDetail(x, cv) !== 'semaine' || !(W > 0)) return;
+                                const brut = B * poids(x) / W, part = Math.round(brut);
+                                cases.push([cleDetailT0(key, x), key, x.nom || cv.label || key, cv.label || key,
+                                            (m) => jourHebdo(x, cv) === null ? partDuMorceau(part, brut, m) : partJourHebdo(part, x, cv, m), x.categorieId || null]);
+                            });
+                        });
+                        ms.forEach(m => {
+                            const iso = _ymd(m.debut), f = _ymd(m.fin);
+                            if (!(f < aujIso)) return;
+                            const vals = _valeursSemaine(iso), T = _lireTickets(iso, f), fermes = CL['S' + iso] || {}, reps = RP['S' + iso] || {};
+                            const dT = _transfertsSemaines.value[iso] || {};
+                            cases.forEach(([cle, key, nom, categorie, prevuDe, catId]) => {
+                                const v = Math.max(0, Math.round(prevuDe(m) + (Number(dT[cle]) || 0)));
+                                if (!(v > 0) || Object.prototype.hasOwnProperty.call(vals, cle) || fermes[cle] || reps[cle]) return;
+                                const g = T.parCle[key] || { total: 0, parPoste: {} };
+                                if ((cle === key ? g.total : (catId ? (g.parPoste[catId] || 0) : 0)) > 0) return;
+                                out.parSemaine[iso] = out.parSemaine[iso] || {}; out.parSemaine[iso][cle] = v;
+                                out.lignes.push({ id: iso + '|' + cle, lundi: iso, cle, nom: String(nom).trim(), categorie, ligne: cle !== key, prevu: v, quand: libM(m), cycle: nomCycle });
+                            });
+                        });
+                        out.total = out.lignes.reduce((t, l) => t + l.prevu, 0);
+                        return out;
+                    });
+                    //  ↪ une case vide du cycle terminé → un cycle de paiement (ce cycle ou un suivant) : dépense exceptionnelle, case close
+                    const trouPasseReporter = (t, cleCible) => {
+                        if (!t) return null;
+                        const cible = ciblesReport.value.find(c => c.cle === (cleCible || trouCible[t.id])) || ciblesReport.value[0];
+                        const d = donneesAnnuelles.value[consoT0Annee.value], dc = cible && donneesAnnuelles.value[cible.an];
+                        if (!d || !dc) return null;
+                        const k = 'S' + t.lundi;
+                        if (_reportConso(k, t.cle)) return null;
+                        if (!Array.isArray(dc.depensesIrregulieres)) dc.depensesIrregulieres = [];
+                        const flux = { id: Date.now() + Math.floor(Math.random() * 1000), mois: cible.mois, annee: cible.an, nom: '↪ ' + t.nom + ' (reste de la ' + t.quand + ', cycle de ' + t.cycle + ')',
+                                       montant: t.prevu, paye: false, montantPaye: 0, sourceCompte: (soldesInitiaux.value || {}).compteChargesVariables || 'courant',
+                                       categorieId: 'cat_irr_depense_exceptionnelle', reportDe: { conso: k, cle: t.cle, libelle: t.nom } };
+                        dc.depensesIrregulieres.push(flux);
+                        if (!d.consoClotureT0 || typeof d.consoClotureT0 !== 'object') d.consoClotureT0 = {};
+                        if (!d.consoClotureT0[k] || typeof d.consoClotureT0[k] !== 'object') d.consoClotureT0[k] = {};
+                        d.consoClotureT0[k][t.cle] = true;
+                        if (!d.consoReportsT0 || typeof d.consoReportsT0 !== 'object') d.consoReportsT0 = {};
+                        if (!d.consoReportsT0[k] || typeof d.consoReportsT0[k] !== 'object') d.consoReportsT0[k] = {};
+                        d.consoReportsT0[k][t.cle] = { id: flux.id, montant: t.prevu, vers: cible.cle, nom: flux.nom };
+                        delete trouCible[t.id];
+                        calculationTick.value++;
+                        handleDataChange();
+                        addLog('↪ ' + t.nom + ' (' + t.quand + ') : ' + formatMAD(t.prevu) + ' reporté(s) au cycle de ' + cible.nom.replace(' (ce cycle)', '') + '.');
+                        return flux.id;
+                    };
+                    const trouMontant = reactive({}), trouCible = reactive({});
+                    const trouDepense = (t) => {
+                        if (!t) return;
+                        const brut = trouMontant[t.id], m = brut === undefined || brut === '' ? t.prevu : Math.max(0, Math.round(Number(brut) || 0));
+                        saisirSemaineConso(t.lundi, t.cle, m);
+                        delete trouMontant[t.id];
+                        addLog('✓ ' + t.nom + ' (' + t.quand + ') : ' + formatMAD(m) + ' dépensé(s).');
+                    };
+                    const trouReporter = (t, choix) => {
+                        if (!t) return null;
+                        const c = choix || trouCible[t.id] || ((trousARenseigner.value.cibles || [])[0] || {}).val;
+                        if (!c) return null;
+                        const vers = c.startsWith('S:') ? { semaine: c.slice(2) } : { cycle: c.slice(2) };
+                        const r = reporterCaseConso(t.lundi, t.cle, 'semaine', t.nom, vers);
+                        if (r) delete trouCible[t.id];
+                        return r;
+                    };
+                    const trouClore = (t) => {
+                        if (!t) return;
+                        basculerClotureConso(t.lundi, t.cle, 'semaine');
+                        addLog('🔒 ' + t.nom + ' (' + t.quand + ') : rien dépensé, case close.');
+                    };
                     //  Clôturer / rouvrir une case de la Météo (le 🔒 d'un poste ou d'une catégorie sans poste)
                     const basculerClotureConso = (lundiISO, cle, unite) => {
                         const d = donneesAnnuelles.value[consoT0Annee.value];
@@ -28026,7 +28313,16 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  Les défauts d'UN morceau (son premier jour, ISO) : {} tant qu'il n'est pas écoulé.
                     //  v37.48 : projeter = ce qu'IL retiendra à sa clôture (morceau en cours).
                     //  v37.65 : un morceau coupé par la paie retient le prévu de SES jours (6 j = 6/7).
-                    const defautsSemaine = (debutISO, projeter = false) => {
+                    //  v37.166 — « NON : ON AVAIT DIT QUE TU LE SURLIGNES ET QUE TU ME DEMANDES EN HAUT : PAYÉ OU REPORTÉ ? » — une ligne
+                    //  laissée vide dans un morceau ÉCOULÉ ne compte plus son prévu (l'appli ne suppose plus « dépensé normalement ») :
+                    //  elle vaut 0 en attendant et devient un TROU — surligné dans la Météo et listé en haut du Pilotage (« À renseigner »)
+                    //  avec trois gestes : dépensé (le montant), ↪ reporter (où on veut), 🔒 rien dépensé. defautsSemaine reste pour
+                    //  les appelants (frise, Météo, Rayons X) : elle ne retient plus rien.
+                    const defautsSemaine = () => ({});
+                    //  Les TROUS d'un morceau écoulé (son premier jour, ISO) : { clé: prévu } des lignes vides — ni tapées, ni ticket,
+                    //  ni closes, ni reportées (un report de semaine à semaine ramène le prévu de la case à 0). {} tant qu'il n'est pas écoulé.
+                    //  projeter = ce qui SERA à renseigner à sa clôture (le morceau en cours, annoncé dans la Météo).
+                    const trousSemaine = (debutISO, projeter = false) => {
                         const mo = morceauDe(debutISO);
                         if (!mo) return {};
                         const lundiISO = debutISO, dimanche = _ymd(mo.fin), qSem = _semaineDansCycle(debutISO) ? mo : mo.jours / 7;
@@ -28063,17 +28359,21 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         return out;
                     };
                     //  Les défauts des semaines ÉCOULÉES du cycle : { lundi: { clé: montant } }
-                    const consoDefautsDuCycle = computed(() => {
+                    //  v37.166 : plus rien ne compte « au prévu » — gardé vide pour ses lecteurs
+                    const consoDefautsDuCycle = computed(() => ({}));
+                    //  v37.166 : les TROUS des morceaux écoulés du cycle : { lundi: { clé: prévu } }
+                    const consoTrousDuCycle = computed(() => {
                         calculationTick.value;
                         const { debut, fin } = consoT0Fenetre.value;
                         const out = {};
-                        //  v37.65 : les morceaux du cycle — une semaine coupée par la paie n'y entre que par ses jours
                         for (const s of morceauxEntre(debut, fin)) {
-                            const d0 = _ymd(s.debut), dft = defautsSemaine(d0);
-                            if (Object.keys(dft).length) out[d0] = dft;
+                            const d0 = _ymd(s.debut), t = trousSemaine(d0);
+                            if (Object.keys(t).length) out[d0] = t;
                         }
                         return out;
                     });
+                    const trouDeCategorie = (key) => Object.values(consoTrousDuCycle.value)
+                        .reduce((s, w) => s + Object.entries(w).filter(([k]) => k === key || k.startsWith(key + '::')).reduce((t, [, v]) => t + v, 0), 0);
                     //  … additionnés par clé (ligne ou charge)
                     const consoDefautsParCle = computed(() => {
                         const out = {};
@@ -28090,7 +28390,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     // Au moins une dépense déclarée (compteur OU tickets datés) → on pilote
                     // au réel, plus au temps
                     const consoT0Renseigne = computed(() =>
-                        consoCompteurRenseigne.value || _ticketsCycle.value.total > 0 || Object.keys(consoDefautsDuCycle.value).length > 0
+                        consoCompteurRenseigne.value || _ticketsCycle.value.total > 0 || Object.keys(consoTrousDuCycle.value).length > 0   // v37.166 : un trou vaut 0, déclaré
                         || Object.keys(consoEcoClotures.value.clos).length > 0   // v37.51 : clôturer, c'est déclarer
                     );
 
@@ -28136,10 +28436,12 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 const defaut = Math.round(defautDeCategorie(key));
                                 //  v37.51 : ce que ses cases closes libèrent — hors de l'engagé (ce n'est pas dépensé)
                                 const eco = Math.round(consoEcoClotures.value.parCat[key] || 0), clos = !!consoEcoClotures.value.clos[key];
-                                const declare = clos || saisi > 0 || tickets > 0 || defaut > 0 || (declareQuelquePart && (Object.prototype.hasOwnProperty.call(saisies, key) || clesPostes.length > 0));
+                                //  v37.166 : une semaine écoulée laissée vide (un trou) vaut 0 — c'est déclaré, pas estimé au rythme
+                                const trou = Math.round(trouDeCategorie(key));
+                                const declare = clos || saisi > 0 || tickets > 0 || defaut > 0 || trou > 0 || (declareQuelquePart && (Object.prototype.hasOwnProperty.call(saisies, key) || clesPostes.length > 0));
                                 const engage = declare ? Math.max(saisi, tickets) + defaut : (declareQuelquePart ? theoriqueCat : 0);
                                 return {
-                                    key, saisi, libre, parPostes, tickets, declare, defaut, eco, clos,
+                                    key, saisi, libre, parPostes, tickets, declare, defaut, trou, eco, clos,
                                     label: cv.label || key,
                                     periode: cv.periode || 'mois',
                                     budgetInitial,
@@ -31822,6 +32124,9 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         periodeDetail, coutVariableDuCycle, dependDesSemaines, valeurEquivalente,
                         // v37.31 : semaine écoulée sans saisie = son prévu
                         defautsSemaine, consoDefautsDuCycle,
+                        // v37.166 : les sous-cycles écoulés laissés vides, à renseigner
+                        trousSemaine, consoTrousDuCycle, trousARenseigner, trouMontant, trouCible, trouDepense, trouReporter, trouClore,
+                        trousCyclePrecedent, trouPasseReporter,   // v37.167
                         semaineDecalage, changerSemaine, saisirSemaineConso, retirerSaisiesCycle,
                         // v37.7 — retour d'écriture
                         serveurDivergent, rafraichissementEnCours, rafraichirDepuisServeur, forcerRechargementServeur, imposerMaVersion,

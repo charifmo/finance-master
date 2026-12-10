@@ -25,7 +25,7 @@ const section = async (nom, f) => { try { await f(); } catch (e) { v(`${nom} : e
 console.log('\n  LES RESTES DU CYCLE D’AVANT (payé, reporté, clos)\n  ' + '─'.repeat(80));
 
 v('A. le bandeau « Restés sans suite » en haut du Pilotage (hors rétro), trois actions ; le report pose un flux exceptionnel et clôt l\'origine (reporte)',
-  /data-restes-precedent/.test(html) && /v-if="!isPilotageRetro && restesCyclePrecedent\.lignes\.length"/.test(html)
+  /data-restes-precedent/.test(html) && /v-if="!isPilotageRetro && \(restesCyclePrecedent\.lignes\.length \|\| trousCyclePrecedent\.lignes\.length\)"/.test(html)
   && (html.match(/data-reste-(paye|reporter|clore)/g) || []).length >= 3 && /reporte: \{ vers: cible\.cle, montant: l\.reste, id: flux\.id \}/.test(html));
 const require = createRequire(import.meta.url);
 const essai = (f) => { try { return f(); } catch { return null; } };
@@ -177,8 +177,14 @@ try {
         await attendre(400);
         const R = await E((st, n0) => ({ clos: st.estClotureItem(st.donneesAnnuelles[2026].chargesFixes.nounou, '2026-11'), flux: st.donneesAnnuelles[2026].depensesIrregulieres.length - n0, reste: st.restesCyclePrecedent.lignes.length }), nFlux);
         v('F. ✕ Clore « Nounou » : close dans novembre, aucun flux créé ; plus rien ne reste', R.clos && R.flux === 0 && R.reste === 0, JSON.stringify(R));
+        //  v37.167 : le bandeau garde les semaines d'enveloppe laissées vides du cycle terminé (khdra 200 / sem) — tant qu'il en reste
+        const nT = await E((st) => st.trousCyclePrecedent.lignes.length);
+        const n1 = await page.$$eval('[data-restes-precedent]', els => els.length);
+        v('  → les lignes réglées, le bandeau reste pour les semaines vides de khdra (v37.167)', nT > 0 && n1 === 1, JSON.stringify([nT, n1]));
+        await E((st) => { st.trousCyclePrecedent.lignes.slice().forEach(t => st.trouClore(t)); });
+        await attendre(400);
         const n = await page.$$eval('[data-restes-precedent]', els => els.length);
-        v('  → la liste vide, le bandeau disparaît', n === 0, String(n));
+        v('  → la liste vide (lignes et semaines), le bandeau disparaît', n === 0, String(n));
     });
     v('aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
 } finally {
