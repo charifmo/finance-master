@@ -5962,6 +5962,16 @@
                                         </button>
                                     </div>
                                 </div>
+                                <!-- v37.209 — « RIEN NE MONTRE COMBIEN JE DEVRAIS ÉPARGNER » : le bilan du voyage et ce qu'il libère pour l'épargne -->
+                                <div v-if="modeVoyageActif && voyageBilan" data-voyage-bilan class="rounded-xl bg-slate-950/70 border border-emerald-700/50 p-3 space-y-1 text-[12px] font-bold text-slate-200 tabular-nums">
+                                    <p class="text-[10px] font-black uppercase tracking-widest text-emerald-300">Bilan du voyage</p>
+                                    <p class="flex justify-between gap-2"><span>Économisé sur la conso (catégories suspendues)</span><span data-vb-eco class="text-emerald-300">+{{ formatMAD(voyageBilan.eco) }}</span></p>
+                                    <p v-if="voyageBilan.voyage > 0" class="flex justify-between gap-2"><span>Le voyage lui-même<span v-if="voyageBilan.compte" class="text-slate-400"> (payé par {{ voyageBilan.compte }})</span></span><span data-vb-voyage class="text-rose-300">−{{ formatMAD(voyageBilan.voyage) }}</span></p>
+                                    <p v-if="voyageBilan.voyage > 0" class="flex justify-between gap-2 border-t border-slate-700 pt-1"><span>{{ voyageBilan.net >= 0 ? 'Net : le voyage te rapporte' : 'Net : le voyage te coûte' }}</span><span data-vb-net :class="voyageBilan.net >= 0 ? 'text-emerald-300' : 'text-rose-300'">{{ voyageBilan.net >= 0 ? '+' : '−' }}{{ formatMAD(Math.abs(voyageBilan.net)) }}</span></p>
+                                    <p class="flex justify-between gap-2 border-t border-slate-700 pt-1"><span>Potentiel d'épargne du cycle (voyage compris)</span><span data-vb-potentiel>{{ formatMAD(voyageBilan.potentiel) }}</span></p>
+                                    <p class="flex justify-between gap-2"><span>Épargne déjà programmée</span><span data-vb-programme>{{ formatMAD(voyageBilan.programme) }}</span></p>
+                                    <p data-vb-conseil :class="['pt-1 text-[12px] font-black', voyageBilan.aMettre > 0 ? 'text-emerald-300' : 'text-slate-400']">{{ voyageBilan.aMettre > 0 ? '→ Tu peux mettre ' + formatMAD(voyageBilan.aMettre) + ' de plus de côté ce cycle.' : '→ Ton épargne programmée prend déjà tout le potentiel du cycle.' }}<span v-if="voyageBilan.voyage > 0 && voyageBilan.compte && voyageBilan.compte !== 'Courant'" class="block text-[11px] font-semibold text-slate-400">Pense d'abord à renflouer {{ voyageBilan.compte }} de {{ formatMAD(voyageBilan.voyage) }} : c'est lui qui paie le voyage.</span></p>
+                                </div>
                             </div>
                         </details>
 
@@ -9599,7 +9609,7 @@
             const trait = (c) => P.setDrawColor(c[0], c[1], c[2]);
             const font = (t, g) => { P.setFontSize(t); P.setFont('helvetica', g ? 'bold' : 'normal'); };
             const hl = (t) => t * 0.3528 * 1.22;                                   // hauteur d'une ligne (mm) pour une taille en points
-            let suite = null;                                                      //  v37.206 — ce qui se réécrit en haut d'une nouvelle page (« … (suite) »)
+            let suite = null;                                                      //  v37.209 — ce qui se réécrit en haut d'une nouvelle page (« … (suite) »)
             const saut = (h) => { if (y + h > BAS) { P.addPage(); y = M; if (suite) suite(); return true; } return false; };
             const ecr = (s, x, yy, o) => P.text(_pdfTxt(s), x, yy, o || {});
             const coupe = (s, w) => P.splitTextToSize(_pdfTxt(s), w);
@@ -9692,7 +9702,7 @@
             else if (dus.length) tableau([{ t: 'Article', w: 52, wrap: true, g: true, c: C.ink }, { t: 'Pièce', w: 22 }, { t: 'Magasin', w: 26 }, { t: 'Engagé', w: 20, a: 'r' }, { t: 'Payé', w: 20, a: 'r', c: C.vert }, { t: 'Reste', w: 22, a: 'r', g: true, c: C.ambre }, { t: 'Livraison', w: 20, a: 'r' }],
                 dus.map(e => ({ v: [e.nom, e.piece, e.magasin, _pdfDH(e.engage), _pdfDH(e.paye), _pdfDH(e.reste), e.livCourt] })));
 
-            //  2 bis. v37.206 — ce qui est choisi mais pas encore engagé : le détail du « reste à engager »
+            //  2 bis. v37.209 — ce qui est choisi mais pas encore engagé : le détail du « reste à engager »
             if (d.aEngager.length) {
                 section('À engager', tel ? _pdfDH(d.T.aEngager) : d.aEngager.length + ' article(s) · ' + _pdfDH(d.T.aEngager));
                 if (tel) d.aEngager.forEach(a => carte(a.nom, _pdfDH(a.prix), a.piece + ' · ' + a.choix, C.ink, C.indigo));
@@ -9914,7 +9924,7 @@
                 },
                 annulerEngagement() { if (!confirm('Annuler l\'engagement noté ?')) return; delete this.st.paye[this.cur.id]; this.remplirForm(); this.sauver(); },
                 toutPaye() { const p = this.st.paye[this.cur.id]; if (p && p.v != null) { p.a = Number(p.v); this.remplirForm(); this.sauver(); } },
-                //  v37.206 — « ✓ Livré » avant la date prévue : la date devient aujourd'hui (le jour réel de la livraison)
+                //  v37.209 — « ✓ Livré » avant la date prévue : la date devient aujourd'hui (le jour réel de la livraison)
                 livre(id) { const p = this.st.paye[id]; if (!p) return; if (p.ok) delete p.ok; else { p.ok = true; const auj = this.C.budget.jour(); if (p.l && p.l > auj) p.l = auj; } this.sauver(); },
                 noterOffre() { const id = this.cur.id, p = parseFloat(String(this.f.op).replace(',', '.')), s = String(this.f.os || '').trim().slice(0, 80);
                     if (isNaN(p) && !s) delete this.st.of[id]; else this.st.of[id] = { p: isNaN(p) ? null : Math.round(p), s }; this.sauver(); },
@@ -9948,7 +9958,7 @@
                              aEngager: T.rest, aChoisir: T.k, rLo: T.rLo, rHi: T.rHi, nTotal: this.calc.L.length, nChoisis: T.n },
                         groupes: this.groupesLiv.map(x => ({ cle: x.cle, titre: x.titre, L: x.L.map(l => Object.assign(ligne(l.it), { jour: jourAbs(l.d) })) })),
                         engages: this.calc.L.filter(it => B.paye(it) !== null).map(ligne),
-                        //  v37.206 — coché « livré » alors que la date prévue est encore à venir : on le dit, au lieu d'écrire une date future comme date de livraison
+                        //  v37.209 — coché « livré » alors que la date prévue est encore à venir : on le dit, au lieu d'écrire une date future comme date de livraison
                         livrees: this.calLiv.filter(l => l.ok).map(l => ({ nom: l.it.name, magasin: l.p.s || '', jour: l.d > auj ? 'livré en avance (prévu ' + jourAbs(l.d).toLowerCase() + ')' : jourAbs(l.d) })),
                         pieces: this.parPiece,
                         aChoisir: this.calc.L.filter(B.libre).map(it => ({ nom: it.name, piece: it.room, lo: it.lo, hi: it.hi })),
@@ -11115,8 +11125,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.208 Téléphone aligné sur le PC";
+                    const CURRENT_VERSION = "37.209 Le voyage se voit dans l'épargne";
                     const CHANGELOG = [
+        { version: "37.209 Le voyage se voit dans l'épargne", date: "2026-12-10", changes: [
+            "✈️ « POURQUOI, MÊME SUSPENDU POUR VOYAGE, JE GAGNE RIEN ? » — l'absence allégeait le Pilotage (« +4 925 DH d'économie »), mais le Surplus et le potentiel d'épargne gardaient les courses et les sorties entières : le gain ne se voyait nulle part pour épargner. Le cycle du voyage compte maintenant le même budget revu partout.",
+            "« RIEN NE MONTRE COMBIEN JE DEVRAIS ÉPARGNER » — la carte Voyage montre son BILAN : économisé sur la conso, le voyage lui-même (et le compte qui le paie), le net, le potentiel d'épargne du cycle, l'épargne déjà programmée, et « tu peux mettre X de plus de côté ce cycle » (avec un rappel de renflouer le compte qui paie le voyage). « Adapter l'épargne au potentiel » tient compte du voyage.",
+            "PREUVE — test_voyage_saisie.mjs : le potentiel d'épargne du cycle monte exactement de l'économie du voyage et redescend sans voyage ; le bilan est affiché et juste (65 contrôles).",
+        ] },
         { version: "37.208 Téléphone aligné sur le PC", date: "2026-12-10", changes: [
             "⏮️ « Restés sans suite » (et « À renseigner ») se voient sur téléphone dès l'ouverture : une carte en haut du Bilan, un point orange sur « ☰ Plus », et un raccourci « Voir ↓ » en haut du Pilotage réalisé. Un appui y descend directement : le bloc était bien là, mais tout en bas, sous la météo.",
             "☰ Nouveau bouton « Plus » dans la barre du bas du téléphone : il ouvre les six écrans du PC qui n'avaient pas d'équivalent complet — Pilotage théorique, Bilan & Simulation, Budget structurel complet, Calendrier pluriannuel, Supervision IA, Paramètres. Mêmes blocs et mêmes calculs que sur PC ; « ‹ Plus » pour revenir.",
@@ -23869,6 +23884,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 if (_perim && !_dans(compteDeLaCharge('variable', cv))) return;   // v37.50
                                 const effV = _effVal(cv, cv.valeur);
                                 let monthly = coutVariableDuCycle(cv, mNum, annee, true);   // v37.30 : ligne par ligne
+                                //  v37.209 — « MÊME SUSPENDU POUR VOYAGE, JE GAGNE RIEN » : l'absence allégeait le Pilotage, pas le Surplus ni le
+                                //  potentiel d'épargne (ce moteur-ci). Le cycle du voyage compte maintenant le même budget revu que le Pilotage.
+                                if (mNum === moisBudgetaire.value.mois && annee === moisBudgetaire.value.an) { try { monthly = Math.max(0, monthly - economieCategorieAbsence(cv)); } catch (e) { /* au démarrage */ } }
                                 monthly = Math.round(monthly * 100) / 100;
                                 if (monthly <= 0) return;
                                 if (mode === 'full') { sortants += monthly; return; }
@@ -27583,6 +27601,18 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         return true;
                     };
                     //  la case « budget » montre et règle le montant de la ligne du voyage (celui du Flux)
+                    //  v37.209 — le bilan du voyage : économie de conso, coût du voyage, potentiel d'épargne du cycle (Surplus, voyage compris)
+                    const voyageBilan = computed(() => {
+                        calculationTick.value;
+                        if (!modeVoyageActif.value) return null;
+                        const mb = moisBudgetaire.value, si = soldesInitiaux.value || {};
+                        const eco = Math.max(0, Math.round(economieVoyageBudget.value));
+                        const x = _voyageDep(), voyage = Math.max(0, Math.round(Number(x && x.dep.montant) || Number(si.voyageBudget) || 0));
+                        let compte = '';
+                        try { const k = voyageCompteCle.value; if (k === 'courant') compte = 'Courant'; else if (k) { const c = (comptesSelectOptions.value || []).find(o => 'cpt_' + o.id === k); compte = c ? c.label : ''; } } catch (e) { compte = ''; }
+                        const potentiel = potentielEpargneDuMois(mb.an, mb.mois), programme = epargneDuMoisHors(mb.an, mb.mois, null);
+                        return { eco, voyage, net: eco - voyage, compte, potentiel, programme, aMettre: Math.max(0, potentiel - programme) };
+                    });
                     const voyageBudgetLigne = computed(() => { calculationTick.value; const x = _voyageDep(); return x && Number(x.dep.montant) > 0 ? String(x.dep.montant) : ''; });
                     const setVoyage = (champ, valeur) => {
                         soldesInitiaux.value[champ] = String(valeur || '').trim();
@@ -32090,7 +32120,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         // v32.00 Realized-T0 : saisie du réalisé conso + moteur cycle-aware
                         joursCycleTotal, joursCycleEcoules, joursCycleRestants,
                         consoCategoriesT0, consoEngageeT0, consoTheoriqueAJour, deriveConsoT0,
-                        joursAbsence, modeVoyageActif, facteurPresence, economieVoyage,
+                        joursAbsence, modeVoyageActif, facteurPresence, economieVoyage, voyageBilan,
                         budgetVariableSansAbsence, economieVoyageBudget, toggleSuspendreAbsence, estSuspendableAbsence,
                         voyageJoursDuMois, cycleRepartitionJours, voyageDetailMois, setVoyage, effacerVoyage,
                         consoT0Renseigne, budgetConsoCycle, enveloppeConsoRestante, enveloppeConsoProrataTemps,
