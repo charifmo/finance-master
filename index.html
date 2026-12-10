@@ -8802,7 +8802,26 @@
                             </button>
                             <!-- la fiche, juste sous sa ligne -->
                             <div v-if="ouvert === l.it.id && cur" data-am-fiche class="px-3 pb-3 pt-1 bg-indigo-50/60 space-y-3">
-                                <p class="text-[11px] font-semibold text-slate-500">{{ cur.note ? cur.note + ' · ' : '' }}Fourchette : {{ fmt(cur.lo) }} à {{ fmt(cur.hi) }}</p>
+                                <div class="flex items-start gap-2">
+                                    <p class="flex-1 text-[11px] font-semibold text-slate-500">{{ cur.note ? cur.note + ' · ' : '' }}Fourchette : {{ fmt(cur.lo) }} à {{ fmt(cur.hi) }}</p>
+                                    <button v-if="!edit" type="button" data-am-modifier @click="ouvrirEdition()" class="shrink-0 px-2 py-0.5 rounded-lg bg-white ring-1 ring-slate-200 text-[11px] font-black text-indigo-700 hover:ring-indigo-300">✏️ Modifier</button>
+                                </div>
+                                <!-- v37.200 — la fiche modifiable : nom, description, pièce, fourchette -->
+                                <form v-if="edit" data-am-edition @submit.prevent="enregistrerEdition()" class="rounded-xl bg-white ring-2 ring-indigo-300 p-3 space-y-2">
+                                    <p class="text-[11px] font-black uppercase tracking-widest text-indigo-700">✏️ Modifier la fiche</p>
+                                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Nom<input data-am-ed-nom v-model="edit.name" maxlength="80" required class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                    <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Description<input data-am-ed-note v-model="edit.note" maxlength="200" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-[13px] font-semibold text-slate-800 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Pièce<select data-am-ed-piece v-model="edit.room" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-1.5 py-1.5 text-[13px] font-bold text-slate-800 normal-case tracking-normal bg-white"><option v-for="p in calc.pieces" :key="'ep' + p" :value="p">{{ p }}</option></select></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Prix bas<input data-am-ed-lo v-model="edit.lo" type="text" inputmode="numeric" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Prix haut<input data-am-ed-hi v-model="edit.hi" type="text" inputmode="numeric" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 outline-none focus:ring-indigo-400"></label>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <button type="submit" data-am-ed-ok class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black">Enregistrer</button>
+                                        <button type="button" @click="edit = null" class="px-3 py-1.5 rounded-lg bg-white ring-1 ring-slate-200 text-[12px] font-black text-slate-600">Annuler</button>
+                                        <button v-if="cur.modif && !cur.perso" type="button" data-am-ed-origine @click="remettreOrigine()" class="ml-auto text-[11px] font-bold text-slate-500 hover:text-rose-600 hover:underline">↺ Remettre la fiche d'origine</button>
+                                    </div>
+                                </form>
                                 <div class="grid grid-cols-3 gap-2">
                                     <button v-for="k in ['lo', 'mid', 'hi']" :key="'ao' + k" type="button" :data-am-opt="k" :aria-pressed="!!(st.ch[cur.id] && st.ch[cur.id].k === k)" @click="choisir(k)"
                                             :class="['rounded-xl px-2 py-2 text-left ring-2 transition-colors', st.ch[cur.id] && st.ch[cur.id].k === k ? 'bg-white ring-indigo-500' : 'bg-white ring-transparent hover:ring-slate-300']">
@@ -9599,7 +9618,7 @@
             data() {
                 return { C: null, erreur: '', st: null, version: null, base: null, sync: 'chargement', timer: null, envoi: false, encore: false,
                          vue: _studioLire('fm-studio-am-vue', 'articles'), piece: _studioLire('fm-studio-am-piece', null), filtre: _studioLire('fm-studio-am-filtre', 'tous'),
-                         ouvert: null, f: { v: '', a: '', s: '', l: '', own: '', op: '', os: '' }, ajout: { room: '', name: '', lo: '', hi: '' }, maj: null, plafondSaisi: '', offres: false, calMois: null, calJour: null, calOuvert: false, calTout: false, suiviLivrees: false, pdfEnCours: null };
+                         ouvert: null, f: { v: '', a: '', s: '', l: '', own: '', op: '', os: '' }, ajout: { room: '', name: '', lo: '', hi: '' }, maj: null, plafondSaisi: '', offres: false, calMois: null, calJour: null, calOuvert: false, calTout: false, suiviLivrees: false, pdfEnCours: null, edit: null };
             },
             computed: {
                 calc() {
@@ -9720,7 +9739,26 @@
                     this.f = { v: p ? String(p.v) : '', a: p && p.a != null ? String(p.a) : '', s: p ? p.s || '' : '', l: p ? p.l || '' : '', own: c && c.k === 'own' ? String(c.v) : '', op: of.p != null ? String(of.p) : '', os: of.s || '' };
                     this.offres = !!(of.p || of.s);
                 },
-                ouvrir(id) { studioAncrer(this, '[data-am-it="' + id + '"]', () => { this.ouvert = this.ouvert === id ? null : id; this.remplirForm(); }); },
+                ouvrir(id) { studioAncrer(this, '[data-am-it="' + id + '"]', () => { this.ouvert = this.ouvert === id ? null : id; this.edit = null; this.remplirForm(); }); },
+                //  v37.200 — modifier la fiche d'un article : les articles ajoutés sont modifiés directement ; ceux de la liste d'origine
+                //  gardent seulement les différences dans st.mod (la même mécanique que la mise à jour par fichier, et la page Studio seule les voit)
+                ouvrirEdition() { const it = this.cur; if (!it) return; this.edit = { name: it.name, note: it.note || '', room: it.room, lo: String(it.lo), hi: String(it.hi) }; this.$nextTick(() => { const e = this.$el.querySelector('[data-am-ed-nom]'); if (e) e.focus({ preventScroll: true }); }); },
+                enregistrerEdition() {
+                    const it = this.cur, e = this.edit; if (!it || !e) return;
+                    const n = (x) => { const v = parseFloat(String(x).replace(/\s/g, '').replace(',', '.')); return isNaN(v) || v < 0 ? null : Math.round(v); };
+                    const name = String(e.name || '').trim().slice(0, 80); if (!name) return;
+                    let lo = n(e.lo), hi = n(e.hi); if (lo === null) lo = it.lo; if (hi === null) hi = lo; if (lo > hi) { const x = lo; lo = hi; hi = x; }
+                    const fiche = { name, note: String(e.note || '').trim().slice(0, 200), room: e.room || it.room, lo, hi };
+                    if (it.perso) { const p = this.st.perso.find(x => x.id === it.id); if (p) Object.assign(p, fiche); }
+                    else {
+                        const o = this.C.budget.BASE.find(x => x.id === it.id) || {}, m = {};
+                        Object.keys(fiche).forEach(k => { if (String(fiche[k]) !== String(o[k] == null ? '' : o[k])) m[k] = fiche[k]; });
+                        if (Object.keys(m).length) this.st.mod[it.id] = m; else delete this.st.mod[it.id];
+                    }
+                    if (this.piece && fiche.room !== this.piece) { this.piece = fiche.room; _studioGarder('fm-studio-am-piece', fiche.room); }
+                    this.edit = null; this.sauver();
+                },
+                remettreOrigine() { const it = this.cur; if (!it || !confirm('Remettre le nom, la description, la pièce et les prix d\'origine de cet article ?')) return; delete this.st.mod[it.id]; this.edit = null; this.sauver(); },
                 aller(id) {
                     if (id === null || id === undefined) return;
                     const it = this.calc.L.find(x => x.id === id); if (!it) return;
@@ -10937,8 +10975,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.199 Suivi en PDF";
+                    const CURRENT_VERSION = "37.200 Fiches modifiables";
                     const CHANGELOG = [
+        { version: "37.200 Fiches modifiables", date: "2026-12-10", changes: [
+            "✏️ Studio › Ameublement : chaque article se modifie — « ✏️ Modifier » dans sa fiche : le nom, la description, la pièce et la fourchette de prix (bas / haut). Pour un article de la liste d'origine, « ↺ Remettre la fiche d'origine » annule les changements.",
+            "🔁 Le nouveau nom se retrouve partout : la liste, le calendrier des livraisons, le Suivi, les PDF et la page Studio seule.",
+        ] },
         { version: "37.199 Suivi en PDF", date: "2026-12-10", changes: [
             "📄 Studio › Ameublement › Suivi : deux boutons PDF. « 📱 PDF téléphone » : page étroite, gros caractères, une livraison ou un article par bloc. « 🖥️ PDF PC (A4) » : en tableaux. Aussi dans Outils.",
             "🧾 Dedans : les chiffres (total, engagé, déjà payé, reste à payer, plafond), les livraisons à venir rangées par semaine avec le jour écrit en clair (« Samedi 12/12 »), le reste à payer article par article, le détail par pièce, ce qui reste à choisir et ce qui est déjà livré. Du vrai texte, net et cherchable.",
