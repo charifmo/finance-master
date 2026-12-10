@@ -271,11 +271,11 @@ const M=[
 ['Chambre','ch_prise_lit_g','Prise côté placard (chevet) : position','Depuis l’angle côté placard, le long du mur tête de lit.',null],
 ['Chambre','ch_prise_lit_d','Prise côté baie (chevet) : position','Depuis l’angle côté placard, le long du mur tête de lit.',null],
 ['Chambre','ch_inter','Interrupteur : position','Depuis l’angle le plus proche, et noter la hauteur en remarque.',null],
-['Balcon','bal_larg','Balcon : largeur','D’un mur à l’autre.',314],
-['Balcon','bal_prof','Balcon : profondeur','De la baie au garde-corps.',110],
-['Balcon','bal_long_baie','Balcon : longueur côté baie','Du mur du fond (côté siphon) jusqu’au pilier, le long de la baie vitrée.',null],
-['Balcon','bal_pilier','Balcon : longueur du pilier','Le long du pilier, du mur du bout jusqu’au coin du pilier (côté baie).',null],
-['Balcon','bal_bout','Balcon : largeur au bout','Au bout du balcon, d’un mur à l’autre.',null],
+['Balcon','bal_larg','Balcon : longueur totale','Le long de la façade, du mur côté siphon au mur du sndoq (partie baie + sndoq).',314],
+['Balcon','bal_prof','Balcon : profondeur','De la façade au garde-corps.',110],
+['Balcon','bal_long_baie','Balcon : partie devant la baie','Le long de la baie vitrée : du mur côté siphon (à droite en sortant) jusqu’au début du sndoq.',null],
+['Balcon','bal_pilier','Balcon : sndoq, largeur','Le sndoq = le coin au bout du balcon, à gauche quand on sort (mur sans baie) : sa largeur le long de la façade.',null],
+['Balcon','bal_bout','Balcon : sndoq, profondeur','Dans le sndoq : de la façade jusqu’au garde-corps.',null],
 ].map(r=>({zone:r[0],id:r[1],label:r[2],how:r[3],exp:r[4]==='yn'?null:r[4],yn:r[4]==='yn'}));
 
 const G={porte_entree:[2.20,0.10,3.20,0.10],cuis_retour:[0.20,0.95,2.20,0.95],cuis_long:[0.95,0.20,0.95,2.65],cuis_prof:[0.20,1.60,0.80,1.60],
@@ -290,32 +290,36 @@ deg_larg:[3.30,0.90,4.39,0.90],deg_long:[3.85,0.20,3.85,1.62],deg_gaine:{a:[3.30
 sdb_larg:[4.49,1.05,6.44,1.05],sdb_prof:[5.10,0.20,5.10,1.60],sdb_douche:[6.32,0.50,6.32,1.60],sdb_porte:[4.44,0.80,4.44,1.50],
 ch_mur_tv:[3.42,1.70,3.42,5.30],ch_porte_dist:[3.30,1.88,3.36,1.88],ch_porte:[3.36,1.66,4.26,1.66],ch_tete:[6.32,2.30,6.32,5.30],
 ch_larg_porte:[3.30,2.45,6.44,2.45],ch_larg_baie:[3.30,5.15,6.44,5.15],ch_hsp:{p:[4.90,3.80],h:[0,262]},
-ch_placard_larg:[4.34,2.40,6.44,2.40],ch_placard_prof:[5.40,1.70,5.40,2.30],ch_baie_larg:[3.70,5.45,6.04,5.45],ch_baie_pos:[3.30,5.22,3.70,5.22],ch_baie_haut:{a:[3.70,5.30,6.04,5.60],h:[0,215]},
+ch_placard_larg:[4.34,2.40,6.44,2.40],ch_placard_prof:[5.40,1.70,5.40,2.30],ch_baie_larg:[3.83,5.45,5.65,5.45],ch_baie_pos:[3.30,5.22,3.83,5.22],ch_baie_haut:{a:[3.83,5.30,5.65,5.60],h:[0,215]},
 ch_prise_tv_pos:[3.42,5.30,3.42,3.10],ch_prise_tv_h:{p:[3.36,3.10],h:[0,40]},ch_prise_lit_g:[6.32,2.30,6.32,2.62],ch_prise_lit_d:[6.32,2.30,6.32,4.98],
-ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.30,6.20,6.44,6.20],bal_prof:[4.90,5.60,4.90,6.70],bal_long_baie:[6.44,5.72,4.04,5.72],bal_pilier:[3.30,5.62,3.88,5.62],bal_bout:[3.62,5.60,3.62,6.70]};
+ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.45,6.72,6.44,6.72],bal_prof:[3.66,5.60,3.66,6.90],bal_long_baie:[3.45,5.72,5.86,5.72],bal_pilier:[5.86,5.72,6.44,5.72],bal_bout:[6.30,5.60,6.30,6.90]};
 //  v2.3 — relevés faits sur photos (10/12/2026) : Finance les inscrit une fois dans le relevé s'ils n'y sont pas encore
 const PHOTO={bal_long_baie:240,bal_pilier:58,bal_bout:130};
-const CAPS={bal_long_baie:'Position approchée sur le plan : le balcon réel est en L',bal_pilier:'Position approchée sur le plan',bal_bout:'Position approchée sur le plan',sal_canape_total:'Mur extérieur gauche, entrée en haut, fenêtre en bas',ch_mur_tv:'Mur partagé avec le salon',ch_tete:'Mur extérieur, derrière la tête de lit'};
+const CAPS={bal_larg:'Balcon = partie devant la baie + sndoq (au bout, à gauche en sortant)',bal_long_baie:'Du mur côté siphon jusqu’au sndoq',bal_pilier:'Le sndoq : le coin au bout, à gauche quand on sort',bal_bout:'Le sndoq fait toute la profondeur du balcon',sal_canape_total:'Mur extérieur gauche, entrée en haut, fenêtre en bas',ch_mur_tv:'Mur partagé avec le salon',ch_tete:'Mur extérieur, derrière la tête de lit'};
 const WALLS=[[0,0,6.64,0.20],[0,0,0.20,6.82],[6.44,0,6.64,6.80],[0,6.52,3.30,6.82],[3.20,1.32,3.30,6.52],[4.39,0.20,4.49,1.60],[4.39,1.60,6.44,1.70],[3.30,1.62,4.34,1.70],[4.28,1.70,4.34,2.30],[3.30,5.30,6.44,5.60]];
-const LBL=[['CUISINE',1.45,1.45],['SALON',1.75,4.10],['ENTRÉE',2.70,0.55],['DÉGAG.',3.85,1.20],['S.D.B',5.20,0.75],['CHAMBRE',4.90,3.60],['BALCON',4.90,6.15],['PLACARD',5.40,2.00]];
+//  balcon réel (photos du 10/12) : 299 × 130 le long de la façade, calé sur le mur extérieur ; côté siphon la partie devant la baie (240), au bout le sndoq 58 × 130 (à gauche en sortant).
+//  baie de la chambre dessinée au relevé : 182 cm à 53 cm du mur TV.
+const BALC=[3.45,5.60,6.44,6.90],SNDOQ=[5.86,5.60,6.44,6.90];
+const LBL=[['CUISINE',1.45,1.45],['SALON',1.75,4.10],['ENTRÉE',2.70,0.55],['DÉGAG.',3.85,1.20],['S.D.B',5.20,0.75],['CHAMBRE',4.90,3.60],['BALCON',4.65,6.30],['PLACARD',5.40,2.00]];
 function planSVG(g){
   const c=v=>Math.round(v*100);let o='';
   const R=(a,f,st,sw)=>`<rect x="${c(a[0])}" y="${c(a[1])}" width="${c(a[2]-a[0])}" height="${c(a[3]-a[1])}" fill="${f}" ${st?`stroke="${st}" stroke-width="${sw||2}"`:''}/>`;
-  o+=R([0.20,0.20,6.44,6.52],'var(--bg)');o+=R([3.30,5.60,6.44,6.70],'color-mix(in srgb,var(--mute) 12%,var(--bg))');
+  o+=R([0.20,0.20,6.44,6.52],'var(--bg)');o+=R(BALC,'color-mix(in srgb,var(--mute) 12%,var(--bg))')+`<rect x="${c(SNDOQ[0])}" y="${c(SNDOQ[1])}" width="${c(SNDOQ[2]-SNDOQ[0])}" height="${c(SNDOQ[3]-SNDOQ[1])}" fill="color-mix(in srgb,var(--mute) 22%,var(--bg))" stroke="var(--mute)" stroke-width="2" stroke-dasharray="8 6"/>`+R([3.37,5.60,3.45,6.90],'var(--ink)')+R([6.44,6.80,6.64,6.90],'var(--ink)')+R([3.45,6.86,6.44,6.90],'var(--mute)');
   o+=R([0.20,0.20,2.20,0.80],'var(--sand)','var(--mute)',1.5)+R([0.20,0.20,0.80,2.65],'var(--sand)','var(--mute)',1.5);
   o+=R([4.34,1.70,6.44,2.30],'var(--sand)','var(--mute)',1.5)+R([5.71,0.50,6.44,1.60],'none','var(--mute)',1.5);
   WALLS.forEach(w=>o+=R(w,'var(--ink)'));
   o+=R([2.20,0,3.20,0.20],'var(--bg)')+R([4.39,0.80,4.49,1.50],'var(--bg)')+R([3.36,1.62,4.26,1.70],'var(--bg)');
-  o+=R([0.95,6.52,2.45,6.82],'#8fc1e3')+R([3.70,5.30,6.04,5.60],'#8fc1e3');
+  o+=R([0.95,6.52,2.45,6.82],'#8fc1e3')+R([3.83,5.30,5.65,5.60],'#8fc1e3');
   let bb;
   if(Array.isArray(g)){bb=[Math.min(g[0],g[2]),Math.min(g[1],g[3]),Math.max(g[0],g[2]),Math.max(g[1],g[3])]}
   else if(g.a)bb=g.a.slice();else bb=[g.p[0],g.p[1],g.p[0],g.p[1]];
   let cx=(bb[0]+bb[2])/2,cy=(bb[1]+bb[3])/2,w=Math.max(bb[2]-bb[0]+1.2,2.6),h=Math.max(bb[3]-bb[1]+1.2,2.2);
   if(w/h<1.15)w=h*1.15;
-  let x0=Math.max(-0.1,Math.min(6.74-w,cx-w/2)),y0=Math.max(-0.1,Math.min(6.92-h,cy-h/2));
-  if(w>6.84){x0=-0.1;w=6.84}if(h>7.02){y0=-0.1;h=7.02}
+  let x0=Math.max(-0.1,Math.min(6.74-w,cx-w/2)),y0=Math.max(-0.1,Math.min(7.02-h,cy-h/2));
+  if(w>6.84){x0=-0.1;w=6.84}if(h>7.12){y0=-0.1;h=7.12}
   const fs=Math.round(Math.max(w,h)*100/16);
   LBL.forEach(([t,x,y])=>{o+=`<text x="${c(x)}" y="${c(y)}" font-size="${fs*0.75}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">${t}</text>`});
+  o+=`<text x="${c(6.15)}" y="${c(6.25)}" transform="rotate(-90 ${c(6.15)} ${c(6.25)})" font-size="${fs*0.55}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">SNDOQ</text>`;
   const A='#e25b2c',sw=Math.max(6,fs*0.32);
   if(Array.isArray(g)){const[x1,y1,x2,y2]=g.map(c);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,nx=-dy/L*fs*0.5,ny=dx/L*fs*0.5;
     o+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${A}" stroke-width="${sw}" stroke-linecap="round"/>`;
@@ -334,18 +338,19 @@ const TONS={ok:'#059669',warn:'#d97706',bad:'#e11d48',vide:'#94a3b8',sel:'#4f46e
 function planGeneral(cotes,sel,petit){
   const c=v=>Math.round(v*100),bbG=g=>Array.isArray(g)?[Math.min(g[0],g[2]),Math.min(g[1],g[3]),Math.max(g[0],g[2]),Math.max(g[1],g[3])]:g.a?g.a.slice():[g.p[0],g.p[1],g.p[0],g.p[1]];
   let bx=null;cotes.forEach(k=>{const g=G[k.id];if(!g)return;const b=bbG(g);bx=bx?[Math.min(bx[0],b[0]),Math.min(bx[1],b[1]),Math.max(bx[2],b[2]),Math.max(bx[3],b[3])]:b});
-  if(!bx)bx=[0,0,6.64,6.82];
+  if(!bx)bx=[0,0,6.64,6.90];
   let w=Math.max(bx[2]-bx[0]+1.0,2.4),h=Math.max(bx[3]-bx[1]+1.0,2.4);const cx=(bx[0]+bx[2])/2,cy=(bx[1]+bx[3])/2;
-  if(w>6.94)w=6.94;if(h>7.12)h=7.12;
-  const x0=Math.max(-0.15,Math.min(6.79-w,cx-w/2)),y0=Math.max(-0.15,Math.min(6.97-h,cy-h/2));
+  if(w>6.94)w=6.94;if(h>7.22)h=7.22;
+  const x0=Math.max(-0.15,Math.min(6.79-w,cx-w/2)),y0=Math.max(-0.15,Math.min(7.07-h,cy-h/2));
   const fs=Math.round(Math.max(w,h)*100/(petit?22:44));
   const R=(a,f,s,sw)=>`<rect x="${c(a[0])}" y="${c(a[1])}" width="${c(a[2]-a[0])}" height="${c(a[3]-a[1])}" fill="${f}" ${s?`stroke="${s}" stroke-width="${sw||2}"`:''}/>`;
-  let o=R([0.20,0.20,6.44,6.52],'#ffffff')+R([3.30,5.60,6.44,6.70],'#f1f5f9');
+  let o=R([0.20,0.20,6.44,6.52],'#ffffff')+R(BALC,'#f1f5f9')+`<rect x="${c(SNDOQ[0])}" y="${c(SNDOQ[1])}" width="${c(SNDOQ[2]-SNDOQ[0])}" height="${c(SNDOQ[3]-SNDOQ[1])}" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 6"/>`+R([3.37,5.60,3.45,6.90],'#1e293b')+R([6.44,6.80,6.64,6.90],'#1e293b')+R([3.45,6.86,6.44,6.90],'#64748b');
   o+=R([0.20,0.20,2.20,0.80],'#f8fafc','#cbd5e1',1.5)+R([0.20,0.20,0.80,2.65],'#f8fafc','#cbd5e1',1.5)+R([4.34,1.70,6.44,2.30],'#f8fafc','#cbd5e1',1.5)+R([5.71,0.50,6.44,1.60],'none','#cbd5e1',1.5);
   WALLS.forEach(a=>o+=R(a,'#1e293b'));
   o+=R([2.20,0,3.20,0.20],'#ffffff')+R([4.39,0.80,4.49,1.50],'#ffffff')+R([3.36,1.62,4.26,1.70],'#ffffff');
-  o+=R([0.95,6.52,2.45,6.82],'#93c5fd')+R([3.70,5.30,6.04,5.60],'#93c5fd');
+  o+=R([0.95,6.52,2.45,6.82],'#93c5fd')+R([3.83,5.30,5.65,5.60],'#93c5fd');
   LBL.forEach(([t,x,y])=>{o+=`<text x="${c(x)}" y="${c(y)}" font-size="${fs*0.8}" font-weight="800" fill="#cbd5e1" text-anchor="middle" dominant-baseline="central" letter-spacing="2">${t}</text>`});
+  o+=`<text x="${c(6.15)}" y="${c(6.25)}" transform="rotate(-90 ${c(6.15)} ${c(6.25)})" font-size="${fs*0.7}" font-weight="800" fill="#94a3b8" text-anchor="middle" dominant-baseline="central" letter-spacing="1">SNDOQ</text>`;
   //  les cotes parallèles qui se chevauchent sont décalées en couloirs ; chacune s'écarte du mur le plus proche
   const pris=[],pts={},lane=0.17;
   const cote=(k)=>{const g=G[k.id];if(!g)return'';const choisi=k.id===sel,col=choisi?TONS.sel:TONS[k.ton]||TONS.vide,op=sel&&!choisi?0.6:1,sw=choisi?fs*0.22:fs*0.12;
