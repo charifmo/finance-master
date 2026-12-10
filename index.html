@@ -8749,7 +8749,7 @@
                         </div>
                         <p v-if="!calListe.length" class="text-[11px] font-bold text-emerald-700">Tout est livré ✓</p>
                         <div v-for="l in calListe" :key="'cl' + l.it.id" data-am-cal-ligne class="flex items-center gap-2">
-                            <span :class="['shrink-0 w-[4.6rem] text-[10px] font-black tabular-nums', l.ok ? 'text-emerald-600' : l.retard ? 'text-rose-600' : 'text-indigo-600']">{{ calRel(l) }}</span>
+                            <span :class="['shrink-0 w-[6.2rem] text-[10px] font-black tabular-nums first-letter:uppercase', l.ok ? 'text-emerald-600' : l.retard ? 'text-rose-600' : 'text-indigo-600']">{{ calRel(l) }}</span>
                             <button type="button" @click="allerVoir(l.it.id)" :class="['flex-1 min-w-0 text-left text-[11px] font-bold truncate hover:underline', l.ok ? 'text-slate-400 line-through' : 'text-slate-700']">{{ l.it.name }}</button>
                             <button v-if="!l.ok" type="button" :data-am-cal-livre="l.it.id" @click="livre(l.it.id)" class="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-50 ring-1 ring-emerald-200 text-[10px] font-black text-emerald-700" title="Marquer livré">✓</button>
                         </div>
@@ -9498,7 +9498,9 @@
                 fmt: _studioFmt,
                 dfr(d) { return d ? String(d).split('-').reverse().join('/') : ''; },
                 calRel(l) { if (l.ok) return '✓ livré'; const j = Math.round((Date.parse(l.d) - Date.parse(this.C.budget.jour())) / 864e5);
-                    return j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j < 0 ? 'retard ' + (-j) + ' j' : j < 7 ? 'dans ' + j + ' j' : this.dfr(l.d).slice(0, 5); },
+                    //  le nom du jour plutôt que « dans 3 j » : « jeudi » cette semaine, « lundi 21/12 » au-delà
+                    const nom = new Date(l.d + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' });
+                    return j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j < 0 ? 'retard ' + (-j) + ' j' : j < 7 ? nom : nom + ' ' + this.dfr(l.d).slice(0, 5); },
                 calDecaler(k) { const [a, m] = this.calGrille.m.split('-').map(Number), d = new Date(Date.UTC(a, m - 1 + k, 1)); this.calMois = d.toISOString().slice(0, 7); this.calJour = null; },
                 calChoisir(d) { if (!d) return; this.calJour = this.calJour === d ? null : d; },
                 ligne(it) {
@@ -10737,8 +10739,11 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.195 Calendrier des livraisons";
+                    const CURRENT_VERSION = "37.196 Jours de livraison";
                     const CHANGELOG = [
+        { version: "37.196 Jours de livraison", date: "2026-12-10", changes: [
+            "📅 Calendrier des livraisons : le nom du jour au lieu de « dans 2 j » — « Aujourd'hui », « Demain », puis « Jeudi », « Samedi »… cette semaine, et « Lundi 21/12 » au-delà.",
+        ] },
         { version: "37.195 Calendrier des livraisons", date: "2026-12-10", changes: [
             "📅 Studio › Ameublement : un petit calendrier des livraisons à côté du résumé (dessous sur téléphone). Le mois avec un point sur chaque jour de livraison (violet = à venir, rouge = en retard, vert = livré), et la liste des prochaines : « aujourd'hui », « demain », « dans 3 j », « retard 2 j ».",
             "👆 Toucher un jour montre ce qui arrive ce jour-là ; toucher un article ouvre sa fiche ; ✓ le marque livré. Sur téléphone, le mois s'ouvre avec « 📅 Mois » pour garder l'écran court.",
