@@ -8819,12 +8819,12 @@
                                     <p class="text-[11px] font-black uppercase tracking-widest text-slate-500">Engagé ?</p>
                                     <p v-if="st.paye[cur.id]" data-am-engage-etat class="text-[12px] font-bold text-emerald-700">✓ {{ fmt(st.paye[cur.id].v) }}{{ st.paye[cur.id].s ? ' chez ' + st.paye[cur.id].s : '' }}{{ st.paye[cur.id].d ? ' le ' + dfr(st.paye[cur.id].d) : '' }} ·
                                         <span class="text-slate-600">{{ C.budget.verse(cur) < Number(st.paye[cur.id].v) ? 'payé ' + fmt(C.budget.verse(cur)) + ', reste ' + fmt(Number(st.paye[cur.id].v) - C.budget.verse(cur)) : 'tout est payé' }}{{ st.paye[cur.id].ok ? ' · ✓ livré' : st.paye[cur.id].l ? ' · livraison ' + dfr(st.paye[cur.id].l) : '' }}</span></p>
-                                    <p v-else class="text-[11px] font-semibold text-slate-500">Commandé ou acheté : le montant engagé remplace l'estimation. Acompte et livraison facultatifs.</p>
+                                    <p v-else class="text-[11px] font-semibold text-slate-500">Commandé ou acheté : le montant engagé remplace l'estimation (vide = le prix choisi). Choisir une date de livraison engage l'article tout seul.</p>
                                     <div class="grid grid-cols-2 gap-2">
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Montant engagé<input data-am-pyv v-model="f.v" type="text" inputmode="numeric" :placeholder="'ex. ' + cur.mid" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Déjà payé <span class="normal-case">(vide = tout)</span><input data-am-pya v-model="f.a" type="text" inputmode="numeric" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Où<input data-am-pys v-model="f.s" type="text" maxlength="80" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
-                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Livraison<input data-am-pyl v-model="f.l" type="date" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Montant engagé<input data-am-pyv v-model="f.v" @change="st.paye[cur.id] && engager()" type="text" inputmode="numeric" :placeholder="'ex. ' + montantDefaut(cur)" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Déjà payé <span class="normal-case">(vide = tout)</span><input data-am-pya v-model="f.a" @change="st.paye[cur.id] && engager()" type="text" inputmode="numeric" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-black text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Où<input data-am-pys v-model="f.s" @change="st.paye[cur.id] && engager()" type="text" maxlength="80" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
+                                        <label class="text-[10px] font-black uppercase tracking-wider text-slate-400">Livraison<input data-am-pyl v-model="f.l" @change="engager()" type="date" class="mt-0.5 w-full rounded-lg ring-1 ring-slate-200 px-2 py-1.5 text-sm font-bold text-slate-900 normal-case tracking-normal outline-none focus:ring-indigo-400"></label>
                                     </div>
                                     <div class="flex flex-wrap gap-2">
                                         <button type="button" data-am-engager @click="engager()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[12px] font-black hover:bg-indigo-500">{{ st.paye[cur.id] ? 'Corriger' : 'Engager' }}</button>
@@ -9562,8 +9562,13 @@
                 //  ── les gestes (une fiche ouverte)
                 choisir(k) { const id = this.cur.id; if (k === 'off' && this.st.ch[id] && this.st.ch[id].k === 'off') delete this.st.ch[id]; else this.st.ch[id] = { k }; this.f.own = ''; this.sauver(); },
                 montant() { const v = parseFloat(String(this.f.own).replace(',', '.')), id = this.cur.id; if (isNaN(v) || v < 0) { if (this.st.ch[id] && this.st.ch[id].k === 'own') delete this.st.ch[id]; } else this.st.ch[id] = { k: 'own', v: Math.round(v) }; this.sauver(); },
+                //  le montant pris quand la case « Montant engagé » est vide : le prix choisi, sinon le prix moyen
+                montantDefaut(it) { const v = this.C.budget.val(it); return v !== null && v > 0 ? v : it.mid; },
                 engager() {
-                    const id = this.cur.id, v = parseFloat(String(this.f.v).replace(',', '.')), a = parseFloat(String(this.f.a).replace(',', '.'));
+                    //  v37.197 — montant vide = le prix choisi (avant : « Engager » ne faisait rien et la date de livraison était perdue)
+                    const id = this.cur.id, a = parseFloat(String(this.f.a).replace(/\s/g, '').replace(',', '.'));
+                    let v = parseFloat(String(this.f.v).replace(/\s/g, '').replace(',', '.'));
+                    if (isNaN(v) || v < 0) { const p0 = this.st.paye[id]; v = p0 ? Number(p0.v) : this.montantDefaut(this.cur); }
                     if (isNaN(v) || v < 0) return;
                     const p = this.st.paye[id] || { d: this.C.budget.jour() };
                     p.v = Math.round(v); p.s = String(this.f.s || '').trim().slice(0, 80);
@@ -10739,8 +10744,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.196 Jours de livraison";
+                    const CURRENT_VERSION = "37.197 Date de livraison";
                     const CHANGELOG = [
+        { version: "37.197 Date de livraison", date: "2026-12-10", changes: [
+            "🐞 Studio › Ameublement : la date de livraison choisie n'était pas prise en compte (elle attendait « Engager », et « Engager » ne faisait rien quand le montant était laissé vide). Maintenant la date est enregistrée dès qu'on la choisit ; si l'article n'était pas encore engagé, il l'est au prix choisi.",
+            "✏️ « Engager » avec le montant vide prend le prix choisi (celui affiché en exemple). Sur un article déjà engagé, changer le montant, l'acompte, le magasin ou la date s'enregistre tout seul, sans « Corriger ».",
+        ] },
         { version: "37.196 Jours de livraison", date: "2026-12-10", changes: [
             "📅 Calendrier des livraisons : le nom du jour au lieu de « dans 2 j » — « Aujourd'hui », « Demain », puis « Jeudi », « Samedi »… cette semaine, et « Lundi 21/12 » au-delà.",
         ] },

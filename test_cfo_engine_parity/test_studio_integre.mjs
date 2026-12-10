@@ -156,6 +156,17 @@ try {
         const livre = await page.evaluate(() => (document.querySelector('[data-am-cal]') || {}).textContent || '');
         if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-pc-cal.png' });
         v('  → le calendrier des livraisons, À CÔTÉ du résumé : le jour est marqué, le nom du jour (pas « dans 3 j ») ; ✓ le marque livré', cal.jour && new RegExp(new Date(dans3 + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' })).test(cal.ligne) && cal.cote && /Tout est livré/.test(livre), JSON.stringify([cal, livre.replace(/\s+/g, ' ').slice(0, 200)]));
+        //  v37.197 — la date seule suffit : sur un article choisi mais pas engagé, choisir la date l'enregistre (montant = prix choisi)
+        await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => !eval(ST).projetStudio.ameublement.eng, ST, { timeout: 8000 });
+        await page.fill('[data-am-pyv]', ''); await page.fill('[data-am-pya]', '');
+        await page.fill('[data-am-pyl]', dans3); await page.dispatchEvent('[data-am-pyl]', 'change');
+        await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.eng === 10000, ST, { timeout: 8000 });
+        await pret(page, '[data-am-sync]');
+        v('  → choisir SEULEMENT la date de livraison l\'enregistre (l\'article est engagé au prix choisi, 10 000)', ETAT.paye && ETAT.paye['0'] && ETAT.paye['0'].l === dans3 && ETAT.paye['0'].v === 10000, JSON.stringify(ETAT.paye));
+        const dans5 = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 5); return d.toISOString().slice(0, 10); });
+        await page.fill('[data-am-pyl]', dans5); await page.dispatchEvent('[data-am-pyl]', 'change');
+        await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
+        v('  → changer la date d\'un article engagé s\'enregistre tout seul (sans « Corriger »)', ETAT.paye['0'].l === dans5, JSON.stringify(ETAT.paye));
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.reste === 10000, ST, { timeout: 8000 });
         await page.click('[data-studio-vue="projet"]:visible'); await page.waitForTimeout(150);
         const carte = await page.locator('[data-studio-ameublement]:visible').innerText();
