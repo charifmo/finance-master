@@ -23,6 +23,10 @@
  *   (6 j). Lundi 5, mardi 6 et mercredi 7 oct. appartiennent au cycle précédent (son morceau du 5 au 7) ;
  *   le dimanche 8 nov., au suivant. Calculs à la main : COURSES 1 000 × 31 / 7 = 4 429 (HRI 2 657,
  *   L7M 1 772), SORTIES 1 771, ESSENCE 860 ; du 8 au 11 : HRI 343, L7M 229, SORTIES 228, ESSENCE 111.
+ *
+ *   v37.166 — une semaine écoulée laissée vide ne compte plus son prévu : elle vaut 0 et ses cases sont « à renseigner »
+ *   (test_semaines_a_renseigner.mjs). Section L recalculée à la main : le morceau du 8 au 11 vide vaut 0 (ses 911 sont
+ *   des trous), Hri 320 + 410 = 730, + 150 = 880, + 60 = 940 ; le ticket du 9 : max(410, 275) = 410.
  */
 import fs from 'node:fs';
 import { twCompiler } from './tw_cache.mjs';   // v37.109 : Tailwind compilé une fois pour toutes les suites
@@ -487,12 +491,12 @@ try {
         valeurs: [...document.querySelectorAll('[data-pulse-saisie]')].map(i => i.value), lignes: [...document.querySelectorAll('[data-pulse-total]')].map(e => e.textContent.replace(/\s/g, '')) }));
     await page.click('[data-semaine-prec]'); await page.waitForTimeout(250);
     const est1 = await page.evaluate(() => ({ total: document.querySelector('[data-semaine-total]').textContent.replace(/\s/g, ''), cases: [...document.querySelectorAll('[data-pulse-saisie]')].map(i => [i.dataset.cat, i.value, i.dataset.defaut || '']),
-        note: !!document.querySelector('[data-semaine-defaut]') }));
+        note: !!document.querySelector('[data-semaine-trou]') && !document.querySelector('[data-semaine-defaut]') }));
     await page.click('[data-semaine-aujourdhui]'); await page.waitForTimeout(250);
     v('rien déclaré : la semaine EN COURS à 0 DH, cases vides (invite « 0 »), totaux de ligne à 0 — aucune estimation',
       est0.total.startsWith('0DH') && est0.cases.length > 0 && est0.cases.every(x => x === '0') && est0.valeurs.every(x => x === '') && est0.lignes.length > 0 && est0.lignes.every(x => x === '0'), JSON.stringify(est0));
-    v(`  → le morceau ÉCOULÉ (du 8 au 11) compte son prévu (${PREVU_ECOULEE} DH), ses cases le montrent (SORTIES 228, ESSENCE 111), avec la note`,
-      est1.total.startsWith(PREVU_ECOULEE + 'DH') && est1.note && JSON.stringify(est1.cases) === JSON.stringify([['sorties', '228', '1'], ['voiture', '111', '1']]), JSON.stringify(est1));
+    v(`  → le morceau ÉCOULÉ (du 8 au 11), vide : 0 DH sur ${PREVU_ECOULEE} prévus, cases vides, la note « à renseigner » (v37.166 : plus « au prévu »)`,
+      est1.total === '0DH/' + PREVU_ECOULEE + 'DH' && est1.note && JSON.stringify(est1.cases) === JSON.stringify([['sorties', '', ''], ['voiture', '', '']]), JSON.stringify(est1));
     const n0 = await nav();
     v('barre de semaine : « Semaine du lundi au dimanche », en cours', n0.titre === 'Semaine du ' + sem(0).du + ' au ' + sem(0).au && n0.statut === 'en_cours' && !n0.aujourdhui, JSON.stringify([n0, sem(0)]));
     await page.click('[data-pulse-ouvrir][data-cat="alimentation"]');
@@ -500,21 +504,21 @@ try {
     await page.click('[data-pulse-poste-saisie][data-poste="alimentation::1"]'); await page.keyboard.type('320'); await page.keyboard.press('Enter');
     await page.waitForTimeout(250);
     const w0 = await lire();
-    v('saisie de la semaine en cours : 320 sur Hri → stocké sous le lundi, compté dans le cycle (+ 572 au prévu, du 8 au 11)',
-      w0.cat.a.engage === 320 + 343 + 229 && await page.evaluate((cle) => { const st = eval('document.querySelector("#app").__vue_app__._instance.setupState'); const d = st.donneesAnnuelles[st.moisBudgetaire.an]; return Object.keys(d.consoRealiseeT0 || {}).includes(cle); }, 'S' + sem(0).lundi),
+    v('saisie de la semaine en cours : 320 sur Hri → stocké sous le lundi, compté dans le cycle (le 8 au 11, vide, vaut 0)',
+      w0.cat.a.engage === 320 && await page.evaluate((cle) => { const st = eval('document.querySelector("#app").__vue_app__._instance.setupState'); const d = st.donneesAnnuelles[st.moisBudgetaire.an]; return Object.keys(d.consoRealiseeT0 || {}).includes(cle); }, 'S' + sem(0).lundi),
       JSON.stringify([w0.cat.a.engage, sem(0).lundi]));
     //  ‹ : le morceau passé (du 8 au 11, dans le cycle) — écoulé : ses postes montrent leur prévu retenu
     await page.click('[data-semaine-prec]');
     await page.waitForTimeout(250);
     const n1 = await nav();
     const vide = await page.evaluate(() => [...document.querySelectorAll('[data-pulse-poste-saisie]')].map(i => [i.dataset.poste, i.value, i.dataset.defaut || '']));
-    v('‹ : « Début du cycle · jeu. 8 oct. → dim. 11 oct. · 4 j » (« passée », « Cette semaine » apparaît) : Hri 343 et L7M 229 au prévu, « Autre » vide',
+    v('‹ : « Début du cycle · jeu. 8 oct. → dim. 11 oct. · 4 j » (« passée », « Cette semaine » apparaît) : Hri, L7M et « Autre » vides (à renseigner)',
       n1.titre === 'Début du cycle · jeu. 8 oct. → dim. 11 oct. · 4 j' && n1.statut === 'passee' && n1.aujourdhui && !n1.hors
-      && JSON.stringify(vide) === JSON.stringify([['alimentation::1', '343', '1'], ['alimentation::2', '229', '1'], ['libre', '', '']]), JSON.stringify([n1, vide]));
+      && JSON.stringify(vide) === JSON.stringify([['alimentation::1', '', ''], ['alimentation::2', '', ''], ['libre', '', '']]), JSON.stringify([n1, vide]));
     await page.click('[data-pulse-poste-saisie][data-poste="alimentation::1"]'); await page.keyboard.type('410'); await page.keyboard.press('Enter');
     await page.waitForTimeout(250);
     const w1 = await lire();
-    v('saisir 410 sur Hri du 8 au 11 : il remplace son prévu — 320 + 410 + L7M 229 (au prévu) = 959', w1.cat.a.engage === 959, JSON.stringify(w1.cat.a.engage));
+    v('saisir 410 sur Hri du 8 au 11 : 320 + 410 = 730 (L7M, vide, vaut 0)', w1.cat.a.engage === 730, JSON.stringify(w1.cat.a.engage));
     //  ‹‹ : le morceau d'avant (du 5 au 7, l'autre moitié de la semaine du 5) = le cycle précédent : dit, et ne change rien
     await page.click('[data-semaine-prec]');
     await page.waitForTimeout(250);
@@ -523,7 +527,7 @@ try {
     await page.waitForTimeout(250);
     const w2 = await lire();
     v('‹‹ « Cycle précédent · lun. 5 oct. → mer. 7 oct. · 3 j » : « cycle précédent », sa saisie ne change PAS le Reste à dépenser',
-      n2.hors && n2.titre === 'Cycle précédent · lun. 5 oct. → mer. 7 oct. · 3 j' && w2.cat.a.engage === 959 && w2.L.reste === w1.L.reste && await page.evaluate((cle) => { const st = eval('document.querySelector("#app").__vue_app__._instance.setupState'); return Object.values(st.donneesAnnuelles).some(d => d.consoRealiseeT0 && d.consoRealiseeT0[cle]); }, 'S' + M0.debut),
+      n2.hors && n2.titre === 'Cycle précédent · lun. 5 oct. → mer. 7 oct. · 3 j' && w2.cat.a.engage === 730 && w2.L.reste === w1.L.reste && await page.evaluate((cle) => { const st = eval('document.querySelector("#app").__vue_app__._instance.setupState'); return Object.values(st.donneesAnnuelles).some(d => d.consoRealiseeT0 && d.consoRealiseeT0[cle]); }, 'S' + M0.debut),
       JSON.stringify([n2, w2.cat.a.engage, w1.L.reste, w2.L.reste]));
     //  › › › : la semaine en cours, puis à venir
     await page.click('[data-semaine-suiv]'); await page.click('[data-semaine-suiv]');
@@ -536,8 +540,8 @@ try {
     await page.click('[data-pulse-poste-saisie][data-poste="alimentation::2"]'); await page.keyboard.type('150'); await page.keyboard.press('Enter');
     await page.waitForTimeout(250);
     const w3 = await lire();
-    v('semaine à venir : « à venir », saisissable (un achat déjà payé d\'avance) : 959 + 150 = 1 109',
-      n3.statut === 'avenir' && n3.titre === 'Semaine du ' + sem(1).du + ' au ' + sem(1).au && w3.cat.a.engage === 1109, JSON.stringify([n3, w3.cat.a.engage]));
+    v('semaine à venir : « à venir », saisissable (un achat déjà payé d\'avance) : 730 + 150 = 880',
+      n3.statut === 'avenir' && n3.titre === 'Semaine du ' + sem(1).du + ' au ' + sem(1).au && w3.cat.a.engage === 880, JSON.stringify([n3, w3.cat.a.engage]));
     //  La frontière de FIN du cycle (7 nov.) : la semaine du 2 au 8 nov. est coupée — du 2 au 7 dans le cycle, le 8 dehors
     await page.click('[data-semaine-suiv]'); await page.click('[data-semaine-suiv]');
     await page.waitForTimeout(250);
@@ -545,14 +549,14 @@ try {
     await page.click('[data-pulse-poste-saisie][data-poste="alimentation::2"]'); await page.keyboard.type('60'); await page.keyboard.press('Enter');
     await page.waitForTimeout(250);
     const w3b = await lire();
-    v('« Fin du cycle · lun. 2 nov. → sam. 7 nov. · 6 j » (le dimanche 8 est au cycle suivant) : elle compte — 1 109 + 60 = 1 169',
-      n3b.titre === 'Fin du cycle · lun. 2 nov. → sam. 7 nov. · 6 j' && !n3b.hors && w3b.cat.a.engage === 1169, JSON.stringify([n3b, w3b.cat.a.engage]));
+    v('« Fin du cycle · lun. 2 nov. → sam. 7 nov. · 6 j » (le dimanche 8 est au cycle suivant) : elle compte — 880 + 60 = 940',
+      n3b.titre === 'Fin du cycle · lun. 2 nov. → sam. 7 nov. · 6 j' && !n3b.hors && w3b.cat.a.engage === 940, JSON.stringify([n3b, w3b.cat.a.engage]));
     await page.click('[data-semaine-suiv]');
     await page.waitForTimeout(250);
     const n3c = await nav();
     await page.click('[data-pulse-poste-saisie][data-poste="alimentation::2"]'); await page.keyboard.type('777'); await page.keyboard.press('Enter');
     await page.waitForTimeout(250);
-    v('« Cycle suivant · dim. 8 nov. · 1 j » (l\'autre bout de la semaine du 2) : « cycle suivant », ne change rien (1 169)', n3c.hors && n3c.titre === 'Cycle suivant · dim. 8 nov. · 1 j' && (await lire()).cat.a.engage === 1169, JSON.stringify([n3c, (await lire()).cat.a.engage]));
+    v('« Cycle suivant · dim. 8 nov. · 1 j » (l\'autre bout de la semaine du 2) : « cycle suivant », ne change rien (940)', n3c.hors && n3c.titre === 'Cycle suivant · dim. 8 nov. · 1 j' && (await lire()).cat.a.engage === 940, JSON.stringify([n3c, (await lire()).cat.a.engage]));
     await page.click('[data-semaine-aujourdhui]');
     await page.waitForTimeout(250);
     const n4 = await nav();
@@ -564,8 +568,8 @@ try {
     await page.waitForTimeout(250);
     const wt1 = await page.evaluate((ST) => { const st = eval(ST); const c = st.liberteCycle.categories.find(x => x.key === 'alimentation'); return { tickets: c.sem.tickets, engage: c.sem.engage, source: c.sem.source }; }, ST);
     //  v37.48 : un ticket non rangé sur une ligne ne vide plus les lignes de leur prévu — L7M (vide) garde ses 400
-    v('un ticket daté du morceau passé n\'apparaît que dans CE morceau-là (max(410 saisis, 275) + L7M vide au prévu 229 = 639)',
-      wt.cetteSemaine === 0 && wt1.tickets === 275 && wt1.engage === 639 && wt1.source === 'compteur', JSON.stringify([wt, wt1]));
+    v('un ticket daté du morceau passé n\'apparaît que dans CE morceau-là (max(410 saisis, 275) = 410 ; L7M vide vaut 0)',
+      wt.cetteSemaine === 0 && wt1.tickets === 275 && wt1.engage === 410 && wt1.source === 'compteur', JSON.stringify([wt, wt1]));
     await tickets([]);
     await page.click('[data-semaine-aujourdhui]');
     await page.waitForTimeout(200);
@@ -643,8 +647,8 @@ try {
     await page.click('[data-semaine-prec]'); await page.waitForTimeout(250);
     const v4 = await page.evaluate(() => [...document.querySelectorAll('[data-meteo] input[data-saisie]')].map(i => [i.dataset.poste || i.dataset.cat, i.value, i.dataset.defaut || '']));
     await page.click('[data-semaine-aujourdhui]'); await page.waitForTimeout(250);
-    v('  → le morceau ÉCOULÉ du 5 au 7 (3 j) : chaque case vide montre son prévu retenu (Hri 257, L7M 171, SORTIES 171, ESSENCE 83), « Autre » vide',
-      JSON.stringify(v4) === JSON.stringify([['alimentation::1', '257', '1'], ['alimentation::2', '171', '1'], ['libre', '', ''], ['sorties', '171', '1'], ['voiture', '83', '1']]), JSON.stringify(v4));
+    v('  → le morceau ÉCOULÉ du 5 au 7 (3 j, cycle précédent) : ses cases restent vides — plus de prévu retenu (v37.166)',
+      JSON.stringify(v4) === JSON.stringify([['alimentation::1', '', ''], ['alimentation::2', '', ''], ['libre', '', ''], ['sorties', '', ''], ['voiture', '', '']]), JSON.stringify(v4));
     v('  → plus aucune fonction ne remplit les saisies à la place de l\'utilisateur',
       await page.evaluate((ST) => { const st = eval(ST); return typeof st.remplirConsoT0DepuisReel === 'undefined'; }, ST));
     await page.evaluate(async (ST) => { const st = eval(ST); st.resetConsoT0(); await new Promise(r => setTimeout(r, 150)); }, ST);

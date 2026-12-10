@@ -63,19 +63,22 @@ const twCss = essai(() => {
 
 /* ── B. Le décor : trois comptes, trois règles de routage ────────────── */
 //    fixes → Assafa · variables et épargne → Courant · cadeau → CIH
-const maintenant = new Date();
+//  v37.xxx : « maintenant » est FIGÉ (fixture ET horloge de la page, page.clock.setFixedTime) — la suite dépendait du jour
+//  du lancement et tombait certains jours (ex. lundi 30/11/2026 : morceau écoulé sans ticket compté à son prévu).
+//  RAYONS_X_DATE=AAAA-MM-JJ permet de rejouer la suite à une autre date (balayage des jours de semaine et des paies).
+const DATE_FIGEE = process.env.RAYONS_X_DATE || '2026-11-11';
+const maintenant = (([a, m, j]) => new Date(a, m - 1, j, 10, 0, 0))(DATE_FIGEE.split('-').map(Number));
 const T = maintenant.getDate();
-//  v37.43 : la paie tombe un lundi…jeudi, la veille au plus tard. Règle du jeudi (v37.27) : un cycle
-//  ouvert un vendredi, samedi ou dimanche ne compte ses tickets qu'à partir du lundi SUIVANT — les
-//  tickets d'aujourd'hui, au lendemain de la paie, n'y figuraient pas (le test tombait ces jours-là).
-let ouverture = new Date(maintenant.getFullYear(), maintenant.getMonth(), T - 1);
-while ([5, 6, 0].includes(ouverture.getDay())) ouverture = new Date(ouverture.getFullYear(), ouverture.getMonth(), ouverture.getDate() - 1);
-//  v37.119 : un LUNDI, reculer de dimanche à jeudi ouvrait le cycle dans la semaine PRÉCÉDENTE : son morceau jeudi → dimanche,
-//  écoulé sans ticket, comptait alors à son prévu (« semaine écoulée sans saisie = son prévu », v37.67) et le test tombait
-//  chaque lundi. La paie tombe alors le jour même (un lundi) : aucun morceau écoulé, comme les autres jours.
+//  La paie tombe la veille (les tickets d'aujourd'hui sont au lendemain de la paie), sinon le jour même — mais
+//  TOUJOURS dans la semaine en cours et dans le mois en cours. Le cycle (v37.65 : semaines coupées par la paie)
+//  commence alors dans la semaine d'aujourd'hui : aucun morceau ÉCOULÉ, qui compterait sans ticket à son prévu
+//  (« semaine écoulée sans saisie = son prévu », v37.31). Avant : une paie reculée au jeudi (règle du jeudi, v37.27,
+//  abandonnée en v37.65) ou rabattue au 28 en fin/début de mois ouvrait le cycle la semaine précédente — le test
+//  tombait le lundi (v37.119), le 30 ou le 1ᵉʳ (30/11/2026 : 736 engagés au lieu de 450).
 const lundiCetteSemaine = new Date(maintenant.getFullYear(), maintenant.getMonth(), T - ((maintenant.getDay() + 6) % 7));
-if (ouverture < lundiCetteSemaine) ouverture = new Date(maintenant.getFullYear(), maintenant.getMonth(), T);
-const jourDePaie = (T === 1 || ouverture.getMonth() !== maintenant.getMonth() || ouverture.getDate() < 2) ? 28 : Math.min(28, ouverture.getDate());
+let ouverture = new Date(maintenant.getFullYear(), maintenant.getMonth(), T - 1);
+if (ouverture < lundiCetteSemaine || ouverture.getMonth() !== maintenant.getMonth()) ouverture = new Date(maintenant.getFullYear(), maintenant.getMonth(), T);
+const jourDePaie = ouverture.getDate();
 const Y = maintenant.getFullYear(), MC = maintenant.getMonth() + 1;
 const MOIS_BUDGET = T >= jourDePaie ? (MC === 12 ? 1 : MC + 1) : MC;
 const AN_BUDGET = (T >= jourDePaie && MC === 12) ? Y + 1 : Y;
@@ -151,6 +154,7 @@ const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--n
 const ST = 'document.querySelector("#app").__vue_app__._instance.setupState';
 const ouvrir = async (opts) => {
     const page = await browser.newPage(opts);
+    await page.clock.setFixedTime(maintenant);
     const erreurs = []; page.on('pageerror', e => erreurs.push(String(e)));
     page.on('dialog', d => d.accept());
     await page.goto(`http://127.0.0.1:${port}/finance/`, { waitUntil: 'load' });
@@ -159,6 +163,9 @@ const ouvrir = async (opts) => {
     await page.evaluate(async ({ ST, TX }) => {
         const st = eval(ST);
         st.appMode = 'reel'; await new Promise(r => setTimeout(r, 250)); st.activeTab = 'pilotage';
+        //  En décembre après la paie, le mois budgétaire est en N+1 alors que l'année affichée reste l'année civile : la
+        //  checklist (et ses pastilles de routage) ne s'affiche qu'après « Revenir à N+1 » — on y revient, comme l'utilisateur.
+        st.anneeAffichage = st.moisBudgetaire.an;
         const cv = st.donneesAnnuelles[st.moisBudgetaire.an].chargesVariables;
         Object.values(st.donneesAnnuelles).forEach(d => { d.transactionsReelles = []; });
         TX.forEach(t => st.donneesAnnuelles[st.moisBudgetaire.an].transactionsReelles.push(
