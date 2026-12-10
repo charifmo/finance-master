@@ -271,11 +271,12 @@ const M=[
 ['Chambre','ch_prise_lit_g','Prise côté placard (chevet) : position','Depuis l’angle côté placard, le long du mur tête de lit.',null],
 ['Chambre','ch_prise_lit_d','Prise côté baie (chevet) : position','Depuis l’angle côté placard, le long du mur tête de lit.',null],
 ['Chambre','ch_inter','Interrupteur : position','Depuis l’angle le plus proche, et noter la hauteur en remarque.',null],
-['Balcon','bal_larg','Balcon : longueur totale','Le long de la façade, du mur côté siphon au mur du sndoq (partie baie + sndoq).',314],
+['Balcon','bal_larg','Balcon : longueur totale','Le long de la façade, d’un mur à l’autre (niche gauche + partie devant la baie + niche droite).',314],
 ['Balcon','bal_prof','Balcon : profondeur','De la façade au garde-corps.',110],
-['Balcon','bal_long_baie','Balcon : partie devant la baie','Le long de la baie vitrée : du mur côté siphon (à droite en sortant) jusqu’au début du sndoq.',null],
-['Balcon','bal_pilier','Balcon : sndoq, largeur','Le sndoq = le coin au bout du balcon, à gauche quand on sort (mur sans baie) : sa largeur le long de la façade.',null],
-['Balcon','bal_bout','Balcon : sndoq, profondeur','Dans le sndoq : de la façade jusqu’au garde-corps.',null],
+['Balcon','bal_long_baie','Balcon : du mur côté siphon à la niche droite','Le long de la façade : du mur côté siphon jusqu’au début de la niche droite (niche gauche + partie devant la baie).',null],
+['Balcon','bal_niche_g','Balcon : niche gauche, largeur','La niche côté siphon (à gauche sur le plan) : sa largeur le long de la façade.',null],
+['Balcon','bal_pilier','Balcon : niche droite (sndoq), largeur','La niche à l’autre bout (à droite sur le plan) : sa largeur le long de la façade.',null],
+['Balcon','bal_bout','Balcon : niches, profondeur','Dans une niche : de la façade jusqu’au garde-corps (les deux niches ont la même).',null],
 ].map(r=>({zone:r[0],id:r[1],label:r[2],how:r[3],exp:r[4]==='yn'?null:r[4],yn:r[4]==='yn'}));
 
 const G={porte_entree:[2.20,0.10,3.20,0.10],cuis_retour:[0.20,0.95,2.20,0.95],cuis_long:[0.95,0.20,0.95,2.65],cuis_prof:[0.20,1.60,0.80,1.60],
@@ -292,17 +293,18 @@ ch_mur_tv:[3.42,1.70,3.42,5.30],ch_porte_dist:[3.30,1.88,3.36,1.88],ch_porte:[3.
 ch_larg_porte:[3.30,2.45,6.44,2.45],ch_larg_baie:[3.30,5.15,6.44,5.15],ch_hsp:{p:[4.90,3.80],h:[0,262]},
 ch_placard_larg:[4.34,2.40,6.44,2.40],ch_placard_prof:[5.40,1.70,5.40,2.30],ch_baie_larg:[3.83,5.45,5.65,5.45],ch_baie_pos:[3.30,5.22,3.83,5.22],ch_baie_haut:{a:[3.83,5.30,5.65,5.60],h:[0,215]},
 ch_prise_tv_pos:[3.42,5.30,3.42,3.10],ch_prise_tv_h:{p:[3.36,3.10],h:[0,40]},ch_prise_lit_g:[6.32,2.30,6.32,2.62],ch_prise_lit_d:[6.32,2.30,6.32,4.98],
-ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.45,6.72,6.44,6.72],bal_prof:[3.66,5.60,3.66,6.90],bal_long_baie:[3.45,5.72,5.86,5.72],bal_pilier:[5.86,5.72,6.44,5.72],bal_bout:[6.30,5.60,6.30,6.90]};
+ch_inter:{p:[4.32,1.90],h:[0,110]},bal_larg:[3.45,6.72,6.44,6.72],bal_prof:[4.20,5.60,4.20,6.90],bal_long_baie:[3.45,5.72,5.86,5.72],bal_niche_g:[3.45,5.72,4.03,5.72],bal_pilier:[5.86,5.72,6.44,5.72],bal_bout:[6.30,5.60,6.30,6.90]};
 const CAPS={sal_canape_total:'Mur extérieur gauche, entrée en haut, fenêtre en bas',ch_mur_tv:'Mur partagé avec le salon',ch_tete:'Mur extérieur, derrière la tête de lit'};
 const WALLS=[[0,0,6.64,0.20],[0,0,0.20,6.82],[6.44,0,6.64,6.80],[0,6.52,3.30,6.82],[3.20,1.32,3.30,6.52],[4.39,0.20,4.49,1.60],[4.39,1.60,6.44,1.70],[3.30,1.62,4.34,1.70],[4.28,1.70,4.34,2.30],[3.30,5.30,6.44,5.60]];
-//  balcon réel (photos du 10/12) : 299 × 130 le long de la façade, calé sur le mur extérieur ; côté siphon la partie devant la baie (240), au bout le sndoq 58 × 130 (à gauche en sortant).
+//  balcon réel (photos du 10/12, v37.203) : 299 × 130 le long de la façade, calé sur le mur extérieur ; DEUX niches de 58 × 130, une à chaque bout
+//  (gauche côté siphon, droite = le sndoq) ; entre elles, la partie devant la baie (299 − 2 × 58 = 183).
 //  baie de la chambre dessinée au relevé : 182 cm à 53 cm du mur TV.
-const BALC=[3.45,5.60,6.44,6.90],SNDOQ=[5.86,5.60,6.44,6.90];
+const BALC=[3.45,5.60,6.44,6.90],NICHES=[[3.45,5.60,4.03,6.90],[5.86,5.60,6.44,6.90]];
 const LBL=[['CUISINE',1.45,1.45],['SALON',1.75,4.10],['ENTRÉE',2.70,0.55],['DÉGAG.',3.85,1.20],['S.D.B',5.20,0.75],['CHAMBRE',4.90,3.60],['BALCON',4.65,6.30],['PLACARD',5.40,2.00]];
 function planSVG(g){
   const c=v=>Math.round(v*100);let o='';
   const R=(a,f,st,sw)=>`<rect x="${c(a[0])}" y="${c(a[1])}" width="${c(a[2]-a[0])}" height="${c(a[3]-a[1])}" fill="${f}" ${st?`stroke="${st}" stroke-width="${sw||2}"`:''}/>`;
-  o+=R([0.20,0.20,6.44,6.52],'var(--bg)');o+=R(BALC,'color-mix(in srgb,var(--mute) 12%,var(--bg))')+`<rect x="${c(SNDOQ[0])}" y="${c(SNDOQ[1])}" width="${c(SNDOQ[2]-SNDOQ[0])}" height="${c(SNDOQ[3]-SNDOQ[1])}" fill="color-mix(in srgb,var(--mute) 22%,var(--bg))" stroke="var(--mute)" stroke-width="2" stroke-dasharray="8 6"/>`+R([3.37,5.60,3.45,6.90],'var(--ink)')+R([6.44,6.80,6.64,6.90],'var(--ink)')+R([3.45,6.86,6.44,6.90],'var(--mute)');
+  o+=R([0.20,0.20,6.44,6.52],'var(--bg)');o+=R(BALC,'color-mix(in srgb,var(--mute) 12%,var(--bg))')+NICHES.map(n=>`<rect x="${c(n[0])}" y="${c(n[1])}" width="${c(n[2]-n[0])}" height="${c(n[3]-n[1])}" fill="color-mix(in srgb,var(--mute) 22%,var(--bg))" stroke="var(--mute)" stroke-width="2" stroke-dasharray="8 6"/>`).join('')+R([3.37,5.60,3.45,6.90],'var(--ink)')+R([6.44,6.80,6.64,6.90],'var(--ink)')+R([3.45,6.86,6.44,6.90],'var(--mute)');
   o+=R([0.20,0.20,2.20,0.80],'var(--sand)','var(--mute)',1.5)+R([0.20,0.20,0.80,2.65],'var(--sand)','var(--mute)',1.5);
   o+=R([4.34,1.70,6.44,2.30],'var(--sand)','var(--mute)',1.5)+R([5.71,0.50,6.44,1.60],'none','var(--mute)',1.5);
   WALLS.forEach(w=>o+=R(w,'var(--ink)'));
@@ -317,7 +319,7 @@ function planSVG(g){
   if(w>6.84){x0=-0.1;w=6.84}if(h>7.12){y0=-0.1;h=7.12}
   const fs=Math.round(Math.max(w,h)*100/16);
   LBL.forEach(([t,x,y])=>{o+=`<text x="${c(x)}" y="${c(y)}" font-size="${fs*0.75}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">${t}</text>`});
-  o+=`<text x="${c(6.15)}" y="${c(6.25)}" transform="rotate(-90 ${c(6.15)} ${c(6.25)})" font-size="${fs*0.55}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">SNDOQ</text>`;
+  NICHES.forEach(n=>{const x=(n[0]+n[2])/2;o+=`<text x="${c(x)}" y="${c(6.25)}" transform="rotate(-90 ${c(x)} ${c(6.25)})" font-size="${fs*0.55}" font-weight="600" fill="var(--mute)" text-anchor="middle" dominant-baseline="central" font-family="Outfit,sans-serif">NICHE</text>`});
   const A='#e25b2c',sw=Math.max(6,fs*0.32);
   if(Array.isArray(g)){const[x1,y1,x2,y2]=g.map(c);const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,nx=-dy/L*fs*0.5,ny=dx/L*fs*0.5;
     o+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${A}" stroke-width="${sw}" stroke-linecap="round"/>`;
@@ -556,7 +558,7 @@ charger();
 <script>
 {
 /* ===== valeurs : relevé si saisi, sinon valeur du plan ===== */
-const FALLBACK={fen_allege:0,fen_haut:215,ch_baie_haut:215};
+const FALLBACK={fen_allege:0,fen_haut:215,ch_baie_haut:215,bal_niche_g:58,bal_pilier:58};
 const A=window.APP;
 let SRC=null;const lesV=()=>SRC||A.get().v;      // SRC : un état donné (export depuis le serveur), sinon l'écran
 const isM=id=>{const x=lesV()[id];return !!(x&&x.val!==''&&x.val!=null&&!isNaN(+x.val))};
@@ -820,7 +822,7 @@ function fen(wall,left,win,hw,al,H,title,mes){
 /* --- plan d'ensemble (schématique) --- */
 function plan(c){
   const k=0.95,p=new S(70,70,k);
-  p.R(20,20,644,652,'#fff');p.R(345,560,644,690,'url(#hz)');p.R(586,560,644,690,'#ece8e1','#9a8f80',1.2,'stroke-dasharray="5 4"');p.R(337,560,345,690,C.ink);p.R(644,680,664,690,C.ink);p.R(345,686,644,690,'#8f8574');
+  p.R(20,20,644,652,'#fff');p.R(345,560,644,690,'url(#hz)');p.R(345,560,403,690,'#ece8e1','#9a8f80',1.2,'stroke-dasharray="5 4"');p.R(586,560,644,690,'#ece8e1','#9a8f80',1.2,'stroke-dasharray="5 4"');p.R(337,560,345,690,C.ink);p.R(644,680,664,690,C.ink);p.R(345,686,644,690,'#8f8574');
   p.R(20,20,220,80,'#efe9e0','#9a8f80');p.R(20,20,80,265,'#efe9e0','#9a8f80');p.T(p.X(150),p.Y(50),'CUISINE',10,C.mute,600);
   p.R(20,265,28,652,'url(#hp)','#8f8574',1);
   //  schéma : angle de la baie de la chambre en y = 530, bas du placard en y = 230, mur tête de lit en x = 644, mur du canapé en x = 20
@@ -835,7 +837,7 @@ function plan(c){
   [[0,0,664,20],[0,0,20,682],[644,0,664,680],[0,652,330,682],[320,132,330,652],[439,20,449,160],[439,160,644,170],[330,162,434,170],[428,170,434,230],[330,530,644,560]].forEach(w=>p.R(...w,C.ink));
   p.R(220,0,320,20,'#fff');p.R(439,80,449,150,'#fff');p.R(336,162,426,170,'#fff');
   p.R(95,652,245,682,C.gl,'#4d6575');p.R(330+V.ch_baie_pos,530,330+V.ch_baie_pos+V.ch_baie_larg,560,C.gl,'#4d6575');
-  [['SALON',190,330],['ENTRÉE',272,100],['DÉGAG.',385,90],['S.D.B',545,95],['CHAMBRE',536,505],['BALCON',465,630],['SNDOQ',615,630]].forEach(([t,x,y])=>p.T(p.X(x),p.Y(y),t,12,C.mute,700));
+  [['SALON',190,330],['ENTRÉE',272,100],['DÉGAG.',385,90],['S.D.B',545,95],['CHAMBRE',536,505],['BALCON',494,630],['NICHE',374,630],['NICHE',615,630]].forEach(([t,x,y])=>p.T(p.X(x),p.Y(y),t,12,C.mute,700));
   [[1,330+K.coif_P/2,yb-(c.coif[0]+c.coif[1])/2],[2,330+K.mtv_P/2,yb-(c.mtv[0]+c.mtv[1])/2],[4,640,230],[5,24,300],[6,xt-K.lit_lg+36,yp+c.b0+36],[7,xt-K.chev_D/2-2,yp+(c.ch1[0]+c.ch1[1])/2]].forEach(a=>p.tag(a[1],a[2],a[0]));
   p.cH(p.Y(0)-18,[20,220,320],[fm(V.cuis_retour),`entrée ${fm(V.porte_entree)}`],C.dim,11);
   p.cV(p.X(0)-18,[20,265,652],[`cuisine ${fm(V.cuis_long)}`,`papier peint ${fm(V.sal_canape_libre)}`],C.dim,11);
@@ -844,7 +846,7 @@ function plan(c){
   p.cH(p.Y(682)+42,[20,320],[`séjour ${fm(V.sal_larg_fen)}`],C.ink,12);
   p.cH(p.Y(700)+18,[330,330+V.ch_baie_pos,330+V.ch_baie_pos+V.ch_baie_larg,644],[fm(V.ch_baie_pos),`baie ${fm(V.ch_baie_larg)}`,fm(c.baieR)],C.dim,11);
   p.cH(p.Y(700)+42,[330,644],[`chambre ${fm(c.D)}`],C.ink,12);
-  p.cH(p.Y(700)+66,[345,586,644],[`balcon devant la baie ${fm(V.bal_long_baie)}`,`sndoq ${fm(V.bal_pilier)}`],C.dim,11);
+  p.cH(p.Y(700)+66,[345,403,586,644],[`niche ${fm(V.bal_niche_g)}`,`devant la baie ${fm(V.bal_larg-V.bal_niche_g-V.bal_pilier)}`,`niche ${fm(V.bal_pilier)}`],C.dim,11);
   p.cV(p.X(664)+18,[560,690],[`balcon ${fm(V.bal_prof)}`],C.dim,11);
   p.cV(p.X(664)+18,[20,160,230,530],[`SDB ${fm(V.sdb_prof)}`,`plac. ${fm(c.pp)}`,`tête de lit ${fm(c.T)}`],C.dim,11);
   p.cV(p.X(320)-24,[132,652],[`mur TV salon ${fm(V.sal_mur_tv)}`],C.dim,11);

@@ -37,14 +37,14 @@ try {
     v('A. au départ : 200, état vide, une version', r.status === 200 && j.ok && Object.keys(j.etat).length === 0 && typeof j.version === 'string', j);
     const v0 = j.version;
     let [c, k] = await poster({ base: v0, etat: { plafond: 'abc', cur: 3, ch: { '0': { k: 'mid' }, '1': { k: 'own', v: '4 200' }, '2': { k: 'pirate' }, '../x': { k: 'lo' }, '3': { k: 'own', v: -5 } },
-        of: { '4': { p: 2300, s: 'Souk <b>' + 'x'.repeat(200) } }, paye: { '0': { v: 9800, s: 'Kitea', d: '2026-12-04', a: 99999, l: '2027-01-15', ok: 'oui' }, '5': { v: 'cher' }, '6': { v: 7000, a: 2000, l: '15/01', ok: true } },
+        of: { '4': { p: 2300, s: 'Souk <b>' + 'x'.repeat(200) } }, paye: { '0': { v: 9800, s: 'Kitea', d: '2026-12-04', a: 99999, l: '2027-01-15', ok: 'oui' }, '5': { v: 'cher' }, '6': { v: 7000, a: 2000, l: '15/01', ok: true }, '7': { l: '2027-02-01', ok: true, a: 50 }, '8': { l: 'demain' } },
         perso: [{ id: 'p1', room: 'Salon', name: 'Lampadaire', lo: 900, hi: 600 }, { id: 'zz', room: 'Salon', name: 'Pirate', lo: 1, hi: 2 }, { id: 'p2', name: '', lo: 1, hi: 2 }], intrus: 'non' } });
     const e1 = JSON.parse(fs.readFileSync(DATA, 'utf8'));
     v('  → écriture : 200 ; plafond illisible → 80 000 ; choix inconnus, identifiants douteux et montants négatifs écartés ; « 4 200 » lu 4200',
       c === 200 && k.ok && e1.plafond === 80000 && e1.ch['0'].k === 'mid' && e1.ch['1'].v === 4200 && !e1.ch['2'] && !e1.ch['../x'] && !e1.ch['3'] && !('intrus' in e1), e1);
-    v('  → offre : texte borné à 80 caractères ; engagé illisible écarté ; v1.6 acompte borné à l\'engagé, date de livraison vérifiée, livré = vrai seulement ; article ajouté : bornes remises dans l\'ordre, sans nom ou mal nommé écarté',
+    v('  → offre : texte borné à 80 caractères ; engagé illisible écarté ; v1.6 acompte borné à l\'engagé, date de livraison vérifiée, livré = vrai seulement ; v2.2 date seule gardée (sans montant) ; article ajouté : bornes remises dans l\'ordre, sans nom ou mal nommé écarté',
       e1.of['4'].s.length === 80 && e1.paye['0'].v === 9800 && !e1.paye['5'] && e1.paye['0'].a === 9800 && e1.paye['0'].l === '2027-01-15' && !('ok' in e1.paye['0'])
-      && e1.paye['6'].a === 2000 && !('l' in e1.paye['6']) && e1.paye['6'].ok === true && e1.perso.length === 1 && e1.perso[0].lo === 600 && e1.perso[0].hi === 900, [e1.of, e1.paye, e1.perso]);
+      && e1.paye['6'].a === 2000 && !('l' in e1.paye['6']) && e1.paye['6'].ok === true && JSON.stringify(e1.paye['7']) === '{"l":"2027-02-01","ok":true}' && !e1.paye['8'] && e1.perso.length === 1 && e1.perso[0].lo === 600 && e1.perso[0].hi === 900, [e1.of, e1.paye, e1.perso]);
     [c, k] = await poster({ base: v0, etat: { ch: { '0': { k: 'hi' } } } });
     v('  → un autre appareil avait écrit (version périmée) : 409, l\'état du serveur renvoyé, RIEN d\'écrasé', c === 409 && k.conflit && k.etat.ch['0'].k === 'mid' && JSON.parse(fs.readFileSync(DATA, 'utf8')).ch['0'].k === 'mid', k);
     const vCour = k.version;
@@ -95,6 +95,9 @@ else {
         await ouvrirIt(page, '0');
         await page.fill('#pyV', '9500'); await page.fill('#pyS', 'Kitea'); await page.click('#pyBtn');
         await page.waitForTimeout(200);
+        const rien = await page.evaluate(() => window.__studio.totals());
+        v('  → v2.2 : « Déjà payé » laissé vide = RIEN payé (avant : tout payé)', rien.eng === 9500 && rien.ver === 0 && /payé 0 MAD · reste à payer 9 500 MAD/.test(await txt(page, '#payeOk')), [rien, await txt(page, '#payeOk')]);
+        await page.click('#pySolde'); await page.waitForTimeout(200);
         v('  → engagé 9 500 chez Kitea : il remplace l\'estimation (total 9 500), « ✓ Engagé » sur la carte et dans la liste, tout versé',
           /^9 500 MAD/.test(await txt(page, '#tot')) && /✓ Engagé 9 500 MAD chez Kitea/.test(await txt(page, '#payeOk')) && /tout est payé/.test(await txt(page, '#payeOk'))
           && /Engagé 9 500 MAD · Kitea/.test(await txt(page, '.it[data-id="0"]')) && /tout l'engagé est payé/.test(await txt(page, '#kpis')), await txt(page, '#kpis'));
