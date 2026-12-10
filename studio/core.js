@@ -322,6 +322,54 @@ function planSVG(g){
   else{o+=`<circle cx="${c(g.p[0])}" cy="${c(g.p[1])}" r="${fs*0.55}" fill="${A}" fill-opacity=".3" stroke="${A}" stroke-width="${sw*0.6}"/><circle cx="${c(g.p[0])}" cy="${c(g.p[1])}" r="${sw}" fill="${A}"/>`}
   return {vb:`${c(x0)} ${c(y0)} ${c(w)} ${c(h)}`,svg:o};
 }
+//  v2.2 — le grand plan coté : une pièce (ou tout l'appartement), TOUTES ses cotes dessinées et cliquables.
+//  cotes : [{id, ton:'ok'|'warn'|'bad'|'vide', txt}] ; sel : id choisi ; petit : écran de téléphone (texte plus gros)
+const escP=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TONS={ok:'#059669',warn:'#d97706',bad:'#e11d48',vide:'#94a3b8',sel:'#4f46e5'};
+function planGeneral(cotes,sel,petit){
+  const c=v=>Math.round(v*100),bbG=g=>Array.isArray(g)?[Math.min(g[0],g[2]),Math.min(g[1],g[3]),Math.max(g[0],g[2]),Math.max(g[1],g[3])]:g.a?g.a.slice():[g.p[0],g.p[1],g.p[0],g.p[1]];
+  let bx=null;cotes.forEach(k=>{const g=G[k.id];if(!g)return;const b=bbG(g);bx=bx?[Math.min(bx[0],b[0]),Math.min(bx[1],b[1]),Math.max(bx[2],b[2]),Math.max(bx[3],b[3])]:b});
+  if(!bx)bx=[0,0,6.64,6.82];
+  let w=Math.max(bx[2]-bx[0]+1.0,2.4),h=Math.max(bx[3]-bx[1]+1.0,2.4);const cx=(bx[0]+bx[2])/2,cy=(bx[1]+bx[3])/2;
+  if(w>6.94)w=6.94;if(h>7.12)h=7.12;
+  const x0=Math.max(-0.15,Math.min(6.79-w,cx-w/2)),y0=Math.max(-0.15,Math.min(6.97-h,cy-h/2));
+  const fs=Math.round(Math.max(w,h)*100/(petit?22:44));
+  const R=(a,f,s,sw)=>`<rect x="${c(a[0])}" y="${c(a[1])}" width="${c(a[2]-a[0])}" height="${c(a[3]-a[1])}" fill="${f}" ${s?`stroke="${s}" stroke-width="${sw||2}"`:''}/>`;
+  let o=R([0.20,0.20,6.44,6.52],'#ffffff')+R([3.30,5.60,6.44,6.70],'#f1f5f9');
+  o+=R([0.20,0.20,2.20,0.80],'#f8fafc','#cbd5e1',1.5)+R([0.20,0.20,0.80,2.65],'#f8fafc','#cbd5e1',1.5)+R([4.34,1.70,6.44,2.30],'#f8fafc','#cbd5e1',1.5)+R([5.71,0.50,6.44,1.60],'none','#cbd5e1',1.5);
+  WALLS.forEach(a=>o+=R(a,'#1e293b'));
+  o+=R([2.20,0,3.20,0.20],'#ffffff')+R([4.39,0.80,4.49,1.50],'#ffffff')+R([3.36,1.62,4.26,1.70],'#ffffff');
+  o+=R([0.95,6.52,2.45,6.82],'#93c5fd')+R([3.70,5.30,6.04,5.60],'#93c5fd');
+  LBL.forEach(([t,x,y])=>{o+=`<text x="${c(x)}" y="${c(y)}" font-size="${fs*0.8}" font-weight="800" fill="#cbd5e1" text-anchor="middle" dominant-baseline="central" letter-spacing="2">${t}</text>`});
+  //  les cotes parallèles qui se chevauchent sont décalées en couloirs ; chacune s'écarte du mur le plus proche
+  const pris=[],pts={},lane=0.17;
+  const cote=(k)=>{const g=G[k.id];if(!g)return'';const choisi=k.id===sel,col=choisi?TONS.sel:TONS[k.ton]||TONS.vide,op=sel&&!choisi?0.6:1,sw=choisi?fs*0.22:fs*0.12;
+    const lab=(x,y,rot)=>`<text x="${x}" y="${y}" ${rot?`transform="rotate(-90 ${x} ${y})"`:''} font-size="${choisi?fs*1.05:fs*0.85}" font-weight="800" fill="${col}" text-anchor="middle" dominant-baseline="central" style="paint-order:stroke;stroke:#fff;stroke-width:${fs*0.35}px;stroke-linejoin:round">${escP(k.txt)}</text>`;
+    let s='';
+    if(Array.isArray(g)){
+      let[x1,y1,x2,y2]=g;const vert=Math.abs(x2-x1)<Math.abs(y2-y1),pos=vert?x1:y1,a=Math.min(vert?y1:x1,vert?y2:x2),b=Math.max(vert?y1:x1,vert?y2:x2);
+      let sg=1;WALLS.forEach(W=>{const wa=vert?W[0]:W[1],wb=vert?W[2]:W[3],oa=vert?W[1]:W[0],ob=vert?W[3]:W[2];if(pos>=wa-0.3&&pos<=wb+0.3&&ob>a&&oa<b&&Math.abs(pos-(wa+wb)/2)<0.3)sg=(wa+wb)/2>pos?-1:1});
+      let n=0;while(pris.some(p=>p.vert===vert&&Math.abs(p.pos-(pos+sg*n*lane))<lane*0.8&&p.b>a+0.02&&p.a<b-0.02))n++;
+      const pp=pos+sg*n*lane;pris.push({vert,pos:pp,a,b});
+      if(vert){x1=x2=pp}else{y1=y2=pp}
+      const X1=c(x1),Y1=c(y1),X2=c(x2),Y2=c(y2),t=fs*0.45,mx=(X1+X2)/2,my=(Y1+Y2)/2,dl=sg*fs*0.75;
+      s+=`<line x1="${X1}" y1="${Y1}" x2="${X2}" y2="${Y2}" stroke="${col}" stroke-width="${sw}" ${k.ton==='vide'&&!choisi?`stroke-dasharray="${fs*0.4} ${fs*0.3}"`:''} stroke-linecap="round"/>`;
+      s+=vert?`<line x1="${X1-t}" y1="${Y1}" x2="${X1+t}" y2="${Y1}" stroke="${col}" stroke-width="${sw}"/><line x1="${X2-t}" y1="${Y2}" x2="${X2+t}" y2="${Y2}" stroke="${col}" stroke-width="${sw}"/>`
+             :`<line x1="${X1}" y1="${Y1-t}" x2="${X1}" y2="${Y1+t}" stroke="${col}" stroke-width="${sw}"/><line x1="${X2}" y1="${Y2-t}" x2="${X2}" y2="${Y2+t}" stroke="${col}" stroke-width="${sw}"/>`;
+      s+=`<line x1="${X1}" y1="${Y1}" x2="${X2}" y2="${Y2}" stroke="transparent" stroke-width="${fs*1.6}"/>`;
+      s+=vert?lab(mx+dl,my,true):lab(mx,my+dl,false);
+    }else{
+      const ctr=g.a?[(g.a[0]+g.a[2])/2,(g.a[1]+g.a[3])/2]:g.p,key=ctr.map(v=>v.toFixed(2)).join(','),i=pts[key]=(pts[key]||0)+1;
+      if(g.a)s+=`<rect x="${c(g.a[0])}" y="${c(g.a[1])}" width="${Math.max(c(g.a[2]-g.a[0]),8)}" height="${Math.max(c(g.a[3]-g.a[1]),8)}" fill="${col}" fill-opacity="${choisi?0.25:0.1}" stroke="${col}" stroke-width="${sw*0.8}" stroke-dasharray="${fs*0.3} ${fs*0.2}"/>`;
+      else s+=`<circle cx="${c(g.p[0])}" cy="${c(g.p[1])}" r="${fs*0.3}" fill="${col}"/>`;
+      const lx=c(ctr[0]),ly=c(ctr[1])+(i-1)*fs*1.15-(g.a?0:fs*0.9);
+      s+=`<rect x="${lx-fs*1.6}" y="${ly-fs*0.6}" width="${fs*3.2}" height="${fs*1.2}" fill="transparent"/>`+lab(lx,ly,false).replace('<text ','<text font-style="italic" ');
+    }
+    return {s:`<g data-cote="${k.id}" style="cursor:pointer;opacity:${op}">${s}</g>`,choisi}};
+  const L=cotes.map(cote).filter(Boolean);
+  o+=L.filter(x=>!x.choisi).map(x=>x.s).join('')+L.filter(x=>x.choisi).map(x=>x.s).join('');
+  return {vb:`${c(x0)} ${c(y0)} ${c(w)} ${c(h)}`,svg:o};
+}
 function elevSVG(h){const H=262,top=20,bot=280,Y=v=>bot-(v/H)*(bot-top),A='#e25b2c';
   let o=`<rect x="14" y="${top}" width="70" height="${bot-top}" fill="var(--sand)" stroke="var(--line)"/><line x1="4" y1="${bot}" x2="92" y2="${bot}" stroke="var(--ink)" stroke-width="4"/><line x1="4" y1="${top}" x2="92" y2="${top}" stroke="var(--mute)" stroke-width="2"/>`;
   o+=`<text x="48" y="${bot+14}" font-size="11" fill="var(--mute)" text-anchor="middle" font-family="Inter,sans-serif">sol</text><text x="48" y="${top-7}" font-size="11" fill="var(--mute)" text-anchor="middle" font-family="Inter,sans-serif">plafond</text>`;
@@ -361,7 +409,7 @@ const done=m=>{const x=val(m);return !!(x&&x.val!==''&&x.val!=null&&(m.yn||!isNa
 const fv=v=>String(v??'').replace('.',',');
 const fd=d=>d==null?'':(d===0?'pile le plan ✓':(d>0?'+':'')+String(d).replace('.',',')+' cm'+(Math.abs(d)<=3?' ✓':''));function lier(e) { st = e || { v: {}, k: {} }; if (!st.v) st.v = {}; if (!st.k) st.k = {}; }
 const zones = [...new Set(M.map(m => m.zone))];
-return { M, G, CAPS, planSVG, elevSVG, MEUBLES, DEF, zones, copie, copieK, fusionV: fusion3, fusionK, val, num, dev, cls, done, fv, fd, lier };
+return { M, G, CAPS, planSVG, planGeneral, elevSVG, MEUBLES, DEF, zones, copie, copieK, fusionV: fusion3, fusionK, val, num, dev, cls, done, fv, fd, lier };
 })();
 window.StudioCore = { version: '2.1', budget, atelier };
 })();

@@ -165,3 +165,9 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
   chargés par Finance. Les données restent sur `studio_api.php` et `atelier_api.php` : les mêmes que les pages seules.
 - `atelier.html?embed=1&vue=plans` : seulement les plans et la fiche de fabrication (utilisé par la vue Plans de Finance).
 - Intégrées (iframe ou `?embed=1`), les pages prennent toujours le thème clair.
+
+## v2.2 — le plan coté (Finance 37.194)
+
+- `StudioCore.atelier.planGeneral(cotes, sel, petit)` : le plan d'une pièce (ou de tout l'appartement) avec toutes ses cotes,
+  colorées selon l'écart, décalées en couloirs quand elles se chevauchent, cliquables (`data-cote`).
+- Finance › Studio › Mesures : grand plan par pièce + fiche de la cote choisie + liste courte (PC : côte à côte ; téléphone : plan et fiche collés en haut).
