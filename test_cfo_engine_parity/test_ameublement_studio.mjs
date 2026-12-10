@@ -104,7 +104,7 @@ try {
         await page.evaluate(async (ST) => { const st = eval(ST); st.activeTab = 'studio'; await Vue.nextTick(); }, ST);
         const carte = visible(page); await carte.waitFor({ timeout: 10000 });
         const t0 = await texte(carte);
-        v('A. PC, onglet Studio : la carte « Ameublement (appli Studio) », « Pas encore reporté »', /Ameublement \(appli Studio\)/i.test(t0) && /Pas encore reporté/.test(t0), t0.slice(0, 200));
+        v('A. PC, onglet Studio : la carte « Ameublement (appli Studio) », « Lecture de l\'appli Studio… », synchro automatique annoncée', /Ameublement \(appli Studio\)/i.test(t0) && /Lecture de l'appli Studio/.test(t0) && /Synchronisé tout seul/.test(t0), t0.slice(0, 200));
         RESUME = null;
         await carte.locator('[data-am-reporter]').click(); await page.waitForTimeout(500);
         v('B. appli Studio sans totaux : message « ouvre-la une fois », rien d\'écrit', dialogues.some(m => /pas encore calculé ses totaux/.test(m)) && !(await page.evaluate((ST) => !!eval(ST).ameublementStudio, ST)), dialogues.join(' | '));
@@ -125,7 +125,7 @@ try {
         v('A. un appui : engagé 19 700, déjà payé 10 700, reste à payer 14 000 DH', /Engagé 19 700 DH/i.test(t) && /Déjà payé 10 700 DH/i.test(t) && /Reste à payer 14 000 DH/i.test(t), t.slice(0, 300));
         v('  → détail : dont sur l\'engagé 9 000, pas encore engagé 5 000 (+ 34 à choisir), total 24 700 / plafond 80 000',
           /dont sur l'engagé 9 000 DH/.test(t) && /pas encore engagé \(\+ 34 à choisir\) 5 000 DH/.test(t) && /24 700 DH \/ 80 000 DH/.test(t), t);
-        v('  → livraisons : 2 à venir · 1 en retard, prochaine 02/12/2026 ; date du report affichée', /2 livraison\(s\) à venir · 1 en retard/.test(t) && /prochaine 02\/12\/2026/.test(t) && /Reporté le \d\d\/\d\d\/\d{4}/.test(t), t);
+        v('  → livraisons : 2 à venir · 1 en retard, prochaine 02/12/2026 ; date du report affichée', /2 livraison\(s\) à venir · 1 en retard/.test(t) && /prochaine 02\/12\/2026/.test(t) && /À jour le \d\d\/\d\d\/\d{4}/.test(t), t);
         const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(n)).replace(/[  ]/g, ' ') + ' DH';
         v('  → reliquat cash après ameublement = reliquat du Test Trésorerie − 14 000', t.includes('Reliquat cash après ameublement ' + fmt(cash - 14000)), [cash, t.slice(-220)]);
         //  v37.189 — la dépense prévue « Paiement Travaux » (80 000) prend le reste à payer (14 000), proposée au premier report
@@ -151,6 +151,24 @@ try {
         const fa = JSON.parse(fluxAvant), fb = JSON.parse(await flux());
         v('  → enregistré avec l\'exercice (save_data) : projetStudio.ameublement ; aucune ligne ajoutée ni retirée, seule « Paiement Travaux » change',
           !!am && am.eng === 19700 && fa.length === fb.length && fb.every((x, i) => x.id === 777 || JSON.stringify(x) === JSON.stringify(fa[i])) && fb.find(x => x.id === 777).montant === 14000, sauvegardes.length + ' envoi(s)');
+        await ctx.close();
+    });
+    await section('D', async () => {
+        //  v37.207 — « je ne veux plus appuyer sur un bouton » : la carte se met à jour seule (retour sur la page, onglet Studio)
+        const { ctx, page } = await ouvrir({ viewport: { width: 1366, height: 900 } });
+        const d0 = dialogues.length; RESUME = { ...RES, reste: 11000 };
+        await page.evaluate(async (ST) => { const st = eval(ST); st.activeTab = 'studio'; await Vue.nextTick(); }, ST);
+        const carte = visible(page); await carte.waitFor({ timeout: 10000 });
+        await page.waitForFunction(() => [...document.querySelectorAll('[data-am-reste]')].some(e => e.offsetParent && /11/.test(e.textContent)), null, { timeout: 8000 }).catch(() => {});
+        const t1 = await texte(carte);
+        RESUME = { ...RES, reste: 9000, maj: '2099-01-01T00:00:00Z' };
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.waitForFunction(() => [...document.querySelectorAll('[data-am-reste]')].some(e => e.offsetParent && /9 000/.test(e.textContent.replace(/[\u00a0\u202f]/g, ' '))), null, { timeout: 8000 }).catch(() => {});
+        const t2 = await texte(carte);
+        v('D. v37.207 : sans aucun appui, la carte lit l\'appli Studio (reste 11 000), puis se remet à jour au retour sur la page (9 000) ; aucune alerte',
+          /Reste à payer 11 000 DH/i.test(t1) && /Reste à payer 9 000 DH/i.test(t2) && !dialogues.slice(d0).some(m => /Impossible|pas encore calculé/.test(m)), [t1.slice(0, 160), t2.slice(0, 160)]);
+        RESUME = null; await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await page.waitForTimeout(500);
+        v('  → appli Studio sans totaux : rien ne bouge, aucune alerte', /Reste à payer 9 000 DH/i.test(await texte(carte)) && dialogues.length === d0, dialogues.slice(d0).join(' | '));
         await ctx.close();
     });
     await section('C', async () => {
