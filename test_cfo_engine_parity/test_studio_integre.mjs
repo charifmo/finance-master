@@ -226,6 +226,12 @@ try {
         await page.dispatchEvent(`svg[data-me-plan] [data-cote="${autre}"] line, svg[data-me-plan] [data-cote="${autre}"] rect, svg[data-me-plan] [data-cote="${autre}"] circle`, 'click');
         const choisie = await page.evaluate((a) => ({ ligne: document.querySelector(`[data-me-it="${a}"]`).getAttribute('aria-pressed'), fiche: document.querySelector('[data-me-fiche]').textContent }), autre);
         v('  → toucher une cote SUR LE PLAN la choisit : la ligne de la liste s\'allume et la fiche montre cette mesure', choisie.ligne === 'true', JSON.stringify(choisie).slice(0, 300));
+        //  v37.201 — les mesures du balcon relevées sur photo sont inscrites au relevé (une fois)
+        await page.click('[data-me-zone="Balcon"]'); await page.waitForTimeout(1200);
+        const bal = await page.evaluate(() => ({ cotes: [...document.querySelectorAll('svg[data-me-plan] [data-cote]')].map(g => g.getAttribute('data-cote') + '=' + g.textContent.trim()) }));
+        if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-pc-balcon.png' });
+        v('  → Balcon : les 3 mesures relevées sur photo (240, 58, 130 cm) sont inscrites au relevé et dessinées sur le plan',
+          ATEL.v && ATEL.v.bal_long_baie && ATEL.v.bal_long_baie.val === '240' && ATEL.v.bal_pilier.val === '58' && ATEL.v.bal_bout.val === '130' && /photo/.test(ATEL.v.bal_bout.note) && bal.cotes.some(c => /bal_long_baie=240/.test(c)), JSON.stringify([bal, ATEL.v && ATEL.v.bal_bout]));
         if (process.env.CAPTURE) { await page.click('[data-me-zone="Chambre"]'); await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE + '-pc-mesures.png' }); }
         await page.click('[data-me-vue="plans"]');
         const pl = await page.waitForSelector('iframe[data-me-plans]', { timeout: 5000 }); const fp = await pl.contentFrame();
