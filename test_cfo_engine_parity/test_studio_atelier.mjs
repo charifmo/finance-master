@@ -92,7 +92,21 @@ if (pw && fs.existsSync(chromium)) {
         v('C. v1.3 : « 201,5 » (virgule du clavier français) lu 201.5 ; écart « +1,5 cm ✓ »', virg.val === '201.5' && /\+1,5 cm ✓/.test(virg.delta), virg);
         await p2.click('#next'); await p2.click('#eqPlan'); await p2.waitForTimeout(450);
         const eq = await p2.evaluate(() => ({ val: window.APP.get().v[window.APP.M[2].id]?.val, exp: window.APP.M[2].exp, pas: document.getElementById('stepTxt').textContent }));
-        v('  → « = plan » : la valeur du plan est notée et la mesure suivante s’ouvre', eq.val === String(eq.exp) && /Mesure 4 sur/.test(eq.pas), eq);
+        v('  → « = plan » : la valeur du plan est notée ; v2.0 : la fiche RESTE sur la mesure (plus de passage automatique)', eq.val === String(eq.exp) && /Mesure 3 sur/.test(eq.pas), eq);
+        //  v2.0 — les zones au-dessus de la liste : une zone ne montre que ses mesures ; « Toutes » les remet
+        const z0 = await p2.evaluate(() => ({ zones: [...document.querySelectorAll('#zones [data-zone]')].map(b => b.dataset.zone), grp: [...document.querySelectorAll('.grp')].map(g => g.firstElementChild.textContent), n: document.querySelectorAll('.it').length }));
+        await p2.click('#zones [data-zone="Chambre"]'); await p2.waitForTimeout(100);
+        const zc = await p2.evaluate(() => ({ grp: [...document.querySelectorAll('.grp')].map(g => g.firstElementChild.textContent), n: document.querySelectorAll('.it').length, ouverte: document.querySelector('.it.ouvert') && window.APP.M[+document.querySelector('.it.ouvert').dataset.i].zone }));
+        v('C. v2.0 : les mesures rangées par zone — à l’ouverture, UNE zone (pas 55 lignes) ; « Chambre » : ses 17 mesures, la fiche ouverte sous la première à prendre',
+          z0.zones[0] === '' && z0.zones.includes('Chambre') && z0.grp.length === 1 && z0.n < 20 && zc.grp.join() === 'Chambre' && zc.n === 17 && zc.ouverte === 'Chambre', JSON.stringify([z0, zc]));
+        const saut = await p2.evaluate(async () => { const att = () => new Promise(r => setTimeout(r, 60)), top = s => Math.round(document.querySelector(s).getBoundingClientRect().top);
+            const rows = [...document.querySelectorAll('.it')], cible = rows[rows.length - 2]; cible.scrollIntoView({ block: 'center' }); await att();
+            const i = cible.dataset.i, t0 = top(`.it[data-i="${i}"]`); cible.click(); await att(); const t1 = top(`.it[data-i="${i}"]`);
+            const c0 = top('#carte'); document.getElementById('next').click(); await att(); const c1 = top('#carte'), cur = window.APP.get().cur;
+            return { t0, t1, c0, c1, ok: cur === +i + 1, sous: document.querySelector('.it.ouvert').nextElementSibling === null && document.getElementById('listA').lastElementChild === document.querySelector('.it.ouvert') }; });
+        v('  → v2.0 : toucher une mesure ouvre sa fiche dessous sans bouger la page ; « Suivant » : la fiche glisse à la suivante, au même endroit de l’écran',
+          Math.abs(saut.t0 - saut.t1) <= 1 && Math.abs(saut.c0 - saut.c1) <= 1 && saut.ok && saut.sous, JSON.stringify(saut));
+        await p2.click('#zones [data-zone=""]'); await p2.waitForTimeout(100);
         await p2.click('#filt [data-f="manque"]');
         const nManque = (await p2.$$('.it')).length; await p2.click('#filt [data-f="tout"]');
         v('  → filtre « À prendre » : seules les mesures manquantes ; « Toutes » les remet', nManque === 55 - 3 && (await p2.$$('.it')).length === 55, nManque);

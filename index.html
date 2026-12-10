@@ -1887,7 +1887,13 @@
                     </div>
                 </div>
 
-                <div v-if="activeTab === 'studio'" class="max-w-5xl mx-auto space-y-6">
+                <div v-if="activeTab === 'studio'" :class="['mx-auto space-y-6', studioVue === 'projet' ? 'max-w-5xl' : 'max-w-6xl']">
+                    <!-- v37.192 — le Studio, sous-module de Finance : le projet et son crédit, l'ameublement et les mesures, dans le même onglet -->
+                    <div data-studio-vues role="tablist" aria-label="Studio" class="flex flex-wrap gap-1.5 bg-slate-100 p-1.5 rounded-2xl w-fit">
+                        <button v-for="o in STUDIO_VUES" :key="'sv' + o.id" type="button" role="tab" :data-studio-vue="o.id" :aria-selected="studioVue === o.id" @click="choisirStudioVue(o.id)"
+                                :class="['px-4 py-2 rounded-xl text-sm font-black transition-colors whitespace-nowrap', studioVue === o.id ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:text-slate-800']">{{ o.lib }}</button>
+                    </div>
+                    <template v-if="studioVue === 'projet'">
                     <h2 class="text-2xl font-bold text-gray-800 border-b pb-4">🏢 Simulateur Projet Immobilier</h2>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <div class="space-y-6">
@@ -1955,7 +1961,7 @@
                             <div data-studio-ameublement class="bg-white p-8 rounded-[2.5rem] border border-amber-200 shadow-sm">
                                 <div class="flex items-center justify-between gap-3 mb-5 border-b pb-4">
                                     <h3 class="font-black text-gray-800 uppercase text-sm tracking-widest">🛋️ Ameublement (appli Studio)</h3>
-                                    <a href="studio/" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Ouvrir ↗</a>
+                                    <button type="button" data-am-ouvrir @click="choisirStudioVue('ameublement')" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Ouvrir 🛋️</button>
                                 </div>
                                 <template v-if="ameublementStudio">
                                     <div class="grid grid-cols-3 gap-2 text-center">
@@ -2184,6 +2190,14 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                    </template>
+                    <div v-for="o in STUDIO_VUES.filter(x => x.src)" :key="'sf' + o.id" v-show="studioVue === o.id" :data-studio-panneau="o.id">
+                        <div class="flex items-center justify-between gap-3 mb-2 px-1">
+                            <p class="text-xs font-semibold text-slate-500">{{ o.aide }}</p>
+                            <a :href="o.plein" target="_blank" rel="noopener" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Plein écran ↗</a>
+                        </div>
+                        <iframe v-if="!isMobile && studioCharge[o.id]" :src="o.src" :data-studio-frame="o.id" :title="o.titre" class="w-full rounded-2xl border border-slate-200 bg-white block" :style="{ height: studioFrameH + 'px' }"></iframe>
                     </div>
                 </div>
 
@@ -4035,6 +4049,12 @@
 
                 <!-- ━━ STUDIO ━━ -->
                 <div v-if="activeMobileTab === 'studio'">
+                    <!-- v37.192 — le Studio, sous-module de Finance -->
+                    <div data-studio-vues role="tablist" aria-label="Studio" class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl mb-3">
+                        <button v-for="o in STUDIO_VUES" :key="'svm' + o.id" type="button" role="tab" :data-studio-vue="o.id" :aria-selected="studioVue === o.id" @click="choisirStudioVue(o.id)"
+                                :class="['px-1 py-2 rounded-xl text-[12px] font-black leading-tight transition-colors', studioVue === o.id ? 'bg-white text-slate-900 shadow' : 'text-slate-500']">{{ o.court }}</button>
+                    </div>
+                    <template v-if="studioVue === 'projet'">
                     <h2 class="text-lg font-black text-gray-800 mb-3 uppercase tracking-tighter px-1">🏢 Projet Studio</h2>
                     <!-- Mensualité card -->
                     <div class="bg-slate-900 text-white p-5 rounded-2xl shadow-lg mb-4 text-center">
@@ -4066,7 +4086,7 @@
                     <div data-studio-ameublement class="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm mb-4">
                         <div class="flex items-center justify-between gap-3 mb-3">
                             <h3 class="font-black text-gray-800 uppercase text-[11px] tracking-widest">🛋️ Ameublement (appli Studio)</h3>
-                            <a href="studio/" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Ouvrir ↗</a>
+                            <button type="button" data-am-ouvrir @click="choisirStudioVue('ameublement')" class="text-xs font-bold text-amber-700 hover:underline whitespace-nowrap">Ouvrir 🛋️</button>
                         </div>
                         <template v-if="ameublementStudio">
                             <div class="grid grid-cols-3 gap-2 text-center">
@@ -4151,6 +4171,11 @@
 
                     <button @click="appliquerMensualiteStudio" class="w-full py-4 mb-3 bg-blue-600 text-white font-black rounded-2xl shadow-xl uppercase text-xs tracking-widest">👉 Injecter dans Charges Fixes</button>
                     <button @click="injecterFluxCashStudio" class="w-full py-4 bg-indigo-600 text-white font-black rounded-2xl shadow-xl uppercase text-xs tracking-widest">👉 Injecter Flux Cash (Flux Exc.)</button>
+                    </template>
+                    <div v-for="o in STUDIO_VUES.filter(x => x.src)" :key="'sfm' + o.id" v-show="studioVue === o.id" :data-studio-panneau="o.id">
+                        <iframe v-if="isMobile && studioCharge[o.id]" :src="o.src" :data-studio-frame="o.id" :title="o.titre" class="w-full rounded-xl border border-slate-200 bg-white block" :style="{ height: studioFrameH + 'px' }"></iframe>
+                        <a :href="o.plein" target="_blank" rel="noopener" class="block text-center text-xs font-bold text-amber-700 mt-2">Ouvrir en plein écran ↗</a>
+                    </div>
                 </div>
 
                 <!-- ━━ AUDIT FINANCIER (v15.10 - embedded in CFO tab) ━━ -->
@@ -10058,8 +10083,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.191 Charge fixe au journal";
+                    const CURRENT_VERSION = "37.192 Studio intégré";
                     const CHANGELOG = [
+        { version: "37.192 Studio intégré", date: "2026-12-10", changes: [
+            "🛋️ « Intègre l'appli Studio à Finance, en sous-module, dans la même vue » : l'onglet Studio a trois sous-onglets — 🏢 Projet & crédit (comme avant), 🛋️ Ameublement (le budget poste par poste) et 📐 Mesures & plans (relevé, meubles, plans, fiche de fabrication). Plus besoin d'ouvrir une autre page ; « Plein écran ↗ » reste possible.",
+            "🔄 L'ameublement se reporte tout seul : chaque changement fait dans le sous-onglet (un choix, un engagement, un acompte) met à jour la carte « Ameublement » et la dépense liée (reste à payer), sans appuyer sur « Reporter ».",
+            "🧭 Studio v2.0, plus pratique : les articles sont rangés par pièce et les mesures par zone (une pièce à la fois, plus de liste interminable) ; toucher une ligne ouvre sa fiche JUSTE EN DESSOUS ; la page ne saute plus en haut ; un choix ne passe plus tout seul à l'article suivant. Sur téléphone, trois vues : Articles, Suivi, Outils.",
+        ] },
         { version: "37.191 Charge fixe au journal", date: "2026-12-10", changes: [
             "🐛 « Je clique ici, ça ne donne rien » (Frise › détail d'une charge fixe) : « 📝 En faire une opération du journal (modifiable) » s'affichait pour une charge fixe réglée dans le Réalisé (ex. Habits 208 DH), mais le bouton ne faisait rien — seules les factures et les dépenses exceptionnelles passaient.",
             "✅ Désormais un clic crée l'opération (montant réglé, catégorie de la ligne, compte de la catégorie, datée dans le cycle) ; elle apparaît aussitôt dans le détail, modifiable, et le Réalisé ne garde plus de montant à part. Le bouton n'apparaît plus là où il ne peut rien faire (épargne).",
@@ -27934,6 +27964,62 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const reportAmeublementEnCours = ref(false);
                     const dateFrStudio = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d).split('-').reverse().join('/') : '';
                     const dateHeureFrStudio = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+                    //  v37.192 — recopier un résumé du Studio dans projetStudio.ameublement. auto = envoyé par le sous-onglet Ameublement
+                    //  à chaque enregistrement : sans question, et seulement si un chiffre a changé (la ligne liée suit le reste à payer).
+                    const _champsAmeublement = ['t', 'eng', 'paye', 'reste', 'resteEngage', 'aEngager', 'aChoisir', 'articles', 'engages', 'plafond', 'livAvenir', 'livRetard'];
+                    const appliquerResumeStudio = (r, auto) => {
+                        if (!r || typeof r !== 'object') return false;
+                        const n = (v) => Math.round(Number(v) || 0);
+                        const p = projetStudio.value;
+                        if (!p) { if (auto) return false; throw new Error('aucun exercice affiché'); }
+                        const nouveau = { t: n(r.t), eng: n(r.eng), paye: n(r.paye), reste: n(r.reste), resteEngage: n(r.resteEngage), aEngager: n(r.aEngager),
+                            aChoisir: n(r.aChoisir), articles: n(r.articles), engages: n(r.engages), plafond: n(r.plafond), livAvenir: n(r.livAvenir), livRetard: n(r.livRetard),
+                            prochaineLiv: dateFrStudio(r.prochaineLiv) ? r.prochaineLiv : '', maj: String(r.maj || new Date().toISOString()), reporteLe: new Date().toISOString() };
+                        const a = p.ameublement;
+                        if (auto && a && _champsAmeublement.every(k => n(a[k]) === nouveau[k]) && String(a.prochaineLiv || '') === nouveau.prochaineLiv) return false;
+                        p.ameublement = nouveau;
+                        if (p.ameublementLigneId) { const l = ajusterLigneAmeublement(); if (l && !auto) addLog('✅ Studio : « ' + l.nom + ' » ajustée au reste à payer, ' + formatMAD(l.montant) + '.', 'success'); }
+                        else if (!auto) proposerLigneAmeublement();
+                        handleDataChange();
+                        return true;
+                    };
+                    let _logAutoStudio = 0;
+                    if (typeof window !== 'undefined' && !window.__studioEcoute) {
+                        window.__studioEcoute = true;
+                        window.addEventListener('message', (e) => {
+                            if (e.origin !== window.location.origin) return;
+                            const d = e.data;
+                            if (!d || d.type !== 'studio-resume' || !d.resume) return;
+                            try {
+                                if (appliquerResumeStudio(d.resume, true) && Date.now() - _logAutoStudio > 60000) {
+                                    _logAutoStudio = Date.now();
+                                    addLog('🔄 Studio : ameublement à jour — reste à payer ' + formatMAD(projetStudio.value.ameublement.reste) + '.', 'info');
+                                }
+                            } catch (_) { }
+                        });
+                    }
+                    //  les sous-onglets du Studio : le projet (crédit, flux), l'ameublement (studio/), les mesures et plans (studio/atelier.html)
+                    const STUDIO_VUES = [
+                        { id: 'projet', lib: '🏢 Projet & crédit', court: '🏢 Projet' },
+                        { id: 'ameublement', lib: '🛋️ Ameublement', court: '🛋️ Ameublement', src: 'studio/?embed=1', plein: 'studio/', titre: 'Ameublement du studio',
+                          aide: 'Rangé par pièce : touche un article, sa fiche s\'ouvre dessous. Engagé, payé et reste à payer reviennent tout seuls dans « Projet & crédit ».' },
+                        { id: 'mesures', lib: '📐 Mesures & plans', court: '📐 Mesures', src: 'studio/atelier.html?embed=1', plein: 'studio/atelier.html', titre: 'Mesures et plans du studio',
+                          aide: 'Rangé par zone : touche une mesure, sa fiche s\'ouvre dessous. Plans, meubles et fiche de fabrication dans les onglets.' },
+                    ];
+                    const studioVue = ref((() => { try { const v = localStorage.getItem('finance-studio-vue'); return ['projet', 'ameublement', 'mesures'].includes(v) ? v : 'projet'; } catch (_) { return 'projet'; } })());
+                    const studioCharge = reactive({ ameublement: studioVue.value === 'ameublement', mesures: studioVue.value === 'mesures' });
+                    const studioFrameH = ref(640);
+                    const majStudioFrameH = () => { if (typeof window === 'undefined') return; studioFrameH.value = Math.max(420, Math.round(window.innerHeight - (window.innerWidth <= 768 ? 150 : 110))); };
+                    majStudioFrameH();
+                    if (typeof window !== 'undefined') window.addEventListener('resize', majStudioFrameH);
+                    const choisirStudioVue = (v) => {
+                        if (!STUDIO_VUES.some(o => o.id === v)) return;
+                        studioVue.value = v; if (v in studioCharge) studioCharge[v] = true;
+                        try { localStorage.setItem('finance-studio-vue', v); } catch (_) { }
+                        majStudioFrameH();
+                        if (activeTab.value !== 'studio') activeTab.value = 'studio';
+                        if (activeMobileTab.value !== 'studio' && isMobile.value) activeMobileTab.value = 'studio';
+                    };
                     const reporterAmeublementStudio = async () => {
                         if (reportAmeublementEnCours.value) return;
                         reportAmeublementEnCours.value = true;
@@ -27946,15 +28032,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             if (!j) throw new Error(derniere || 'appli Studio injoignable');
                             const r = j.resume;
                             if (!r || typeof r !== 'object') { alert("ℹ️ L'appli Studio n'a pas encore calculé ses totaux : ouvre-la une fois (Budget du studio), puis réessaie."); return; }
-                            const n = (v) => Math.round(Number(v) || 0);
+                            appliquerResumeStudio(r, false);
                             const p = projetStudio.value;
-                            if (!p) throw new Error('aucun exercice affiché');
-                            p.ameublement = { t: n(r.t), eng: n(r.eng), paye: n(r.paye), reste: n(r.reste), resteEngage: n(r.resteEngage), aEngager: n(r.aEngager),
-                                aChoisir: n(r.aChoisir), articles: n(r.articles), engages: n(r.engages), plafond: n(r.plafond), livAvenir: n(r.livAvenir), livRetard: n(r.livRetard),
-                                prochaineLiv: dateFrStudio(r.prochaineLiv) ? r.prochaineLiv : '', maj: String(r.maj || ''), reporteLe: new Date().toISOString() };
-                            if (p.ameublementLigneId) { const l = ajusterLigneAmeublement(); if (l) addLog('✅ Studio : « ' + l.nom + ' » ajustée au reste à payer, ' + formatMAD(l.montant) + '.', 'success'); }
-                            else proposerLigneAmeublement();
-                            handleDataChange();
                             addLog('✅ Studio : ameublement reporté — engagé ' + formatMAD(p.ameublement.eng) + ', déjà payé ' + formatMAD(p.ameublement.paye) + ', reste à payer ' + formatMAD(p.ameublement.reste) + '.', 'success');
                         } catch (e) {
                             alert("❌ Impossible de lire l'appli Studio : " + e.message);
@@ -30643,7 +30722,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         pilotageViewedCycle, pilotageViewedMois, pilotageViewedAn, isPilotageRetro, pilotageCycleLabel,
                         bilanAnnee, bilanTrajectoire, bilanSignaux, bilanVerdict, bilanTrajectoireChart, bilanMoisChart,
                         bilanComptesSel, basculerCompteBilan, bilanComptesCoches, bilanPointBasSel, bilanTypesSel, basculerTypeBilan, bilanTypesChoix,
-                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, reportAmeublementEnCours, reporterAmeublementStudio, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
+                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, appliquerResumeStudio, STUDIO_VUES, studioVue, studioCharge, studioFrameH, choisirStudioVue, reportAmeublementEnCours, reporterAmeublementStudio, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
                         showPoidsTooltip, showInlineReleve,
                         // v32.80 UI-Compacte
                         isSidebarCollapsed, toggleSidebar,
