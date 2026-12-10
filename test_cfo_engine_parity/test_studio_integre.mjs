@@ -167,6 +167,23 @@ try {
         await page.fill('[data-am-pyl]', dans5); await page.dispatchEvent('[data-am-pyl]', 'change');
         await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
         v('  → changer la date d\'un article engagé s\'enregistre tout seul (sans « Corriger »)', ETAT.paye['0'].l === dans5, JSON.stringify(ETAT.paye));
+        //  v37.198 — plusieurs livraisons : rangées par semaine (Suivi et petit calendrier), « Voir les N autres »
+        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy;
+            for (let k = 1; k <= 6; k++) { const d = new Date(); d.setDate(d.getDate() + k * 2); vm.st.paye[String(k)] = { v: 1000, d: '2026-12-01', l: d.toISOString().slice(0, 10) }; }
+            vm.calJour = null; vm.calTout = false; vm.calMois = null; await Vue.nextTick(); });
+        const c1 = await page.evaluate(() => ({ n: document.querySelectorAll('[data-am-cal-ligne]').length, plus: (document.querySelector('[data-am-cal-plus]') || {}).textContent || '',
+            groupes: [...document.querySelectorAll('[data-am-cal-groupe]')].map(e => e.dataset.amCalGroupe) }));
+        await page.click('[data-am-cal-plus]');
+        const c2 = await page.evaluate(() => document.querySelectorAll('[data-am-cal-ligne]').length);
+        v('  → petit calendrier : 4 livraisons, rangées par semaine, puis « Voir les 3 autres » déplie les 7', c1.n === 4 && /Voir les 3 autres/.test(c1.plus) && c1.groupes[0] === 'semaine' && c2 === 7, JSON.stringify([c1, c2]));
+        await page.click('[data-am-vue="suivi"]');
+        const s = await page.evaluate(() => ({ groupes: [...document.querySelectorAll('[data-am-suivi-groupe]')].map(e => e.dataset.amSuiviGroupe), n: document.querySelectorAll('[data-am-liv]').length,
+            jours: [...document.querySelectorAll('[data-am-liv]')].map(e => e.textContent.replace(/\s+/g, ' ').trim().split(' ')[0]) }));
+        if (process.env.CAPTURE) { await page.waitForTimeout(200); await page.screenshot({ path: process.env.CAPTURE + '-pc-suivi.png' }); }
+        v('  → Suivi : « Cette semaine », « Semaine prochaine », « Plus tard », avec le nom du jour (pas de date brute en tête)', s.groupes.join() === 'semaine,prochaine,tard' && s.n === 7 && s.jours.every(j => /^(Demain|Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche|Aujourd)/i.test(j)), JSON.stringify(s));
+        await page.click('[data-am-vue="articles"]');
+        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; for (let k = 1; k <= 6; k++) delete vm.st.paye[String(k)]; vm.calTout = false; await Vue.nextTick(); });
+        if (!(await page.$('[data-am-fiche]'))) await page.click('[data-am-it="0"]');
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.reste === 10000, ST, { timeout: 8000 });
         await page.click('[data-studio-vue="projet"]:visible'); await page.waitForTimeout(150);
         const carte = await page.locator('[data-studio-ameublement]:visible').innerText();
