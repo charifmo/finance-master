@@ -147,6 +147,15 @@ try {
         await page.waitForFunction((ST) => { const a = eval(ST).projetStudio.ameublement; return a && a.eng === 9500; }, ST, { timeout: 8000 });
         const e = await page.evaluate((ST) => { const a = eval(ST).projetStudio.ameublement; return { eng: a.eng, paye: a.paye, reste: a.reste, etat: document.querySelector('[data-am-engage-etat]').textContent.replace(/\s+/g, ' ') }; }, ST);
         v('  → la fiche : les liens d\'offres s\'ouvrent ; « Engager » 9 500 dont 3 000 payés remonte dans Finance (reste 6 500)', liens >= 3 && e.eng === 9500 && e.paye === 3000 && e.reste === 6500 && /reste 6.500 DH/.test(e.etat), JSON.stringify([liens, e]));
+        const dans3 = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 3); return d.toISOString().slice(0, 10); });
+        await page.fill('[data-am-pyl]', dans3); await page.click('[data-am-engager]');
+        await page.waitForSelector('[data-am-cal]');
+        const cal = await page.evaluate((d) => ({ jour: !!document.querySelector(`[data-am-cal-jour="${d}"]:not([disabled])`), ligne: (document.querySelector('[data-am-cal-ligne]') || {}).textContent || '',
+            cote: (() => { const a = document.querySelector('[data-am-resume]').getBoundingClientRect(), b = document.querySelector('[data-am-cal]').getBoundingClientRect(); return b.left > a.right - 1 && Math.abs(b.top - a.top) < 2; })() }), dans3);
+        await page.click('[data-am-cal-livre="0"]'); await page.waitForTimeout(100);
+        const livre = await page.evaluate(() => (document.querySelector('[data-am-cal]') || {}).textContent || '');
+        if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-pc-cal.png' });
+        v('  → le calendrier des livraisons, À CÔTÉ du résumé : le jour est marqué, « dans 3 j » ; ✓ le marque livré', cal.jour && /dans 3 j/.test(cal.ligne) && cal.cote && /Tout est livré/.test(livre), JSON.stringify([cal, livre.replace(/\s+/g, ' ').slice(0, 200)]));
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.reste === 10000, ST, { timeout: 8000 });
         await page.click('[data-studio-vue="projet"]:visible'); await page.waitForTimeout(150);
         const carte = await page.locator('[data-studio-ameublement]:visible').innerText();
