@@ -8687,7 +8687,7 @@
             <div v-if="erreur" data-am-erreur class="rounded-2xl bg-rose-50 ring-1 ring-rose-200 p-4 text-sm font-bold text-rose-800">⚠️ Studio injoignable : {{ erreur }} <button type="button" @click="charger()" class="ml-2 underline">Réessayer</button></div>
             <div v-else-if="!calc" class="rounded-2xl bg-white ring-1 ring-slate-200 p-6 text-center text-sm font-bold text-slate-400">⏳ Chargement de l'ameublement…</div>
             <template v-else>
-                <div :class="['grid gap-3', calLiv.length ? 'md:grid-cols-[minmax(0,1fr)_290px]' : '']">
+                <div :class="['grid gap-3 md:items-start', calLiv.length ? 'md:grid-cols-[minmax(0,1fr)_290px]' : '']">
                 <!-- le résumé : un coup d'œil, pas de bandeau collé -->
                 <section data-am-resume class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4">
                     <div class="flex items-start justify-between gap-3">
@@ -8742,17 +8742,21 @@
                             </button>
                         </div>
                     </div>
-                    <div class="mt-2 space-y-1">
-                        <div class="flex items-center justify-between">
-                            <p class="text-[10px] font-black text-slate-500">{{ calJour ? 'Le ' + dfr(calJour) : calListe.length ? 'Prochaines' : '' }}</p>
-                            <button v-if="calJour" type="button" @click="calJour = null" class="text-[10px] font-black text-indigo-600">Toutes ✕</button>
+                    <div class="mt-2 space-y-1" data-am-cal-liste>
+                        <div v-if="calJour" class="flex items-center justify-between">
+                            <p class="text-[10px] font-black text-slate-500 first-letter:uppercase">{{ jourLong(calJour) }}</p>
+                            <button type="button" @click="calJour = null" class="text-[10px] font-black text-indigo-600">Toutes ✕</button>
                         </div>
-                        <p v-if="!calListe.length" class="text-[11px] font-bold text-emerald-700">Tout est livré ✓</p>
-                        <div v-for="l in calListe" :key="'cl' + l.it.id" data-am-cal-ligne class="flex items-center gap-2">
-                            <span :class="['shrink-0 w-[6.2rem] text-[10px] font-black tabular-nums first-letter:uppercase', l.ok ? 'text-emerald-600' : l.retard ? 'text-rose-600' : 'text-indigo-600']">{{ calRel(l) }}</span>
-                            <button type="button" @click="allerVoir(l.it.id)" :class="['flex-1 min-w-0 text-left text-[11px] font-bold truncate hover:underline', l.ok ? 'text-slate-400 line-through' : 'text-slate-700']">{{ l.it.name }}</button>
-                            <button v-if="!l.ok" type="button" :data-am-cal-livre="l.it.id" @click="livre(l.it.id)" class="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-50 ring-1 ring-emerald-200 text-[10px] font-black text-emerald-700" title="Marquer livré">✓</button>
-                        </div>
+                        <p v-if="!calJour && !groupesLiv.length" class="text-[11px] font-bold text-emerald-700">Tout est livré ✓</p>
+                        <template v-for="g in (calJour ? [{ cle: 'jour', titre: '', L: calLiv.filter(l => l.d === calJour) }] : groupesCal)" :key="'cg' + g.cle">
+                            <p v-if="g.titre" :data-am-cal-groupe="g.cle" :class="['pt-1 text-[9px] font-black uppercase tracking-widest', g.cle === 'retard' ? 'text-rose-600' : 'text-slate-400']">{{ g.titre }}</p>
+                            <div v-for="l in g.L" :key="'cl' + l.it.id" data-am-cal-ligne class="flex items-center gap-2">
+                                <span :class="['shrink-0 w-[5.6rem] text-[10px] font-black tabular-nums first-letter:uppercase', l.ok ? 'text-emerald-600' : l.retard ? 'text-rose-600' : 'text-indigo-600']">{{ calRel(l, g.cle === 'tard') }}</span>
+                                <button type="button" @click="allerVoir(l.it.id)" :class="['flex-1 min-w-0 text-left text-[11px] font-bold truncate hover:underline', l.ok ? 'text-slate-400 line-through' : 'text-slate-700']">{{ l.it.name }}</button>
+                                <button v-if="!l.ok" type="button" :data-am-cal-livre="l.it.id" @click="livre(l.it.id)" class="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-50 ring-1 ring-emerald-200 text-[10px] font-black text-emerald-700" title="Marquer livré">✓</button>
+                            </div>
+                        </template>
+                        <button v-if="!calJour && aVenir > 4" type="button" data-am-cal-plus @click="calTout = !calTout" class="w-full mt-1 py-1 rounded-lg bg-slate-50 text-[10px] font-black text-indigo-600 hover:bg-slate-100">{{ calTout ? 'Réduire ▴' : 'Voir les ' + (aVenir - 4) + ' autre' + (aVenir - 4 > 1 ? 's' : '') + ' ▾' }}</button>
                     </div>
                 </section>
                 </div>
@@ -8867,12 +8871,25 @@
                             <div class="rounded-xl bg-amber-50 p-2.5"><p class="text-[10px] font-bold text-amber-700">Reste à payer (dont {{ fmt(calc.T.eng - calc.T.ver) }} sur l'engagé)</p><p class="text-base font-black tabular-nums text-amber-700">{{ fmt(calc.T.t - calc.T.ver) }}</p></div>
                         </div>
                         <div>
-                            <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">🚚 Livraisons à venir</h4>
-                            <p v-if="!livraisons.length" class="text-[12px] font-semibold text-slate-400">Aucune livraison attendue.</p>
-                            <div v-for="x in livraisons" :key="'al' + x.it.id" data-am-liv class="flex items-center gap-2 py-1.5 border-t border-slate-100">
-                                <span :class="['text-[12px] font-black tabular-nums whitespace-nowrap', x.retard ? 'text-rose-600' : 'text-slate-700']">{{ dfr(x.p.l) }}{{ x.retard ? ' · retard' : '' }}</span>
-                                <button type="button" @click="allerVoir(x.it.id)" class="flex-1 min-w-0 text-left text-[12px] font-bold text-slate-700 underline decoration-slate-300 truncate">{{ x.it.name }}</button>
-                                <button type="button" :data-am-livre-id="x.it.id" @click="livre(x.it.id)" class="px-2 py-1 rounded-lg bg-emerald-50 ring-1 ring-emerald-200 text-[11px] font-black text-emerald-700">✓ Livré</button>
+                            <h4 class="text-[11px] font-black uppercase tracking-widest text-slate-500 mb-1">🚚 Livraisons à venir <span class="normal-case tracking-normal font-bold text-slate-400">· {{ aVenir }}</span></h4>
+                            <p v-if="!groupesLiv.length" class="text-[12px] font-semibold text-slate-400">Aucune livraison attendue.</p>
+                            <div v-for="g in groupesLiv" :key="'sg' + g.cle" :data-am-suivi-groupe="g.cle" class="mt-2">
+                                <p :class="['text-[10px] font-black uppercase tracking-widest pb-1', g.cle === 'retard' ? 'text-rose-600' : g.cle === 'semaine' ? 'text-indigo-600' : 'text-slate-500']">{{ g.titre }} <span class="font-bold text-slate-400">· {{ g.L.length }}</span></p>
+                                <div v-for="x in g.L" :key="'al' + x.it.id" data-am-liv class="flex items-center gap-2 py-1.5 border-t border-slate-100">
+                                    <span :class="['shrink-0 w-28 leading-tight', x.retard ? 'text-rose-600' : 'text-slate-800']"><span class="block text-[12px] font-black first-letter:uppercase">{{ calRel(x, false) }}</span><span class="block text-[10px] font-semibold text-slate-400 tabular-nums">{{ dfr(x.d) }}</span></span>
+                                    <button type="button" @click="allerVoir(x.it.id)" class="flex-1 min-w-0 text-left text-[12px] font-bold text-slate-700 underline decoration-slate-300 truncate">{{ x.it.name }}<span v-if="x.p.s" class="font-semibold text-slate-400 no-underline"> · {{ x.p.s }}</span></button>
+                                    <button type="button" :data-am-livre-id="x.it.id" @click="livre(x.it.id)" class="shrink-0 px-2 py-1 rounded-lg bg-emerald-50 ring-1 ring-emerald-200 text-[11px] font-black text-emerald-700">✓ Livré</button>
+                                </div>
+                            </div>
+                            <div v-if="calLiv.some(l => l.ok)" class="mt-3">
+                                <button type="button" data-am-suivi-livrees @click="suiviLivrees = !suiviLivrees" class="text-[10px] font-black uppercase tracking-widest text-emerald-700">{{ suiviLivrees ? '▾' : '▸' }} Déjà livrées · {{ calLiv.filter(l => l.ok).length }}</button>
+                                <template v-if="suiviLivrees">
+                                    <div v-for="x in calLiv.filter(l => l.ok)" :key="'ok' + x.it.id" class="flex items-center gap-2 py-1.5 border-t border-slate-100">
+                                        <span class="shrink-0 w-28 text-[11px] font-bold text-slate-400 tabular-nums first-letter:uppercase">{{ jourLong(x.d) }}</span>
+                                        <button type="button" @click="allerVoir(x.it.id)" class="flex-1 min-w-0 text-left text-[12px] font-semibold text-slate-400 line-through truncate">{{ x.it.name }}</button>
+                                        <button type="button" @click="livre(x.it.id)" class="shrink-0 text-[10px] font-bold text-slate-400 hover:text-rose-600" title="Pas encore livré">annuler</button>
+                                    </div>
+                                </template>
                             </div>
                         </div>
                     </section>
@@ -9439,7 +9456,7 @@
             data() {
                 return { C: null, erreur: '', st: null, version: null, base: null, sync: 'chargement', timer: null, envoi: false, encore: false,
                          vue: _studioLire('fm-studio-am-vue', 'articles'), piece: _studioLire('fm-studio-am-piece', null), filtre: _studioLire('fm-studio-am-filtre', 'tous'),
-                         ouvert: null, f: { v: '', a: '', s: '', l: '', own: '', op: '', os: '' }, ajout: { room: '', name: '', lo: '', hi: '' }, maj: null, plafondSaisi: '', offres: false, calMois: null, calJour: null, calOuvert: false };
+                         ouvert: null, f: { v: '', a: '', s: '', l: '', own: '', op: '', os: '' }, ajout: { room: '', name: '', lo: '', hi: '' }, maj: null, plafondSaisi: '', offres: false, calMois: null, calJour: null, calOuvert: false, calTout: false, suiviLivrees: false };
             },
             computed: {
                 calc() {
@@ -9480,7 +9497,15 @@
                     for (let j = 1; j <= n; j++) { const d = m + '-' + String(j).padStart(2, '0'); cases.push({ d, n: j, liv: this.calLiv.filter(l => l.d === d), auj: d === auj }); }
                     return { m, titre: new Date(Date.UTC(a, mo - 1, 1)).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }), cases };
                 },
-                calListe() { return this.calJour ? this.calLiv.filter(l => l.d === this.calJour) : this.calLiv.filter(l => !l.ok).slice(0, 4); },
+                //  les livraisons à venir, rangées : en retard, cette semaine (jusqu'à dimanche), la semaine prochaine, plus tard
+                groupesLiv() {
+                    const auj = this.C ? this.C.budget.jour() : new Date().toISOString().slice(0, 10), dim = (7 - new Date(auj + 'T12:00:00Z').getUTCDay()) % 7;
+                    const G = [['retard', 'En retard'], ['semaine', 'Cette semaine'], ['prochaine', 'Semaine prochaine'], ['tard', 'Plus tard']].map(([cle, titre]) => ({ cle, titre, L: [] }));
+                    this.calLiv.filter(l => !l.ok).forEach(l => { const j = Math.round((Date.parse(l.d) - Date.parse(auj)) / 864e5); G[j < 0 ? 0 : j <= dim ? 1 : j <= dim + 7 ? 2 : 3].L.push(l); });
+                    return G.filter(g => g.L.length);
+                },
+                aVenir() { return this.calLiv.filter(l => !l.ok).length; },
+                groupesCal() { if (this.calTout) return this.groupesLiv; let n = 4; return this.groupesLiv.map(g => { const L = g.L.slice(0, Math.max(0, n)); n -= L.length; return Object.assign({}, g, { L }); }).filter(g => g.L.length); },
                 parPiece() {
                     if (!this.calc) return [];
                     const B = this.C.budget;
@@ -9497,10 +9522,11 @@
             methods: {
                 fmt: _studioFmt,
                 dfr(d) { return d ? String(d).split('-').reverse().join('/') : ''; },
-                calRel(l) { if (l.ok) return '✓ livré'; const j = Math.round((Date.parse(l.d) - Date.parse(this.C.budget.jour())) / 864e5);
+                calRel(l, avecDate) { if (l.ok) return '✓ livré'; const j = Math.round((Date.parse(l.d) - Date.parse(this.C.budget.jour())) / 864e5);
                     //  le nom du jour plutôt que « dans 3 j » : « jeudi » cette semaine, « lundi 21/12 » au-delà
                     const nom = new Date(l.d + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' });
-                    return j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j < 0 ? 'retard ' + (-j) + ' j' : j < 7 ? nom : nom + ' ' + this.dfr(l.d).slice(0, 5); },
+                    return j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j < 0 ? 'retard ' + (-j) + ' j' : !avecDate ? nom : nom + ' ' + this.dfr(l.d).slice(0, 5); },
+                jourLong(d) { return d ? new Date(d + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''; },
                 calDecaler(k) { const [a, m] = this.calGrille.m.split('-').map(Number), d = new Date(Date.UTC(a, m - 1 + k, 1)); this.calMois = d.toISOString().slice(0, 7); this.calJour = null; },
                 calChoisir(d) { if (!d) return; this.calJour = this.calJour === d ? null : d; },
                 ligne(it) {
@@ -10744,8 +10770,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.197 Date de livraison";
+                    const CURRENT_VERSION = "37.198 Livraisons par semaine";
                     const CHANGELOG = [
+        { version: "37.198 Livraisons par semaine", date: "2026-12-10", changes: [
+            "🚚 Studio › Ameublement › Suivi : les livraisons à venir sont rangées « En retard », « Cette semaine », « Semaine prochaine », « Plus tard », avec le nom du jour (Aujourd'hui, Demain, Samedi, Lundi 21/12…) et la date dessous. Les livraisons déjà reçues sont repliées dans « Déjà livrées ».",
+            "📅 Le petit calendrier en haut range aussi ses livraisons par semaine, et « Voir les N autres » déplie toute la liste (« Réduire » la replie).",
+        ] },
         { version: "37.197 Date de livraison", date: "2026-12-10", changes: [
             "🐞 Studio › Ameublement : la date de livraison choisie n'était pas prise en compte (elle attendait « Engager », et « Engager » ne faisait rien quand le montant était laissé vide). Maintenant la date est enregistrée dès qu'on la choisit ; si l'article n'était pas encore engagé, il l'est au prix choisi.",
             "✏️ « Engager » avec le montant vide prend le prix choisi (celui affiché en exemple). Sur un article déjà engagé, changer le montant, l'acompte, le magasin ou la date s'enregistre tout seul, sans « Corriger ».",
