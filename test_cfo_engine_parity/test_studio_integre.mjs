@@ -155,7 +155,7 @@ try {
         await page.click('[data-am-cal-livre="0"]'); await page.waitForTimeout(100);
         const livre = await page.evaluate(() => (document.querySelector('[data-am-cal]') || {}).textContent || '');
         if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-pc-cal.png' });
-        v('  → le calendrier des livraisons, À CÔTÉ du résumé : le jour est marqué, « dans 3 j » ; ✓ le marque livré', cal.jour && /dans 3 j/.test(cal.ligne) && cal.cote && /Tout est livré/.test(livre), JSON.stringify([cal, livre.replace(/\s+/g, ' ').slice(0, 200)]));
+        v('  → le calendrier des livraisons, À CÔTÉ du résumé : le jour est marqué, le nom du jour (pas « dans 3 j ») ; ✓ le marque livré', cal.jour && new RegExp(new Date(dans3 + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' })).test(cal.ligne) && cal.cote && /Tout est livré/.test(livre), JSON.stringify([cal, livre.replace(/\s+/g, ' ').slice(0, 200)]));
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.reste === 10000, ST, { timeout: 8000 });
         await page.click('[data-studio-vue="projet"]:visible'); await page.waitForTimeout(150);
         const carte = await page.locator('[data-studio-ameublement]:visible').innerText();
