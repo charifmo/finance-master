@@ -199,14 +199,21 @@ try {
         //  v37.199 — le Suivi en PDF, téléphone et PC (jsPDF servi en local à la place du CDN)
         const jsPdfLocal = essai(() => require.resolve('jspdf/dist/jspdf.umd.min.js')) || (process.env.JSPDF && fs.existsSync(process.env.JSPDF) ? process.env.JSPDF : null);
         if (jsPdfLocal) {
+            //  v37.206 — deux articles choisis mais pas engagés : le PDF les liste dans « À engager », au dirham près du « reste à engager »
+            const ae = await page.evaluate(() => { let c = document.querySelector('[data-am-resume]').__vueParentComponent; while (c && !(c.proxy && c.proxy.donneesSuivi)) c = c.parent;
+                const am = c.proxy, libres = am.calc.L.filter(am.C.budget.libre).slice(0, 2); libres.forEach(it => { am.st.ch[it.id] = { k: 'lo' }; });
+                const d = am.donneesSuivi(); window.__aeIds = libres.map(it => it.id);
+                return { n: d.aEngager.length, somme: d.aEngager.reduce((s, a) => s + a.prix, 0), total: d.T.aEngager, tuile: d.T.ne + '/' + d.T.nTotal }; });
+            v('  → PDF : « À engager » détaille le reste à engager (somme = total), la tuile Engagé dit « N sur M articles »', ae.n === 2 && ae.somme === ae.total && ae.total > 0, JSON.stringify(ae));
             const pdfs = {};
             for (const f of ['tel', 'pc']) {
                 const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click(`[data-am-pdf="${f}"]`)]);
-                const chemin = await dl.path(); const b = fs.readFileSync(chemin).toString('latin1');
-                pdfs[f] = { nom: dl.suggestedFilename(), pdf: b.startsWith('%PDF'), pages: (b.match(/\/Type \/Page\b/g) || []).length, livraisons: /Livraisons/.test(b), semaine: /CETTE SEMAINE/.test(b), format: (/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(b) || []).slice(1).map(Number).map(Math.round) };
+                const chemin = await dl.path(); const b = fs.readFileSync(chemin).toString('latin1'); if (process.env.CAPTURE) fs.copyFileSync(chemin, process.env.CAPTURE + '-suivi-' + f + '.pdf');
+                pdfs[f] = { nom: dl.suggestedFilename(), pdf: b.startsWith('%PDF'), pages: (b.match(/\/Type \/Page\b/g) || []).length, livraisons: /Livraisons/.test(b), semaine: /CETTE SEMAINE/.test(b), aEngager: /\(. engager\)/.test(b), format: (/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(b) || []).slice(1).map(Number).map(Math.round) };
             }
             v('  → Suivi en PDF : « téléphone » (page étroite) et « PC » (A4), du vrai texte avec les livraisons par semaine',
-              pdfs.tel.pdf && pdfs.pc.pdf && pdfs.tel.livraisons && pdfs.pc.semaine && pdfs.tel.format[0] < 300 && pdfs.pc.format[0] === 595 && /telephone/.test(pdfs.tel.nom) && !dialogues.some(m => /PDF/.test(m)), JSON.stringify(pdfs));
+              pdfs.tel.pdf && pdfs.pc.pdf && pdfs.tel.aEngager && pdfs.tel.livraisons && pdfs.pc.semaine && pdfs.tel.format[0] < 300 && pdfs.pc.format[0] === 595 && /telephone/.test(pdfs.tel.nom) && !dialogues.some(m => /PDF/.test(m)), JSON.stringify(pdfs));
+            await page.evaluate(() => { let c = document.querySelector('[data-am-resume]').__vueParentComponent; while (c && !(c.proxy && c.proxy.donneesSuivi)) c = c.parent; (window.__aeIds || []).forEach(id => delete c.proxy.st.ch[id]); });
         } else console.log('  ⏭️  PDF non testé (jspdf absent : npm i --no-save jspdf@2.5.1, ou JSPDF=chemin du jspdf.umd.min.js)');
         await page.click('[data-am-vue="articles"]');
         await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; for (let k = 1; k <= 6; k++) delete vm.st.paye[String(k)]; vm.calTout = false; await Vue.nextTick(); });
