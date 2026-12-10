@@ -575,9 +575,20 @@
             </div>
         </div>
 
-        <div v-if="!isMobile && appMode === 'previsionnel'" class="flex-1 flex flex-col bg-gray-50 md:h-full md:overflow-hidden relative">
+        <!-- v37.208 — sur téléphone, « ☰ Plus » ouvre ici les écrans du PC (mêmes blocs, mêmes calculs) ; l'en-tête du PC laisse la place à une barre courte -->
+        <div v-if="appMode === 'previsionnel' && (!isMobile || ecranPCMobile)" :data-ecran-pc-actif="ecranPCMobile ? activeTab : null" class="flex-1 flex flex-col bg-gray-50 md:h-full md:overflow-hidden relative">
+            <div v-if="isMobile" data-ecran-pc-barre class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
+                <ruban-voyage :r="rubanVoyage" @voir="allerAuVoyage"></ruban-voyage>
+                <div class="px-3 py-2 flex items-center gap-2">
+                    <button type="button" data-ecran-pc-retour @click="activeMobileTab = 'plus'" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-black">‹ Plus</button>
+                    <span class="flex-1 min-w-0 truncate text-sm font-black text-gray-800">{{ (ECRANS_PC_MOBILE.find(e => e.id === activeTab) || {}).ico }} {{ (ECRANS_PC_MOBILE.find(e => e.id === activeTab) || {}).lib }}</span>
+                    <select v-model.number="anneeAffichage" class="shrink-0 bg-blue-600 text-white font-black py-1.5 px-2 rounded-lg text-xs shadow-md border border-blue-700 outline-none">
+                        <option v-for="a in anneesDisponibles" :key="a" :value="a">{{ a }}</option>
+                    </select>
+                </div>
+            </div>
             
-            <div v-show="!chatFullScreen" class="sticky top-0 shrink-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
+            <div v-if="!isMobile" v-show="!chatFullScreen" class="sticky top-0 shrink-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
                 <!-- v37.114 : en voyage, un ruban fin — où en sont les dépenses du voyage par rapport au prévu -->
                 <ruban-voyage :r="rubanVoyage" @voir="allerAuVoyage"></ruban-voyage>
                 <template v-if="!studioSansBandeau">
@@ -1293,15 +1304,15 @@
                         </div>
                         <div class="divide-y divide-gray-100">
                             <template v-for="(compte, idx) in comptesProjetes" :key="compte.id">
-                                <div v-if="editingCompteId !== compte.id" class="px-6 py-3 flex items-center gap-4 hover:bg-gray-50 transition-colors group">
+                                <div v-if="editingCompteId !== compte.id" class="px-3 md:px-6 py-3 flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 hover:bg-gray-50 transition-colors group" data-ligne-compte>
                                     <div class="flex flex-col gap-0.5">
                                         <button title="Monter" aria-label="Monter" @click="moveCompte(idx, -1)" :disabled="idx === 0" class="text-[10px] text-gray-400 hover:text-blue-600 disabled:opacity-20 leading-tight font-black">↑</button>
                                         <button title="Descendre" aria-label="Descendre" @click="moveCompte(idx, 1)" :disabled="idx === comptes.length - 1" class="text-[10px] text-gray-400 hover:text-blue-600 disabled:opacity-20 leading-tight font-black">↓</button>
                                     </div>
-                                    <div class="flex-1 min-w-0">
+                                    <div class="flex-1 min-w-[11rem]">
                                         <input v-if="estEnEdition('compte:' + compte.id)" data-nom-edition type="text" :value="(comptes.find(x => x.id === compte.id) || compte).label" @input="(comptes.find(x => x.id === compte.id) || compte).label = $event.target.value" @keydown.enter.prevent="finRenommer(false)" @keydown.esc.prevent="finRenommer(true)" @blur="finRenommer(false)" class="text-sm font-bold text-gray-800 bg-gray-50 border border-gray-300 rounded px-2 py-1 outline-none w-56" />
                                         <p v-else data-nom :data-ligne="'compte:' + compte.id" @dblclick="commencerRenommer('compte:' + compte.id, comptes.find(x => x.id === compte.id) || compte, 'label')" title="Double-clic pour renommer" class="font-black text-gray-800 text-sm truncate cursor-text select-none">{{ compte.label }}</p>
-                                        <div class="flex items-center gap-2 mt-0.5">
+                                        <div class="flex items-center gap-x-2 gap-y-1 mt-0.5 flex-wrap">
                                             <span :class="['text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full', compte.type === 'liquide' ? 'bg-blue-100 text-blue-700' : compte.type === 'epargne' ? 'bg-green-100 text-green-700' : compte.type === 'investissement' ? 'bg-purple-100 text-purple-700' : 'bg-red-100 text-red-700']">{{ compte.type }}</span>
                                             <span v-if="compte.inclureLiquidite !== false" class="text-[9px] text-blue-500 font-bold">💧 inclus liquide</span>
                                             <!-- v37.47 : compte de fonctionnement (surplus) — déduit de sa fonction, ou forcé -->
@@ -1324,7 +1335,7 @@
                                             </span>
                                         </p>
                                     </div>
-                                    <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <div class="flex gap-2 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                                         <button @click="startEditCompte(compte)" class="text-xs text-blue-600 font-bold px-2 py-1 bg-blue-50 rounded hover:bg-blue-100">Modifier</button>
                                         <button title="Supprimer" aria-label="Supprimer" @click="deleteCompte(compte.id)" class="text-xs text-red-500 font-bold px-2 py-1 bg-red-50 rounded hover:bg-red-100">✕</button>
                                     </div>
@@ -1379,11 +1390,11 @@
                         </h3>
                         <div class="cfo-collapsible-body">
                         <div v-for="(item, key) in donneesAnnuelles[anneeAffichage].revenus" :key="key" class="mb-5 border-b border-gray-100 pb-4 last:border-0">
-                            <div class="flex justify-between items-center mb-2">
+                            <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
                                 <div>
                                     <input v-if="estEnEdition('revenus:' + key)" data-nom-edition type="text" v-model="item.label" @keydown.enter.prevent="finRenommer(false)" @keydown.esc.prevent="finRenommer(true)" @blur="finRenommer(false)" class="text-sm font-bold text-gray-700 bg-gray-50 border border-gray-300 rounded px-2 py-1 outline-none focus:ring-2 focus:ring-green-400 w-48" />
                                     <label v-else data-nom :data-ligne="'revenus:' + key" @dblclick="commencerRenommer('revenus:' + key, item, 'label', renommerLigneBudget('revenus', key))" title="Double-clic pour renommer" class="block text-sm font-black text-gray-700 uppercase tracking-wide cursor-text select-none">{{ item.label }}<span v-if="item.parts && item.parts.length" class="text-[9px] text-blue-500 ml-2 font-bold">✂️ {{item.parts.length}} parties</span></label>
-                                    <div class="flex items-center gap-2 mt-1.5">
+                                    <div class="flex items-center gap-2 mt-1.5 flex-wrap">
                                         <button @click="uiBasculer('budget.revenus.' + key + '.periodes', item.showExceptions)" class="text-[10px] text-blue-500 hover:text-blue-700 font-bold flex items-center gap-1 transition-colors uppercase tracking-widest bg-blue-50 px-2 py-0.5 rounded">
                                             {{ uiOuvert('budget.revenus.' + key + '.periodes', item.showExceptions) ? '➖ Masquer options' : '➕ Suspendre / montant variable selon le mois' }}
                                         </button>
@@ -1458,9 +1469,9 @@
                         <div class="cfo-collapsible-body">
                         <p class="text-xs text-gray-500 italic mb-4">Pour signaler un paiement, rendez-vous dans la <b>Checklist Détaillée</b> de l'année en cours.</p>
                         <!-- v24.80 : Sélecteur global compte charges fixes -->
-                        <div class="flex items-center gap-3 mb-5 p-3 bg-orange-50 rounded-xl border border-orange-200">
-                            <label class="text-[10px] font-black text-orange-700 uppercase tracking-widest whitespace-nowrap">🏦 Compte par défaut des charges fixes :</label>
-                            <select v-model="soldesInitiaux.compteChargesFixes" @change="handleDataChange" class="flex-1 p-2 text-xs font-bold border border-orange-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-orange-400">
+                        <div class="flex items-center gap-3 flex-wrap mb-5 p-3 bg-orange-50 rounded-xl border border-orange-200">
+                            <label class="text-[10px] font-black text-orange-700 uppercase tracking-widest sm:whitespace-nowrap">🏦 Compte par défaut des charges fixes :</label>
+                            <select v-model="soldesInitiaux.compteChargesFixes" @change="handleDataChange" class="flex-1 min-w-0 w-full sm:w-auto p-2 text-xs font-bold border border-orange-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-orange-400">
                                 <option value="courant">💳 Compte Courant</option>
                                 <optgroup label="── Comptes bancaires ──">
                                     <option v-for="c in comptesSelectOptions" :key="'gcf_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
@@ -1471,11 +1482,11 @@
                             </select>
                         </div>
                         <div v-for="(item, key) in donneesAnnuelles[anneeAffichage].chargesFixes" :key="key" class="mb-5 border-b border-gray-100 pb-4 last:border-0">
-                            <div class="flex justify-between items-center mb-2">
+                            <div class="flex justify-between items-center gap-2 flex-wrap mb-2">
                                 <div>
                                     <input v-if="estEnEdition('chargesFixes:' + key)" data-nom-edition type="text" v-model="item.label" @keydown.enter.prevent="finRenommer(false)" @keydown.esc.prevent="finRenommer(true)" @blur="finRenommer(false)" class="text-sm font-bold text-gray-700 bg-gray-50 border border-gray-300 rounded px-2 py-1 outline-none focus:ring-2 focus:ring-orange-400 w-48" />
                                     <label v-else data-nom :data-ligne="'chargesFixes:' + key" @dblclick="commencerRenommer('chargesFixes:' + key, item, 'label', renommerLigneBudget('chargesFixes', key))" title="Double-clic pour renommer" class="block text-sm font-black text-gray-700 uppercase tracking-wide cursor-text select-none">{{ item.label }}<span v-if="item.parts && item.parts.length" class="text-[9px] text-blue-500 ml-2 font-bold">✂️ {{item.parts.length}} parties</span></label>
-                                    <div class="flex items-center gap-2 mt-1.5">
+                                    <div class="flex items-center gap-2 mt-1.5 flex-wrap">
                                         <button @click="uiBasculer('budget.fixes.' + key + '.periodes', item.showExceptions)" class="text-[10px] text-orange-600 hover:text-orange-800 font-bold flex items-center gap-1 transition-colors uppercase tracking-widest bg-orange-50 px-2 py-0.5 rounded">
                                             {{ uiOuvert('budget.fixes.' + key + '.periodes', item.showExceptions) ? '➖ Masquer options' : '➕ Montant variable selon le mois' }}
                                         </button>
@@ -1553,9 +1564,9 @@
                         </h3>
                         <div class="cfo-collapsible-body">
                         <!-- v24.80 : Sélecteur global compte charges variables -->
-                        <div class="flex items-center gap-3 mb-5 p-3 bg-red-50 rounded-xl border border-red-200">
-                            <label class="text-[10px] font-black text-red-700 uppercase tracking-widest whitespace-nowrap">🏦 Compte par défaut des charges variables :</label>
-                            <select v-model="soldesInitiaux.compteChargesVariables" @change="handleDataChange" class="flex-1 p-2 text-xs font-bold border border-red-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-red-400">
+                        <div class="flex items-center gap-3 flex-wrap mb-5 p-3 bg-red-50 rounded-xl border border-red-200">
+                            <label class="text-[10px] font-black text-red-700 uppercase tracking-widest sm:whitespace-nowrap">🏦 Compte par défaut des charges variables :</label>
+                            <select v-model="soldesInitiaux.compteChargesVariables" @change="handleDataChange" class="flex-1 min-w-0 w-full sm:w-auto p-2 text-xs font-bold border border-red-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-red-400">
                                 <option value="courant">💳 Compte Courant</option>
                                 <optgroup label="── Comptes bancaires ──">
                                     <option v-for="c in comptesSelectOptions" :key="'gcv_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
@@ -1583,7 +1594,7 @@
                                 <div>
                                     <input v-if="estEnEdition('chargesVariables:' + key)" data-nom-edition type="text" v-model="item.label" @keydown.enter.prevent="finRenommer(false)" @keydown.esc.prevent="finRenommer(true)" @blur="finRenommer(false)" class="text-sm font-bold text-gray-700 bg-gray-50 border border-gray-300 rounded px-2 py-1 outline-none focus:ring-2 focus:ring-red-400 w-48" />
                                     <label v-else data-nom :data-ligne="'chargesVariables:' + key" @dblclick="commencerRenommer('chargesVariables:' + key, item, 'label', renommerLigneBudget('chargesVariables', key))" title="Double-clic pour renommer" class="block text-sm font-black text-gray-800 uppercase tracking-wide cursor-text select-none">{{ item.label }}<span v-if="item.parts && item.parts.length" class="text-[9px] text-blue-500 ml-2 font-bold">✂️ {{item.parts.length}} parties</span></label>
-                                    <div class="flex items-center gap-2 mt-1.5">
+                                    <div class="flex items-center gap-2 mt-1.5 flex-wrap">
                                         <button @click="uiBasculer('budget.variables.' + key + '.details', item.showDetails)" class="text-[10px] text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1 transition-colors uppercase tracking-widest bg-blue-50 px-2 py-0.5 rounded">
                                             {{ uiOuvert('budget.variables.' + key + '.details', item.showDetails) ? '➖ Fermer Détails' : '➕ Voir Lignes de calcul' }}
                                         </button>
@@ -1603,7 +1614,7 @@
                                         <button v-if="uiOuvert('budget.variables.' + key + '.periodes', item.showExceptions)" data-supprimer-ligne @click="supprimerLigneBudget('chargesVariables', key)" class="text-[10px] text-red-400 hover:text-red-600 hover:bg-red-50 font-bold flex items-center gap-1 transition-colors uppercase tracking-widest p-1.5 rounded-lg border border-red-200" title="Supprimer cette charge">🗑️ Supprimer</button>
                                     </div>
                                 </div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-2 flex-wrap">
                                     <input type="number" v-model.number="item.valeur" @input="handleDataChange" @change="propagerValeurLigne('chargesVariables', key, 'valeur')" :disabled="(item.details && item.details.length > 0) || (item.parts && item.parts.length > 0)" :class="['w-28 p-3 border rounded-xl text-right font-black text-lg focus:ring-2 focus:ring-red-400 outline-none transition-all', (item.details && item.details.length > 0) || (item.parts && item.parts.length > 0) ? 'bg-gray-100 text-gray-400 border-dashed border-gray-300' : 'border-gray-200 bg-gray-50 text-red-700']"/>
                                     <select v-model="item.periode" @change="handleDataChange" class="p-3 border border-gray-200 rounded-xl text-xs font-bold text-gray-600 bg-gray-100 outline-none cursor-pointer">
                                         <option value="semaine">/ sem</option>
@@ -1641,7 +1652,7 @@
                             <div v-if="uiOuvert('budget.variables.' + key + '.details', item.showDetails)" class="mt-4 bg-gray-50 rounded-xl p-5 border border-gray-200 shadow-inner">
                                 <p class="text-[9px] font-black text-gray-500 uppercase tracking-widest mb-4 text-center border-b border-gray-200 pb-2">Détail des dépenses — chaque ligne a son rythme : /sem (📅 un jour ou au prorata), /15j (📅 entière ou au prorata) ou /cycle</p>
                                 <div class="grid grid-cols-1 2xl:grid-cols-2 gap-2 mb-4" data-cv-details-grille>
-                                    <div v-for="(detail, idx) in (item.details || [])" :key="detail.id" :data-cv-detail="key + '::' + detail.id" class="flex items-center gap-2 bg-white p-2 rounded-lg border border-gray-200 shadow-sm focus-within:border-red-300 transition-colors">
+                                    <div v-for="(detail, idx) in (item.details || [])" :key="detail.id" :data-cv-detail="key + '::' + detail.id" class="flex items-center gap-2 flex-wrap sm:flex-nowrap bg-white p-2 rounded-lg border border-gray-200 shadow-sm focus-within:border-red-300 transition-colors">
                                         <input type="text" v-model="detail.nom" @input="handleDataChange" placeholder="Nom..." class="flex-1 min-w-[6rem] p-1.5 text-xs font-bold text-gray-700 outline-none bg-transparent"/>
                                         <input type="number" v-model.number="detail.montant" @input="handleDataChange" class="w-20 p-1.5 text-sm font-black text-red-600 text-right outline-none bg-gray-50 rounded border border-transparent focus:border-red-200"/>
                                         <select :value="periodeDetail(detail, item)" @change="detail.periode = $event.target.value; handleDataChange()" data-cv-detail-periode :aria-label="'Rythme de ' + (detail.nom || 'cette ligne')"
@@ -3308,9 +3319,9 @@
                 <div v-if="activeTab === 'supervision'" class="max-w-6xl mx-auto space-y-6">
                     <div class="flex items-center justify-between border-b pb-4 flex-wrap gap-3">
                         <h2 class="text-2xl font-bold text-gray-800">🧠 Supervision IA</h2>
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <button @click="ouvrirSourcesVeille()" data-sup-sources class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-black text-xs uppercase tracking-widest transition-colors">📰 Sources presse</button>
-                            <input v-model="aiMemoryFiltre" @keyup.enter="chargerAiMemory" type="search" placeholder="Filtrer…" class="w-44 px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-400"/>
+                            <input v-model="aiMemoryFiltre" @keyup.enter="chargerAiMemory" type="search" placeholder="Filtrer…" class="w-full sm:w-44 order-first sm:order-none px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-400"/>
                             <button @click="chargerAiMemory" :disabled="aiMemoryChargement" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-400 text-white font-black text-xs uppercase tracking-widest transition-colors">
                                 {{ aiMemoryChargement ? '⏳ Lecture…' : '🔄 Rafraîchir' }}
                             </button>
@@ -3676,7 +3687,7 @@
         <!-- ════════════════════════════════════════════════════════════ -->
         <!-- === MOBILE LAYOUT (v12.2) - Hybrid responsive switch    === -->
         <!-- ════════════════════════════════════════════════════════════ -->
-        <div v-if="isMobile && appMode === 'previsionnel'" class="mobile-app-layout w-full min-h-screen bg-gray-50 pb-24 relative">
+        <div v-if="isMobile && appMode === 'previsionnel' && !ecranPCMobile" class="mobile-app-layout w-full min-h-screen bg-gray-50 pb-24 relative">
 
             <!-- TOP BAR (sticky) -->
             <div :class="['sticky top-0 z-40 bg-white/95 backdrop-blur-md', studioSansBandeau ? (rubanVoyage ? 'px-4 pt-3 -mb-px' : 'hidden') : 'border-b border-gray-200 shadow-sm px-4 py-3']">
@@ -3689,7 +3700,7 @@
                         <div class="flex items-baseline gap-1.5 mt-0.5">
                             <span :class="['text-2xl font-black tracking-tight', patrimoineLiquide >= 0 ? 'text-blue-700' : 'text-red-600']">{{ formatMAD(patrimoineLiquide) }}</span>
                         </div>
-                        <button @click="activeTab = 'parametres'" class="text-[8px] font-black uppercase tracking-widest text-blue-500 hover:text-blue-700 mt-0.5">⚙ Gérer les comptes</button>
+                        <button @click="activeMobileTab = 'parametres'; uiFixer('mobile.comptes', true)" class="text-[8px] font-black uppercase tracking-widest text-blue-500 hover:text-blue-700 mt-0.5">⚙ Gérer les comptes</button>
                         <button type="button" data-vers-aujourdhui-mobile @click="choisirModeAffichage('simple')" class="ml-2 text-[8px] font-black uppercase tracking-widest text-amber-600 hover:text-amber-700 mt-0.5">☀️ Aujourd’hui</button>
                         <button type="button" data-lanceur class="ml-2 text-[10px] font-black text-sky-700 hover:text-sky-800 mt-0.5">🧩 Mes applis</button>
                     </div>
@@ -3831,6 +3842,11 @@
                                       @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
                 </div>
 
+                <!-- v37.208 — les restés sans suite du cycle d'avant, visibles dès l'ouverture du téléphone -->
+                <div v-if="activeMobileTab === 'bilan'"><button v-if="alerteRestes.n" type="button" data-alerte-restes-bilan @click="voirRestes(alerteRestes.quoi)" class="w-full text-left rounded-2xl border-2 border-amber-400 bg-amber-50 p-3 flex items-center gap-3 mb-4">
+                    <span class="text-xl">⏮️</span><span class="flex-1 min-w-0"><span class="block text-xs font-black text-amber-900">{{ alerteRestes.titre }}</span><span class="block text-[11px] font-semibold text-amber-800">{{ alerteRestes.detail }}</span></span><span class="text-amber-700 font-black text-xs whitespace-nowrap">Voir ›</span>
+                </button></div>
+
                 <!-- ━━ BILAN (Cards) ━━ -->
                 <div v-if="activeMobileTab === 'bilan'">
                     <h2 class="text-lg font-black text-gray-800 mb-3 uppercase tracking-tighter px-1">📊 Bilan Mensuel</h2>
@@ -3870,7 +3886,7 @@
                             <span class="text-xs font-bold text-gray-500">Épargne &amp; Investissements</span>
                             <span class="text-sm font-bold text-purple-700">{{ formatMAD(patrimoineNet - patrimoineLiquide) }}</span>
                         </div>
-                        <button @click="activeTab = 'parametres'" class="mt-2 text-[9px] font-black uppercase tracking-widest text-blue-500 hover:text-blue-700">⚙ Gérer les comptes →</button>
+                        <button @click="activeMobileTab = 'parametres'; uiFixer('mobile.comptes', true)" class="mt-2 text-[9px] font-black uppercase tracking-widest text-blue-500 hover:text-blue-700">⚙ Gérer les comptes →</button>
                     </div>
 
                     <!-- Month cards -->
@@ -4675,6 +4691,23 @@
                 </div>
 
                 <!-- ━━ MOTEUR MENSUEL (v12.3) ━━ -->
+                <!-- v37.208 — « ☰ Plus » : tous les écrans du PC, sur téléphone -->
+                <div v-if="activeMobileTab === 'plus' || activeMobileTab === 'pc'" data-mobile-plus class="space-y-3">
+                    <div v-if="alerteRestes.n" data-alerte-restes-plus>
+                        <button type="button" @click="voirRestes(alerteRestes.quoi)" class="w-full text-left rounded-2xl border-2 border-amber-400 bg-amber-50 p-3 flex items-center gap-3">
+                            <span class="text-xl">⏮️</span><span class="flex-1 min-w-0"><span class="block text-xs font-black text-amber-900">{{ alerteRestes.titre }}</span><span class="block text-[11px] font-semibold text-amber-800">{{ alerteRestes.detail }}</span></span><span class="text-amber-700 font-black">›</span>
+                        </button>
+                    </div>
+                    <p class="text-[10px] font-black uppercase tracking-widest text-gray-500 px-1">Tous les écrans du PC</p>
+                    <button v-for="e in ECRANS_PC_MOBILE" :key="e.id" type="button" data-ecran-pc :data-id="e.id" @click="ouvrirEcranPC(e.id)"
+                            class="w-full text-left bg-white rounded-2xl border border-gray-200 shadow-sm p-3.5 flex items-center gap-3 active:bg-gray-50">
+                        <span class="text-2xl shrink-0">{{ e.ico }}</span>
+                        <span class="flex-1 min-w-0"><span class="block text-sm font-black text-gray-800">{{ e.lib }}</span><span class="block text-[11px] font-semibold text-gray-500">{{ e.txt }}</span></span>
+                        <span class="text-gray-400 font-black">›</span>
+                    </button>
+                    <p class="text-[10px] font-semibold text-gray-400 px-1">Les autres onglets du bas (Bilan, Réglages, Flux, Studio, Patrimoine) et tout le mode Réalisé sont déjà les mêmes que sur PC.</p>
+                </div>
+
                 <div v-if="activeMobileTab === 'parametres' && donneesAnnuelles[anneeAffichage]">
                     <div class="flex items-center justify-between mb-3 px-1">
                         <h2 class="text-lg font-black text-gray-800 uppercase tracking-tighter">⚙️ Réglages & Paramètres</h2>
@@ -5411,6 +5444,12 @@
                                     class="text-[11px] font-black px-3 py-2 rounded-lg bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 transition-colors whitespace-nowrap">📈 Cycle et semaines</button>
                         </div>
                     </div>
+
+                    <!-- v37.208 — raccourci : le bloc « Restés sans suite » est sous la météo, souvent hors écran sur téléphone -->
+                    <button v-if="!isPilotageRetro && alerteRestes.n" type="button" data-restes-raccourci @click="voirRestes(alerteRestes.quoi)"
+                            class="w-full text-left rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 flex items-center gap-2 hover:bg-amber-100 transition-colors">
+                        <span>⏮️</span><span class="flex-1 min-w-0 text-xs font-black text-amber-900 truncate">{{ alerteRestes.titre }}<span class="font-semibold text-amber-800 hidden sm:inline"> · {{ alerteRestes.detail }}</span></span><span class="text-[11px] font-black text-amber-700 whitespace-nowrap">Voir ↓</span>
+                    </button>
 
                     <!-- v37.17 : la même météo que dans le Prévisionnel -->
                     <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @reporter="basculerReportConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" :chips="false"
@@ -6921,6 +6960,12 @@
                         :class="['flex-1 flex flex-col items-center justify-center gap-0.5 transition-colors', activeMobileTab === 'wealth' ? 'text-emerald-600 bg-emerald-50' : 'text-gray-500']">
                     <span class="text-lg">💎</span>
                     <span class="text-[10px] font-bold leading-tight" data-nav-bas-libelle>Patrimoine</span>
+                </button>
+                <button @click="activeMobileTab = 'plus'" data-nav-plus
+                        :class="['flex-1 flex flex-col items-center justify-center gap-0.5 transition-colors relative', (activeMobileTab === 'plus' || activeMobileTab === 'pc') ? 'text-slate-800 bg-slate-100' : 'text-gray-500']">
+                    <span class="text-lg">☰</span>
+                    <span class="text-[10px] font-bold leading-tight" data-nav-bas-libelle>Plus</span>
+                    <span v-if="alerteRestes.n" class="absolute top-1.5 right-1/4 w-2 h-2 rounded-full bg-amber-500"></span>
                 </button>
                 <!-- Toggle mode rapide -->
                 <button @click="appMode = 'reel'; activeTab = 'pilotage'"
@@ -11070,8 +11115,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.207 Studio synchronisé tout seul";
+                    const CURRENT_VERSION = "37.208 Téléphone aligné sur le PC";
                     const CHANGELOG = [
+        { version: "37.208 Téléphone aligné sur le PC", date: "2026-12-10", changes: [
+            "⏮️ « Restés sans suite » (et « À renseigner ») se voient sur téléphone dès l'ouverture : une carte en haut du Bilan, un point orange sur « ☰ Plus », et un raccourci « Voir ↓ » en haut du Pilotage réalisé. Un appui y descend directement : le bloc était bien là, mais tout en bas, sous la météo.",
+            "☰ Nouveau bouton « Plus » dans la barre du bas du téléphone : il ouvre les six écrans du PC qui n'avaient pas d'équivalent complet — Pilotage théorique, Bilan & Simulation, Budget structurel complet, Calendrier pluriannuel, Supervision IA, Paramètres. Mêmes blocs et mêmes calculs que sur PC ; « ‹ Plus » pour revenir.",
+            "⚙ Le bouton « Gérer les comptes » du téléphone ne faisait rien : il ouvre maintenant Réglages › comptes."
+        ] },
         { version: "37.207 Studio synchronisé tout seul", date: "2026-12-10", changes: [
             "🔄 Plus de bouton à appuyer : Finance relit toute seule l'appli Studio (engagé, déjà payé, reste à payer, livraisons). À l'ouverture, quand tu reviens sur la page ou l'onglet, en arrivant sur l'onglet Studio, puis chaque minute tant que la page est ouverte.",
             "🧾 La dépense liée (ex. « Paiement Travaux ») suit le reste à payer, toute seule. Les changements faits dans l'appli Studio seule ou sur un autre appareil arrivent aussi.",
@@ -29344,6 +29394,52 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     }
                     watch(() => (isMobile.value ? activeMobileTab.value : activeTab.value) === 'studio' ? studioVue.value : '', (v) => { if (v && v !== 'ameublement') lireAmeublementAuto(); });
 
+                    //  v37.208 — téléphone aligné sur le PC. Six écrans du PC n'avaient pas d'équivalent complet sur
+                    //  téléphone : « ☰ Plus » les ouvre tels quels (mêmes blocs, mêmes calculs, une barre courte en haut).
+                    const ECRANS_PC_MOBILE = [
+                        { id: 'pilotageTheo', ico: '🎯', lib: 'Pilotage théorique', txt: 'Respiration du cycle, cartes du théorique, semaines' },
+                        { id: 'dashboard', ico: '📊', lib: 'Bilan & Simulation', txt: 'Verdict, trajectoire, point bas, postes, signaux, par compte' },
+                        { id: 'parametres', ico: '⚙️', lib: 'Budget structurel (complet)', txt: 'Fonctionnement, solde de trésorerie, grille des détails' },
+                        { id: 'irregulieres', ico: '📅', lib: 'Calendrier pluriannuel', txt: 'Alimentation du courant, recalibrage, garde-fous, mois automatiques, doublons' },
+                        { id: 'supervision', ico: '🧠', lib: 'Supervision IA', txt: 'Mémoire du CFO et ses sources' },
+                        { id: 'settings', ico: '🛠️', lib: 'Paramètres', txt: 'Fonds de sécurité, sauvegardes, journal technique, zone sensible' }
+                    ];
+                    const ecranPCMobile = computed(() => isMobile.value && appMode.value === 'previsionnel' && activeMobileTab.value === 'pc'
+                        && ECRANS_PC_MOBILE.some(e => e.id === activeTab.value));
+                    const ouvrirEcranPC = (id) => {
+                        if (id === 'supervision' && !aiMemoryChargee.value) chargerAiMemory();
+                        activeTab.value = id; activeMobileTab.value = 'pc';
+                        try { window.scrollTo(0, 0); } catch (_) {}
+                    };
+                    //  Le PC ne quitte jamais un écran « pc » ; sur téléphone, sortir du Prévisionnel ramène au menu
+                    watch(appMode, (m) => { if (m !== 'previsionnel' && activeMobileTab.value === 'pc') activeMobileTab.value = 'plus'; });
+                    watch(isMobile, (m) => { if (!m && activeMobileTab.value === 'pc') activeMobileTab.value = 'bilan'; });
+
+                    //  « Restés sans suite » et « À renseigner » : visibles de partout, un clic y descend
+                    const alerteRestes = computed(() => {
+                        const R = restesCyclePrecedent.value, TP = trousCyclePrecedent.value, TA = trousARenseigner.value;
+                        const nR = (R.lignes || []).length, nTP = (TP.lignes || []).length, nTA = (TA.lignes || []).length;
+                        const fmt = (v) => formatMAD(Math.round(v || 0));
+                        if (nR + nTP) {
+                            const morceaux = [];
+                            if (nR) morceaux.push(nR + ' paiement' + (nR > 1 ? 's' : '') + (R.aPayer ? ' (' + fmt(R.aPayer) + ' à payer)' : ''));
+                            if (nTP) morceaux.push(nTP + ' semaine' + (nTP > 1 ? 's' : '') + ' laissée' + (nTP > 1 ? 's' : '') + ' vide' + (nTP > 1 ? 's' : ''));
+                            if (nTA) morceaux.push(nTA + ' à renseigner ce cycle');
+                            return { n: nR + nTP + nTA, quoi: 'restes', titre: (nR + nTP) + ' resté' + (nR + nTP > 1 ? 's' : '') + ' sans suite — cycle de ' + (R.nom || TP.nom),
+                                     detail: morceaux.join(' · ') };
+                        }
+                        if (nTA) return { n: nTA, quoi: 'trous', titre: nTA + ' semaine' + (nTA > 1 ? 's' : '') + ' écoulée' + (nTA > 1 ? 's' : '') + ' sans saisie',
+                                          detail: 'À renseigner dans Réalisé › Pilotage' + (TA.total ? ' · ' + fmt(TA.total) + ' prévus' : '') };
+                        return { n: 0, quoi: '', titre: '', detail: '' };
+                    });
+                    const voirRestes = async (quoi = 'restes') => {
+                        appMode.value = 'reel'; activeTab.value = 'pilotage'; pilotageViewedCycle.value = null;
+                        uiFixer('pilotage.' + quoi, true);
+                        await nextTick(); await nextTick();
+                        const el = document.querySelector(quoi === 'trous' ? '[data-trous]' : '[data-restes-precedent]');
+                        if (el) { if ('open' in el) el.open = true; try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { el.scrollIntoView(); } }
+                    };
+
                     // v37.189 — la dépense prévue pour l'ameublement (une ligne des flux exceptionnels, ex. « Paiement Travaux ») prend
                     //   le reste à payer du Studio à chaque report : ce qui est déjà payé est déjà sorti du compte, il ne reste à prévoir
                     //   que le reste. L'ancien montant est gardé (montantAvantStudio) pour pouvoir le remettre.
@@ -32026,7 +32122,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         pilotageViewedCycle, pilotageViewedMois, pilotageViewedAn, isPilotageRetro, pilotageCycleLabel,
                         bilanAnnee, bilanTrajectoire, bilanSignaux, bilanVerdict, bilanTrajectoireChart, bilanMoisChart,
                         bilanComptesSel, basculerCompteBilan, bilanComptesCoches, bilanPointBasSel, bilanTypesSel, basculerTypeBilan, bilanTypesChoix,
-                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, appliquerResumeStudio, STUDIO_VUES, studioVue, studioSansBandeau, studioCharge, studioFrameH, choisirStudioVue, reportAmeublementEnCours, reporterAmeublementStudio, lireAmeublementAuto, appliquerResumeStudioLocal, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
+                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, appliquerResumeStudio, STUDIO_VUES, studioVue, studioSansBandeau, studioCharge, studioFrameH, choisirStudioVue, reportAmeublementEnCours, reporterAmeublementStudio, lireAmeublementAuto, appliquerResumeStudioLocal, ECRANS_PC_MOBILE, ecranPCMobile, ouvrirEcranPC, alerteRestes, voirRestes, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
                         showPoidsTooltip, showInlineReleve,
                         // v32.80 UI-Compacte
                         isSidebarCollapsed, toggleSidebar,
