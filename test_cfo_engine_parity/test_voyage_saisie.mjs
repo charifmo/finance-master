@@ -576,6 +576,28 @@ try {
           w.retour['S2026-10-12'] === 120 && w.retour['S2026-09-28'] === 30 && Object.keys(w.retour).length === 2 && w.msL[1] === '2026-09-28' && w.pref === null, JSON.stringify(w));
         v('  → aucune erreur JavaScript (W)', erreurs.length === 0, erreurs[0] || '');
     });
+    await section('S', async () => {
+        //  v37.209 — « MÊME SUSPENDU POUR VOYAGE, JE GAGNE RIEN ? ET RIEN NE MONTRE COMBIEN JE DEVRAIS ÉPARGNER » :
+        //  l'économie du voyage remonte dans le Surplus et le potentiel d'épargne du cycle ; la carte Voyage montre le bilan
+        const r = await page.evaluate(async (ST) => { const st = eval(ST), mb = st.moisBudgetaire;
+            Object.assign(st.soldesInitiaux, { voyageDebut: '', voyageFin: '' }); st.calculationTick++; await Vue.nextTick();
+            const pot0 = st.potentielEpargneDuMois(mb.an, mb.mois), sur0 = (st.surplusParMois.find(x => x.isCurrent) || {}).brut;
+            st.setVoyage('voyageDebut', '2026-10-11'); st.setVoyage('voyageFin', '2026-10-16'); st.setVoyage('voyageDestination', 'Marrakech'); st.setVoyage('voyageBudget', '1000');
+            st.calculationTick++; await Vue.nextTick();
+            const eco = Math.round(st.economieVoyageBudget), pot1 = st.potentielEpargneDuMois(mb.an, mb.mois), b = st.voyageBilan;
+            st.appMode = 'reel'; st.activeTab = 'pilotage'; await Vue.nextTick(); await new Promise(res => setTimeout(res, 100));
+            const el = document.querySelector('[data-voyage-bilan]');
+            const txt = el ? el.textContent.replace(/\s+/g, ' ') : '';
+            const potAn = st.potentielEpargneDuMois(mb.an, mb.mois + 1 > 12 ? 1 : mb.mois + 1);
+            Object.assign(st.soldesInitiaux, { voyageDebut: '', voyageFin: '' }); st.calculationTick++; await Vue.nextTick();
+            return { pot0, pot1, eco, sur0, b, txt, potRetour: st.potentielEpargneDuMois(mb.an, mb.mois) }; }, ST);
+        v('S. voyage 11 → 16 oct. (catégories suspendues) : le potentiel d\'épargne du cycle monte EXACTEMENT de l\'économie du voyage ; il redescend sans voyage',
+          r.eco > 0 && r.pot1 - r.pot0 === r.eco && r.potRetour === r.pot0, JSON.stringify(r));
+        v('  → la carte Voyage : bilan (économie, voyage 1 000, net, potentiel, épargne programmée) et combien mettre de côté',
+          !!r.b && r.b.eco === r.eco && r.b.voyage === 1000 && r.b.net === r.eco - 1000 && r.b.potentiel === r.pot1 && r.b.aMettre === Math.max(0, r.pot1 - r.b.programme)
+          && /Bilan du voyage/.test(r.txt) && /(Tu peux mettre|prend déjà tout le potentiel)/.test(r.txt), JSON.stringify(r));
+        v('  → aucune erreur JavaScript (S)', erreurs.length === 0, erreurs[0] || '');
+    });
 } catch (e) {
     v('exécution sans exception', false, String(e && e.stack || e).slice(0, 400));
 } finally {
