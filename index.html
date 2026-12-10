@@ -8409,7 +8409,7 @@
                     <p v-if="apercuFrise.auPrevu" data-frise-apercu-auprevu class="rounded-lg bg-emerald-50 ring-1 ring-emerald-200 px-2.5 py-1.5 text-[11px] font-bold text-emerald-900">Rien n'a été tapé sur ce morceau : il compte au prévu ({{ formatMAD(apercuFrise.defaut) }}).</p>
                     <div v-if="apercuFrise.parRealise && apercuFrise.reel > apercuFriseOps.total + 0.5" data-frise-apercu-realise class="rounded-lg bg-violet-50 ring-1 ring-violet-200 px-2.5 py-1.5 text-[11px] font-bold text-violet-900">
                         <p>✅ {{ formatMAD(apercuFrise.reel - apercuFriseOps.total) }} réglés dans le Réalisé (case cochée ou « + ajouter »), sans opération dans le journal.</p>
-                        <button v-if="apercuFrise.ref" type="button" data-frise-apercu-vers-journal @click="apercuRealiseVersJournal()"
+                        <button v-if="apercuFrise.ref && apercuVersJournalPossible" type="button" data-frise-apercu-vers-journal @click="apercuRealiseVersJournal()"
                                 class="mt-1.5 w-full rounded-lg bg-violet-600 hover:bg-violet-700 px-2.5 py-1.5 text-[11px] font-black text-white">📝 En faire une opération du journal (modifiable)</button>
                     </div>
                     <p v-if="!apercuFriseOps.ops.length" data-frise-apercu-vide class="px-1 py-3 text-xs font-semibold text-slate-500 text-center">Aucune opération dans le journal pour ce poste, {{ apercuFrise.periode }}.</p>
@@ -10058,8 +10058,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage },
                 setup() {
-                    const CURRENT_VERSION = "37.190 Semaine complète";
+                    const CURRENT_VERSION = "37.191 Charge fixe au journal";
                     const CHANGELOG = [
+        { version: "37.191 Charge fixe au journal", date: "2026-12-10", changes: [
+            "🐛 « Je clique ici, ça ne donne rien » (Frise › détail d'une charge fixe) : « 📝 En faire une opération du journal (modifiable) » s'affichait pour une charge fixe réglée dans le Réalisé (ex. Habits 208 DH), mais le bouton ne faisait rien — seules les factures et les dépenses exceptionnelles passaient.",
+            "✅ Désormais un clic crée l'opération (montant réglé, catégorie de la ligne, compte de la catégorie, datée dans le cycle) ; elle apparaît aussitôt dans le détail, modifiable, et le Réalisé ne garde plus de montant à part. Le bouton n'apparaît plus là où il ne peut rien faire (épargne).",
+        ] },
         { version: "37.190 Semaine complète", date: "2026-12-09", changes: [
             "🔍 « Où est Santé ou d'autres catégories, et pourquoi ceux d'en bas sont isolés ? » (Frise › Une semaine) : la vue semaine ne montrait que les postes tapés à la semaine ; les enveloppes du mois (Santé, factures…) n'y apparaissaient jamais, et les charges fixes / dépenses exceptionnelles partaient dans une boîte « Cette semaine aussi » en bas.",
             "✅ Désormais chaque catégorie du cycle a sa carte, dans le même ordre que la frise : les postes / semaine, les échéances datées dans la semaine (charges fixes, dépenses exceptionnelles, épargne, virements, revenus) à leur place dans leur catégorie, et les enveloppes du mois avec leur engagé / enveloppe sur le cycle (« payé le … cette semaine » quand c'est le cas).",
@@ -21038,8 +21042,14 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  Le montant RÉGLÉ voulu (coché : le dû ; partiel / « + ajouter » : le montant) → les opérations « Réalisé » de la
                     //  ligne sont REMPLACÉES pour que journal = ce montant (vos propres opérations ne sont jamais touchées). Montant absolu :
                     //  la saisie lettre par lettre (« 2 », « 25 », « 250 ») ne s'accumule pas.
-                    const realiseVersJournal = (item, due, cle) => {
-                        if (!_journalisable(item)) return null;
+                    //  v37.191 — « JE CLIQUE ICI, ÇA NE DONNE RIEN » : le bouton « 📝 En faire une opération du journal » de la frise
+                    //  s'affichait aussi pour une charge fixe (ou une charge variable sans détail) mais ne faisait rien — seules les
+                    //  factures et les dépenses exceptionnelles passaient. Demandé à la main (manuel), toute ligne du Pilotage hors
+                    //  épargne devient une opération ; cocher dans le Réalisé reste limité aux factures (un relevé apporte les fixes).
+                    const _journalisableManuel = (item) => !!(item && item.categorieId && _catsLignesPilotage.value.has(item.categorieId)
+                        && !(epargneBudgetairePilotage.value || []).some(x => x && x.categorieId === item.categorieId));
+                    const realiseVersJournal = (item, due, cle, manuel) => {
+                        if (!_journalisable(item) && !(manuel && _journalisableManuel(item))) return null;
                         const e = _etatCycle(item, cle);
                         if (!e) return null;
                         const voulu = e.paye && !e.montantPaye ? Math.abs(Number(due) || 0) : Math.abs(Number(e.montantPaye) || 0);
@@ -25687,10 +25697,12 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  v37.133 : le montant réglé dans le Réalisé de la ligne ouverte → une opération du journal (modifiable)
                     const apercuRealiseVersJournal = () => {
                         const A = apercuFrise.value; if (!A || !A.ref) return null;
-                        const mb = moisBudgetaire.value, id = realiseVersJournal(A.ref, A.due, _cleCycle(mb.mois, mb.an));
+                        const mb = moisBudgetaire.value, id = realiseVersJournal(A.ref, A.due, _cleCycle(mb.mois, mb.an), true);
+                        if (!id) { addLog("⚠️ Impossible d'en faire une opération : ce poste n'a pas de catégorie suivie dans le journal (ou pas de date dans le cycle).", 'warning'); return null; }
                         if (id) { calculationTick.value++; A.reel = Math.round(Math.abs(Number(getPaidAmount(A.ref, A.due, _cleCycle(mb.mois, mb.an))) || 0)); }
                         return id;
                     };
+                    const apercuVersJournalPossible = computed(() => { const A = apercuFrise.value; return !!(A && A.ref && (_journalisable(A.ref) || _journalisableManuel(A.ref))); });
                     const fermerApercuFrise = () => { apercuFrise.value = null; journal.ouvert = null; journal.brouillon = null; journal.confirmerSuppression = null; };
                     const apercuFriseOps = computed(() => {
                         calculationTick.value;
@@ -25706,12 +25718,15 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const mere = (cvs[A.catKey] || {}).categorieId;
                         const parPoste = A.catId && A.catId !== mere;
                         const exc = A.catKey === '__exceptionnel';   // v37.105 : une dépense exceptionnelle — ses opérations, par sa catégorie
+                        //  v37.191 : une charge fixe (ou une autre ligne hors charges variables) — ses opérations, par la catégorie de la ligne
+                        const parRef = !exc && !cvs[A.catKey] && A.ref && A.ref.categorieId ? A.ref.categorieId : null;
                         const ops = [];
                         Object.values(donneesAnnuelles.value || {}).forEach(a => {
                             (a && Array.isArray(a.transactionsReelles) ? a.transactionsReelles : []).forEach(t => {
                                 const dt = String(t.date || '').slice(0, 10);
                                 if (!t || !dt || dt < A.du || dt > A.au) return;
                                 if (exc) { if (!A.catId || t.categorieId !== A.catId) return; }
+                                else if (parRef) { if (t.categorieId !== parRef) return; }
                                 //  v37.132 — « TOUT EST RÉPERTORIÉ ET NON RÉPERTORIÉ À LA FOIS » : la ligne « Autres (sans ligne) » ne montre QUE
                                 //  les opérations restées dans la catégorie mère (pas celles déjà rangées dans IA, internet, netflix…)
                                 else if (A.autres) { if (t.categorieId !== mere) return; }
@@ -30750,7 +30765,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, changerDebutSemaine, decalageDebutSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, changerDebutSemaine, decalageDebutSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, apercuVersJournalPossible, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire
