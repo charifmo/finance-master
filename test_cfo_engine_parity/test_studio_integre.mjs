@@ -1,5 +1,5 @@
 /**
- * v37.192 — LE STUDIO, SOUS-MODULE DE FINANCE.
+ * v37.192 — LE STUDIO, SOUS-MODULE DE FINANCE. v37.193 — NATIF : plus d'iframe, le thème de Finance, le bandeau fixe masqué (sauf le ruban du voyage).
  *   « Intègre l'appli Studio à Finance sous l'angle Studio, même vue ; plus ergonomique ; pas de défilement automatique ; pas de liste interminable. »
  *     A. PC : l'onglet Studio a trois sous-onglets (Projet & crédit, Ameublement, Mesures & plans) ; Ameublement et Mesures ouvrent les pages
  *        du Studio DANS Finance (en-tête masqué), chargées seulement à la demande ; le choix du sous-onglet est gardé
@@ -65,7 +65,7 @@ if (fs.existsSync(twBin)) {
 const tw = twCss ? '<link rel="stylesheet" href="/tw.css">' : '<style>.sticky{position:sticky}.top-0{top:0}.hidden{display:none}</style>';
 let ETAT = {}, VER = 'v0', NPOST = 0, ATEL = {}; const sauvegardes = [];
 const STATIQUES = { '/finance/studio/': 'studio/index.html', '/finance/studio/index.html': 'studio/index.html', '/finance/studio/atelier.html': 'studio/atelier.html',
-                    '/finance/studio/inline.js': 'studio/inline.js', '/finance/lanceur.js': 'lanceur.js' };
+                    '/finance/studio/inline.js': 'studio/inline.js', '/finance/studio/core.js': 'studio/core.js', '/finance/lanceur.js': 'lanceur.js' };
 const srv = http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     const s = (c, b, t = 'application/json') => { res.writeHead(c, { 'Content-Type': t }); res.end(b); };
@@ -102,8 +102,9 @@ const ouvrir = async (opts) => {
     await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && a.__vue_app__._instance && a.__vue_app__._instance.setupState.moisBudgetaire; }, null, { timeout: 30000 });
     return { ctx, page };
 };
-const cadre = async (page, id) => { const el = await page.waitForSelector(`[data-studio-frame="${id}"]`, { state: 'attached', timeout: 10000 }); const f = await el.contentFrame();
-    await f.waitForFunction(() => document.getElementById('sync') && /à jour|enregistré|serveur/.test(document.getElementById('sync').textContent), null, { timeout: 10000 }); return f; };
+const pret = async (page, sel) => page.waitForFunction((s) => { const e = [...document.querySelectorAll(s)].find(x => x.offsetParent); return e && /enregistré/.test(e.textContent); }, sel, { timeout: 10000 });
+const bandeau = (page) => page.evaluate(() => ({ kpi: [...document.querySelectorAll('*')].some(e => e.offsetParent && /^Patrimoine/i.test((e.textContent || '').trim()) && e.closest('.sticky')),
+    fond: getComputedStyle(document.querySelector('[data-studio-am], [data-studio-me]') || document.body).color, iframes: [...document.querySelectorAll('iframe')].filter(f => f.offsetParent && !f.hasAttribute('data-me-plans')).length }));
 
 try {
     let ctxPC;
@@ -115,29 +116,57 @@ try {
             carte: !!document.querySelector('[data-studio-ameublement]'), iframes: document.querySelectorAll('iframe[data-studio-frame]').length }));
         v('A. PC : trois sous-onglets — Projet & crédit, Ameublement, Mesures & plans ; « Projet » montre le simulateur et la carte Ameublement ; aucune page Studio chargée d\'avance',
           a0.vues.join('|') === 'projet:🏢 Projet & crédit|ameublement:🛋️ Ameublement|mesures:📐 Mesures & plans' && a0.carte && a0.iframes === 0, JSON.stringify(a0));
+        const kpi0 = (await bandeau(page)).kpi;
         await page.click('[data-studio-vue="ameublement"]:visible');
-        const f = await cadre(page, 'ameublement');
-        const a1 = await f.evaluate(() => ({ embed: document.documentElement.classList.contains('embed'), header: getComputedStyle(document.querySelector('header')).display, n: document.querySelectorAll('.it').length, pieces: document.querySelectorAll('#rooms [data-piece]').length }));
-        const h = await page.$eval('[data-studio-frame="ameublement"]', e => Math.round(e.getBoundingClientRect().height));
+        await pret(page, '[data-am-sync]');
+        const a1 = await page.evaluate(() => ({ n: [...document.querySelectorAll('[data-am-it]')].filter(e => e.offsetParent).length, pieces: document.querySelectorAll('[data-am-pieces] [data-am-piece]').length,
+            fond: getComputedStyle(document.querySelector('[data-am-resume]')).backgroundColor }));
+        const bd = await bandeau(page);
         if (process.env.CAPTURE) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.CAPTURE + '-pc.png' }); }
-        v('  → « Ameublement » : le Budget du studio DANS Finance (en-tête masqué), rangé par pièce (une pièce à la fois), à la hauteur de l\'écran',
-          a1.embed && a1.header === 'none' && a1.pieces >= 8 && a1.n > 0 && a1.n < 20 && h >= 600 && h <= 900, JSON.stringify([a1, h]));
-        //  B. un choix dans l'Ameublement remonte tout seul
+        v('  → « Ameublement » : natif (aucune iframe), carte blanche de Finance, rangé par pièce (une pièce à la fois)',
+          bd.iframes === 0 && a1.fond === 'rgb(255, 255, 255)' && a1.pieces >= 8 && a1.n > 0 && a1.n < 20, JSON.stringify(a1));
+        v('  → le bandeau fixe (patrimoine, chiffres) disparaît dans l\'Ameublement ; il est bien là dans « Projet »', kpi0 && !bd.kpi, JSON.stringify([kpi0, bd]));
+        //  B. un choix dans l'Ameublement remonte tout seul ; la fiche s'ouvre sous la ligne, sans faire bouger l'écran
         await page.evaluate((ST) => { const st = eval(ST), p = st.projetStudio; delete p.ameublement; p.ameublementLigneId = '777'; }, ST);
-        await f.click('.it[data-id="0"]').catch(() => {});
-        if (!(await f.$('.it.ouvert[data-id="0"]'))) await f.click('.it[data-id="0"]');
-        await f.click('#opts .opt[data-k="mid"]');
+        await page.click('[data-am-piece=""]:visible');
+        const y0 = await page.$eval('[data-am-it="0"]', e => Math.round(e.getBoundingClientRect().top));
+        await page.click('[data-am-it="0"]');
+        const y1 = await page.$eval('[data-am-it="0"]', e => Math.round(e.getBoundingClientRect().top));
+        const sous = await page.evaluate(() => { const l = document.querySelector('[data-am-it="0"]'), f = document.querySelector('[data-am-fiche]'); return !!f && l.parentElement.contains(f) && f.getBoundingClientRect().top >= l.getBoundingClientRect().bottom - 1; });
+        v('  → toucher un article ouvre sa fiche JUSTE EN DESSOUS ; la ligne ne bouge pas à l\'écran', sous && Math.abs(y1 - y0) <= 1, JSON.stringify([y0, y1, sous]));
+        await page.click('[data-am-opt="mid"]');
         await page.waitForFunction((ST) => { const a = eval(ST).projetStudio.ameublement; return a && a.t === 10000; }, ST, { timeout: 8000 });
         const b = await page.evaluate((ST) => { const st = eval(ST), a = st.projetStudio.ameublement, l = st.donneesAnnuelles[st.anneeAffichage].depensesIrregulieres.find(x => x.id === 777); return { t: a.t, reste: a.reste, ligne: l && l.montant }; }, ST);
         v('B. un choix dans l\'Ameublement (canapé « moyen » : 10 000) remonte TOUT SEUL dans Finance, sans « Reporter » ; la dépense liée suit le reste à payer',
           b.t === 10000 && b.reste === 10000 && b.ligne === 10000 && !dialogues.length, JSON.stringify(b));
+        await pret(page, '[data-am-sync]');
+        v('  → le choix est enregistré dans le Studio (même serveur que la page Studio seule)', ETAT && ETAT.ch && ETAT.ch['0'] && ETAT.ch['0'].k === 'mid', JSON.stringify(ETAT && ETAT.ch));
+        await page.click('[data-am-offres-btn]');
+        const liens = await page.$$eval('[data-am-offres] a[href^="http"]', l => l.length);
+        await page.fill('[data-am-pyv]', '9500'); await page.fill('[data-am-pya]', '3000'); await page.click('[data-am-engager]');
+        await page.waitForFunction((ST) => { const a = eval(ST).projetStudio.ameublement; return a && a.eng === 9500; }, ST, { timeout: 8000 });
+        const e = await page.evaluate((ST) => { const a = eval(ST).projetStudio.ameublement; return { eng: a.eng, paye: a.paye, reste: a.reste, etat: document.querySelector('[data-am-engage-etat]').textContent.replace(/\s+/g, ' ') }; }, ST);
+        v('  → la fiche : les liens d\'offres s\'ouvrent ; « Engager » 9 500 dont 3 000 payés remonte dans Finance (reste 6 500)', liens >= 3 && e.eng === 9500 && e.paye === 3000 && e.reste === 6500 && /reste 6.500 DH/.test(e.etat), JSON.stringify([liens, e]));
+        await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.reste === 10000, ST, { timeout: 8000 });
         await page.click('[data-studio-vue="projet"]:visible'); await page.waitForTimeout(150);
         const carte = await page.locator('[data-studio-ameublement]:visible').innerText();
         v('  → retour à « Projet & crédit » : la carte Ameublement montre déjà le reste à payer (10 000 DH)', /Reste à payer 10 000 DH/i.test(carte.replace(/[\s\u00a0\u202f]+/g, ' ')), carte.replace(/\s+/g, ' ').slice(0, 300));
         await page.click('[data-studio-vue="mesures"]:visible');
-        const fm = await cadre(page, 'mesures');
-        const a2 = await fm.evaluate(() => ({ header: getComputedStyle(document.querySelector('header')).display, zones: document.querySelectorAll('#zones [data-zone]').length, n: document.querySelectorAll('.it').length }));
-        v('  → « Mesures & plans » : l\'Atelier DANS Finance, les mesures rangées par zone (pas 55 lignes)', a2.header === 'none' && a2.zones >= 6 && a2.n > 0 && a2.n < 20, JSON.stringify(a2));
+        await pret(page, '[data-me-sync]');
+        const a2 = await page.evaluate(() => ({ zones: document.querySelectorAll('[data-me-zones] [data-me-zone]').length, n: [...document.querySelectorAll('[data-me-it]')].filter(e => e.offsetParent).length }));
+        const id = await page.$eval('[data-me-it]', e => e.dataset.meIt);
+        await page.click(`[data-me-it="${id}"]`);
+        await page.fill('[data-me-val]', '101,5');
+        await page.waitForTimeout(1200);
+        const plan = await page.evaluate(() => !!document.querySelector('[data-me-fiche] svg[data-me-plan] *'));
+        v('  → « Mesures & plans » : natif, les mesures rangées par zone (pas 55 lignes) ; la fiche montre son petit plan ; la saisie est enregistrée',
+          a2.zones >= 7 && a2.n > 0 && a2.n < 20 && plan && ATEL.v && ATEL.v[id] && ATEL.v[id].val === '101.5', JSON.stringify([a2, plan, ATEL.v && ATEL.v[id]]));
+        await page.click('[data-me-vue="plans"]');
+        const pl = await page.waitForSelector('iframe[data-me-plans]', { timeout: 5000 }); const fp = await pl.contentFrame();
+        await fp.waitForFunction(() => document.querySelector('.tabs'), null, { timeout: 10000 });
+        const p3 = await fp.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), releve: getComputedStyle(document.querySelector('.tabs [data-t=releve]')).display, plan: document.querySelector('.tabs [data-t=plan]').getAttribute('aria-selected') }));
+        v('  → la vue Plans : les plans et la fiche (thème clair), sans le relevé ni les meubles (déjà dans Finance)', p3.theme === 'light' && p3.releve === 'none' && p3.plan === 'true', JSON.stringify(p3));
+        await page.click('[data-me-vue="releve"]');
         const garde = await page.evaluate(() => localStorage.getItem('finance-studio-vue'));
         await page.reload({ waitUntil: 'load' });
         await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && a.__vue_app__._instance && a.__vue_app__._instance.setupState.moisBudgetaire; }, null, { timeout: 30000 });
@@ -151,13 +180,19 @@ try {
         await page.evaluate(async (ST) => { const st = eval(ST); st.activeMobileTab = 'studio'; await Vue.nextTick(); }, ST);
         await page.waitForSelector('[data-studio-vues]:visible');
         await page.click('[data-studio-vue="ameublement"]:visible');
-        const f = await cadre(page, 'ameublement');
-        const c = await page.evaluate(() => { const fr = [...document.querySelectorAll('iframe[data-studio-frame]')]; const e = fr.find(x => x.offsetParent);
-            return { n: fr.length, h: e ? Math.round(e.getBoundingClientRect().height) : 0, w: e ? Math.round(e.getBoundingClientRect().width) : 0, deborde: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
-        const vues = await f.evaluate(() => getComputedStyle(document.getElementById('vues')).display);
+        await pret(page, '[data-am-sync]');
+        const bd = await bandeau(page);
+        const c = await page.evaluate(() => { const top = document.querySelector('.sticky.top-0'); return { deborde: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            haut: top ? Math.round(top.getBoundingClientRect().height) : -1, resume: Math.round(document.querySelector('[data-am-resume]').getBoundingClientRect().top), vues: !!document.querySelector('[data-am-vues]') }; });
         if (process.env.CAPTURE) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.CAPTURE + '-tel.png' }); }
-        v('C. téléphone : les mêmes sous-onglets ; UNE iframe (pas de double chargement), à la largeur et à la hauteur de l\'écran ; les vues Articles / Suivi / Outils dedans',
-          c.n === 1 && c.h >= 560 && c.h <= 844 && c.w >= 330 && c.deborde <= 0 && vues !== 'none', JSON.stringify([c, vues]));
+        v('C. téléphone : Ameublement natif, sans bandeau fixe (le résumé est en haut de l\'écran) ; vues Articles / Suivi / Outils ; aucun défilement horizontal',
+          bd.iframes === 0 && !bd.kpi && c.haut <= 1 && c.resume < 200 && c.vues && c.deborde <= 0, JSON.stringify([bd, c]));
+        await page.click('[data-am-vue="suivi"]'); await page.waitForSelector('[data-am-suivi]');
+        await page.click('[data-am-vue="outils"]'); await page.waitForSelector('[data-am-ajout]');
+        await page.click('[data-studio-vue="mesures"]:visible'); await pret(page, '[data-me-sync]');
+        const d = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (process.env.CAPTURE) { await page.click('[data-me-it]'); await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE + '-tel-mesures.png' }); }
+        v('  → Mesures sur téléphone : natif, aucun défilement horizontal', d <= 0 && (await bandeau(page)).iframes === 0, d);
         await ctx.close();
     });
     v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');

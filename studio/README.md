@@ -156,3 +156,12 @@ Ouvrir : `https://<site>/finance/studio/` ou la tuile 🛋️ « Studio » de «
 
 `node test_cfo_engine_parity/test_studio.mjs` (stockage, normalisation, conflit, page, achats, économies, export, téléphone).
 `node test_cfo_engine_parity/test_studio_atelier.mjs` (atelier : stockage, conflit, synchronisation et fusion entre deux navigateurs, effacement, virgule, « = plan », filtre, export JSON, meubles réglables, onglets, téléphone).
+
+## v2.1 — le Studio, module natif de Finance (Finance 37.193)
+
+- Dans Finance (onglet Studio › Ameublement et Mesures & plans), le Studio n'est plus une page glissée dans un cadre : Finance dessine
+  elle-même l'ameublement et les mesures, avec son thème clair. Le bandeau fixe de Finance y est masqué (seul le ruban du voyage reste).
+- `core.js` : les données et les calculs communs (articles, totaux, résumé, mesures, plans en SVG) sous `window.StudioCore`,
+  chargés par Finance. Les données restent sur `studio_api.php` et `atelier_api.php` : les mêmes que les pages seules.
+- `atelier.html?embed=1&vue=plans` : seulement les plans et la fiche de fabrication (utilisé par la vue Plans de Finance).
+- Intégrées (iframe ou `?embed=1`), les pages prennent toujours le thème clair.

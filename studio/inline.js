@@ -5,7 +5,8 @@
  */
 (function () {
   const integre = (() => { try { return window.self !== window.top || /[?&]embed=1\b/.test(location.search); } catch (e) { return true; } })();
-  if (integre) document.documentElement.classList.add('embed');
+  //  intégré à Finance : le thème clair de Finance, jamais le sombre
+  if (integre) { document.documentElement.classList.add('embed'); document.documentElement.setAttribute('data-theme', 'light'); }
 
   //  l'élément est-il visible ? sinon, le moins de défilement possible pour le montrer (jamais « tout en haut de la page »)
   function montrer(el) {
