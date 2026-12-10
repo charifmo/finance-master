@@ -230,8 +230,8 @@ try {
         await page.click('[data-me-zone="Balcon"]'); await page.waitForTimeout(1200);
         const bal = await page.evaluate(() => ({ cotes: [...document.querySelectorAll('svg[data-me-plan] [data-cote]')].map(g => g.getAttribute('data-cote') + '=' + g.textContent.trim()) }));
         if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-pc-balcon.png' });
-        v('  → Balcon : les 3 mesures relevées sur photo (240, 58, 130 cm) sont inscrites au relevé et dessinées sur le plan',
-          ATEL.v && ATEL.v.bal_long_baie && ATEL.v.bal_long_baie.val === '240' && ATEL.v.bal_pilier.val === '58' && ATEL.v.bal_bout.val === '130' && /photo/.test(ATEL.v.bal_bout.note) && bal.cotes.some(c => /bal_long_baie=240/.test(c)), JSON.stringify([bal, ATEL.v && ATEL.v.bal_bout]));
+        v('  → Balcon : les 4 mesures relevées sur photo (240, niches 58 et 58, 130 cm) sont inscrites au relevé et dessinées sur le plan',
+          ATEL.v && ATEL.v.bal_long_baie && ATEL.v.bal_long_baie.val === '240' && ATEL.v.bal_niche_g && ATEL.v.bal_niche_g.val === '58' && ATEL.v.bal_pilier.val === '58' && ATEL.v.bal_bout.val === '130' && /photo/.test(ATEL.v.bal_bout.note) && bal.cotes.some(c => /bal_long_baie=240/.test(c)), JSON.stringify([bal, ATEL.v && ATEL.v.bal_bout]));
         if (process.env.CAPTURE) { await page.click('[data-me-zone="Chambre"]'); await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE + '-pc-mesures.png' }); }
         await page.click('[data-me-vue="plans"]');
         const pl = await page.waitForSelector('iframe[data-me-plans]', { timeout: 5000 }); const fp = await pl.contentFrame();
