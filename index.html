@@ -2196,7 +2196,7 @@
                     </template>
                     <!-- v37.193 — l'ameublement et les mesures, modules natifs de Finance -->
                     <studio-ameublement v-if="studioVue === 'ameublement'" :on-resume="appliquerResumeStudio" class="max-w-3xl"></studio-ameublement>
-                    <studio-mesures v-if="studioVue === 'mesures'" class="max-w-3xl"></studio-mesures>
+                    <studio-mesures v-if="studioVue === 'mesures'"></studio-mesures>
                 </div>
 
                 <!-- === AUDIT FINANCIER (fusionné dans CFO & Audit) === -->
@@ -8929,46 +8929,58 @@
                     <div data-me-zones class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style="scrollbar-width:none">
                         <button v-for="c in chipsZones" :key="'mz' + c.v" type="button" :data-me-zone="c.v" :aria-pressed="zone === c.v" @click="voirZone(c.v)"
                                 :class="['shrink-0 text-left rounded-xl px-3 py-1.5 ring-1 transition-colors', zone === c.v ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-200 hover:ring-slate-400']">
-                            <span class="block text-[12px] font-black whitespace-nowrap">{{ c.nom }}</span>
+                            <span class="block text-[12px] font-black whitespace-nowrap">{{ c.v === '' ? 'Tout l\'appartement' : c.nom }}</span>
                             <span :class="['block text-[10px] font-bold tabular-nums', c.n === c.t ? (zone === c.v ? 'text-emerald-300' : 'text-emerald-600') : (zone === c.v ? 'text-slate-300' : 'text-slate-400')]">{{ c.n }}/{{ c.t }}{{ c.n === c.t ? ' ✓' : '' }}</span>
                         </button>
                     </div>
-                    <div data-me-filtres class="flex gap-1.5 overflow-x-auto -mx-1 px-1" style="scrollbar-width:none">
-                        <button v-for="f in FILTRES" :key="'mf' + f[0]" type="button" :data-me-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])"
-                                :class="['px-2.5 py-1 rounded-full text-[11px] font-bold ring-1', filtre === f[0] ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-600 ring-slate-200', 'shrink-0 whitespace-nowrap']">{{ f[1] }} <b>{{ compteFiltres[f[0]] }}</b></button>
-                    </div>
-                    <div data-me-liste class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
-                        <p v-if="!lignes.length" class="p-5 text-center text-sm font-semibold text-slate-400">{{ filtre === 'manque' ? 'Toutes les mesures sont prises ici 🎉' : filtre === 'ecart' ? 'Aucun écart de plus de 3 cm ici.' : 'Aucune mesure ici.' }}</p>
-                        <div v-for="m in lignes" :key="'mi' + m.id">
-                            <button type="button" :data-me-it="m.id" :aria-expanded="ouvert === m.id" @click="ouvrir(m.id)" :class="['w-full text-left px-3 py-2.5 flex items-start gap-2', ouvert === m.id ? 'bg-indigo-50' : 'hover:bg-slate-50']">
-                                <span :class="['mt-1 w-3 h-3 rounded-full shrink-0 ring-2', classe(m) === 'ok' ? 'bg-emerald-500 ring-emerald-500' : classe(m) === 'warn' ? 'bg-amber-500 ring-amber-500' : classe(m) === 'bad' ? 'bg-rose-500 ring-rose-500' : 'bg-white ring-slate-300']"></span>
-                                <span class="flex-1 min-w-0"><span class="block text-[13px] font-bold text-slate-800 leading-snug">{{ m.label }}</span><span v-if="x(m) && x(m).note" class="block text-[11px] font-semibold text-slate-500">{{ x(m).note }}</span></span>
-                                <span :class="['shrink-0 text-sm font-black tabular-nums', A.done(m) ? 'text-slate-900' : 'text-slate-300']">{{ affiche(m) }} <span class="text-[11px] text-indigo-400">{{ ouvert === m.id ? '▴' : '▾' }}</span></span>
-                            </button>
-                            <div v-if="ouvert === m.id && cur" data-me-fiche class="px-3 pb-3 pt-1 bg-indigo-50/60 space-y-2">
-                                <div v-if="figure" class="rounded-xl bg-white ring-1 ring-slate-200 p-2 flex gap-2" style="--bg:#ffffff;--sand:#f1f5f9;--mute:#64748b;--ink:#0f172a;--line:#e2e8f0">
-                                    <svg data-me-plan :viewBox="figure.vb" preserveAspectRatio="xMidYMid meet" class="flex-1 min-w-0 h-56" v-html="figure.svg"></svg>
-                                    <svg v-if="figure.elev" viewBox="0 0 96 300" class="w-16 h-56 shrink-0" v-html="figure.elev"></svg>
+                    <div class="md:grid md:grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)] md:grid-rows-[auto_1fr] md:gap-3 md:items-start space-y-3 md:space-y-0">
+                        <!-- le grand plan coté de la pièce + la fiche de la cote choisie : restent à l'écran -->
+                        <section data-me-cockpit class="sticky z-30 bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm overflow-hidden md:contents" :style="{ top: decal + 'px' }">
+                            <div class="relative bg-white md:col-start-1 md:row-start-1 md:row-span-2 md:sticky md:top-2 md:rounded-2xl md:ring-1 md:ring-slate-200 md:shadow-sm md:overflow-hidden">
+                                <svg data-me-plan :viewBox="grandPlan.vb" preserveAspectRatio="xMidYMid meet" class="w-full block h-[30vh] md:h-[calc(100vh-110px)] md:max-h-[820px] md:min-h-[420px] select-none" font-family="Outfit,ui-sans-serif,sans-serif" v-html="grandPlan.svg" @click="cliquePlan"></svg>
+                                <svg v-if="elev" viewBox="0 0 96 300" class="absolute right-2 top-2 w-9 h-24 md:w-12 md:h-32 bg-white/90 rounded-lg ring-1 ring-slate-200" style="--bg:#ffffff;--sand:#f1f5f9;--mute:#64748b;--ink:#0f172a;--line:#e2e8f0" v-html="elev"></svg>
+                                <div class="absolute left-2 bottom-1.5 flex gap-2 text-[9px] font-black bg-white/85 rounded-md px-1.5 py-0.5">
+                                    <span class="text-emerald-600">● ok</span><span class="text-amber-600">● &gt;3 cm</span><span class="text-rose-600">● &gt;10 cm</span><span class="text-slate-400">┄ à prendre</span>
                                 </div>
-                                <p v-if="figure" class="text-[10px] font-semibold text-slate-500">{{ figure.cap }}</p>
-                                <p class="text-[12px] font-semibold text-slate-700 bg-white rounded-lg px-3 py-2 border-l-4 border-indigo-400">{{ cur.how }}</p>
-                                <p class="text-[11px] font-semibold text-slate-500">{{ cur.yn ? 'Oui ou non ; si oui, note la taille en remarque.' : cur.exp == null ? 'Pas de valeur prévue sur le plan : mesure et note.' : 'Valeur du plan : ' + cur.exp + ' cm' }}</p>
-                                <div v-if="cur.yn" class="grid grid-cols-2 gap-2">
-                                    <button v-for="r in ['oui', 'non']" :key="'yn' + r" type="button" :data-me-yn="r" @click="ouiNon(r)" :class="['py-2 rounded-xl text-sm font-black ring-2', x(cur) && x(cur).val === r ? 'bg-white ring-indigo-500 text-indigo-700' : 'bg-white ring-transparent text-slate-600']">{{ r === 'oui' ? 'Oui' : 'Non' }}</button>
-                                </div>
-                                <div v-else class="flex items-center gap-2">
-                                    <label class="flex-1 flex items-center gap-2 rounded-xl bg-white ring-2 ring-slate-200 focus-within:ring-indigo-500 px-3 py-1.5">
-                                        <input data-me-val v-model="saisie" @input="taper()" type="text" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="—" class="w-full min-w-0 bg-transparent text-2xl font-black tabular-nums outline-none">
-                                        <span class="text-sm font-bold text-slate-400">cm</span>
-                                    </label>
-                                    <span v-if="A.dev(cur) !== null" data-me-delta :class="['px-2 py-1 rounded-full text-[11px] font-black whitespace-nowrap', A.cls(A.dev(cur)) === 'ok' ? 'bg-emerald-100 text-emerald-700' : A.cls(A.dev(cur)) === 'warn' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700']">{{ A.fd(A.dev(cur)) }}</span>
-                                    <button v-if="cur.exp != null" type="button" data-me-egal @click="egalPlan()" class="px-2.5 py-2 rounded-xl ring-2 ring-indigo-300 text-[12px] font-black text-indigo-700 whitespace-nowrap">= plan ({{ cur.exp }})</button>
-                                </div>
-                                <input data-me-note :value="x(cur) && x(cur).note || ''" @change="noter($event)" type="text" maxlength="200" placeholder="Remarque (facultatif)" class="w-full rounded-lg ring-1 ring-slate-200 px-3 py-1.5 text-sm font-semibold outline-none focus:ring-indigo-400">
-                                <div class="flex items-center gap-2">
-                                    <button type="button" data-me-prev :disabled="!voisins.prev" @click="aller(voisins.prev)" class="px-3 py-1.5 rounded-lg bg-white ring-1 ring-slate-200 text-[12px] font-black text-slate-700 disabled:opacity-40">‹ Précédente</button>
-                                    <button type="button" data-me-next :disabled="!voisins.next" @click="aller(voisins.next)" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[12px] font-black disabled:opacity-40">Suivante ›</button>
-                                </div>
+                            </div>
+                            <div data-me-fiche class="border-t border-slate-100 px-3 py-2.5 space-y-2 bg-slate-50/60 md:col-start-2 md:row-start-1 md:border-0 md:bg-white md:rounded-2xl md:ring-1 md:ring-slate-200 md:shadow-sm md:p-4">
+                                <template v-if="cur">
+                                    <div class="flex items-start gap-2">
+                                        <p class="flex-1 min-w-0 text-[13px] font-black text-slate-900 leading-snug">{{ cur.label }} <span class="font-semibold text-slate-400 text-[11px]">· {{ cur.yn ? 'oui / non' : cur.exp == null ? 'pas de valeur au plan' : 'plan ' + cur.exp + ' cm' }}</span></p>
+                                        <button type="button" data-me-prev :disabled="!voisins.prev" @click="aller(voisins.prev)" class="w-8 h-8 rounded-lg bg-white ring-1 ring-slate-200 text-sm font-black text-slate-700 disabled:opacity-30" title="Précédente">‹</button>
+                                        <button type="button" data-me-next :disabled="!voisins.next" @click="aller(voisins.next)" class="w-8 h-8 rounded-lg bg-slate-900 text-white text-sm font-black disabled:opacity-30" title="Suivante">›</button>
+                                    </div>
+                                    <div v-if="cur.yn" class="grid grid-cols-2 gap-2">
+                                        <button v-for="r in ['oui', 'non']" :key="'yn' + r" type="button" :data-me-yn="r" @click="ouiNon(r)" :class="['py-2 rounded-xl text-sm font-black ring-2', x(cur) && x(cur).val === r ? 'bg-white ring-indigo-500 text-indigo-700' : 'bg-white ring-slate-200 text-slate-600']">{{ r === 'oui' ? 'Oui' : 'Non' }}</button>
+                                    </div>
+                                    <div v-else class="flex items-center gap-2">
+                                        <label class="flex-1 min-w-0 flex items-center gap-1 rounded-xl bg-white ring-2 ring-slate-200 focus-within:ring-indigo-500 px-3 py-1">
+                                            <input data-me-val v-model="saisie" @input="taper()" @keydown.enter.prevent="voisins.next && aller(voisins.next)" type="text" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="—" class="w-full min-w-0 bg-transparent text-xl font-black tabular-nums outline-none">
+                                            <span class="text-sm font-bold text-slate-400">cm</span>
+                                        </label>
+                                        <span v-if="A.dev(cur) !== null" data-me-delta :class="['px-2 py-1 rounded-full text-[11px] font-black whitespace-nowrap', A.cls(A.dev(cur)) === 'ok' ? 'bg-emerald-100 text-emerald-700' : A.cls(A.dev(cur)) === 'warn' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700']">{{ A.fd(A.dev(cur)) }}</span>
+                                        <button v-if="cur.exp != null" type="button" data-me-egal @click="egalPlan()" class="px-2.5 py-2 rounded-xl ring-2 ring-indigo-300 bg-white text-[12px] font-black text-indigo-700 whitespace-nowrap">= plan</button>
+                                    </div>
+                                    <p :class="['text-[11px] font-semibold text-slate-500', commentOuvert ? '' : 'line-clamp-2 md:line-clamp-none']" @click="commentOuvert = !commentOuvert">📏 {{ cur.how }}</p>
+                                    <input data-me-note :value="x(cur) && x(cur).note || ''" @change="noter($event)" type="text" maxlength="200" placeholder="Remarque (facultatif)" class="w-full rounded-lg ring-1 ring-slate-200 px-3 py-1 text-[12px] font-semibold outline-none focus:ring-indigo-400 bg-white">
+                                </template>
+                                <p v-else class="text-[12px] font-semibold text-slate-500 py-1">Touche une cote sur le plan, ou une ligne de la liste.</p>
+                            </div>
+                        </section>
+                        <!-- la liste courte de la pièce : toucher une ligne la montre sur le plan -->
+                        <div class="space-y-2 md:col-start-2 md:row-start-2">
+                            <div data-me-filtres class="flex gap-1.5 overflow-x-auto -mx-1 px-1" style="scrollbar-width:none">
+                                <button v-for="f in FILTRES" :key="'mf' + f[0]" type="button" :data-me-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])"
+                                        :class="['px-2.5 py-1 rounded-full text-[11px] font-bold ring-1 shrink-0 whitespace-nowrap', filtre === f[0] ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-600 ring-slate-200']">{{ f[1] }} <b>{{ compteFiltres[f[0]] }}</b></button>
+                            </div>
+                            <div data-me-liste class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm divide-y divide-slate-100 md:max-h-[calc(100vh-330px)] md:min-h-[240px] md:overflow-y-auto">
+                                <p v-if="!lignes.length" class="p-5 text-center text-sm font-semibold text-slate-400">{{ filtre === 'manque' ? 'Toutes les mesures sont prises ici 🎉' : filtre === 'ecart' ? 'Aucun écart de plus de 3 cm ici.' : 'Aucune mesure ici.' }}</p>
+                                <button v-for="m in lignes" :key="'mi' + m.id" type="button" :data-me-it="m.id" :aria-pressed="sel === m.id" @click="ouvrir(m.id)"
+                                        :class="['w-full text-left px-3 py-2 flex items-center gap-2 transition-colors', sel === m.id ? 'bg-indigo-50 shadow-[inset_3px_0_0_#4f46e5]' : 'hover:bg-slate-50']">
+                                    <span :class="['w-2.5 h-2.5 rounded-full shrink-0 ring-2', classe(m) === 'ok' ? 'bg-emerald-500 ring-emerald-500' : classe(m) === 'warn' ? 'bg-amber-500 ring-amber-500' : classe(m) === 'bad' ? 'bg-rose-500 ring-rose-500' : 'bg-white ring-slate-300']"></span>
+                                    <span class="flex-1 min-w-0 text-[12px] font-bold text-slate-800 leading-snug">{{ m.label }}<span v-if="!zone" class="block text-[10px] font-semibold text-slate-400">{{ m.zone }}</span></span>
+                                    <span :class="['shrink-0 text-[12px] font-black tabular-nums', A.done(m) ? 'text-slate-900' : 'text-slate-300']">{{ affiche(m) }}</span>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -9540,7 +9552,7 @@
         const StudioMesures = {
             data() {
                 return { C: null, erreur: '', st: null, ver: null, base: null, baseK: null, sync: 'chargement', timer: null, envoi: false, encore: false,
-                         vue: _studioLire('fm-studio-me-vue', 'releve'), zone: _studioLire('fm-studio-me-zone', null), filtre: _studioLire('fm-studio-me-filtre', 'tout'), ouvert: null, saisie: '', plansCle: 0 };
+                         vue: _studioLire('fm-studio-me-vue', 'releve'), zone: _studioLire('fm-studio-me-zone', null), filtre: _studioLire('fm-studio-me-filtre', 'tout'), sel: null, saisie: '', plansCle: 0, decal: 8, commentOuvert: false };
             },
             computed: {
                 A() { if (!this.C || !this.st) return null; this.C.atelier.lier(this.st); return this.C.atelier; },
@@ -9552,13 +9564,13 @@
                 lignes() { if (!this.A) return []; return this.M.filter(this.garde); },
                 chipsZones() { if (!this.A) return []; return [{ v: '', nom: 'Toutes', n: this.fait, t: this.M.length }].concat(this.C.atelier.zones.map(z => { const L = this.M.filter(m => m.zone === z); return { v: z, nom: z, n: L.filter(m => this.A.done(m)).length, t: L.length }; })); },
                 compteFiltres() { if (!this.A) return {}; const o = {}; this.FILTRES.forEach(([k, , f]) => { o[k] = this.M.filter(m => (!this.zone || m.zone === this.zone) && f(m)).length; }); return o; },
-                cur() { return this.ouvert ? this.M.find(m => m.id === this.ouvert) || null : null; },
-                figure() {
-                    const m = this.cur; if (!m || !this.C) return null; const g = this.C.atelier.G[m.id]; if (!g) return null;
-                    const r = this.C.atelier.planSVG(g), hh = !Array.isArray(g) && g.h;
-                    return { vb: r.vb, svg: r.svg, elev: hh ? this.C.atelier.elevSVG(g.h) : '', cap: (Array.isArray(g) ? 'Vue de dessus : mesure de A à B (trait orange). ' : hh ? 'Vue de dessus : l’endroit en orange ; à droite, la hauteur depuis le sol. ' : 'Vue de dessus : la zone en orange. ') + (this.C.atelier.CAPS[m.id] || 'Entrée en haut, fenêtres en bas.') };
-                },
-                voisins() { const L = this.lignes, i = L.findIndex(m => m.id === this.ouvert); return { prev: i > 0 ? L[i - 1].id : null, next: i >= 0 && i < L.length - 1 ? L[i + 1].id : null }; },
+                cur() { return this.sel ? this.M.find(m => m.id === this.sel) || null : null; },
+                //  le grand plan coté : toutes les cotes de la pièce (celles du filtre), la choisie en indigo
+                cotes() { if (!this.A) return []; const A = this.A; return this.lignes.map(m => { const x = this.x(m), g = A.G[m.id], h = g && !Array.isArray(g) && g.h ? '↕ ' : '';
+                    return { id: m.id, ton: this.classe(m), txt: A.done(m) ? (m.yn ? x.val : h + A.fv(x.val)) : (m.yn ? '?' : m.exp != null ? 'plan ' + m.exp : '?') }; }); },
+                grandPlan() { if (!this.A) return { vb: '0 0 664 682', svg: '' }; return this.A.planGeneral(this.cotes, this.sel, typeof window !== 'undefined' && window.innerWidth < 768); },
+                elev() { const m = this.cur; if (!m || !this.C) return ''; const g = this.C.atelier.G[m.id]; return g && !Array.isArray(g) && g.h ? this.C.atelier.elevSVG(g.h) : ''; },
+                voisins() { const L = this.lignes, i = L.findIndex(m => m.id === this.sel); return { prev: i > 0 ? L[i - 1].id : null, next: i >= 0 && i < L.length - 1 ? L[i + 1].id : null }; },
                 groupesMeubles() { if (!this.C) return []; const o = []; this.C.atelier.MEUBLES.forEach(m => { let g = o.find(x => x.nom === m.groupe); if (!g) o.push(g = { nom: m.groupe, L: [] }); g.L.push(m); }); return o; },
             },
             methods: {
@@ -9572,7 +9584,9 @@
                         if (!r.ok || !j || !j.ok) throw new Error('réponse ' + r.status);
                         const A = this.C.atelier, e = j.etat || {};
                         this.st = { v: A.copie(e.v), k: A.copieK(e.k), cur: Number(e.cur) || 0 }; this.base = A.copie(e.v); this.baseK = A.copieK(e.k); this.ver = j.version || null; this.sync = 'ok'; this.erreur = '';
-                        if (this.zone === null) { A.lier(this.st); const m = A.M.find(x => !A.done(x)) || A.M[0]; this.zone = m.zone; }
+                        A.lier(this.st); if (this.zone === null) { const m = A.M.find(x => !A.done(x)) || A.M[0]; this.zone = m.zone; }
+                        if (!this.sel) { const L = A.M.filter(x => !this.zone || x.zone === this.zone); const m = L.find(x => !A.done(x)) || L[0]; if (m) { this.sel = m.id; this.$nextTick(() => this.remplir()); } }
+                        this.$nextTick(() => this.majDecal());
                     } catch (e) { this.erreur = e.message || String(e); this.sync = 'erreur'; }
                 },
                 sauver() { this.sync = 'attente'; clearTimeout(this.timer); this.timer = setTimeout(() => this.envoyer(), 800); },
@@ -9593,15 +9607,23 @@
                     finally { this.envoi = false; if (this.encore) { this.encore = false; this.envoyer(); } }
                 },
                 voirVue(v) { this.vue = v; _studioGarder('fm-studio-me-vue', v); },
-                voirZone(z) { studioAncrer(this, '[data-me-zones]', () => { this.zone = z; _studioGarder('fm-studio-me-zone', z); if (this.cur && z && this.cur.zone !== z) this.ouvert = null; }); },
+                voirZone(z) { studioAncrer(this, '[data-me-zones]', () => { this.zone = z; _studioGarder('fm-studio-me-zone', z); if (!this.cur || (z && this.cur.zone !== z)) { const L = this.M.filter(m => !z || m.zone === z); const m = L.find(x => !this.A.done(x)) || L[0]; this.sel = m ? m.id : null; this.remplir(); } }); },
+                //  la hauteur de ce qui reste collé en haut (le ruban du voyage) : le plan se colle juste dessous
+                majDecal() { if (!this.$el || !this.$el.querySelector) return; const box = _studioDefileur(this.$el); let h = 0;
+                    document.querySelectorAll('.sticky.top-0').forEach(e => { if (this.$el.contains(e) || !e.offsetParent || (box ? !box.contains(e) : false)) return; h = Math.max(h, e.getBoundingClientRect().height); });
+                    this.decal = Math.round(h) + 8; },
+                cliquePlan(e) { const g = e.target.closest && e.target.closest('[data-cote]'); if (g) this.ouvrir(g.getAttribute('data-cote'), true); },
                 voirFiltre(k) { studioAncrer(this, '[data-me-filtres]', () => { this.filtre = k; _studioGarder('fm-studio-me-filtre', k); }); },
                 remplir() { const x = this.cur && this.x(this.cur); this.saisie = x && x.val != null && !this.cur.yn ? this.C.atelier.fv(x.val) : ''; },
-                ouvrir(id) { studioAncrer(this, '[data-me-it="' + id + '"]', () => { this.ouvert = this.ouvert === id ? null : id; const i = this.M.findIndex(m => m.id === id); if (i >= 0) this.st.cur = i; this.remplir(); }); },
+                ouvrir(id, depuisPlan) { this.sel = id; this.commentOuvert = false; const i = this.M.findIndex(m => m.id === id); if (i >= 0) this.st.cur = i; this.remplir();
+                    //  sur PC la liste défile dans son cadre : la ligne choisie y est montrée (la page, elle, ne bouge pas)
+                    if (depuisPlan) this.$nextTick(() => { const l = this.$el.querySelector('[data-me-liste]'), r = this.$el.querySelector('[data-me-it="' + id + '"]'); if (!l || !r || l.scrollHeight <= l.clientHeight + 1) return;
+                        const a = r.getBoundingClientRect(), b = l.getBoundingClientRect(); if (a.top < b.top) l.scrollTop += a.top - b.top - 8; else if (a.bottom > b.bottom) l.scrollTop += a.bottom - b.bottom + 8; }); },
                 aller(id) {
                     if (!id) return; const m = this.M.find(x => x.id === id); if (!m) return;
-                    studioAncrer(this, '[data-me-fiche]', () => { if (this.zone && m.zone !== this.zone) { this.zone = m.zone; _studioGarder('fm-studio-me-zone', m.zone); } if (!this.garde(m)) { this.filtre = 'tout'; _studioGarder('fm-studio-me-filtre', 'tout'); } this.ouvert = id; this.remplir(); });
+                    if (this.zone && m.zone !== this.zone) { this.zone = m.zone; _studioGarder('fm-studio-me-zone', m.zone); } if (!this.garde(m)) { this.filtre = 'tout'; _studioGarder('fm-studio-me-filtre', 'tout'); } this.ouvrir(id, true);
                 },
-                premiereManquante() { const m = this.M.find(x => !this.A.done(x)); if (!m) return; this.voirVue('releve'); this.aller(m.id); this.$nextTick(() => { const el = this.$el.querySelector('[data-me-it="' + m.id + '"]'); if (el) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight - 120) el.scrollIntoView({ block: 'center', behavior: 'instant' }); } }); },
+                premiereManquante() { const m = this.M.find(x => !this.A.done(x)); if (!m) return; this.voirVue('releve'); this.aller(m.id); },
                 poser(champ, valeur) {
                     const id = this.cur.id, o = Object.assign({}, this.st.v[id] || {}, { [champ]: valeur, maj: new Date().toISOString() });
                     if (!o.note) delete o.note; if ((o.val ?? '') === '' && !o.note) delete this.st.v[id]; else this.st.v[id] = o; this.sauver();
@@ -9613,8 +9635,8 @@
                 meuble(m, e) { const v = parseFloat(String(e.target.value).replace(',', '.')); if (isNaN(v) || v < 0 || v > 999.5) { delete this.st.k[m.id]; } else { const r = Math.round(v * 2) / 2; if (r === m.defaut) delete this.st.k[m.id]; else this.st.k[m.id] = r; } this.sauver(); },
                 meubleDefaut(m) { delete this.st.k[m.id]; this.sauver(); },
             },
-            mounted() { this.charger(); },
-            beforeUnmount() { if (this.timer && this.sync === 'attente') { clearTimeout(this.timer); this.envoyer(); } },
+            mounted() { this.charger(); this._decal = () => this.majDecal(); window.addEventListener('resize', this._decal); },
+            beforeUnmount() { window.removeEventListener('resize', this._decal); if (this.timer && this.sync === 'attente') { clearTimeout(this.timer); this.envoyer(); } },
             template: '#tpl-studio-me',
         };
 
@@ -10657,8 +10679,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.193 Studio natif";
+                    const CURRENT_VERSION = "37.194 Plan coté";
                     const CHANGELOG = [
+        { version: "37.194 Plan coté", date: "2026-12-10", changes: [
+            "📐 Mesures : fini les petites tuiles qui s'ouvrent une à une. Un GRAND PLAN par pièce montre toutes ses cotes d'un coup : vert = bon, orange = écart de plus de 3 cm, rouge = plus de 10 cm, pointillé = encore à prendre (avec la valeur du plan). Ta mesure s'affiche sur le plan dès que tu la tapes.",
+            "👆 Touche une cote sur le plan (ou une ligne de la liste) : elle s'allume en violet et sa fiche (valeur, « = plan », remarque, ‹ ›) est juste à côté. Entrée passe à la suivante. Les hauteurs ont leur petit croquis au coin du plan.",
+            "🖥️ Sur PC : le plan en grand à gauche, la fiche et la liste à droite (la liste défile dans son cadre, la page ne bouge pas). 📱 Sur téléphone : le plan et la fiche restent collés en haut, la liste défile dessous.",
+        ] },
         { version: "37.193 Studio natif", date: "2026-12-10", changes: [
             "🧱 Le Studio n'est plus une appli à part glissée dans Finance : l'ameublement et les mesures sont maintenant dessinés par Finance elle-même, avec son thème clair, ses cartes et ses boutons (fini le cadre sombre). Les données restent les mêmes que la page Studio seule (PC, téléphone).",
             "📌 Dans 🛋️ Ameublement et 📐 Mesures, le bandeau fixe du haut (patrimoine, chiffres) disparaît pour laisser la place ; seul le ruban du voyage reste.",

@@ -158,9 +158,15 @@ try {
         await page.click(`[data-me-it="${id}"]`);
         await page.fill('[data-me-val]', '101,5');
         await page.waitForTimeout(1200);
-        const plan = await page.evaluate(() => !!document.querySelector('[data-me-fiche] svg[data-me-plan] *'));
-        v('  → « Mesures & plans » : natif, les mesures rangées par zone (pas 55 lignes) ; la fiche montre son petit plan ; la saisie est enregistrée',
-          a2.zones >= 7 && a2.n > 0 && a2.n < 20 && plan && ATEL.v && ATEL.v[id] && ATEL.v[id].val === '101.5', JSON.stringify([a2, plan, ATEL.v && ATEL.v[id]]));
+        const gp = await page.evaluate((id) => ({ cotes: document.querySelectorAll('svg[data-me-plan] [data-cote]').length, lignes: [...document.querySelectorAll('[data-me-it]')].filter(e => e.offsetParent).length,
+            txt: (document.querySelector(`svg[data-me-plan] [data-cote="${id}"]`) || {}).textContent || '', sticky: getComputedStyle(document.querySelector('[data-me-cockpit]')).position }), id);
+        v('  → « Mesures & plans » : natif, par pièce (pas 55 lignes) ; UN grand plan de la pièce avec TOUTES ses cotes ; la saisie s\'y affiche et est enregistrée',
+          a2.zones >= 7 && a2.n > 0 && a2.n < 20 && gp.cotes === gp.lignes && /101,5/.test(gp.txt) && gp.sticky === 'sticky' && ATEL.v && ATEL.v[id] && ATEL.v[id].val === '101.5', JSON.stringify([a2, gp, ATEL.v && ATEL.v[id]]));
+        const autre = await page.$$eval('svg[data-me-plan] [data-cote]', l => l[l.length - 1].getAttribute('data-cote'));
+        await page.dispatchEvent(`svg[data-me-plan] [data-cote="${autre}"] line, svg[data-me-plan] [data-cote="${autre}"] rect, svg[data-me-plan] [data-cote="${autre}"] circle`, 'click');
+        const choisie = await page.evaluate((a) => ({ ligne: document.querySelector(`[data-me-it="${a}"]`).getAttribute('aria-pressed'), fiche: document.querySelector('[data-me-fiche]').textContent }), autre);
+        v('  → toucher une cote SUR LE PLAN la choisit : la ligne de la liste s\'allume et la fiche montre cette mesure', choisie.ligne === 'true', JSON.stringify(choisie).slice(0, 300));
+        if (process.env.CAPTURE) { await page.click('[data-me-zone="Chambre"]'); await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE + '-pc-mesures.png' }); }
         await page.click('[data-me-vue="plans"]');
         const pl = await page.waitForSelector('iframe[data-me-plans]', { timeout: 5000 }); const fp = await pl.contentFrame();
         await fp.waitForFunction(() => document.querySelector('.tabs'), null, { timeout: 10000 });
@@ -191,7 +197,7 @@ try {
         await page.click('[data-am-vue="outils"]'); await page.waitForSelector('[data-am-ajout]');
         await page.click('[data-studio-vue="mesures"]:visible'); await pret(page, '[data-me-sync]');
         const d = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        if (process.env.CAPTURE) { await page.click('[data-me-it]'); await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE + '-tel-mesures.png' }); }
+        if (process.env.CAPTURE) { await page.click('[data-me-zone="Chambre"]'); await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE + '-tel-mesures.png' }); await page.evaluate(() => window.scrollBy(0, 300)); await page.waitForTimeout(200); await page.screenshot({ path: process.env.CAPTURE + '-tel-mesures2.png' }); }
         v('  → Mesures sur téléphone : natif, aucun défilement horizontal', d <= 0 && (await bandeau(page)).iframes === 0, d);
         await ctx.close();
     });
