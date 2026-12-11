@@ -8824,6 +8824,7 @@
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[11px] font-semibold text-slate-500">
                         <span v-if="calc.T.k">{{ calc.T.k }} à choisir → total final entre <b class="text-slate-700">{{ fmt(calc.T.t + calc.T.rLo) }}</b> et <b class="text-slate-700">{{ fmt(calc.T.t + calc.T.rHi) }}</b></span>
                         <span v-else class="text-emerald-700 font-bold">Tout est choisi ✓</span>
+                        <button v-if="calc.T.eng - calc.T.ver >= 1" type="button" data-am-aller-apayer @click="voirAPayer()" class="font-black text-rose-600 hover:underline">💳 {{ fmt(calc.T.eng - calc.T.ver) }} à régler sur les achats ›</button>
                         <button v-if="livraisons.length" type="button" data-am-livinfo @click="voirVue('suivi')" :class="['font-black', livraisons.some(l => l.retard) ? 'text-rose-600' : 'text-indigo-600']">🚚 {{ livraisons.length }} livraison{{ livraisons.length > 1 ? 's' : '' }}{{ livraisons.some(l => l.retard) ? ' · ' + livraisons.filter(l => l.retard).length + ' en retard' : '' }}</button>
                     </div>
                 </section>
@@ -8886,11 +8887,32 @@
                         </button>
                     </div>
                     <div data-am-filtres class="flex gap-1.5 overflow-x-auto -mx-1 px-1" style="scrollbar-width:none">
-                        <button v-for="f in FILTRES" :key="'af' + f[0]" type="button" :data-am-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])"
-                                :class="['px-2.5 py-1 rounded-full text-[11px] font-bold ring-1', filtre === f[0] ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-600 ring-slate-200', 'shrink-0 whitespace-nowrap']">{{ f[1] }} <b>{{ compteFiltres[f[0]] }}</b></button>
+                        <button v-for="f in FILTRES.filter(x => x[0] !== 'exclus' || compteFiltres.exclus || filtre === 'exclus')" :key="'af' + f[0]" type="button" :data-am-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])" :title="f[3]"
+                                :class="['px-2.5 py-1 rounded-xl text-[11px] font-bold ring-1 text-left leading-tight', filtre === f[0] ? (f[0] === 'apayer' ? 'bg-rose-600 text-white ring-rose-600' : 'bg-indigo-600 text-white ring-indigo-600') : (f[0] === 'apayer' && compteFiltres.apayer ? 'bg-rose-50 text-rose-700 ring-rose-200' : 'bg-white text-slate-600 ring-slate-200'), 'shrink-0 whitespace-nowrap']">
+                            <span class="block">{{ f[1] }} <b>{{ compteFiltres[f[0]] }}</b></span>
+                            <span v-if="totalFiltre[f[0]]" :data-am-filtre-total="f[0]" :class="['block text-[10px] font-black tabular-nums', filtre === f[0] ? 'opacity-80' : 'opacity-70']">{{ f[0] === 'apayer' ? fmt(totalFiltre.apayer.reste) : f[0] === 'choisir' ? (totalFiltre.choisir.n ? fmt(totalFiltre.choisir.lo) + ' – ' + fmt(totalFiltre.choisir.hi) : '—') : fmt(totalFiltre[f[0]].t) }}</span>
+                        </button>
+                    </div>
+                    <!-- v37.210 — ce que veut dire le filtre, et son total -->
+                    <div v-if="totalFiltre[filtre]" data-am-resume-filtre :class="['rounded-xl px-3 py-2 ring-1', filtre === 'apayer' ? 'bg-rose-50 ring-rose-200' : 'bg-slate-50 ring-slate-200']">
+                        <p class="text-[11px] font-semibold text-slate-500">{{ filtreActif[3] }}</p>
+                        <p class="mt-0.5 text-[13px] font-black text-slate-800 tabular-nums flex flex-wrap gap-x-3 gap-y-0.5">
+                            <span data-am-resume-n>{{ totalFiltre[filtre].n }} article{{ totalFiltre[filtre].n > 1 ? 's' : '' }}{{ piece ? ' · ' + piece : '' }}</span>
+                            <template v-if="filtre === 'apayer'">
+                                <span data-am-resume-reste class="text-rose-700">Reste à payer : {{ fmt(totalFiltre.apayer.reste) }}</span>
+                                <span class="text-slate-500 font-bold">sur {{ fmt(totalFiltre.apayer.eng) }} achetés · déjà payé {{ fmt(totalFiltre.apayer.ver) }}</span>
+                            </template>
+                            <template v-else-if="filtre === 'choisir'">
+                                <span v-if="totalFiltre.choisir.n" data-am-resume-total>Entre {{ fmt(totalFiltre.choisir.lo) }} et {{ fmt(totalFiltre.choisir.hi) }}</span>
+                            </template>
+                            <template v-else>
+                                <span data-am-resume-total>Total : {{ fmt(totalFiltre[filtre].t) }}</span>
+                                <span v-if="totalFiltre[filtre].eng" class="text-slate-500 font-bold">dont acheté {{ fmt(totalFiltre[filtre].eng) }} · payé {{ fmt(totalFiltre[filtre].ver) }}<template v-if="totalFiltre[filtre].reste"> · <button type="button" data-am-vers-apayer @click="voirFiltre('apayer')" class="text-rose-700 font-black underline decoration-dotted">reste {{ fmt(totalFiltre[filtre].reste) }} à payer ›</button></template></span>
+                            </template>
+                        </p>
                     </div>
                     <div data-am-liste class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
-                        <p v-if="!lignes.length" class="p-5 text-center text-sm font-semibold text-slate-400">{{ filtre === 'choisir' ? 'Tout est choisi ici 🎉' : filtre === 'livrer' ? 'Plus rien à livrer 🎉' : 'Aucun article ici.' }}</p>
+                        <p v-if="!lignes.length" class="p-5 text-center text-sm font-semibold text-slate-400">{{ filtre === 'choisir' ? 'Tout est choisi ici 🎉' : filtre === 'livrer' ? 'Plus rien à livrer 🎉' : filtre === 'apayer' ? 'Tout est payé ici 🎉' : 'Aucun article ici.' }}</p>
                         <div v-for="l in lignes" :key="'ai' + l.it.id">
                             <button type="button" :data-am-it="l.it.id" :aria-expanded="ouvert === l.it.id" @click="ouvrir(l.it.id)"
                                     :class="['w-full text-left px-3 py-2.5 flex items-start gap-2 transition-colors', ouvert === l.it.id ? 'bg-indigo-50' : 'hover:bg-slate-50']">
@@ -8905,7 +8927,11 @@
                                     <span v-if="l.offre" class="block text-[11px] font-semibold text-indigo-600">{{ l.offre }}</span>
                                 </span>
                                 <span class="shrink-0 text-right">
-                                    <span :class="['block text-sm font-black tabular-nums', l.v === null ? 'text-slate-300' : 'text-slate-900']">{{ l.v === null ? '—' : fmt(l.v) }}</span>
+                                    <template v-if="filtre === 'apayer'">
+                                        <span data-am-ligne-reste class="block text-sm font-black tabular-nums text-rose-700">{{ fmt(l.reste) }}</span>
+                                        <span class="block text-[10px] font-bold text-slate-400 tabular-nums">reste sur {{ fmt(l.v) }}</span>
+                                    </template>
+                                    <span v-else :class="['block text-sm font-black tabular-nums', l.v === null ? 'text-slate-300' : 'text-slate-900']">{{ l.v === null ? '—' : fmt(l.v) }}</span>
                                     <span class="block text-[11px] text-indigo-400">{{ ouvert === l.it.id ? '▴' : '▾' }}</span>
                                 </span>
                             </button>
@@ -9747,12 +9773,33 @@
                     const B = this.C.budget, L = B.lier(this.st), T = B.totals();
                     return { L, T, R: B.resume(), pistes: B.pistes(), pieces: [...new Set(L.map(it => it.room))] };
                 },
+                //  v37.210 — « choisi, engagé… pas simple à comprendre ; le total ne s'affiche pas ; je veux voir ce que je dois payer »
+                //  Chaque filtre : un nom simple, une phrase qui l'explique, son nombre d'articles et son total en DH.
                 FILTRES() {
-                    const B = this.C && this.C.budget, st = this.st;
-                    return [['tous', 'Tous', () => true], ['choisir', 'À choisir', it => B.libre(it)], ['choisis', 'Choisis', it => !!st.ch[it.id] && B.paye(it) === null],
-                            ['engages', 'Engagés', it => B.paye(it) !== null], ['livrer', 'À livrer', it => { const p = st.paye[it.id]; return !!p && (p.v != null || !!p.l) && !p.ok; }]];
+                    const B = this.C && this.C.budget, st = this.st, off = it => !!(st.ch[it.id] && st.ch[it.id].k === 'off');
+                    return [['tous', 'Tous', () => true, 'Tous les articles.'],
+                            ['choisir', 'Prix à choisir', it => B.libre(it), 'Aucun prix choisi pour l\'instant : le budget compte encore sa fourchette (bas – haut).'],
+                            ['choisis', 'Prévus, pas achetés', it => !!st.ch[it.id] && !off(it) && B.paye(it) === null, 'Un prix est choisi (bas, moyen, haut ou le tien), mais rien n\'est encore commandé ni payé.'],
+                            ['engages', 'Achetés (engagés)', it => B.paye(it) !== null, 'Commandés ou achetés : le prix est fixé avec le vendeur, payé en tout, en partie, ou pas encore.'],
+                            ['apayer', 'À payer', it => B.paye(it) !== null && B.verse(it) < B.paye(it), 'Achetés mais pas entièrement payés : ce qu\'il te reste à verser, article par article.'],
+                            ['livrer', 'À livrer', it => { const p = st.paye[it.id]; return !!p && (p.v != null || !!p.l) && !p.ok; }, 'Achetés, pas encore livrés.'],
+                            ['exclus', 'Exclus', it => off(it) && B.paye(it) === null, 'Retirés du budget : ils comptent 0.']];
                 },
-                garde() { const f = (this.FILTRES.find(x => x[0] === this.filtre) || this.FILTRES[0])[2]; return it => (!this.piece || it.room === this.piece) && f(it); },
+                filtreActif() { return this.FILTRES.find(x => x[0] === this.filtre) || this.FILTRES[0]; },
+                //  les chiffres de chaque filtre (dans la pièce choisie) : nombre, total, engagé, déjà payé, reste à payer
+                totalFiltre() {
+                    const o = {}; if (!this.calc) return o;
+                    const B = this.C.budget;
+                    this.FILTRES.forEach(([k, , f]) => {
+                        const L = this.calc.L.filter(it => (!this.piece || it.room === this.piece) && f(it));
+                        let t = 0, eng = 0, ver = 0, lo = 0, hi = 0;
+                        L.forEach(it => { const v = B.engage(it); if (v !== null) t += v; else { lo += Number(it.lo) || 0; hi += Number(it.hi) || 0; }
+                                          const q = B.paye(it); if (q !== null) { eng += q; ver += B.verse(it); } });
+                        o[k] = { n: L.length, t: Math.round(t), eng: Math.round(eng), ver: Math.round(ver), reste: Math.round(eng - ver), lo: Math.round(lo), hi: Math.round(hi) };
+                    });
+                    return o;
+                },
+                garde() { const f = this.filtreActif[2]; return it => (!this.piece || it.room === this.piece) && f(it); },
                 lignes() { if (!this.calc) return []; return this.calc.L.filter(this.garde).map(it => this.ligne(it)); },
                 chipsPieces() {
                     if (!this.calc) return [];
@@ -9760,7 +9807,7 @@
                     return [{ v: '', nom: 'Toutes', t: this.calc.T.t, k: L.filter(B.libre).length }]
                         .concat(this.calc.pieces.map(p => ({ v: p, nom: p, t: r[p] || 0, k: L.filter(it => it.room === p && B.libre(it)).length })));
                 },
-                compteFiltres() { if (!this.calc) return {}; const o = {}; this.FILTRES.forEach(([k, , f]) => { o[k] = this.calc.L.filter(it => (!this.piece || it.room === this.piece) && f(it)).length; }); return o; },
+                compteFiltres() { const o = {}; Object.entries(this.totalFiltre).forEach(([k, x]) => { o[k] = x.n; }); return o; },
                 livraisons() {
                     if (!this.calc) return [];
                     return this.calc.L.filter(it => { const p = this.st.paye[it.id]; return p && p.l && !p.ok; })
@@ -9819,7 +9866,9 @@
                     else if (c) etat = c.k === 'off' ? 'Exclu' : B.label[c.k] + (c.k === 'own' ? '' : ' (' + this.fmt(it[c.k]) + ')');
                     else { etat = 'À choisir · ' + this.fmt(it.lo) + ' – ' + this.fmt(it.hi); ton = 'amber'; }
                     const liv = p ? (p.ok ? '✓ livré' : p.l ? (B.enRetard(p) ? '🚚 en retard · ' : '🚚 ') + this.dfr(p.l) : '') : '';
-                    return { it, etat, ton, liv, retard: !!(p && B.enRetard(p)), off: !!(c && c.k === 'off' && !(p && p.v != null)), v, offre: of && of.p ? 'Offre ' + this.fmt(of.p) + (of.s ? ' · ' + of.s : '') : '', protege: B.protege(it) };
+                    const reste = p && p.v != null ? Math.max(0, Math.round(Number(p.v) - B.verse(it))) : 0;
+                    if (c && c.k !== 'off' && !(p && p.v != null)) etat = 'Prévu ' + etat.charAt(0).toLowerCase() + etat.slice(1) + ' · pas encore acheté';
+                    return { it, etat, ton, liv, reste, retard: !!(p && B.enRetard(p)), off: !!(c && c.k === 'off' && !(p && p.v != null)), v, offre: of && of.p ? 'Offre ' + this.fmt(of.p) + (of.s ? ' · ' + of.s : '') : '', protege: B.protege(it) };
                 },
                 //  ── le serveur (le même que la page Budget du studio)
                 async charger() {
@@ -9855,6 +9904,9 @@
                 voirVue(v) { this.vue = v; _studioGarder('fm-studio-am-vue', v); },
                 voirPiece(p) { studioAncrer(this, '[data-am-pieces]', () => { this.piece = p; _studioGarder('fm-studio-am-piece', p); if (this.cur && p && this.cur.room !== p) this.ouvert = null; }); },
                 voirFiltre(k) { studioAncrer(this, '[data-am-filtres]', () => { this.filtre = k; _studioGarder('fm-studio-am-filtre', k); }); },
+                //  v37.210 — « combien je dois payer » : toutes les pièces, filtre À payer
+                voirAPayer() { this.voirVue('articles'); this.piece = ''; _studioGarder('fm-studio-am-piece', ''); this.filtre = 'apayer'; _studioGarder('fm-studio-am-filtre', 'apayer'); this.ouvert = null;
+                    this.$nextTick(() => { const e = this.$el.querySelector('[data-am-filtres]'); if (e) try { e.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { } }); },
                 remplirForm() {
                     const it = this.cur; if (!it) return; const st = this.st, p = st.paye[it.id], c = st.ch[it.id], of = st.of[it.id] || {};
                     this.f = { v: p && p.v != null ? String(p.v) : '', a: p && p.a != null ? String(p.a) : '', s: p ? p.s || '' : '', l: p ? p.l || '' : '', own: c && c.k === 'own' ? String(c.v) : '', op: of.p != null ? String(of.p) : '', os: of.s || '' };
@@ -11125,8 +11177,14 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.209 Le voyage se voit dans l'épargne";
+                    const CURRENT_VERSION = "37.210 Articles du Studio plus clairs";
                     const CHANGELOG = [
+        { version: "37.210 Articles du Studio plus clairs", date: "2026-12-11", changes: [
+            "🛋️ Les filtres des articles parlent simplement : « Prix à choisir », « Prévus, pas achetés », « Achetés (engagés) », « À livrer », « Exclus ». Une phrase sous les filtres dit ce que veut dire celui qui est choisi.",
+            "🧮 Chaque filtre montre son nombre d'articles ET son total en DH. Sous les filtres : le total du filtre, dont acheté, déjà payé et reste à payer (dans la pièce choisie, ou toutes).",
+            "💳 Nouveau filtre « À payer » : les articles achetés pas entièrement payés, avec le reste à verser de chacun et le total à payer. Le lien « 💳 … à régler sur les achats » du résumé l'ouvre directement, toutes pièces.",
+            "🚫 Les articles exclus ne se mélangent plus aux « Prévus » : ils ont leur propre filtre. La même chose dans l'appli Studio."
+        ] },
         { version: "37.209 Le voyage se voit dans l'épargne", date: "2026-12-10", changes: [
             "✈️ « POURQUOI, MÊME SUSPENDU POUR VOYAGE, JE GAGNE RIEN ? » — l'absence allégeait le Pilotage (« +4 925 DH d'économie »), mais le Surplus et le potentiel d'épargne gardaient les courses et les sorties entières : le gain ne se voyait nulle part pour épargner. Le cycle du voyage compte maintenant le même budget revu partout.",
             "« RIEN NE MONTRE COMBIEN JE DEVRAIS ÉPARGNER » — la carte Voyage montre son BILAN : économisé sur la conso, le voyage lui-même (et le compte qui le paie), le net, le potentiel d'épargne du cycle, l'épargne déjà programmée, et « tu peux mettre X de plus de côté ce cycle » (avec un rappel de renflouer le compte qui paie le voyage). « Adapter l'épargne au potentiel » tient compte du voyage.",
