@@ -94,6 +94,16 @@ details.bloc[open]>summary{margin-bottom:6px}
 .filt button{font:500 13px Inter;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 11px;cursor:pointer;min-height:32px}
 .filt button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .filt b{font-weight:600}
+.filt small{display:block;font:600 11px Inter;opacity:.75;font-variant-numeric:tabular-nums}
+.filt button{border-radius:12px;text-align:left;line-height:1.2}
+.filt button.ap{color:var(--bad);border-color:var(--bad)}
+.filt button.ap[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:var(--bg)}
+.filtInfo{border:1px solid var(--line);border-radius:12px;padding:7px 10px;margin:0 0 8px;font-size:12px;color:var(--mute)}
+.filtInfo.ap{border-color:var(--bad);background:var(--sand)}
+.filtInfo .ch{margin-top:2px;font-size:13.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.filtInfo .ch span{color:var(--mute);font-weight:500}
+.filtInfo .rouge{color:var(--bad)}
+.filtInfo .lien{font:700 13px Inter;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted}
 .vide{color:var(--mute);font-size:14px;padding:14px 8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips a{font:500 14px Inter;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:8px 14px;text-decoration:none;min-height:40px;display:inline-flex;align-items:center}
@@ -238,6 +248,7 @@ html.embed .bar{top:0}
 <section class="colart" id="vArticles" aria-label="Articles">
 <div class="pieces" id="rooms" role="group" aria-label="Pièce"></div>
 <div class="filt" id="filt" role="group" aria-label="Filtrer les articles"></div>
+<div class="filtInfo" id="filtInfo" aria-live="polite"></div>
 <div class="liste" id="list"><div id="listA"></div>
 <section class="card" id="carte" aria-label="Fiche de l'article">
 <div class="q" id="q"></div>
@@ -483,7 +494,18 @@ function renderCard(){
 //  le filtre du récapitulatif (gardé sur l'appareil) : tout, à choisir, choisis, achetés
 let filtre='tous';try{filtre=localStorage.getItem('studio-filtre')||'tous'}catch(e){}
 if(filtre==='achetes')filtre='engages';
-const FILTRES={tous:['Tous',()=>true],choisir:['À choisir',it=>libre(it)],choisis:['Choisis',it=>!!st.ch[it.id]&&!engP(it.id)],engages:['Engagés',it=>!!engP(it.id)],livrer:['À livrer',it=>!!st.paye[it.id]&&!st.paye[it.id].ok]};
+//  v2.3 — des noms simples, une phrase qui explique le filtre, son total en DH, et « À payer » (achetés pas entièrement payés)
+const estOff=it=>!!(st.ch[it.id]&&st.ch[it.id].k==='off');
+const FILTRES={tous:['Tous',()=>true,'Tous les articles.'],
+  choisir:['Prix à choisir',it=>libre(it),'Aucun prix choisi pour l\'instant : le budget compte encore sa fourchette (bas – haut).'],
+  choisis:['Prévus, pas achetés',it=>!!st.ch[it.id]&&!estOff(it)&&!engP(it.id),'Un prix est choisi (bas, moyen, haut ou le tien), mais rien n\'est encore commandé ni payé.'],
+  engages:['Achetés (engagés)',it=>!!engP(it.id),'Commandés ou achetés : le prix est fixé avec le vendeur, payé en tout, en partie, ou pas encore.'],
+  apayer:['À payer',it=>!!engP(it.id)&&verse(it)<Number(engP(it.id).v),'Achetés mais pas entièrement payés : ce qu\'il te reste à verser, article par article.'],
+  livrer:['À livrer',it=>!!st.paye[it.id]&&!st.paye[it.id].ok,'Achetés, pas encore livrés.'],
+  exclus:['Exclus',it=>estOff(it)&&!engP(it.id),'Retirés du budget : ils comptent 0.']};
+//  les chiffres d'un filtre dans la pièce choisie
+function chiffresFiltre(k){let n=0,t=0,eng=0,ver=0,lo=0,hi=0;L.forEach(it=>{if(!enPiece(it)||!FILTRES[k][1](it))return;n++;const v=engage(it);if(v!==null)t+=v;else{lo+=Number(it.lo)||0;hi+=Number(it.hi)||0}
+  const p=engP(it.id);if(p){eng+=Number(p.v)||0;ver+=verse(it)}});return{n,t:Math.round(t),eng:Math.round(eng),ver:Math.round(ver),reste:Math.round(eng-ver),lo:Math.round(lo),hi:Math.round(hi)}}
 //  v2.0 — la pièce affichée (gardée sur l'appareil ; « » = toutes) et la fiche repliée ou non
 let piece=null,ferme=false;try{const x=localStorage.getItem('studio-piece');if(x!==null)piece=x}catch(e){}
 const voirPiece=p=>{piece=p;try{localStorage.setItem('studio-piece',p)}catch(e){}};
@@ -502,7 +524,15 @@ function renderList(){
   if(piece===null)piece=L[st.cur]?L[st.cur].room:'';
   if(piece&&!L.some(it=>it.room===piece))piece='';
   renderPieces();
-  $('filt').innerHTML=Object.entries(FILTRES).map(([k,[nom,f]])=>`<button type="button" data-f="${k}" aria-pressed="${k===filtre}">${nom} <b>${L.filter(it=>enPiece(it)&&f(it)).length}</b></button>`).join('');
+  const CF={};Object.keys(FILTRES).forEach(k=>{CF[k]=chiffresFiltre(k)});
+  $('filt').innerHTML=Object.entries(FILTRES).filter(([k])=>k!=='exclus'||CF.exclus.n||filtre==='exclus').map(([k,[nom,,aide]])=>{const x=CF[k];
+    const som=k==='apayer'?fmt(x.reste):k==='choisir'?(x.n?fmt(x.lo)+' – '+fmt(x.hi):''):fmt(x.t);
+    return `<button type="button" data-f="${k}" aria-pressed="${k===filtre}" title="${esc(aide)}"${k==='apayer'&&x.n?' class="ap"':''}>${nom} <b>${x.n}</b>${som?`<small>${som}</small>`:''}</button>`}).join('');
+  {const x=CF[filtre];let l=`${x.n} article${x.n>1?'s':''}${piece?' · '+esc(piece):''}`;
+   if(filtre==='apayer')l+=` · <b class="rouge">Reste à payer : ${fmt(x.reste)}</b> <span>sur ${fmt(x.eng)} achetés · déjà payé ${fmt(x.ver)}</span>`;
+   else if(filtre==='choisir'){if(x.n)l+=` · entre ${fmt(x.lo)} et ${fmt(x.hi)}`}
+   else{l+=` · <b>Total : ${fmt(x.t)}</b>`;if(x.eng)l+=` <span>dont acheté ${fmt(x.eng)} · payé ${fmt(x.ver)}</span>`+(x.reste?` <button type="button" data-f="apayer" class="lien rouge">reste ${fmt(x.reste)} à payer ›</button>`:'')}
+   $('filtInfo').innerHTML=`<p>${esc(FILTRES[filtre][2])}</p><p class="ch">${l}</p>`;$('filtInfo').classList.toggle('ap',filtre==='apayer')}
   const {r}=totals();let a='',b='',last='',vu=false;
   L.forEach((it,i)=>{
     if(!garde(it))return;
@@ -519,7 +549,7 @@ function renderList(){
     if(vu)b+=h;else a+=h;
     if(i===st.cur)vu=true;
   });
-  $('listA').innerHTML=a||`<p class="vide">${filtre==='choisir'?'Tout est choisi ici 🎉':filtre==='engages'?'Rien d\'engagé ici pour l\'instant.':filtre==='livrer'?'Plus rien à livrer 🎉':'Aucun article ici.'}</p>`;
+  $('listA').innerHTML=a||`<p class="vide">${filtre==='choisir'?'Tout est choisi ici 🎉':filtre==='engages'?'Rien d\'engagé ici pour l\'instant.':filtre==='livrer'?'Plus rien à livrer 🎉':filtre==='apayer'?'Tout est payé ici 🎉':'Aucun article ici.'}</p>`;
   $('listB').innerHTML=b;
   $('carte').hidden=!vu||ferme;
   renderSuivi();
@@ -640,6 +670,7 @@ $('suivi').addEventListener('click',e=>{const g=e.target.closest('[data-go]'),lv
 const voirFiltre=f=>{filtre=f;try{localStorage.setItem('studio-filtre',filtre)}catch(_){}};
 $('livInfo').addEventListener('click',()=>{voirFiltre('livrer');voirPiece('');voirVue('articles');dessiner()});
 $('filt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;voirFiltre(b.dataset.f);A.ancrer('#filt',dessiner)});
+$('filtInfo').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;voirFiltre(b.dataset.f);A.ancrer('#filt',dessiner)});
 $('del').addEventListener('click',()=>{const it=cur();if(!it.perso||!confirm('Supprimer « '+it.name+' » ?'))return;st.perso=st.perso.filter(p=>p.id!==it.id);['ch','of','paye'].forEach(k=>delete st[k][it.id]);st.cur=Math.max(0,st.cur-1);ferme=true;all()});
 //  v2.0 — avancer / reculer : la fiche glisse à la ligne voisine et reste au même endroit de l'écran
 function aller(i){if(i<0||i>=L.length)return;const it=L[i];if(!enPiece(it))voirPiece(it.room);if(!FILTRES[filtre][1](it))voirFiltre('tous');st.cur=i;ferme=false;all()}

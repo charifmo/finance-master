@@ -182,6 +182,18 @@ try {
         await page.fill('[data-am-pyl]', dans5); await page.dispatchEvent('[data-am-pyl]', 'change');
         await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
         v('  → changer la date d\'un article engagé s\'enregistre tout seul (sans « Corriger »)', ETAT.paye['0'].l === dans5 && ETAT.paye['0'].v === 10000, JSON.stringify(ETAT.paye));
+        //  v37.210 — « combien je dois payer » : le lien du résumé ouvre le filtre « À payer », toutes pièces ; chaque filtre montre son total
+        await page.click('[data-am-aller-apayer]'); await page.waitForTimeout(250);
+        const ap = await page.evaluate(() => ({ filtre: (document.querySelector('[data-am-filtre][aria-pressed="true"]') || {}).dataset?.amFiltre,
+            lignes: [...document.querySelectorAll('[data-am-it]')].filter(e => e.offsetParent).map(e => e.dataset.amIt),
+            reste: (document.querySelector('[data-am-resume-reste]') || {}).textContent || '', ligne: (document.querySelector('[data-am-ligne-reste]') || {}).textContent || '',
+            puce: (document.querySelector('[data-am-filtre-total="apayer"]') || {}).textContent || '', aide: (document.querySelector('[data-am-resume-filtre]') || {}).textContent || '',
+            totaux: [...document.querySelectorAll('[data-am-filtre-total]')].map(e => e.dataset.amFiltreTotal),
+            noms: [...document.querySelectorAll('[data-am-filtre]')].map(e => e.textContent.replace(/\s+/g, ' ').trim().split(' ')[0]) }));
+        const n9 = (t) => /9\s?000/.test(t);
+        v('  → v37.210 : « 💳 … à régler » ouvre « À payer » : l\'article engagé seul, reste 9 000 (ligne, puce, résumé) ; chaque filtre a son total et une phrase',
+          ap.filtre === 'apayer' && ap.lignes.join() === '0' && n9(ap.reste) && n9(ap.ligne) && n9(ap.puce) && /pas entièrement payés/.test(ap.aide) && ap.totaux.includes('tous') && ap.totaux.includes('engages'), JSON.stringify(ap));
+        await page.click('[data-am-filtre="tous"]'); await page.waitForTimeout(150);
         //  v37.198 — plusieurs livraisons : rangées par semaine (Suivi et petit calendrier), « Voir les N autres »
         await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy;
             for (let k = 1; k <= 6; k++) { const d = new Date(); d.setDate(d.getDate() + k * 2); vm.st.paye[String(k)] = { v: 1000, d: '2026-12-01', l: d.toISOString().slice(0, 10) }; }

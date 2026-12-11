@@ -181,6 +181,12 @@ else {
         await page.click('#filt [data-f="engages"]');
         const nAch = (await page.$$('.it')).length; await page.click('#filt [data-f="tous"]');
         v('  → filtre du récapitulatif « Engagés 1 » : une seule ligne ; « Tous » les remet', nAch === 1 && (await page.$$('.it')).length === 39, nAch);
+        //  v2.3 — chaque filtre : son total en DH, et une phrase qui l'explique ; « À payer » existe
+        await page.click('#filt [data-f="engages"]');
+        const fi = { info: await txt(page, '#filtInfo'), puces: await page.$$eval('#filt [data-f]', l => l.map(b => b.dataset.f + ':' + b.textContent.replace(/\s+/g, ' ').trim())) };
+        await page.click('#filt [data-f="tous"]');
+        v('  → v2.3 : « Achetés (engagés) » dit ce qu\'il veut dire et son total (9 300 MAD) ; un filtre « À payer »',
+          /prix est fixé/.test(fi.info) && /Total : 9 300 MAD/.test(fi.info) && fi.puces.some(p => /^apayer:À payer/.test(p)) && fi.puces.some(p => /^engages:Achetés \(engagés\) 1 ?9 300 MAD/.test(p)), JSON.stringify(fi));
         //  ── v1.7 — les totaux pour Finance (studio_api.php?resume=1)
         await page.waitForTimeout(900); await attendreEnregistre(page);
         const rs = (await (await fetch(API + '?resume=1')).json()).resume, rsPage = await page.evaluate(() => window.__studio.resume());
