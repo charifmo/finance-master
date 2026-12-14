@@ -9143,12 +9143,19 @@
                                 <div class="flex items-center gap-2">
                                     <button type="button" data-am-prev :disabled="!voisins.prev" @click="aller(voisins.prev)" class="px-3 py-1.5 rounded-lg bg-white ring-1 ring-slate-200 text-[12px] font-black text-slate-700 disabled:opacity-40">‹ Précédent</button>
                                     <button v-if="prochain" type="button" data-am-todo @click="aller(prochain)" class="px-3 py-1.5 rounded-lg text-[12px] font-black text-amber-700 hover:underline">Prochain à choisir</button>
-                                    <button v-if="cur.perso" type="button" data-am-suppr @click="supprimer()" class="px-2 py-1.5 text-[11px] font-bold text-rose-600 hover:underline">Supprimer</button>
+                                    <button type="button" data-am-suppr @click="supprimer()" class="px-2 py-1.5 text-[11px] font-bold text-rose-600 hover:underline">🗑️ Supprimer</button>
                                     <button type="button" data-am-next :disabled="!voisins.next" @click="aller(voisins.next)" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[12px] font-black disabled:opacity-40">Suivant ›</button>
                                 </div>
                             </div>
                         </div>
                     </div>
+                    <details v-if="calc.sup.length" data-am-supprimes class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm px-3 py-2 text-[12px]">
+                        <summary class="cursor-pointer font-bold text-slate-500">🗑️ {{ calc.sup.length }} article{{ calc.sup.length > 1 ? 's' : '' }} supprimé{{ calc.sup.length > 1 ? 's' : '' }} · les remettre</summary>
+                        <div v-for="it in calc.sup" :key="'sup' + it.id" class="flex items-center gap-2 py-1.5 border-t border-slate-100">
+                            <span class="flex-1 min-w-0 font-bold text-slate-700 truncate">{{ it.name }} <span class="font-semibold text-slate-400">· {{ it.room }}</span></span>
+                            <button type="button" :data-am-remettre="it.id" @click="remettre(it.id)" class="shrink-0 px-2 py-1 rounded-lg ring-1 ring-indigo-300 text-indigo-700 font-black">↺ Remettre</button>
+                        </div>
+                    </details>
                 </template>
 
                 <!-- SUIVI -->
@@ -9907,7 +9914,7 @@
                 calc() {
                     if (!this.C || !this.st) return null;
                     const B = this.C.budget, L = B.lier(this.st), T = B.totals();
-                    return { L, T, R: B.resume(), pistes: B.pistes(), pieces: [...new Set(L.map(it => it.room))] };
+                    return { L, T, R: B.resume(), pistes: B.pistes(), pieces: [...new Set(L.map(it => it.room))], sup: B.supprimes ? B.supprimes() : [] };
                 },
                 //  v37.210 — « choisi, engagé… pas simple à comprendre ; le total ne s'affiche pas ; je veux voir ce que je dois payer »
                 //  Chaque filtre : un nom simple, une phrase qui l'explique, son nombre d'articles et son total en DH.
@@ -10117,7 +10124,13 @@
                 noterOffre() { const id = this.cur.id, p = parseFloat(String(this.f.op).replace(',', '.')), s = String(this.f.os || '').trim().slice(0, 80);
                     if (isNaN(p) && !s) delete this.st.of[id]; else this.st.of[id] = { p: isNaN(p) ? null : Math.round(p), s }; this.sauver(); },
                 utiliserOffre() { const p = parseFloat(String(this.f.op).replace(',', '.')); if (isNaN(p) || p < 0) return; this.noterOffre(); this.st.ch[this.cur.id] = { k: 'own', v: Math.round(p) }; this.f.own = String(Math.round(p)); this.suivreChoix(); this.sauver(); },
-                supprimer() { const it = this.cur; if (!it || !it.perso || !confirm('Supprimer « ' + it.name + ' » ?')) return; this.st.perso = this.st.perso.filter(p => p.id !== it.id); ['ch', 'of', 'paye'].forEach(k => delete this.st[k][it.id]); this.ouvert = null; this.sauver(); },
+                //  v37.215 — « le bouton supprimer a disparu » : il n'existait que pour les articles ajoutés. Tout article se supprime ;
+                //  un article de la liste de départ est seulement masqué (st.mod[id].x) et se remet d'un appui, avec ses choix.
+                supprimer() { const it = this.cur; if (!it || !confirm('Supprimer « ' + it.name + ' » ?' + (it.perso ? '' : ' (tu pourras le remettre, en bas de la liste)'))) return;
+                    if (it.perso) { this.st.perso = this.st.perso.filter(p => p.id !== it.id); ['ch', 'of', 'paye'].forEach(k => delete this.st[k][it.id]); }
+                    else this.st.mod[it.id] = Object.assign({}, this.st.mod[it.id], { x: true });
+                    this.ouvert = null; this.edit = null; this.sauver(); },
+                remettre(id) { const m = Object.assign({}, this.st.mod[id]); delete m.x; if (Object.keys(m).length) this.st.mod[id] = m; else delete this.st.mod[id]; this.sauver(); },
                 passerEnBas(id) { this.st.ch[id] = { k: 'lo' }; this.sauver(); },
                 //  ── les outils
                 majPlafond() { const v = parseFloat(String(this.plafondSaisi).replace(/\s/g, '').replace(',', '.')); if (!isNaN(v) && v >= 1000) { this.st.plafond = Math.round(v); this.sauver(); } this.plafondSaisi = ''; },
@@ -11313,8 +11326,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.214 Frise : catégories claires et recherche";
+                    const CURRENT_VERSION = "37.215 Studio : supprimer n'importe quel article";
                     const CHANGELOG = [
+        { version: "37.215 Studio : supprimer n'importe quel article", date: "2026-12-14", changes: [
+            "🗑️ « Le bouton supprimer a disparu des articles du Studio » : il n'existait que pour les articles ajoutés par toi. Il est maintenant sur la fiche de CHAQUE article (« 🗑️ Supprimer », en bas de la fiche, à côté de « Suivant »).",
+            "↺ Un article de la liste de départ supprimé n'est pas perdu : il disparaît de la liste et des totaux, et une ligne « 🗑️ N articles supprimés · les remettre » sous la liste le remet d'un appui, avec son prix choisi et son paiement.",
+            "📱 Même chose sur la page Studio seule (studio/), et le serveur garde la suppression : le PC et le téléphone voient la même liste.",
+        ] },
         { version: "37.214 Frise : catégories claires et recherche", date: "2026-12-14", changes: [
             "🔎 Frise : une recherche en haut (« Chercher un poste ou une catégorie… ») — majuscules et accents ignorés. Elle filtre les deux vues, « Tout le cycle » et « Une semaine ».",
             "🏷️ Une barre de catégories sous la recherche : « Toutes » ou une seule catégorie à afficher (en rouge si elle dépasse). « ✕ Tout » efface les filtres.",
