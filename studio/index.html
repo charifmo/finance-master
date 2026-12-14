@@ -162,6 +162,7 @@ details.bloc[open]>summary{margin-bottom:6px}
 .btn:disabled{opacity:.35;cursor:default}
 .presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;font-size:14px;color:var(--mute);align-items:center}
 .presets button,.outils button,.outils label{font:500 14px Inter;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:7px 13px;cursor:pointer}
+.sup{margin-top:10px;font-size:13px;color:var(--mut,#64748b)}.sup summary{cursor:pointer;padding:6px 0}.supl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(0,0,0,.06)}.supl small{opacity:.7;margin-left:4px}
 .del{font:500 14px Inter;color:var(--bad);background:none;border:0;cursor:pointer;padding:6px 0;margin-top:10px}
 .recap h2{font:600 20px Outfit,sans-serif;margin:0 0 8px}
 .grp{display:flex;justify-content:space-between;font:600 13px Inter;color:var(--acc);margin:16px 0 4px}
@@ -280,10 +281,10 @@ html.embed .bar{top:0}
 <button id="ofUse" type="button">Utiliser ce prix</button>
 </div>
 </details>
-<button type="button" class="del" id="del" hidden>Supprimer cet article (ajouté par toi)</button>
+<button type="button" class="del" id="del">🗑️ Supprimer cet article</button>
 <div class="nav"><button class="btn" id="prev" type="button">Précédent</button><button class="btn todo" id="todo" type="button" title="Aller au prochain article sans choix">Prochain à choisir</button><button class="btn pri" id="next" type="button">Suivant</button></div>
 </section>
-<div id="listB"></div></div>
+<div id="listB"></div><div id="supB"></div></div>
 <p class="astuce">Touche un article pour ouvrir sa fiche juste en dessous ; touche-le encore pour la replier. La page ne bouge pas toute seule.</p>
 </section>
 <aside class="recap">
@@ -407,7 +408,10 @@ const arr50=x=>Math.round(x/50)*50;
 const corrige=it=>{const m=st.mod[it.id];if(!m)return it;const o=Object.assign({},it,{modif:true});
   ['name','room'].forEach(k=>{if(typeof m[k]==='string'&&m[k].trim())o[k]=m[k]});if(typeof m.note==='string')o.note=m.note;
   if(isFinite(parseFloat(m.lo)))o.lo=+m.lo;if(isFinite(parseFloat(m.hi)))o.hi=+m.hi;if(o.lo>o.hi){const x=o.lo;o.lo=o.hi;o.hi=x}return o};
-const items=()=>{const B=BASE.map(corrige),P=st.perso.map(p=>Object.assign({},p,{perso:true}));
+//  v2.4 — un article de la liste de départ supprimé : st.mod[id].x (il se remet d'un appui, sous la liste)
+const estSupprime=id=>!!(st.mod[id]&&st.mod[id].x);
+const supprimes=()=>BASE.filter(it=>estSupprime(it.id)).map(corrige);
+const items=()=>{const B=BASE.map(corrige).filter(it=>!estSupprime(it.id)),P=st.perso.map(p=>Object.assign({},p,{perso:true}));
   const pieces=PIECES.concat([...new Set(B.map(it=>it.room).concat(P.map(p=>p.room)))].filter(r=>!PIECES.includes(r)));
   return pieces.flatMap(r=>B.filter(it=>it.room===r).concat(P.filter(p=>p.room===r))).map(it=>Object.assign({},it,{mid:arr50((it.lo+it.hi)/2)}))};
 let L=items();
@@ -487,7 +491,7 @@ function renderCard(){
   //  les offres : ouvertes sur ordinateur, repliées sur téléphone (sauf si une offre est notée) — le choix manuel tient tant qu'on reste sur l'article
   $('ofSum').textContent=of.p?'· offre notée : '+fmt(of.p)+(of.s?' ('+of.s+')':''):'';
   if(dernier!==it.id){$('offres').open=!!(of.p||of.s);dernier=it.id}
-  $('del').hidden=!it.perso;
+  $('del').textContent=it.perso?'🗑️ Supprimer cet article (ajouté par toi)':'🗑️ Supprimer cet article';
   $('prev').disabled=voisin(-1)<0;$('next').disabled=voisin(1)<0;
   const nt=prochain();$('todo').hidden=nt<0;
 }
@@ -551,6 +555,7 @@ function renderList(){
   });
   $('listA').innerHTML=a||`<p class="vide">${filtre==='choisir'?'Tout est choisi ici 🎉':filtre==='engages'?'Rien d\'engagé ici pour l\'instant.':filtre==='livrer'?'Plus rien à livrer 🎉':filtre==='apayer'?'Tout est payé ici 🎉':'Aucun article ici.'}</p>`;
   $('listB').innerHTML=b;
+  {const S=supprimes();$('supB').innerHTML=S.length?`<details class="sup"><summary>🗑️ ${S.length} article${S.length>1?'s':''} supprimé${S.length>1?'s':''} · les remettre</summary>${S.map(it=>`<div class="supl"><span>${esc(it.name)} <small>${esc(it.room)}</small></span><button type="button" class="lien" data-remettre="${esc(it.id)}">↺ Remettre</button></div>`).join('')}</details>`:''}
   $('carte').hidden=!vu||ferme;
   renderSuivi();
 }
@@ -671,7 +676,8 @@ const voirFiltre=f=>{filtre=f;try{localStorage.setItem('studio-filtre',filtre)}c
 $('livInfo').addEventListener('click',()=>{voirFiltre('livrer');voirPiece('');voirVue('articles');dessiner()});
 $('filt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;voirFiltre(b.dataset.f);A.ancrer('#filt',dessiner)});
 $('filtInfo').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;voirFiltre(b.dataset.f);A.ancrer('#filt',dessiner)});
-$('del').addEventListener('click',()=>{const it=cur();if(!it.perso||!confirm('Supprimer « '+it.name+' » ?'))return;st.perso=st.perso.filter(p=>p.id!==it.id);['ch','of','paye'].forEach(k=>delete st[k][it.id]);st.cur=Math.max(0,st.cur-1);ferme=true;all()});
+$('del').addEventListener('click',()=>{const it=cur();if(!it||!confirm('Supprimer « '+it.name+' » ?'+(it.perso?'':' (tu pourras le remettre, en bas de la liste)')))return;if(it.perso)st.perso=st.perso.filter(p=>p.id!==it.id);else st.mod[it.id]=Object.assign({},st.mod[it.id],{x:true});if(it.perso)['ch','of','paye'].forEach(k=>delete st[k][it.id]);st.cur=Math.max(0,st.cur-1);ferme=true;all()});
+$('supB').addEventListener('click',e=>{const b=e.target.closest('[data-remettre]');if(!b)return;const m=Object.assign({},st.mod[b.dataset.remettre]);delete m.x;if(Object.keys(m).length)st.mod[b.dataset.remettre]=m;else delete st.mod[b.dataset.remettre];all()});
 //  v2.0 — avancer / reculer : la fiche glisse à la ligne voisine et reste au même endroit de l'écran
 function aller(i){if(i<0||i>=L.length)return;const it=L[i];if(!enPiece(it))voirPiece(it.room);if(!FILTRES[filtre][1](it))voirFiltre('tous');st.cur=i;ferme=false;all()}
 //  depuis le suivi (ou une autre vue) : on rejoint l'article, puis on le montre si besoin, au plus court

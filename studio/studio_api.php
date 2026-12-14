@@ -87,6 +87,8 @@ function studio_normaliser(array $e): array {
             $t = studio_txt($m[$f], $n); if ($t !== '' || $f === 'note') $x[$f] = $t;
         }
         foreach (['lo', 'hi'] as $f) { $v = studio_num($m[$f] ?? null, 0, 10000000); if ($v !== null) $x[$f] = $v; }
+        //  v2.4 — article de la liste de départ supprimé (il se remet d'un appui)
+        if (!empty($m['x'])) $x['x'] = true;
         if ($x) $o['mod']->{$k} = $x;
     }
     //  v1.7 — les totaux calculés par la page à chaque enregistrement (Finance Master les reporte d'un appui)

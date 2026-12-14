@@ -84,7 +84,10 @@ const arr50=x=>Math.round(x/50)*50;
 const corrige=it=>{const m=st.mod[it.id];if(!m)return it;const o=Object.assign({},it,{modif:true});
   ['name','room'].forEach(k=>{if(typeof m[k]==='string'&&m[k].trim())o[k]=m[k]});if(typeof m.note==='string')o.note=m.note;
   if(isFinite(parseFloat(m.lo)))o.lo=+m.lo;if(isFinite(parseFloat(m.hi)))o.hi=+m.hi;if(o.lo>o.hi){const x=o.lo;o.lo=o.hi;o.hi=x}return o};
-const items=()=>{const B=BASE.map(corrige),P=st.perso.map(p=>Object.assign({},p,{perso:true}));
+//  v2.4 — un article de la liste de départ supprimé : st.mod[id].x (il se remet d'un appui)
+const estSupprime=id=>!!(st.mod[id]&&st.mod[id].x);
+const supprimes=()=>BASE.filter(it=>estSupprime(it.id)).map(corrige);
+const items=()=>{const B=BASE.map(corrige).filter(it=>!estSupprime(it.id)),P=st.perso.map(p=>Object.assign({},p,{perso:true}));
   const pieces=PIECES.concat([...new Set(B.map(it=>it.room).concat(P.map(p=>p.room)))].filter(r=>!PIECES.includes(r)));
   return pieces.flatMap(r=>B.filter(it=>it.room===r).concat(P.filter(p=>p.room===r))).map(it=>Object.assign({},it,{mid:arr50((it.lo+it.hi)/2)}))};
 const protege=it=>/ne pas sacrifier/i.test(it.note||'');
@@ -214,7 +217,7 @@ function csv() {
   return '﻿' + lignes.join('\r\n');
 }
 function lier(e) { st = e; L = items(); return L; }
-return { BASE, PIECES, vide, propre, fusion3, fmt, arr50, lier, get L() { return L; }, protege, val, paye, engage, verse, dfr, enRetard, label, totals, resume, pistes, libre, prochain, jour, exportClaude, planMaj, recherches, csv };
+return { BASE, PIECES, vide, propre, fusion3, fmt, arr50, lier, get L() { return L; }, supprimes, estSupprime, protege, val, paye, engage, verse, dfr, enRetard, label, totals, resume, pistes, libre, prochain, jour, exportClaude, planMaj, recherches, csv };
 })();
 
 const atelier = (function () {
@@ -425,5 +428,5 @@ const fd=d=>d==null?'':(d===0?'pile le plan ✓':(d>0?'+':'')+String(d).replace(
 const zones = [...new Set(M.map(m => m.zone))];
 return { M, G, CAPS, PHOTO, planSVG, planGeneral, elevSVG, MEUBLES, DEF, zones, copie, copieK, fusionV: fusion3, fusionK, val, num, dev, cls, done, fv, fd, lier };
 })();
-window.StudioCore = { version: '2.1', budget, atelier };
+window.StudioCore = { version: '2.4', budget, atelier };
 })();

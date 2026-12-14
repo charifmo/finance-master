@@ -241,6 +241,19 @@ try {
         await page.click('[data-am-modifier]'); await page.click('[data-am-ed-origine]'); await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
         const orig = await page.evaluate(() => document.querySelector('[data-am-it="0"]').textContent);
         v('  → « ↺ Remettre la fiche d\'origine » rend le nom d\'origine', /Canapé d'angle/.test(orig) && !(ETAT.mod && ETAT.mod['0']), JSON.stringify(ETAT.mod));
+        //  v37.215 — « le bouton supprimer a disparu » : il est sur la fiche de TOUT article ; un article de départ se remet d'un appui
+        {
+            const n0 = await page.evaluate(() => [...document.querySelectorAll('[data-am-it]')].filter(e => e.offsetParent).length);
+            const vu = await page.evaluate(() => { const b = document.querySelector('[data-am-fiche] [data-am-suppr]'); return !!(b && b.offsetParent); });
+            await page.click('[data-am-fiche] [data-am-suppr]'); await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
+            const sup = await page.evaluate(() => ({ ligne: !!document.querySelector('[data-am-it="0"]'), n: [...document.querySelectorAll('[data-am-it]')].filter(e => e.offsetParent).length,
+                bloc: (document.querySelector('[data-am-supprimes]') || {}).textContent || '' }));
+            v('  → « 🗑️ Supprimer » est sur la fiche d\'un article de départ ; il disparaît de la liste, le serveur le garde (mod.x) et « 1 article supprimé · les remettre » apparaît',
+              vu && !sup.ligne && sup.n === n0 - 1 && ETAT.mod && ETAT.mod['0'] && ETAT.mod['0'].x === true && /1 article supprimé/.test(sup.bloc.replace(/\s+/g, ' ')) && /Supprimer « /.test(dialogues[dialogues.length - 1] || ''), JSON.stringify([vu, sup, n0, ETAT.mod]));
+            await page.click('[data-am-supprimes] summary'); await page.click('[data-am-remettre="0"]'); await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
+            const rem = await page.evaluate(() => ({ ligne: !!document.querySelector('[data-am-it="0"]'), bloc: !!document.querySelector('[data-am-supprimes]') }));
+            v('  → « ↺ Remettre » le rend à sa place, et plus rien n\'est gardé dans mod', rem.ligne && !rem.bloc && !(ETAT.mod && ETAT.mod['0']), JSON.stringify([rem, ETAT.mod]));
+        }
         await page.click('[data-studio-vue="projet"]:visible'); await page.waitForTimeout(150);
         const carte = await page.locator('[data-studio-ameublement]:visible').innerText();
         v('  → retour à « Projet & crédit » : la carte Ameublement montre déjà le reste à payer (10 000 DH)', /Reste à payer 10 000 DH/i.test(carte.replace(/[\s\u00a0\u202f]+/g, ' ')), carte.replace(/\s+/g, ' ').slice(0, 300));

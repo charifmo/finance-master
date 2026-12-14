@@ -152,6 +152,18 @@ else {
         await page.click('#eco [data-bas="5"]'); await page.waitForTimeout(200);
         v('  → « −2 000 MAD » sur la TV : passée en bas, le total baisse de 2 000', (await page.evaluate(() => window.__studio.totals().t)) === avant - 2000);
         await attendreEnregistre(page);
+        //  v2.4 — « le bouton supprimer a disparu » : tout article se supprime ; un article de départ se remet d'un appui
+        {
+            const n0 = await page.$$eval('.it', l => l.length);
+            await ouvrirIt(page, '20'); const vuDel = await page.isVisible('#del');
+            page.once('dialog', d => d.accept()); await page.click('#del'); await page.waitForTimeout(300); await attendreEnregistre(page);
+            const s1 = { n: await page.$$eval('.it', l => l.length), ligne: !!(await page.$('.it[data-id="20"]')), bloc: await txt(page, '#supB'), mod: (JSON.parse(fs.readFileSync(DATA, 'utf8')).mod || {})['20'] };
+            v('  → v2.4 : « Supprimer » sur un article de départ : il quitte la liste, le serveur garde mod.x, « 1 article supprimé · les remettre » sous la liste',
+              vuDel && s1.n === n0 - 1 && !s1.ligne && /1 article supprimé/.test(s1.bloc) && s1.mod && s1.mod.x === true, JSON.stringify([vuDel, n0, s1]));
+            await page.click('#supB summary'); await page.click('#supB [data-remettre="20"]'); await page.waitForTimeout(300); await attendreEnregistre(page);
+            const s2 = { n: await page.$$eval('.it', l => l.length), bloc: await txt(page, '#supB'), mod: (JSON.parse(fs.readFileSync(DATA, 'utf8')).mod || {})['20'] };
+            v('  → v2.4 : « ↺ Remettre » le rend à la liste ; plus rien dans mod', s2.n === n0 && !s2.bloc.trim() && !s2.mod, JSON.stringify(s2));
+        }
         //  conflit : un autre appareil écrit entre-temps
         const srv = await (await fetch(API)).json();
         await poster({ base: srv.version, etat: { ...srv.etat, plafond: 99000 } });
