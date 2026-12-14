@@ -3962,7 +3962,7 @@
                                 <span class="block text-[11px] font-bold text-indigo-700">au {{ joursDuMoisCal(moisCibleProjection, anneeCibleProjectionComptes) }} {{ nomDuMois(moisCibleProjection).toLowerCase() }} {{ anneeCibleProjectionComptes }}</span>
                             </span>
                             <span class="shrink-0 text-right tabular-nums" data-projection-total>
-                                <span class="block text-sm font-black text-indigo-900">{{ formatMAD(projectionMobile.liquide) }}</span>
+                                <span class="block text-sm font-black text-indigo-900">{{ formatMAD(projectionMobile.total) }}</span>
                                 <span :class="['block text-[10px] font-black', projectionMobile.delta >= 0 ? 'text-emerald-600' : 'text-red-500']">{{ projectionMobile.delta >= 0 ? '▲' : '▼' }} {{ formatMAD(Math.abs(projectionMobile.delta)) }}</span>
                             </span>
                         </summary>
@@ -3990,8 +3990,19 @@
                                         <span v-if="c.delta" :class="['block text-[10px] font-black', c.delta > 0 ? 'text-emerald-600' : 'text-red-500']">{{ c.delta > 0 ? '▲' : '▼' }} {{ formatMAD(Math.abs(c.delta)) }}</span>
                                     </span>
                                 </div>
+                                <div v-for="e in projectionMobile.epargnes" :key="'pje' + e.cle" data-projection-epargne class="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center py-2 px-1">
+                                    <span class="min-w-0"><span class="block text-[13px] font-black text-gray-800 truncate">🎯 {{ e.label }}</span><span class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">Objectif sans compte</span></span>
+                                    <span class="text-right text-[12px] font-bold text-gray-300">—</span>
+                                    <span class="text-right text-[13px] font-black tabular-nums text-purple-700">{{ formatMAD(e.soldeProjecte) }}</span>
+                                </div>
                             </div>
-                            <p class="mt-2 text-[10px] font-semibold text-gray-400">Le même calcul que « Voyage dans le temps » du PC : budget, flux exceptionnels et virements prévus jusqu'à la date choisie.</p>
+                            <div class="mt-1 pt-2 border-t-2 border-indigo-100 grid grid-cols-[1fr_auto] gap-x-3 px-1 items-baseline" data-projection-pied>
+                                <span class="text-[11px] font-black uppercase tracking-widest text-indigo-900">Patrimoine projeté</span>
+                                <span class="text-right text-[15px] font-black tabular-nums text-indigo-900">{{ formatMAD(projectionMobile.total) }}</span>
+                                <span class="text-[10px] font-bold text-gray-500">dont liquide</span>
+                                <span class="text-right text-[11px] font-black tabular-nums text-gray-600">{{ formatMAD(projectionMobile.liquide) }}</span>
+                            </div>
+                            <p class="mt-2 text-[10px] font-semibold text-gray-400">Le même calcul que le Relevé de comptes et le « Patrimoine Global Projeté » du PC : budget, flux exceptionnels et virements prévus jusqu'à la fin du cycle choisi, avant la paie. Au 31 décembre, le total est exactement celui du PC.</p>
                         </div>
                     </details>
 
@@ -11263,8 +11274,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.211 Flux par mois et projection sur téléphone";
+                    const CURRENT_VERSION = "37.212 Une seule projection des comptes";
                     const CHANGELOG = [
+        { version: "37.212 Une seule projection des comptes", date: "2026-12-14", changes: [
+            "🟰 « Pourquoi les 2 chiffres diffèrent ? » — la projection des comptes (téléphone, onglet Flux, et « Voyage dans le temps » du PC) lisait l'ancien moteur de calcul, et son total ne comptait que le liquide. Elle lit maintenant le même calcul que le Relevé de comptes et le « Patrimoine Global Projeté » : au 31 décembre, le total est exactement celui du PC, compte par compte.",
+            "🎯 Les objectifs d'épargne sans compte apparaissent dans la projection (comme dans le détail du PC) ; en bas : « Patrimoine projeté » et « dont liquide »."
+        ] },
         { version: "37.211 Flux par mois et projection sur téléphone", date: "2026-12-14", changes: [
             "📅 Téléphone, onglet Flux : les flux exceptionnels sont rangés par mois. Un appui sur un mois l'ouvre ou le replie ; seul le mois en cours est ouvert au départ. Chaque mois montre son nombre de flux, ses sorties et ses entrées.",
             "🗂️ Une barre de mois en haut pour n'afficher qu'un mois (« Tous » pour revenir), « Tout ouvrir » / « Tout replier ».",
@@ -21212,10 +21227,13 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (String(k).startsWith('ep_')) { const d = donneesAnnuelles.value[anneeAffichage.value]; const e = d && (d.epargne || []).find(x => 'ep_' + x.id === k); return '🎯 ' + (e ? (e.nom || e.label) : 'Épargne'); }
                         return k;
                     };
+                    //  v37.212 : le total = le « Patrimoine Global Projeté » du PC (tous les comptes + les objectifs d'épargne sans compte)
                     const projectionMobile = computed(() => {
-                        let liquide = 0, actuel = 0;
-                        (comptesProjetes.value || []).forEach(c => { if (c.type === 'credit' || c.inclureLiquidite === false) return; liquide += Number(c.soldeProjecte) || 0; actuel += Number(c.solde) || 0; });
-                        return { liquide: Math.round(liquide), delta: Math.round(liquide - actuel) };
+                        const pj = projectionJournal.value, L = comptesProjetes.value || [];
+                        const actuel = L.reduce((t, c) => t + (Number(c.solde) || 0), 0);
+                        const total = pj ? pj.total : L.reduce((t, c) => t + (Number(c.soldeProjecte) || 0), 0);
+                        const liquide = L.filter(c => c.type !== 'credit' && c.inclureLiquidite !== false).reduce((t, c) => t + (Number(c.soldeProjecte) || 0), 0);
+                        return { total: Math.round(total), delta: Math.round(total - actuel), liquide: Math.round(liquide), epargnes: pj ? pj.epargnes : [] };
                     });
                     const ajouterFluxMois = async (m, a) => {
                         ajouterDepense(Number(m) || 1, a);
@@ -30513,10 +30531,34 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     };
 
                     // === v17.16 : COMPTES PROJETÉS À UNE DATE CIBLE (Time Machine) ===
+                    //  v37.212 — « pourquoi les 2 chiffres diffèrent ? » : la projection par compte lit maintenant le MÊME moteur
+                    //  que le bandeau « Patrimoine Global Projeté » et le Relevé (le journal des cycles), jusqu'au cycle choisi.
+                    //  Avant, elle lisait l'ancien moteur bilan : autres soldes, autre total.
+                    const soldesJournalAu = (m, a) => {
+                        calculationTick.value;
+                        const curM = moisBudgetaire.value.mois, curA = moisBudgetaire.value.an;
+                        if (a < curA || (a === curA && m < curM)) return null;
+                        const cycles = [];
+                        for (let y = curA; y <= a; y++) for (let k = (y === curA ? curM : 1); k <= (y === a ? m : 12); k++) cycles.push(k + '-' + y);
+                        return (_buildJournalReleve([], cycles) || {}).soldesFinaux || {};
+                    };
+                    const projectionJournal = computed(() => {
+                        const mCible = Number(moisCibleProjection.value), aCible = Number(anneeCibleProjectionComptes.value);
+                        const curA = moisBudgetaire.value.an, ciblePC = Math.max(Number(anneeAffichage.value) || curA, curA);
+                        const src = (mCible === 12 && aCible === ciblePC) ? soldesProjetesJournal.value : soldesJournalAu(mCible, aCible);
+                        if (!src || !Object.keys(src).length) return null;
+                        const linked = _epargneLinkedKeys.value, epargnes = [];
+                        Object.entries(src).forEach(([k, v]) => { if (String(k).startsWith('ep_') && !linked.has(k)) epargnes.push({ cle: k, label: getNomCompte(k), soldeProjecte: Math.round(Number(v) || 0) }); });
+                        const total = Object.entries(src).reduce((t, [k, v]) => t + (!String(k).startsWith('ep_') || !linked.has(k) ? (Number(v) || 0) : 0), 0);
+                        return { src, epargnes, total: Math.round(total) };
+                    });
                     const comptesProjetes = computed(() => {
                         calculationTick.value;
                         const mCible = Number(moisCibleProjection.value);
                         const aCible = Number(anneeCibleProjectionComptes.value);
+                        const pj = projectionJournal.value;
+                        if (pj) return comptes.value.map(c => { const k = 'cpt_' + c.id, actuel = Number(c.solde) || 0, p = (k in pj.src) ? Math.round(Number(pj.src[k]) || 0) : actuel;
+                                                               return { ...c, soldeProjecte: p, delta: p - actuel }; });
                         const b = bilanLignes.value || [];
 
                         // Cherche la ligne bilan correspondant au mois/année cible
@@ -32427,7 +32469,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         reparationsScenario, annulerApplicationScenario,
                         reparationMontantLibre, recrediterCompteCourant,
                         sandboxChartConfig, sandboxEcartFinancement, sandboxMensualiteEstimee,
-                        comptes, parametres, comptesProjetes,
+                        comptes, parametres, comptesProjetes, projectionJournal,
                         moisCibleProjection, anneeCibleProjectionComptes,
                         patrimoineLiquide, patrimoineNet, patrimoineSavingsInvest,
                         newCompte, editingCompteId, editingCompte,

@@ -195,6 +195,13 @@ try {
     v('Flux : un bloc par mois (mars, novembre), seul le mois en cours (novembre) est ouvert, aucune fiche ouverte',
       f1.mois.join() === '3,11' && f1.ouverts.join() === '11' && f1.edition === 0 && /4\s?200/.test(f1.tot3) && /3\s?000/.test(f1.tot3), JSON.stringify(f1));
     v('Flux : la projection des comptes (fin d\'année) avec le détail par compte', f1.proj >= 1 && /DH/.test(f1.projTot), JSON.stringify(f1));
+    //  v37.212 — « pourquoi les 2 chiffres diffèrent ? » : au 31 décembre, la projection = le Patrimoine Global Projeté du PC, compte par compte
+    const pj = await page.evaluate((ST) => { const st = eval(ST); st.moisCibleProjection = 12; st.anneeCibleProjectionComptes = st.anneeAffichage;
+        const d = st.detailsComptesFinal, cp = st.comptesProjetes;
+        return { total: st.projectionMobile.total, pc: Math.round(st.patrimoineProjeteGlobal), egal: cp.every(c => !(('cpt_' + c.id) in d) || Math.round(d['cpt_' + c.id]) === c.soldeProjecte) }; }, ST);
+    await attendre(page, 200);
+    const pjTxt = await page.evaluate(() => (document.querySelector('[data-projection-total]') || {}).textContent || '');
+    v('Projection au 31 déc. = Patrimoine Global Projeté du PC (même total, mêmes comptes)', pj.total === pj.pc && pj.egal && pjTxt.replace(/\s/g, '').includes(String(pj.pc).replace(/\B(?=(\d{3})+(?!\d))/g, '')), JSON.stringify([pj, pjTxt]));
     await page.click('[data-mois="3"] [data-flux-mois-entete]'); await attendre(page, 250);
     const n3 = await page.$$eval('[data-mois="3"] [data-flux-ligne]', l => l.length);
     await page.click('[data-mois="3"] [data-flux-ligne]'); await attendre(page, 250);
