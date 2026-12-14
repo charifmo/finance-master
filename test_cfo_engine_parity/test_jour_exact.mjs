@@ -147,13 +147,20 @@ try {
 
     await section('C', async () => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.evaluate(async (ST) => { const st = eval(ST); st.isMobile = true; st.activeMobileTab = 'flux'; await new Promise(r => setTimeout(r, 600)); }, ST);
-        const M = await page.evaluate(() => {
-            const cases = [...document.querySelectorAll('input[data-jour-exact]')].filter(e => e.offsetParent !== null);
-            return { n: cases.length, v: cases.map(c => c.value), badges: [...document.querySelectorAll('[data-jour-cycle-suivant]')].filter(e => e.offsetParent !== null).map(b => b.textContent.trim()) }; });
+        await page.evaluate(async (ST) => { const st = eval(ST); st.isMobile = true; st.activeMobileTab = 'flux'; await new Promise(r => setTimeout(r, 600)); st.toutMoisFlux(true); await new Promise(r => setTimeout(r, 200)); }, ST);
+        //  v37.211 : au téléphone, les flux sont des lignes courtes ; la fiche (et sa case « le ») s'ouvre d'un appui, une à la fois
+        const M = await page.evaluate(async (ST) => {
+            const st = eval(ST), att = () => new Promise(r => setTimeout(r, 80)), vis = (sel, dans = document) => [...dans.querySelectorAll(sel)].filter(e => e.offsetParent !== null);
+            const v = [], badges = [];
+            for (const c of st.fluxTrie(st.anneeAffichage)) { st.fluxOuvertId = c.id; await att(); const carte = document.querySelector('[data-dep-id="' + c.id + '"]');
+                vis('input[data-jour-exact]', carte).forEach(e => v.push(e.value)); vis('[data-jour-cycle-suivant]', carte).forEach(b => badges.push(b.textContent.trim())); }
+            st.fluxOuvertId = null; await att();
+            vis('input[data-jour-exact]').forEach(e => v.push(e.value)); vis('[data-jour-cycle-suivant]').forEach(b => badges.push(b.textContent.trim()));
+            return { n: v.length, v, badges }; }, ST);
         v('C. téléphone : la même case sur chaque choc et chaque virement, mêmes valeurs',
           M.n === 3 && JSON.stringify(M.v) === JSON.stringify(['5', '', '27']) && JSON.stringify(M.badges) === JSON.stringify(['après paie → Décembre']), JSON.stringify(M));
-        const c = page.locator('input[data-jour-exact]:visible').nth(1); await c.fill('15'); await c.dispatchEvent('change'); await page.waitForTimeout(150);
+        await page.evaluate((ST) => { const st = eval(ST); st.fluxOuvertId = st.fluxTrie(st.anneeAffichage)[1].id; }, ST); await page.waitForTimeout(150);
+        const c = page.locator('[data-flux-edition] input[data-jour-exact]:visible').first(); await c.fill('15'); await c.dispatchEvent('change'); await page.waitForTimeout(150);
         const E = await etat();
         v('  → saisie au téléphone : « Billets avion » le 15', E.dep[1][1] === 15, JSON.stringify(E.dep));
     });

@@ -3953,72 +3953,158 @@
                         </div>
                     </div>
                     <!-- Items -->
-                    <template v-if="donneesAnnuelles[anneeAffichage] && Array.isArray(donneesAnnuelles[anneeAffichage].depensesIrregulieres)">
-                        <div v-for="(choc, i) in fluxTrie(anneeAffichage)" :key="choc.id || i" :data-dep-id="choc.id" data-flux-carte
-                             :class="['rounded-2xl border p-3 mb-3 shadow-sm', choc.montant < 0 ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200']">
-                            <div class="mb-2">
-                                <div class="flex items-center gap-2 mb-1">
-                                    <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 flex-1">Nom</label>
-                                    <button @click="supprimerDepense(choc.id)" class="min-w-[36px] min-h-[36px] flex items-center justify-center text-red-400 font-black text-lg bg-red-50 rounded-lg border border-red-200">🗑️</button>
-                                </div>
-                                <input type="text" v-model="choc.nom" @input="handleDataChange" class="w-full p-3 border rounded-lg font-bold bg-white outline-none text-sm"/>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 mb-1 block">Mois</label>
-                                    <select v-model.number="choc.mois" @change="handleDataChange" class="w-full p-3 border rounded-lg font-bold bg-white outline-none text-sm">
-                                        <option v-for="m in [1,2,3,4,5,6,7,8,9,10,11,12]" :value="m">{{ nomDuMois(m) }}</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label :class="['text-[9px] font-black uppercase tracking-widest mb-1 block', choc.montant < 0 ? 'text-green-700' : 'text-gray-500']">Montant (DH)</label>
-                                    <input type="number" v-model.number="choc.montant" @input="handleDataChange" :disabled="choc.parts && choc.parts.length > 0"
-                                        :class="['w-full p-3 border rounded-lg font-black outline-none text-sm', choc.parts && choc.parts.length ? 'text-gray-400 bg-gray-100' : (choc.montant < 0 ? 'bg-green-100 text-green-800 border-green-300' : 'bg-white')]"/>
-                                </div>
-                            </div>
-                            <div v-if="choc.montant < 0" class="mt-2">
-                                <span class="text-[9px] bg-green-200 text-green-800 px-2 py-1 rounded font-black uppercase tracking-widest">✅ Injection Banque</span>
-                            </div>
-                            <!-- v37.74 : jour exact du mois (mobile) -->
-                            <div class="mt-2 flex flex-wrap items-center gap-2">
-                                <label class="flex items-center gap-1 shrink-0" title="Jour exact du mois — vide : sans jour précis"><span class="text-[9px] font-black uppercase tracking-widest text-gray-500">📅 le</span><input data-jour-exact type="number" min="1" :max="joursDuMoisCal(choc.mois, anneeAffichage)" v-valeur="choc.jourPrevu || ''" @change="fixerJourExact(choc, $event.target.value, choc.mois, anneeAffichage); $event.target.value = choc.jourPrevu || ''" placeholder="—" class="w-20 p-3 text-center border rounded-lg font-black bg-white outline-none text-sm"/><span data-jour-mois class="text-[10px] font-black text-gray-400">{{ moisCourt(choc.mois) }}</span></label>
-                                <span v-if="jourApresPaie(choc)" data-jour-cycle-suivant :title="'Le ' + choc.jourPrevu + ' tombe après la paie (le ' + jourDePaieCal() + ') : compté dans le cycle suivant'" class="text-[10px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded font-black whitespace-nowrap">après paie → {{ cycleSuivantNom(choc.mois) }}</span>
-                            </div>
-                            <!-- v17.22 : Source Compte dynamique (mobile) -->
-                            <div class="mt-2">
-                                <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 mb-1 block">Source Compte</label>
-                                <select v-model="choc.sourceCompte" @change="handleDataChange" class="w-full p-2 border rounded-lg font-bold bg-gray-50 outline-none text-sm">
-                                    <option value="courant">💳 Courant</option>
-                                    <option v-for="c in comptesSelectOptions" :key="'mscpt_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
-                                    <option v-for="ep in epargneNonLiee" :key="'msrc_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
+                    <!-- v37.211 — la projection de chaque compte à une date (fin d'année par défaut), comme « Voyage dans le temps » du PC -->
+                    <details data-projection-mobile :open="uiOuvert('mobile.flux.projection', true)" @toggle="uiFixer('mobile.flux.projection', $event.target.open)" class="rounded-2xl border border-indigo-200 bg-white shadow-sm mb-4 overflow-hidden">
+                        <summary class="list-none cursor-pointer px-3 py-3 bg-indigo-50 flex items-center gap-2">
+                            <span class="text-lg">🔭</span>
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-[11px] font-black uppercase tracking-widest text-indigo-900">Projection des comptes</span>
+                                <span class="block text-[11px] font-bold text-indigo-700">au {{ joursDuMoisCal(moisCibleProjection, anneeCibleProjectionComptes) }} {{ nomDuMois(moisCibleProjection).toLowerCase() }} {{ anneeCibleProjectionComptes }}</span>
+                            </span>
+                            <span class="shrink-0 text-right tabular-nums" data-projection-total>
+                                <span class="block text-sm font-black text-indigo-900">{{ formatMAD(projectionMobile.liquide) }}</span>
+                                <span :class="['block text-[10px] font-black', projectionMobile.delta >= 0 ? 'text-emerald-600' : 'text-red-500']">{{ projectionMobile.delta >= 0 ? '▲' : '▼' }} {{ formatMAD(Math.abs(projectionMobile.delta)) }}</span>
+                            </span>
+                        </summary>
+                        <div class="px-3 pt-2 pb-3">
+                            <div class="flex items-center gap-2 mb-2">
+                                <select v-model.number="moisCibleProjection" data-projection-mois class="flex-1 min-w-0 px-2 py-2 bg-white border-2 border-indigo-200 rounded-lg text-sm font-bold text-indigo-800 outline-none">
+                                    <option v-for="m in 12" :key="'pm' + m" :value="m">{{ nomDuMois(m) }}</option>
+                                </select>
+                                <select v-model.number="anneeCibleProjectionComptes" class="shrink-0 px-2 py-2 bg-white border-2 border-indigo-200 rounded-lg text-sm font-bold text-indigo-800 outline-none">
+                                    <option v-for="a in anneesDisponibles" :key="'pa' + a" :value="a">{{ a }}</option>
                                 </select>
                             </div>
-                            <!-- v17.27 : Scinder le choc -->
-                            <button v-if="!choc.parts || !choc.parts.length" @click="scinderLigneArr(choc)" class="w-full py-2 mt-2 text-[10px] text-blue-500 font-bold uppercase tracking-widest rounded-lg border border-blue-200 hover:bg-blue-50 transition-colors">✂️ Scinder</button>
-                            <!-- v17.29 : Sous-parties chocs mobile -->
-                            <div v-if="choc.parts && choc.parts.length > 0" class="mt-2 ml-3 pl-3 border-l-2 border-slate-300 space-y-2">
-                                <div v-for="(part, pi) in choc.parts" :key="part.id" class="bg-white rounded-lg p-2 border border-slate-200">
-                                    <div class="flex items-center gap-2 mb-1">
-                                        <input type="text" v-model="part.label" @input="handleDataChange" class="flex-1 text-xs font-bold text-gray-700 bg-gray-50 border border-gray-200 rounded px-2 py-1.5 outline-none"/>
-                                        <button title="Supprimer" aria-label="Supprimer" @click="supprimerPart(choc, pi)" class="text-red-400 hover:text-red-600 px-1.5 font-bold">✕</button>
-                                    </div>
-                                    <div class="flex gap-2">
-                                        <input type="number" v-model.number="part.montant" @input="handleDataChange" :class="['flex-1 p-2 text-sm font-black text-right border border-gray-200 rounded bg-gray-50 outline-none', part.montant < 0 ? 'text-green-600' : 'text-red-600']"/>
-                                        <select v-model="part.sourceCompte" @change="handleDataChange" class="text-[10px] font-bold border border-gray-200 rounded bg-gray-50 p-1.5 outline-none flex-1">
-                                            <option value="courant">💳 Courant</option>
-                                            <option v-for="c in comptesSelectOptions" :key="'mpsc_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
-                                            <option v-for="ep in epargneNonLiee" :key="'mpse_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
-                                        </select>
+                            <div class="grid grid-cols-[1fr_auto_auto] gap-x-3 px-1 pb-1 text-[9px] font-black uppercase tracking-widest text-gray-400">
+                                <span>Compte</span><span class="text-right">Aujourd'hui</span><span class="text-right">Projeté</span>
+                            </div>
+                            <div class="divide-y divide-gray-100">
+                                <div v-for="c in comptesProjetes" :key="'pj' + c.id" data-projection-compte :data-compte="c.id" class="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center py-2 px-1">
+                                    <span class="min-w-0">
+                                        <span class="block text-[13px] font-black text-gray-800 truncate">{{ c.icone || '🏦' }} {{ c.label }}</span>
+                                        <span class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{{ c.type === 'epargne' ? 'Épargne' : c.type === 'investissement' ? 'Investissement' : c.type === 'credit' ? 'Crédit' : 'Liquide' }}</span>
+                                    </span>
+                                    <span class="text-right text-[12px] font-bold text-gray-500 tabular-nums">{{ formatMAD(c.solde) }}</span>
+                                    <span class="text-right tabular-nums">
+                                        <span :class="['block text-[13px] font-black', c.soldeProjecte < 0 ? 'text-red-600' : 'text-gray-900']">{{ formatMAD(c.soldeProjecte) }}</span>
+                                        <span v-if="c.delta" :class="['block text-[10px] font-black', c.delta > 0 ? 'text-emerald-600' : 'text-red-500']">{{ c.delta > 0 ? '▲' : '▼' }} {{ formatMAD(Math.abs(c.delta)) }}</span>
+                                    </span>
+                                </div>
+                            </div>
+                            <p class="mt-2 text-[10px] font-semibold text-gray-400">Le même calcul que « Voyage dans le temps » du PC : budget, flux exceptionnels et virements prévus jusqu'à la date choisie.</p>
+                        </div>
+                    </details>
+
+                    <!-- v37.211 — les flux rangés PAR MOIS : un mois se replie ou s'ouvre d'un appui, chaque flux est une ligne courte
+                         qui s'ouvre pour le modifier ; une barre de mois pour n'en afficher qu'un -->
+                    <template v-if="donneesAnnuelles[anneeAffichage] && Array.isArray(donneesAnnuelles[anneeAffichage].depensesIrregulieres)">
+                        <div v-if="fluxParMois(anneeAffichage).length" data-flux-mois-filtre class="flex gap-1.5 overflow-x-auto pb-1 mb-2 -mx-1 px-1" style="scrollbar-width:none">
+                            <button type="button" data-flux-filtre="0" @click="fluxMoisFiltre = 0" :aria-pressed="!fluxMoisFiltre"
+                                    :class="['shrink-0 px-3 py-1.5 rounded-full text-[11px] font-black ring-1 whitespace-nowrap', !fluxMoisFiltre ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-600 ring-slate-200']">Tous <span class="opacity-70">{{ donneesAnnuelles[anneeAffichage].depensesIrregulieres.length }}</span></button>
+                            <button v-for="g in fluxParMois(anneeAffichage)" :key="'fm' + g.mois" type="button" :data-flux-filtre="g.mois" @click="choisirMoisFlux(g.mois)" :aria-pressed="fluxMoisFiltre === g.mois"
+                                    :class="['shrink-0 px-3 py-1.5 rounded-full text-[11px] font-black ring-1 whitespace-nowrap', fluxMoisFiltre === g.mois ? 'bg-slate-900 text-white ring-slate-900' : g.courant ? 'bg-blue-50 text-blue-700 ring-blue-200' : 'bg-white text-slate-600 ring-slate-200']">{{ ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'][g.mois - 1] }} <span class="opacity-70">{{ g.lignes.length }}</span></button>
+                        </div>
+                        <div v-if="!fluxMoisFiltre && fluxParMois(anneeAffichage).length > 1" class="flex justify-end gap-3 mb-2 px-1">
+                            <button type="button" data-flux-tout-ouvrir @click="toutMoisFlux(true)" class="text-[11px] font-black text-blue-600">Tout ouvrir</button>
+                            <button type="button" data-flux-tout-replier @click="toutMoisFlux(false)" class="text-[11px] font-black text-slate-500">Tout replier</button>
+                        </div>
+                        <section v-for="g in fluxParMois(anneeAffichage).filter(x => !fluxMoisFiltre || x.mois === fluxMoisFiltre)" :key="'fg' + g.mois" data-flux-mois :data-mois="g.mois"
+                                 :class="['rounded-2xl border mb-3 overflow-hidden bg-white shadow-sm', g.courant ? 'border-blue-300' : 'border-gray-200']">
+                            <button type="button" data-flux-mois-entete @click="basculerMoisFlux(g.mois)" :aria-expanded="moisFluxOuvert(g.mois)"
+                                    :class="['w-full text-left px-3 py-3 flex items-center gap-2', g.courant ? 'bg-blue-50' : 'bg-gray-50']">
+                                <span :class="['text-xs text-gray-400 transition-transform', moisFluxOuvert(g.mois) ? 'rotate-90' : '']">▶</span>
+                                <span class="flex-1 min-w-0">
+                                    <span class="block text-sm font-black text-gray-800">{{ nomDuMois(g.mois) }}<span v-if="g.courant" class="ml-1.5 align-middle text-[9px] font-black uppercase tracking-widest text-blue-700 bg-white ring-1 ring-blue-200 rounded-full px-1.5 py-0.5">ce mois</span></span>
+                                    <span class="block text-[11px] font-bold text-gray-500">{{ g.lignes.length }} flux</span>
+                                </span>
+                                <span class="shrink-0 text-right tabular-nums" data-flux-mois-total>
+                                    <span v-if="g.sorties" class="block text-sm font-black text-red-600">−{{ formatMAD(g.sorties) }}</span>
+                                    <span v-if="g.entrees" class="block text-[12px] font-black text-green-700">+{{ formatMAD(g.entrees) }}</span>
+                                    <span v-if="!g.sorties && !g.entrees" class="block text-sm font-black text-gray-300">0 DH</span>
+                                </span>
+                            </button>
+                            <div v-if="moisFluxOuvert(g.mois)" class="divide-y divide-gray-100">
+                                <div v-for="choc in g.lignes" :key="choc.id" :data-dep-id="choc.id" data-flux-carte>
+                                    <button type="button" data-flux-ligne @click="fluxOuvertId = fluxOuvertId === choc.id ? null : choc.id" :aria-expanded="fluxOuvertId === choc.id"
+                                            :class="['w-full text-left px-3 py-2.5 flex items-center gap-2', fluxOuvertId === choc.id ? 'bg-blue-50' : 'active:bg-gray-50']">
+                                        <span :class="['w-2 h-2 rounded-full shrink-0', montantFlux(choc) < 0 ? 'bg-green-500' : 'bg-red-400']"></span>
+                                        <span class="flex-1 min-w-0">
+                                            <span class="block text-[13px] font-black text-gray-800 truncate">{{ choc.nom || '(sans nom)' }}</span>
+                                            <span class="block text-[11px] font-semibold text-gray-500 truncate">{{ choc.jourPrevu ? 'le ' + choc.jourPrevu + ' · ' : '' }}{{ libSourceFlux(choc.sourceCompte) }}<template v-if="choc.parts && choc.parts.length"> · ✂️ {{ choc.parts.length }} parties</template></span>
+                                        </span>
+                                        <span :class="['shrink-0 text-sm font-black tabular-nums', montantFlux(choc) < 0 ? 'text-green-700' : montantFlux(choc) ? 'text-red-600' : 'text-gray-300']">{{ montantFlux(choc) < 0 ? '+' + formatMAD(-montantFlux(choc)) : montantFlux(choc) ? '−' + formatMAD(montantFlux(choc)) : formatMAD(0) }}</span>
+                                        <span class="shrink-0 text-[11px] text-blue-400">{{ fluxOuvertId === choc.id ? '▴' : '▾' }}</span>
+                                    </button>
+                                    <div v-if="fluxOuvertId === choc.id" data-flux-edition :class="['px-3 pb-3 pt-1', montantFlux(choc) < 0 ? 'bg-green-50' : 'bg-blue-50/40']">
+                                        <div class="mb-2">
+                                            <div class="flex items-center gap-2 mb-1">
+                                                <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 flex-1">Nom</label>
+                                                <button @click="supprimerDepense(choc.id)" class="min-w-[36px] min-h-[36px] flex items-center justify-center text-red-400 font-black text-lg bg-red-50 rounded-lg border border-red-200">🗑️</button>
+                                            </div>
+                                            <input type="text" v-model="choc.nom" @input="handleDataChange" class="w-full p-3 border rounded-lg font-bold bg-white outline-none text-sm"/>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 mb-1 block">Mois</label>
+                                                <select v-model.number="choc.mois" @change="handleDataChange" class="w-full p-3 border rounded-lg font-bold bg-white outline-none text-sm">
+                                                    <option v-for="m in [1,2,3,4,5,6,7,8,9,10,11,12]" :value="m">{{ nomDuMois(m) }}</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label :class="['text-[9px] font-black uppercase tracking-widest mb-1 block', choc.montant < 0 ? 'text-green-700' : 'text-gray-500']">Montant (DH)</label>
+                                                <input type="number" v-model.number="choc.montant" @input="handleDataChange" :disabled="choc.parts && choc.parts.length > 0"
+                                                    :class="['w-full p-3 border rounded-lg font-black outline-none text-sm', choc.parts && choc.parts.length ? 'text-gray-400 bg-gray-100' : (choc.montant < 0 ? 'bg-green-100 text-green-800 border-green-300' : 'bg-white')]"/>
+                                            </div>
+                                        </div>
+                                        <div v-if="choc.montant < 0" class="mt-2">
+                                            <span class="text-[9px] bg-green-200 text-green-800 px-2 py-1 rounded font-black uppercase tracking-widest">✅ Injection Banque</span>
+                                        </div>
+                                        <!-- v37.74 : jour exact du mois (mobile) -->
+                                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                                            <label class="flex items-center gap-1 shrink-0" title="Jour exact du mois — vide : sans jour précis"><span class="text-[9px] font-black uppercase tracking-widest text-gray-500">📅 le</span><input data-jour-exact type="number" min="1" :max="joursDuMoisCal(choc.mois, anneeAffichage)" v-valeur="choc.jourPrevu || ''" @change="fixerJourExact(choc, $event.target.value, choc.mois, anneeAffichage); $event.target.value = choc.jourPrevu || ''" placeholder="—" class="w-20 p-3 text-center border rounded-lg font-black bg-white outline-none text-sm"/><span data-jour-mois class="text-[10px] font-black text-gray-400">{{ moisCourt(choc.mois) }}</span></label>
+                                            <span v-if="jourApresPaie(choc)" data-jour-cycle-suivant :title="'Le ' + choc.jourPrevu + ' tombe après la paie (le ' + jourDePaieCal() + ') : compté dans le cycle suivant'" class="text-[10px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded font-black whitespace-nowrap">après paie → {{ cycleSuivantNom(choc.mois) }}</span>
+                                        </div>
+                                        <!-- v17.22 : Source Compte dynamique (mobile) -->
+                                        <div class="mt-2">
+                                            <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 mb-1 block">Source Compte</label>
+                                            <select v-model="choc.sourceCompte" @change="handleDataChange" class="w-full p-2 border rounded-lg font-bold bg-gray-50 outline-none text-sm">
+                                                <option value="courant">💳 Courant</option>
+                                                <option v-for="c in comptesSelectOptions" :key="'mscpt_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
+                                                <option v-for="ep in epargneNonLiee" :key="'msrc_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
+                                            </select>
+                                        </div>
+                                        <!-- v17.27 : Scinder le choc -->
+                                        <button v-if="!choc.parts || !choc.parts.length" @click="scinderLigneArr(choc)" class="w-full py-2 mt-2 text-[10px] text-blue-500 font-bold uppercase tracking-widest rounded-lg border border-blue-200 hover:bg-blue-50 transition-colors">✂️ Scinder</button>
+                                        <!-- v17.29 : Sous-parties chocs mobile -->
+                                        <div v-if="choc.parts && choc.parts.length > 0" class="mt-2 ml-3 pl-3 border-l-2 border-slate-300 space-y-2">
+                                            <div v-for="(part, pi) in choc.parts" :key="part.id" class="bg-white rounded-lg p-2 border border-slate-200">
+                                                <div class="flex items-center gap-2 mb-1">
+                                                    <input type="text" v-model="part.label" @input="handleDataChange" class="flex-1 text-xs font-bold text-gray-700 bg-gray-50 border border-gray-200 rounded px-2 py-1.5 outline-none"/>
+                                                    <button title="Supprimer" aria-label="Supprimer" @click="supprimerPart(choc, pi)" class="text-red-400 hover:text-red-600 px-1.5 font-bold">✕</button>
+                                                </div>
+                                                <div class="flex gap-2">
+                                                    <input type="number" v-model.number="part.montant" @input="handleDataChange" :class="['flex-1 p-2 text-sm font-black text-right border border-gray-200 rounded bg-gray-50 outline-none', part.montant < 0 ? 'text-green-600' : 'text-red-600']"/>
+                                                    <select v-model="part.sourceCompte" @change="handleDataChange" class="text-[10px] font-bold border border-gray-200 rounded bg-gray-50 p-1.5 outline-none flex-1">
+                                                        <option value="courant">💳 Courant</option>
+                                                        <option v-for="c in comptesSelectOptions" :key="'mpsc_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
+                                                        <option v-for="ep in epargneNonLiee" :key="'mpse_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <button @click="ajouterPart(choc)" class="w-full py-1.5 text-[9px] text-slate-600 font-bold uppercase tracking-widest bg-slate-50 rounded border border-slate-200">+ Ajouter une partie</button>
+                                            <p class="text-[9px] text-gray-400 font-bold text-right">Total : {{ formatMAD(partsTotal(choc)) }}</p>
+                                        </div>
+                        
+                                        <button type="button" @click="fluxOuvertId = null" class="w-full mt-2 py-2 rounded-lg bg-blue-600 text-white text-[11px] font-black uppercase tracking-widest">✓ Fermer</button>
                                     </div>
                                 </div>
-                                <button @click="ajouterPart(choc)" class="w-full py-1.5 text-[9px] text-slate-600 font-bold uppercase tracking-widest bg-slate-50 rounded border border-slate-200">+ Ajouter une partie</button>
-                                <p class="text-[9px] text-gray-400 font-bold text-right">Total : {{ formatMAD(partsTotal(choc)) }}</p>
+                                <button type="button" data-flux-ajouter-mois @click="ajouterFluxMois(g.mois, anneeAffichage)" class="w-full py-2.5 text-[11px] font-black text-blue-600 bg-white active:bg-blue-50">+ Ajouter en {{ nomDuMois(g.mois) }}</button>
                             </div>
-                        </div>
+                        </section>
                         <p v-if="donneesAnnuelles[anneeAffichage].depensesIrregulieres.length === 0" class="text-center text-sm text-gray-400 italic py-4">Aucun flux exceptionnel enregistré.</p>
                     </template>
-                    <!-- v18.30 : Bouton Ajouter choc -->
-                    <button @click="ajouterDepense(soldesInitiaux.moisActuel, anneeAffichage)" class="w-full py-3 mb-4 rounded-xl border-2 border-dashed border-gray-300 text-[10px] font-black text-gray-500 hover:bg-gray-50 hover:text-blue-600 hover:border-blue-300 uppercase tracking-widest transition-all min-h-[44px]">+ Ajouter un flux exceptionnel</button>
+                    <!-- v18.30 : Bouton Ajouter choc (v37.211 : dans le mois affiché, ou le mois en cours ; il s'ouvre aussitôt) -->
+                    <button @click="ajouterFluxMois(fluxMoisFiltre || (new Date().getMonth() + 1), anneeAffichage)" data-flux-ajouter class="w-full py-3 mb-4 rounded-xl border-2 border-dashed border-gray-300 text-[10px] font-black text-gray-500 hover:bg-gray-50 hover:text-blue-600 hover:border-blue-300 uppercase tracking-widest transition-all min-h-[44px]">+ Ajouter un flux exceptionnel</button>
 
                     <!-- v18.30 : Virements Internes mobile -->
                     <div v-if="donneesAnnuelles[anneeAffichage]" class="bg-indigo-50 rounded-2xl border border-indigo-200 overflow-hidden mb-4">
@@ -11177,8 +11263,14 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.210 Articles du Studio plus clairs";
+                    const CURRENT_VERSION = "37.211 Flux par mois et projection sur téléphone";
                     const CHANGELOG = [
+        { version: "37.211 Flux par mois et projection sur téléphone", date: "2026-12-14", changes: [
+            "📅 Téléphone, onglet Flux : les flux exceptionnels sont rangés par mois. Un appui sur un mois l'ouvre ou le replie ; seul le mois en cours est ouvert au départ. Chaque mois montre son nombre de flux, ses sorties et ses entrées.",
+            "🗂️ Une barre de mois en haut pour n'afficher qu'un mois (« Tous » pour revenir), « Tout ouvrir » / « Tout replier ».",
+            "📝 Chaque flux est une ligne courte (nom, jour, compte, montant) ; un appui ouvre sa fiche pour le modifier, « ✓ Fermer » la replie. « + Ajouter » crée le flux dans le mois affiché et ouvre sa fiche aussitôt.",
+            "🔭 La projection des comptes, comme « Voyage dans le temps » du PC : au 31 décembre par défaut (ou le mois choisi), chaque compte avec son solde d'aujourd'hui, son solde projeté et l'écart, et le total liquide en tête."
+        ] },
         { version: "37.210 Articles du Studio plus clairs", date: "2026-12-11", changes: [
             "🛋️ Les filtres des articles parlent simplement : « Prix à choisir », « Prévus, pas achetés », « Achetés (engagés) », « À livrer », « Exclus ». Une phrase sous les filtres dit ce que veut dire celui qui est choisi.",
             "🧮 Chaque filtre montre son nombre d'articles ET son total en DH. Sous les filtres : le total du filtre, dont acheté, déjà payé et reste à payer (dans la pièce choisie, ou toutes).",
@@ -21100,6 +21192,41 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         return liste.map((d, i) => [d, i]).sort((x, y) => ((R[x[0] && x[0].id] ?? 1e9) - (R[y[0] && y[0].id] ?? 1e9)) || (x[1] - y[1])).map(x => x[0]);
                     };
                     const fluxTrie = (a) => _parRangFlux(a, ((donneesAnnuelles.value || {})[a] || {}).depensesIrregulieres || []);
+                    //  v37.211 — téléphone : les flux exceptionnels rangés par mois, repliables
+                    const fluxOuvertId = ref(null), fluxMoisFiltre = ref(0);
+                    const montantFlux = (c) => (c && c.parts && c.parts.length) ? partsTotal(c) : (Number(c && c.montant) || 0);
+                    const moisCourantFlux = (m) => { const d = new Date(); return Number(anneeAffichage.value) === d.getFullYear() && Number(m) === d.getMonth() + 1; };
+                    const fluxParMois = (a) => {
+                        const G = {};
+                        fluxTrie(a).forEach(c => { const m = Number(c.mois) || 1; const g = G[m] || (G[m] = { mois: m, lignes: [], sorties: 0, entrees: 0, courant: moisCourantFlux(m) });
+                            g.lignes.push(c); const v = montantFlux(c); if (v >= 0) g.sorties += v; else g.entrees -= v; });
+                        return Object.values(G).sort((x, y) => x.mois - y.mois);
+                    };
+                    const moisFluxOuvert = (m) => fluxMoisFiltre.value === m || uiOuvert('mobile.flux.mois.' + m, moisCourantFlux(m));
+                    const basculerMoisFlux = (m) => { if (fluxMoisFiltre.value === m) { fluxMoisFiltre.value = 0; uiFixer('mobile.flux.mois.' + m, false); return; } uiFixer('mobile.flux.mois.' + m, !moisFluxOuvert(m)); };
+                    const choisirMoisFlux = (m) => { fluxMoisFiltre.value = fluxMoisFiltre.value === m ? 0 : m; uiFixer('mobile.flux.mois.' + m, true); };
+                    const toutMoisFlux = (v) => { for (let m = 1; m <= 12; m++) uiFixer('mobile.flux.mois.' + m, v); if (!v) fluxOuvertId.value = null; };
+                    const libSourceFlux = (k) => {
+                        k = k || 'courant'; if (k === 'courant') return '💳 Courant';
+                        if (String(k).startsWith('cpt_')) { const c = comptes.value.find(x => 'cpt_' + x.id === k); return c ? (c.icone || '🏦') + ' ' + c.label : k; }
+                        if (String(k).startsWith('ep_')) { const d = donneesAnnuelles.value[anneeAffichage.value]; const e = d && (d.epargne || []).find(x => 'ep_' + x.id === k); return '🎯 ' + (e ? (e.nom || e.label) : 'Épargne'); }
+                        return k;
+                    };
+                    const projectionMobile = computed(() => {
+                        let liquide = 0, actuel = 0;
+                        (comptesProjetes.value || []).forEach(c => { if (c.type === 'credit' || c.inclureLiquidite === false) return; liquide += Number(c.soldeProjecte) || 0; actuel += Number(c.solde) || 0; });
+                        return { liquide: Math.round(liquide), delta: Math.round(liquide - actuel) };
+                    });
+                    const ajouterFluxMois = async (m, a) => {
+                        ajouterDepense(Number(m) || 1, a);
+                        const L = ((donneesAnnuelles.value[a] || {}).depensesIrregulieres) || [], n = L[L.length - 1];
+                        if (!n) return;
+                        uiFixer('mobile.flux.mois.' + n.mois, true); if (fluxMoisFiltre.value && fluxMoisFiltre.value !== n.mois) fluxMoisFiltre.value = n.mois;
+                        fluxOuvertId.value = n.id;
+                        await nextTick();
+                        const el = document.querySelector('[data-dep-id="' + n.id + '"] [data-flux-edition] input[type="text"]');
+                        if (el) { try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus({ preventScroll: true }); el.select(); } catch (_) { } }
+                    };
                     // v24.50 Pilotage-Sync : filtre cycle-aware avec règle du 27
                     // Un item avec jourPrevu >= jourDePaie appartient au cycle SUIVANT (mois+1)
                     const getDepensesCycle = (cycleM, cycleA) => {
@@ -27800,7 +27927,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const id = x.dep.id, mois = Number(x.dep.mois) || 1;
                         appMode.value = 'previsionnel';
                         anneeAffichage.value = Number(x.dep.annee || x.an) || anneeAffichage.value;
-                        if (isMobile.value) activeMobileTab.value = 'flux';
+                        if (isMobile.value) { activeMobileTab.value = 'flux'; uiFixer('mobile.flux.mois.' + mois, true); if (fluxMoisFiltre.value && fluxMoisFiltre.value !== mois) fluxMoisFiltre.value = 0; fluxOuvertId.value = id; }
                         else { activeTab.value = 'irregulieres'; if (!moisOuverts.value.includes(mois)) moisOuverts.value = [...moisOuverts.value, mois]; }
                         for (let k = 0; k < 20; k++) {
                             await nextTick();
@@ -32210,7 +32337,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         pilotageViewedCycle, pilotageViewedMois, pilotageViewedAn, isPilotageRetro, pilotageCycleLabel,
                         bilanAnnee, bilanTrajectoire, bilanSignaux, bilanVerdict, bilanTrajectoireChart, bilanMoisChart,
                         bilanComptesSel, basculerCompteBilan, bilanComptesCoches, bilanPointBasSel, bilanTypesSel, basculerTypeBilan, bilanTypesChoix,
-                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, appliquerResumeStudio, STUDIO_VUES, studioVue, studioSansBandeau, studioCharge, studioFrameH, choisirStudioVue, reportAmeublementEnCours, reporterAmeublementStudio, lireAmeublementAuto, appliquerResumeStudioLocal, ECRANS_PC_MOBILE, ecranPCMobile, ouvrirEcranPC, alerteRestes, voirRestes, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
+                        budgetChartConfig, consoChartConfig, lineChartConfig, detailChartConfig, activeDrilldown, studioCalc, totalCreditsMensuels, creditsDetailMois, creditsPaliers, creditsPaliersData, showCreditsTooltip, tauxEndettement, appliquerMensualiteStudio, injecterFluxCashStudio, ameublementStudio, appliquerResumeStudio, STUDIO_VUES, studioVue, studioSansBandeau, studioCharge, studioFrameH, choisirStudioVue, reportAmeublementEnCours, reporterAmeublementStudio, lireAmeublementAuto, appliquerResumeStudioLocal, fluxOuvertId, fluxMoisFiltre, montantFlux, fluxParMois, moisFluxOuvert, basculerMoisFlux, choisirMoisFlux, toutMoisFlux, libSourceFlux, ajouterFluxMois, projectionMobile, ECRANS_PC_MOBILE, ecranPCMobile, ouvrirEcranPC, alerteRestes, voirRestes, dateFrStudio, dateHeureFrStudio, lignesAmeublementPossibles, ligneAmeublement, choisirLigneAmeublement,
                         showPoidsTooltip, showInlineReleve,
                         // v32.80 UI-Compacte
                         isSidebarCollapsed, toggleSidebar,

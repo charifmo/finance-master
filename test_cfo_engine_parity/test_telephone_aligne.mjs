@@ -178,6 +178,40 @@ try {
         await page.click('[data-ecran-pc-retour]'); await attendre(page, 400);
         v(`  retour au menu (${id})`, !!(await page.$('[data-mobile-plus]')));
     }
+    //  v37.211 — Flux : rangés par mois, repliables ; une ligne courte qui s'ouvre ; la projection des comptes
+    await page.evaluate(async (ST) => { const st = eval(ST); st.appMode = 'previsionnel'; st.activeMobileTab = 'flux';
+        const d = st.donneesAnnuelles[st.anneeAffichage];
+        d.depensesIrregulieres.push({ id: 901, mois: 3, annee: st.anneeAffichage, nom: 'Assurance auto', montant: 4200, sourceCompte: 'courant', jourPrevu: 5 },
+                                    { id: 902, mois: 3, annee: st.anneeAffichage, nom: 'Prime', montant: -3000, sourceCompte: 'courant' },
+                                    { id: 903, mois: 11, annee: st.anneeAffichage, nom: 'Paiement Travaux', montant: 9000, sourceCompte: 'courant', jourPrevu: 20 });
+        st.handleDataChange && st.handleDataChange(); }, ST);
+    await attendre(page, 700);
+    const f1 = await page.evaluate(() => ({ mois: [...document.querySelectorAll('[data-flux-mois]')].map(e => e.dataset.mois),
+        ouverts: [...document.querySelectorAll('[data-flux-mois]')].filter(e => e.querySelector('[data-flux-ligne]')).map(e => e.dataset.mois),
+        tot3: (document.querySelector('[data-flux-mois="3"] [data-flux-mois-total], [data-mois="3"] [data-flux-mois-total]') || {}).textContent || '',
+        edition: document.querySelectorAll('[data-flux-edition]').length,
+        proj: document.querySelectorAll('[data-projection-compte]').length, projTot: (document.querySelector('[data-projection-total]') || {}).textContent || '' }));
+    console.log('   flux:', JSON.stringify(f1));
+    v('Flux : un bloc par mois (mars, novembre), seul le mois en cours (novembre) est ouvert, aucune fiche ouverte',
+      f1.mois.join() === '3,11' && f1.ouverts.join() === '11' && f1.edition === 0 && /4\s?200/.test(f1.tot3) && /3\s?000/.test(f1.tot3), JSON.stringify(f1));
+    v('Flux : la projection des comptes (fin d\'année) avec le détail par compte', f1.proj >= 1 && /DH/.test(f1.projTot), JSON.stringify(f1));
+    await page.click('[data-mois="3"] [data-flux-mois-entete]'); await attendre(page, 250);
+    const n3 = await page.$$eval('[data-mois="3"] [data-flux-ligne]', l => l.length);
+    await page.click('[data-mois="3"] [data-flux-ligne]'); await attendre(page, 250);
+    const ed = await page.evaluate(() => ({ n: document.querySelectorAll('[data-flux-edition]').length, nom: (document.querySelector('[data-flux-edition] input[type="text"]') || {}).value }));
+    await page.click('[data-mois="3"] [data-flux-mois-entete]'); await attendre(page, 250);
+    const ferme = await page.$$eval('[data-mois="3"] [data-flux-ligne]', l => l.length);
+    v('Flux : un appui ouvre mars (2 lignes), un appui sur une ligne ouvre sa fiche, un autre appui replie le mois', n3 === 2 && ed.n === 1 && ferme === 0, JSON.stringify([n3, ed, ferme]));
+    await page.click('[data-flux-filtre="11"]'); await attendre(page, 250);
+    const seul = await page.$$eval('[data-flux-mois]', l => l.map(e => e.dataset.mois));
+    await page.click('[data-flux-ajouter]'); await attendre(page, 400);
+    const aj = await page.evaluate((ST) => { const d = eval(ST).donneesAnnuelles[eval(ST).anneeAffichage].depensesIrregulieres, n = d[d.length - 1];
+        return { mois: n.mois, ouvert: !!document.querySelector('[data-dep-id="' + n.id + '"] [data-flux-edition]') }; }, ST);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/flux.png' });
+    if (process.env.OUT) { await page.click('[data-flux-filtre="0"]'); await page.evaluate(() => { const e = document.querySelector('[data-projection-mobile]'); e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -170); }); await attendre(page, 300); await page.screenshot({ path: process.env.OUT + '/flux-haut.png' }); }
+    v('Flux : la barre des mois n\'affiche que novembre ; « + Ajouter » crée en novembre et ouvre la fiche ; pas de défilement de côté', seul.join() === '11' && aj.mois === 11 && aj.ouvert && sw <= 392, JSON.stringify([seul, aj, sw]));
+    await page.click('[data-flux-filtre="0"]');
     // Gérer les comptes
     await page.click('[data-nav-plus]'); await page.evaluate((ST) => { eval(ST).activeMobileTab = 'bilan'; }, ST); await attendre(page, 400);
     const gc = await page.$('button:has-text("Gérer les comptes")');
