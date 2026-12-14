@@ -8347,6 +8347,20 @@
                             <button type="button" data-frise-vue-cycle @click="zoomerFrise(null)" :aria-pressed="friseZoom === null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom === null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">📅 Tout le cycle</button>
                             <button type="button" data-frise-vue-semaine @click="friseZoom === null && zoomerFriseCourante()" :aria-pressed="friseZoom !== null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom !== null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">🔍 Une semaine</button>
                         </div>
+                        <!-- v37.214 — chercher un poste ou une catégorie, et n'afficher qu'une catégorie -->
+                        <div class="mt-2 flex items-center gap-2" data-frise-filtres>
+                            <div class="relative flex-1 min-w-0 max-w-md">
+                                <input type="search" v-model="friseRecherche" data-frise-recherche placeholder="🔎 Chercher un poste ou une catégorie…" aria-label="Chercher dans la frise"
+                                       class="w-full rounded-xl bg-slate-100 focus:bg-white ring-1 ring-slate-200 focus:ring-2 focus:ring-sky-400 px-3 py-2 text-[13px] font-semibold text-slate-800 outline-none"/>
+                            </div>
+                            <button v-if="friseRecherche || friseCatFiltre" type="button" data-frise-filtres-effacer @click="friseRecherche = ''; friseCatFiltre = ''" class="shrink-0 px-2.5 py-2 rounded-xl bg-slate-100 text-[11px] font-black text-slate-600">✕ Tout</button>
+                        </div>
+                        <div class="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]" data-frise-cats-filtre>
+                            <button type="button" data-frise-cat-chip="" @click="friseCatFiltre = ''" :aria-pressed="!friseCatFiltre"
+                                    :class="['shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black whitespace-nowrap ring-1', !friseCatFiltre ? 'bg-slate-800 text-white ring-slate-800' : 'bg-white text-slate-600 ring-slate-200']">Toutes</button>
+                            <button v-for="c in friseCycle.categories" :key="'fcf' + c.key" type="button" :data-frise-cat-chip="c.key" @click="friseCatFiltre = friseCatFiltre === c.key ? '' : c.key" :aria-pressed="friseCatFiltre === c.key"
+                                    :class="['shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black whitespace-nowrap ring-1', friseCatFiltre === c.key ? 'bg-slate-800 text-white ring-slate-800' : (c.depasse ? 'bg-rose-50 text-rose-700 ring-rose-200' : 'bg-white text-slate-600 ring-slate-200')]">{{ c.label }}</button>
+                        </div>
                         <p v-if="friseZoom === null" class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Une colonne = un morceau de semaine ({{ decalageDebutSemaine() === 6 ? 'dimanche → samedi' : 'lundi → dimanche' }}) ; ✂️ = coupé par la paie. Chaque case : réel / prévu — touchez-la pour voir ce qui a été saisi. Touchez une semaine sur l’axe pour la voir en grand 🔍.</p>
                     </div>
                     <button type="button" data-frise-fermer @click="friseOuverte = false" aria-label="Fermer la frise" class="shrink-0 w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black">✕</button>
@@ -8384,14 +8398,18 @@
                         <p :class="['mt-1.5 text-[12px] font-black', friseZoomVue.depasse ? 'text-rose-700' : 'text-emerald-700']" data-frise-zoom-reste>{{ friseZoomVue.depasse ? '🔴 Dépassé de ' + formatMAD(-friseZoomVue.reste) : '✓ Reste ' + formatMAD(friseZoomVue.reste) }}<span v-if="friseZoomVue.aVenir" class="font-bold text-slate-500"> · dont {{ formatMAD(friseZoomVue.aVenir) }} pas encore commencés</span></p>
                         <p v-if="friseZoomVue.prevuEch" data-frise-zoom-dont class="mt-0.5 text-[11px] font-semibold text-slate-500">dont postes / semaine {{ formatMAD(friseZoomVue.reel - friseZoomVue.reelEch) }} / {{ formatMAD(friseZoomVue.prevu - friseZoomVue.prevuEch) }} · échéances datées {{ formatMAD(friseZoomVue.reelEch) }} / {{ formatMAD(friseZoomVue.prevuEch) }}</p>
                     </div>
-                    <div v-for="z in friseZoomVue.cats" :key="'zc' + z.c.key" data-frise-zoom-categorie :data-cat="z.c.key" class="rounded-2xl ring-1 ring-slate-200 overflow-hidden bg-white">
-                        <div class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
-                            <p class="min-w-0 text-[13px] font-black text-slate-800 leading-snug">{{ z.c.label }}<span v-if="z.voyage" class="ml-1 align-middle text-[10px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200">✈️ suspendu {{ z.voyage }} j</span></p>
+                    <p v-if="friseZoomVue.cats.length && !friseZoomVue.cats.filter(z => friseZoomCatVisible(z)).length" data-frise-aucun class="rounded-xl bg-slate-50 px-3 py-4 text-center text-[12px] font-bold text-slate-500">Rien ne correspond cette semaine.</p>
+                    <div v-for="z in friseZoomVue.cats.filter(z => friseZoomCatVisible(z))" :key="'zc' + z.c.key" data-frise-zoom-categorie :data-cat="z.c.key" class="rounded-2xl ring-1 ring-slate-200 overflow-hidden bg-white">
+                        <!-- v37.214 : l'en-tête de la catégorie se replie d'un appui -->
+                        <div role="button" tabindex="0" data-frise-zoom-cat-entete @click="uiBasculer('frise.cat.' + z.c.key, true)" @keydown.enter="uiBasculer('frise.cat.' + z.c.key, true)" :aria-expanded="friseCatOuverte(z.c.key)"
+                             class="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-100 border-b border-slate-200 cursor-pointer select-none">
+                            <span :class="['shrink-0 text-[10px] text-slate-400 transition-transform', friseCatOuverte(z.c.key) ? 'rotate-90' : '']">▶</span>
+                            <p class="flex-1 min-w-0 text-[13px] font-black text-slate-800 leading-snug">{{ z.c.label }}<span v-if="z.voyage" class="ml-1 align-middle text-[10px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200">✈️ suspendu {{ z.voyage }} j</span></p>
                             <p v-if="!z.cycleSeul" :class="['shrink-0 text-[12px] font-black tabular-nums', z.depasse ? 'text-rose-600' : (z.entree ? 'text-emerald-700' : 'text-slate-600')]">{{ z.reel }} / {{ z.prevu }} DH</p>
                             <p v-else class="shrink-0 text-[11px] font-bold text-slate-400">sur le mois</p>
                         </div>
-                        <div class="md:grid md:grid-cols-2 md:divide-x md:divide-slate-100">
-                        <button v-for="y in z.lignes" :key="'zl' + y.l.cle" type="button" data-frise-zoom-ligne :data-poste="y.l.cle" @click="ouvrirApercuFrise(z.c, y.l, y.x)"
+                        <div v-if="friseCatOuverte(z.c.key)" class="md:grid md:grid-cols-2 md:divide-x md:divide-slate-100">
+                        <button v-for="y in z.lignes.filter(y => friseLigneVisible(z.c, y.l) && (!friseSuspendu(y) || friseVoirSuspendus(z.c.key)))" :key="'zl' + y.l.cle" type="button" data-frise-zoom-ligne :data-poste="y.l.cle" @click="ouvrirApercuFrise(z.c, y.l, y.x)"
                                 :data-etat="y.depasse ? 'depasse' : (y.x.avenir ? 'avenir' : (y.x.auPrevu ? 'auprevu' : (y.x.encours ? 'encours' : 'tenu')))"
                                 class="block w-full text-left px-3 py-2.5 border-b border-slate-100 hover:bg-slate-50 active:bg-slate-100 transition">
                             <span class="flex items-baseline justify-between gap-2">
@@ -8402,7 +8420,14 @@
                             <span :class="['mt-1 block text-[11px] font-semibold', y.depasse ? 'text-rose-600' : (y.x.avenir ? 'text-slate-400' : (y.x.auPrevu ? 'text-emerald-700 italic' : 'text-slate-500'))]">{{ y.x.clos ? '🔒 Clôturée pour cette semaine' : (y.depasse ? '+' + (-y.reste) + ' DH au-delà du prévu' : (y.x.avenir ? 'À venir' : (y.x.auPrevu ? 'Rien tapé — compté au prévu (' + y.x.defaut + ' DH)' : (y.reste > 0 ? 'Reste ' + y.reste + ' DH' : 'Pile au prévu')))) }}</span>
                         </button>
                         <!-- v37.190 : les échéances de la semaine, dans LEUR catégorie -->
-                        <button v-for="(e, k) in z.echs" :key="'ze' + k + e.l.cle" type="button" data-frise-zoom-echeance :data-poste="e.l.cle" :data-etat="e.s.etat" @click="ouvrirApercuFrise(e.c, e.l, null)"
+                        <!-- v37.214 : les postes suspendus par le voyage (0 / 0), regroupés en une ligne -->
+                        <button v-if="z.lignes.filter(y => friseSuspendu(y) && friseLigneVisible(z.c, y.l)).length && !friseVoirSuspendus(z.c.key)" type="button" data-frise-suspendus @click.stop="uiFixer('frise.susp.' + z.c.key, true)"
+                                class="block w-full text-left px-3 py-2.5 border-b border-slate-100 bg-indigo-50/50 hover:bg-indigo-50">
+                            <span class="block text-[12px] font-black text-indigo-800">✈️ {{ z.lignes.filter(y => friseSuspendu(y) && friseLigneVisible(z.c, y.l)).length }} poste{{ z.lignes.filter(y => friseSuspendu(y) && friseLigneVisible(z.c, y.l)).length > 1 ? 's' : '' }} suspendu{{ z.lignes.filter(y => friseSuspendu(y) && friseLigneVisible(z.c, y.l)).length > 1 ? 's' : '' }} pendant le voyage <span class="font-bold text-indigo-500">· voir ▾</span></span>
+                            <span class="block text-[11px] font-semibold text-indigo-600 truncate">{{ z.lignes.filter(y => friseSuspendu(y) && friseLigneVisible(z.c, y.l)).map(y => y.l.nom).join(' · ') }}</span>
+                        </button>
+                        <button v-if="friseVoirSuspendus(z.c.key) && z.lignes.some(y => friseSuspendu(y))" type="button" data-frise-suspendus-cacher @click.stop="uiFixer('frise.susp.' + z.c.key, false)" class="block w-full text-left px-3 py-1.5 border-b border-slate-100 text-[11px] font-black text-indigo-600">✈️ Regrouper les postes suspendus ▴</button>
+                        <button v-for="(e, k) in z.echs.filter(e => friseLigneVisible(z.c, e.l))" :key="'ze' + k + e.l.cle" type="button" data-frise-zoom-echeance :data-poste="e.l.cle" :data-etat="e.s.etat" @click="ouvrirApercuFrise(e.c, e.l, null)"
                                 class="block w-full text-left px-3 py-2.5 border-b border-slate-100 hover:bg-slate-50 active:bg-slate-100 transition">
                             <span class="flex items-baseline justify-between gap-2">
                                 <span class="min-w-0 text-[13px] font-bold text-slate-700 leading-snug">{{ e.s.etat === 'paye' ? '✅' : '⏳' }} {{ e.l.nom }}<span v-if="e.l.clos"> 🔒</span></span>
@@ -8412,7 +8437,7 @@
                             <span :class="['mt-1 block text-[11px] font-semibold', e.s.etat === 'paye' ? 'text-emerald-700' : 'text-violet-700']">{{ e.s.etat === 'paye' ? (e.c.entree ? 'reçu le ' : 'payé le ') : (e.c.entree ? 'attendu ≈ ' : 'prévu ≈ ') }}{{ e.s.quand }}<template v-if="e.l.compte"> · {{ e.l.compte }}</template></span>
                         </button>
                         <!-- v37.190 : les enveloppes du mois (Santé, factures…) : sur le cycle, et ce qui tombe cette semaine -->
-                        <button v-for="y in z.cycle" :key="'zm' + y.l.cle" type="button" data-frise-zoom-mois :data-poste="y.l.cle" @click="ouvrirApercuFrise(z.c, y.l, null)"
+                        <button v-for="y in z.cycle.filter(y => friseLigneVisible(z.c, y.l))" :key="'zm' + y.l.cle" type="button" data-frise-zoom-mois :data-poste="y.l.cle" @click="ouvrirApercuFrise(z.c, y.l, null)"
                                 class="block w-full text-left px-3 py-2.5 border-b border-slate-100 bg-slate-50/40 hover:bg-slate-50 active:bg-slate-100 transition">
                             <span class="flex items-baseline justify-between gap-2">
                                 <span class="min-w-0 text-[13px] font-bold text-slate-700 leading-snug">{{ y.l.emoji ? y.l.emoji + ' ' : '' }}{{ y.l.nom }}<span v-if="y.l.clos"> 🔒</span></span>
@@ -8448,7 +8473,8 @@
                             <span data-frise-auj class="absolute inset-y-0 w-0.5 bg-rose-500/60" :style="{ left: friseCycle.aujPct + '%' }" title="Aujourd’hui"></span>
                         </div>
                     </div>
-                    <div v-for="c in friseCycle.categories" :key="'fc' + c.key" data-frise-categorie :data-cat="c.key" class="relative rounded-xl ring-1 ring-slate-200 p-2 md:p-2.5 space-y-1">
+                    <p v-if="!friseCycle.categories.filter(friseCatVisible).length" data-frise-aucun class="rounded-xl bg-slate-50 px-3 py-4 text-center text-[12px] font-bold text-slate-500">Rien ne correspond à « {{ friseRecherche }} ».</p>
+                    <div v-for="c in friseCycle.categories.filter(friseCatVisible)" :key="'fc' + c.key" data-frise-categorie :data-cat="c.key" class="relative rounded-xl ring-1 ring-slate-200 p-2 md:p-2.5 space-y-1">
                         <!-- v37.126 : la semaine en cours, sur toute la hauteur de la colonne (par-dessus, translucide : rien n'est caché) -->
                         <div v-if="friseCycle.semCourante" data-frise-semaine-courante aria-hidden="true" class="pointer-events-none absolute inset-y-1 z-20 rounded-md bg-sky-400/10 ring-2 ring-sky-400/60 [--fn:0px] md:[--fn:11.5rem] [--pad:0.5rem] md:[--pad:0.625rem]"
                              :style="{ left: 'calc(var(--pad) + var(--fn) + (100% - 2 * var(--pad) - var(--fn)) * ' + (friseCycle.semCourante.debut / 100) + ')', width: 'calc((100% - 2 * var(--pad) - var(--fn)) * ' + (friseCycle.semCourante.part / 100) + ')' }"></div>
@@ -8460,7 +8486,7 @@
                                 <span v-if="c.pctAttendu !== null" class="absolute inset-y-0 w-0.5 bg-slate-700" :style="{ left: c.pctAttendu + '%' }"></span>
                             </div>
                         </div>
-                        <div v-for="l in c.lignes" :key="'fl' + l.cle" data-frise-ligne :data-poste="l.cle" :data-unite="l.unite" class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 items-center pt-1 md:pt-0 border-t border-slate-100 md:border-0">
+                        <div v-for="l in c.lignes.filter(l => friseLigneVisible(c, l))" :key="'fl' + l.cle" data-frise-ligne :data-poste="l.cle" :data-unite="l.unite" class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 items-center pt-1 md:pt-0 border-t border-slate-100 md:border-0">
                             <p class="min-w-0 md:truncate text-[12px] md:text-[11px] font-semibold text-slate-700 md:text-slate-600 pl-1 cursor-pointer select-none leading-snug" data-frise-nom @dblclick="ouvrirPrevuFrise(c, l)" title="Double-clic (ou ✏️) : changer le prévu de cette ligne"><button type="button" @click.stop="ouvrirPrevuFrise(c, l)" data-frise-vers-prevu class="mr-0.5 opacity-50 hover:opacity-100" title="Changer le prévu (Budget Structurel ou Calendrier Pluriannuel)" aria-label="Changer le prévu">✏️</button>{{ l.emoji }} {{ l.nom }} <span class="text-slate-400">{{ l.unite === 'semaine' ? '/ sem' : (l.unite === 'quinzaine' ? '/ 15 j' : '/ cycle') }}</span><span v-if="l.compte" data-frise-compte :title="'Prélevé sur ' + l.compte + (l.compteRegle ? ' — ' + l.compteRegle : '')" class="ml-1 inline-block align-middle max-w-[9rem] truncate px-1.5 rounded-full bg-slate-100 ring-1 ring-slate-200 text-[10px] font-bold text-slate-600">💳 {{ l.compte }}</span></p>
                             <div v-if="l.cellules" class="flex rounded-md overflow-hidden ring-1 ring-slate-200">
                                 <span v-for="(x, i) in l.cellules" :key="'fx' + i" data-frise-case role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, x)" @keydown.enter="ouvrirApercuFrise(c, l, x)" :data-etat="x.depasse && !x.avenir ? 'depasse' : (x.avenir ? 'avenir' : (x.trou ? 'trou' : (x.auPrevu ? 'auprevu' : (x.encours ? 'encours' : 'tenu'))))" :data-reporte="x.reporte ? 'oui' : null" :data-recu="x.recu || null" :style="{ width: x.part + '%' }" :data-voyage="x.voyage ? x.voyage : null" :title="x.titre + ' : ' + x.reel + ' / ' + x.prevu + ' DH' + (x.auPrevu ? ' (au prévu, rien tapé)' : '') + (x.voyage ? ' — ✈️ ' + x.voyage + ' j de voyage : prévu réduit' : '') + (x.trou ? ' — rien saisi : à renseigner (dépensé, reporter ou rien dépensé)' : '') + (x.reporte ? ' — ↪ ' + x.reporte.montant + ' DH reportés (' + x.reporte.nom + ')' : '') + (x.recu ? ' — dont +' + x.recu + ' DH reportés d’une autre semaine' : '')"
@@ -11287,8 +11313,14 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.213 Projection discrète, en haut, avant ou après paie";
+                    const CURRENT_VERSION = "37.214 Frise : catégories claires et recherche";
                     const CHANGELOG = [
+        { version: "37.214 Frise : catégories claires et recherche", date: "2026-12-14", changes: [
+            "🔎 Frise : une recherche en haut (« Chercher un poste ou une catégorie… ») — majuscules et accents ignorés. Elle filtre les deux vues, « Tout le cycle » et « Une semaine ».",
+            "🏷️ Une barre de catégories sous la recherche : « Toutes » ou une seule catégorie à afficher (en rouge si elle dépasse). « ✕ Tout » efface les filtres.",
+            "🗂️ Une semaine : chaque catégorie a un en-tête net (fond gris, ▶) qui la replie ou la rouvre d'un appui ; c'est retenu.",
+            "✈️ Les postes suspendus par le voyage (0 / 0) ne prennent plus une ligne chacun : une seule ligne « ✈️ 4 postes suspendus pendant le voyage » les nomme, « voir ▾ » les déplie."
+        ] },
         { version: "37.213 Projection discrète, en haut, avant ou après paie", date: "2026-12-14", changes: [
             "🔭 Téléphone : la projection des comptes est discrète, en haut sous le patrimoine liquide — « Projeté fin déc. 2026 · avant paie : … ». Un appui déplie le détail par compte (et se replie d'un autre appui) ; le gros bloc de l'onglet Flux est retiré.",
             "🗓️ PC : « Patrimoine Global Projeté » en haut dit son horizon (« fin déc. 2026 · avant paie »). Dans son détail (survol ou clic), on choisit la fin de quel mois, quelle année, et « avant paie » / « après paie » ; le chiffre et les comptes suivent. Le téléphone a les mêmes choix, et les deux tombent sur le même total.",
@@ -26791,6 +26823,22 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         //  au téléphone : la semaine en cours d'office (sauf si « Tout le cycle » a été choisi la dernière fois)
                         if (isMobile.value && _lireVueFrise() !== 'cycle') nextTick(() => { if (friseOuverte.value && friseCycle.value) friseZoom.value = _rangSemaineCourante(friseCycle.value); });
                     });
+                    //  v37.214 — la frise : chercher un poste ou une catégorie, n'afficher qu'une catégorie, replier une catégorie,
+                    //  regrouper les postes suspendus par le voyage (0 / 0)
+                    const friseRecherche = ref(''), friseCatFiltre = ref('');
+                    const _friseNorm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+                    const friseLigneVisible = (c, l) => { const q = _friseNorm(friseRecherche.value); return !q || _friseNorm(c && c.label).includes(q) || _friseNorm(l && (l.nom || l.label)).includes(q); };
+                    const friseCatVisible = (c) => {
+                        if (!c || (friseCatFiltre.value && c.key !== friseCatFiltre.value)) return false;
+                        const q = _friseNorm(friseRecherche.value);
+                        return !q || _friseNorm(c.label).includes(q) || (c.lignes || []).some(l => _friseNorm(l.nom || l.label).includes(q));
+                    };
+                    const friseZoomCatVisible = (z) => friseCatVisible(z.c) && (!_friseNorm(friseRecherche.value)
+                        || z.lignes.some(y => friseLigneVisible(z.c, y.l)) || z.echs.some(e => friseLigneVisible(z.c, e.l)) || z.cycle.some(y => friseLigneVisible(z.c, y.l)));
+                    //  pendant une recherche ou un filtre, les catégories trouvées s'ouvrent
+                    const friseCatOuverte = (k) => !!(_friseNorm(friseRecherche.value) || friseCatFiltre.value) || uiOuvert('frise.cat.' + k, true);
+                    const friseSuspendu = (y) => !!(y && y.x && y.x.voyage && !(Number(y.x.prevu) > 0) && !(Number(y.compte) > 0));
+                    const friseVoirSuspendus = (k) => uiOuvert('frise.susp.' + k, false);
                     const friseZoomVue = computed(() => {
                         const F = friseCycle.value, i = friseZoom.value;
                         if (!F || i === null || !F.morceaux[i]) return null;
@@ -32548,7 +32596,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, changerDebutSemaine, decalageDebutSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, apercuVersJournalPossible, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, changerDebutSemaine, decalageDebutSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, friseRecherche, friseCatFiltre, friseLigneVisible, friseCatVisible, friseZoomCatVisible, friseCatOuverte, friseSuspendu, friseVoirSuspendus, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, apercuVersJournalPossible, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire
