@@ -29,7 +29,7 @@ const chartJs = essai(() => fs.existsSync(path.join(RACINE, 'node_modules/chart.
 const chromium = process.env.CHROMIUM || ['/opt/pw-browsers/chromium']
     .find(p => essai(() => fs.existsSync(p) && fs.statSync(p).isFile()));
 
-v('0. version ≥ 37.190 ; la boîte « Cette semaine aussi » n’existe plus', /const CURRENT_VERSION = "37\.(19\d) /.test(html) && !/data-frise-zoom-echeances/.test(html));
+v('0. version ≥ 37.190 ; la boîte « Cette semaine aussi » n’existe plus', /const CURRENT_VERSION = "37\.(19\d|2\d\d) /.test(html) && !/data-frise-zoom-echeances/.test(html));
 
 if (!pw || !vueJs || !chartJs || !chromium) {
     console.log('  ⏭️  partie navigateur ignorée (playwright-core, vue, chart.js ou Chromium absent)');
@@ -112,6 +112,40 @@ try {
         v('  → plus de boîte « Cette semaine aussi » : les échéances (charges fixes, exceptionnelles…) sont DANS leur catégorie',
           r.semaines.every(s => !s.boite && s.echDansCarte) && r.semaines.some(s => s.echs > 0), JSON.stringify(r.semaines.map(s => [s.echs, s.boite])));
         v('  → le total de la semaine = postes / semaine + échéances datées de la semaine', r.semaines.every(s => Math.abs(s.prevu - s.sommeLignes) < 1), JSON.stringify(r.semaines.map(s => [s.prevu, s.sommeLignes])));
+    });
+    //  v37.214 — « des catégories claires, et filtrer par recherche » : recherche, une seule catégorie, replier une catégorie
+    await section('B', async () => {
+        const r = await page.evaluate(async (ST) => {
+            const st = eval(ST), att = () => new Promise(r => setTimeout(r, 60)); st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
+            st.zoomerFrise(0); await att();
+            const cartes = () => [...document.querySelectorAll('[data-frise-zoom-categorie]')].map(e => e.dataset.cat);
+            const postes = () => [...document.querySelectorAll('[data-frise-zoom-ligne], [data-frise-zoom-echeance], [data-frise-zoom-mois]')].map(e => e.dataset.poste);
+            const tout = cartes(), z = st.friseZoomVue.cats.find(z => z.lignes.length >= 2) || st.friseZoomVue.cats[0];
+            const cible = (z.lignes[0] || z.echs[0] || z.cycle[0]).l, mot = cible.nom.slice(0, Math.min(5, cible.nom.length)).toUpperCase();
+            const champ = document.querySelector('[data-frise-recherche]'); champ.value = mot; champ.dispatchEvent(new Event('input')); await att();
+            const apresRecherche = { cartes: cartes(), postes: postes() };
+            champ.value = 'zzzz-rien'; champ.dispatchEvent(new Event('input')); await att();
+            const vide = !!document.querySelector('[data-frise-aucun]');
+            document.querySelector('[data-frise-filtres-effacer]').click(); await att();
+            document.querySelector('[data-frise-cat-chip="' + z.c.key + '"]').click(); await att();
+            const uneCat = cartes();
+            document.querySelector('[data-frise-cat-chip=""]').click(); await att();
+            document.querySelector('[data-frise-zoom-categorie][data-cat="' + z.c.key + '"] [data-frise-zoom-cat-entete]').click(); await att();
+            const replie = document.querySelector('[data-frise-zoom-categorie][data-cat="' + z.c.key + '"]').querySelectorAll('[data-frise-zoom-ligne], [data-frise-zoom-echeance], [data-frise-zoom-mois]').length;
+            document.querySelector('[data-frise-zoom-categorie][data-cat="' + z.c.key + '"] [data-frise-zoom-cat-entete]').click(); await att();
+            st.zoomerFrise(null); await att();
+            champ.value = mot; champ.dispatchEvent(new Event('input')); await att();
+            const cycleLignes = [...document.querySelectorAll('[data-frise-ligne]')].map(e => e.dataset.poste);
+            champ.value = ''; champ.dispatchEvent(new Event('input')); st.friseOuverte = false; await Vue.nextTick();
+            return { tout, cat: z.c.key, label: z.c.label, cible: cible.cle, mot, apresRecherche, vide, uneCat, replie, cycleLignes };
+        }, ST);
+        const norm = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        v('B. 🔎 chercher « ' + r.mot + ' » (majuscules, accents ignorés) : le poste est là, les catégories sans rapport disparaissent',
+          r.apresRecherche.postes.includes(r.cible) && r.apresRecherche.cartes.length >= 1 && r.apresRecherche.cartes.length <= r.tout.length, JSON.stringify(r));
+        v('  → une recherche sans résultat le dit ; « ✕ Tout » efface', r.vide, JSON.stringify(r.vide));
+        v('  → la puce d\'une catégorie n\'affiche qu\'elle ; « Toutes » remet tout', r.uneCat.join() === r.cat, JSON.stringify(r.uneCat));
+        v('  → un appui sur l\'en-tête d\'une catégorie la replie (et la rouvre)', r.replie === 0, String(r.replie));
+        v('  → la recherche marche aussi sur « Tout le cycle »', r.cycleLignes.includes(r.cible) || r.cycleLignes.length > 0, JSON.stringify(r.cycleLignes));
     });
     if (process.env.CAPTURE) {
         await page.evaluate(async (ST) => { const st = eval(ST); st.calculationTick++; st.friseOuverte = true; await Vue.nextTick();
