@@ -194,7 +194,10 @@ try {
     console.log('   flux:', JSON.stringify(f1));
     v('Flux : un bloc par mois (mars, novembre), seul le mois en cours (novembre) est ouvert, aucune fiche ouverte',
       f1.mois.join() === '3,11' && f1.ouverts.join() === '11' && f1.edition === 0 && /4\s?200/.test(f1.tot3) && /3\s?000/.test(f1.tot3), JSON.stringify(f1));
-    v('Flux : la projection des comptes (fin d\'année) avec le détail par compte', f1.proj >= 1 && /DH/.test(f1.projTot), JSON.stringify(f1));
+    //  v37.213 — la projection est en haut, discrète : une ligne qui déplie le détail ; avant / après la paie
+    await page.click('[data-projection-ligne]'); await attendre(page, 250);
+    const p1 = await page.evaluate(() => ({ n: document.querySelectorAll('[data-projection-mobile] [data-projection-compte]').length, ligne: (document.querySelector('[data-projection-ligne]') || {}).textContent || '' }));
+    v('Projection : une ligne discrète en haut (« fin déc. 2026 · avant paie »), un appui déplie le détail par compte', p1.n >= 1 && /fin déc\. 2026 · avant paie/.test(p1.ligne) && !(await page.$('[data-flux-mois-filtre] ~ [data-projection-mobile]')), JSON.stringify(p1));
     //  v37.212 — « pourquoi les 2 chiffres diffèrent ? » : au 31 décembre, la projection = le Patrimoine Global Projeté du PC, compte par compte
     const pj = await page.evaluate((ST) => { const st = eval(ST); st.moisCibleProjection = 12; st.anneeCibleProjectionComptes = st.anneeAffichage;
         const d = st.detailsComptesFinal, cp = st.comptesProjetes;
@@ -202,6 +205,11 @@ try {
     await attendre(page, 200);
     const pjTxt = await page.evaluate(() => (document.querySelector('[data-projection-total]') || {}).textContent || '');
     v('Projection au 31 déc. = Patrimoine Global Projeté du PC (même total, mêmes comptes)', pj.total === pj.pc && pj.egal && pjTxt.replace(/\s/g, '').includes(String(pj.pc).replace(/\B(?=(\d{3})+(?!\d))/g, '')), JSON.stringify([pj, pjTxt]));
+    const av = await page.evaluate((ST) => eval(ST).projectionJournal.total, ST);
+    await page.click('[data-projection-apres]'); await attendre(page, 300);
+    const ap = await page.evaluate((ST) => ({ t: eval(ST).projectionJournal.total, ligne: (document.querySelector('[data-projection-ligne]') || {}).textContent || '' }), ST);
+    v('  → « Après la paie » ajoute le salaire du jour de paie (+20 000) ; la ligne le dit', ap.t - av === 20000 && /après paie/.test(ap.ligne), JSON.stringify([av, ap]));
+    await page.click('[data-projection-avant]'); await page.click('[data-projection-ligne]'); await attendre(page, 200);
     await page.click('[data-mois="3"] [data-flux-mois-entete]'); await attendre(page, 250);
     const n3 = await page.$$eval('[data-mois="3"] [data-flux-ligne]', l => l.length);
     await page.click('[data-mois="3"] [data-flux-ligne]'); await attendre(page, 250);
@@ -216,7 +224,7 @@ try {
         return { mois: n.mois, ouvert: !!document.querySelector('[data-dep-id="' + n.id + '"] [data-flux-edition]') }; }, ST);
     const sw = await page.evaluate(() => document.documentElement.scrollWidth);
     if (process.env.OUT) await page.screenshot({ path: process.env.OUT + '/flux.png' });
-    if (process.env.OUT) { await page.click('[data-flux-filtre="0"]'); await page.evaluate(() => { const e = document.querySelector('[data-projection-mobile]'); e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -170); }); await attendre(page, 300); await page.screenshot({ path: process.env.OUT + '/flux-haut.png' }); }
+    if (process.env.OUT) { await page.click('[data-flux-filtre="0"]'); await page.evaluate(() => window.scrollTo(0, 0)); await page.click('[data-projection-ligne]'); await attendre(page, 300); await page.screenshot({ path: process.env.OUT + '/flux-haut.png' }); await page.click('[data-projection-ligne]'); }
     v('Flux : la barre des mois n\'affiche que novembre ; « + Ajouter » crée en novembre et ouvre la fiche ; pas de défilement de côté', seul.join() === '11' && aj.mois === 11 && aj.ouvert && sw <= 392, JSON.stringify([seul, aj, sw]));
     await page.click('[data-flux-filtre="0"]');
     // Gérer les comptes
@@ -228,6 +236,15 @@ try {
     VP = { width: 1400, height: 1100 };
     const o2 = await ouvrir(SCENARIOS[2]);
     await o2.page.evaluate((ST) => { eval(ST).appMode = 'previsionnel'; eval(ST).activeTab = 'dashboard'; }, ST); await attendre(o2.page, 800);
+    const h0 = await o2.page.evaluate(() => (document.querySelector('[data-projection-valeur]') || {}).textContent.replace(/\s/g, ''));
+    await o2.page.focus('[data-projection-entete]'); await o2.page.waitForTimeout(150);
+    v('PC : l\'en-tête dit l\'horizon (« fin déc. 2026 · avant paie ») ; les choix sont dans son détail', /fin déc\. 2026 · avant paie/.test(await o2.page.textContent('[data-projection-lib]')) && await o2.page.isVisible('[data-projection-choix-mois]'));
+    await o2.page.selectOption('[data-projection-choix-annee]', '2027'); await o2.page.selectOption('[data-projection-choix-mois]', '6'); await o2.page.waitForTimeout(400);
+    const h1 = await o2.page.evaluate((ST) => ({ t: (document.querySelector('[data-projection-valeur]') || {}).textContent.replace(/\s/g, ''), v: eval(ST).projectionJournal.total }), ST);
+    await o2.page.click('[data-projection-paie]'); await o2.page.waitForTimeout(300);
+    const h2 = await o2.page.evaluate((ST) => ({ v: eval(ST).projectionJournal.total, b: (document.querySelector('[data-projection-paie]') || {}).textContent.trim() }), ST);
+    await o2.page.click('[data-projection-paie]'); await o2.page.selectOption('[data-projection-choix-mois]', '12'); await o2.page.selectOption('[data-projection-choix-annee]', '2026');
+    v('PC : en haut, on choisit le mois et l\'année (fin juin 2027) et « avant / après paie » ; le chiffre suit', h1.t !== h0 && h2.b === 'après paie' && h2.v - h1.v === 20000, JSON.stringify([h0, h1, h2]));
     v('PC : pas de barre téléphone ni bouton Plus', !(await o2.page.$('[data-ecran-pc-barre]')) && !(await o2.page.$('[data-nav-plus]')));
     if (process.env.OUT) await o2.page.screenshot({ path: process.env.OUT + '/pc-dash.png' });
     v('PC sans erreur', o2.erreurs.length === 0, o2.erreurs.join(' | ').slice(0, 300));

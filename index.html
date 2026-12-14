@@ -619,27 +619,38 @@
                     <div data-projection-entete tabindex="0" aria-label="Patrimoine global projeté : détail des comptes" class="ml-auto text-right relative group flex items-center justify-end gap-2 flex-wrap cursor-help outline-none">
                         <p class="text-[9px] font-black text-gray-400 uppercase tracking-wide italic flex items-center gap-1 whitespace-nowrap">
                             <span>Patrimoine Global Projeté ⓘ</span>
-                            <span class="normal-case tracking-normal text-gray-400">(Fin {{ anneeAffichage }})</span>
-                            <span v-if="(soldesInitiaux.decalagePaie !== false)">(Avant Paie)</span>
+                            <span class="normal-case tracking-normal text-gray-500" data-projection-lib>({{ libProjection }})</span>
                         </p>
-                        <p :class="['text-base font-black flex items-center gap-1.5 whitespace-nowrap', patrimoineProjeteGlobal >= 0 ? 'text-green-600' : 'text-red-600']">
-                            {{ formatMAD(patrimoineProjeteGlobal) }}
-                            <span :class="['px-1 py-0.5 rounded-md shadow-sm text-xs', patrimoineProjeteGlobal >= 0 ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600']">{{ patrimoineProjeteGlobal >= 0 ? '🎉' : '⚠️' }}</span>
+                        <p :class="['text-base font-black flex items-center gap-1.5 whitespace-nowrap', (projectionJournal ? projectionJournal.total : patrimoineProjeteGlobal) >= 0 ? 'text-green-600' : 'text-red-600']" data-projection-valeur>
+                            {{ formatMAD(projectionJournal ? projectionJournal.total : patrimoineProjeteGlobal) }}
+                            <span :class="['px-1 py-0.5 rounded-md shadow-sm text-xs', (projectionJournal ? projectionJournal.total : patrimoineProjeteGlobal) >= 0 ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600']">{{ (projectionJournal ? projectionJournal.total : patrimoineProjeteGlobal) >= 0 ? '🎉' : '⚠️' }}</span>
                         </p>
                         <!-- v17.21 Tooltip répartition dynamique -->
                         <div data-projection-detail class="hidden group-hover:block group-focus-within:block absolute right-0 top-full mt-1 z-50 bg-slate-900 text-white rounded-xl shadow-2xl p-4 min-w-[300px] text-left border border-slate-700">
                             <p class="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">Répartition du Patrimoine Projeté</p>
-                            <p class="text-[8px] font-bold text-slate-500 mb-2 -mt-1">Soldes issus du Relevé de Comptes — fin {{ Math.max(anneeAffichage, soldesInitiaux.anneeActuelle) }}</p>
+                            <!-- v37.213 — l'horizon se choisit ici : fin de quel mois, quelle année, avant ou après la paie -->
+                            <div class="flex items-center gap-1.5 mb-2 -mt-0.5" data-projection-horizon>
+                                <span class="text-[10px] font-bold text-slate-400">Fin</span>
+                                <select v-model.number="moisCibleProjection" data-projection-choix-mois aria-label="Mois de la projection" class="bg-slate-800 text-white text-[11px] font-black rounded-md px-1.5 py-1 border border-slate-600 outline-none cursor-pointer">
+                                    <option v-for="m in 12" :key="'hpm' + m" :value="m" :disabled="anneeCibleProjectionComptes === moisBudgetaire.an && m < moisBudgetaire.mois">{{ nomDuMois(m) }}</option>
+                                </select>
+                                <select v-model.number="anneeCibleProjectionComptes" data-projection-choix-annee aria-label="Année de la projection" class="bg-slate-800 text-white text-[11px] font-black rounded-md px-1.5 py-1 border border-slate-600 outline-none cursor-pointer">
+                                    <option v-for="a in anneesProjection" :key="'hpa' + a" :value="a">{{ a }}</option>
+                                </select>
+                                <button type="button" data-projection-paie @click.stop="projectionApresPaie = !projectionApresPaie" :title="projectionApresPaie ? 'Le salaire du jour de paie est compté — appuyer pour voir AVANT la paie' : 'Juste avant la paie — appuyer pour compter le salaire du jour de paie'"
+                                        :class="['px-2 py-1 rounded-md border text-[11px] font-black', projectionApresPaie ? 'bg-emerald-900/60 border-emerald-500 text-emerald-300' : 'bg-slate-800 border-slate-600 text-slate-200']">{{ projectionApresPaie ? 'après paie' : 'avant paie' }}</button>
+                            </div>
+                            <p class="text-[8px] font-bold text-slate-500 mb-2 -mt-1">Soldes issus du Relevé de Comptes — {{ libProjection }}</p>
                             <div class="space-y-1.5 text-sm">
                                 <!-- v17.37 : SSOT — Comptes physiques depuis bilan -->
-                                <template v-for="(val, key) in detailsComptesFinal" :key="'ttc_'+key">
+                                <template v-for="(val, key) in (projectionJournal ? projectionJournal.comptes : detailsComptesFinal)" :key="'ttc_'+key">
                                     <div class="flex justify-between"><span class="text-blue-300 font-bold cursor-pointer hover:underline" @click="ouvrirReleveProjection(key); $event.target.closest('[data-projection-entete]').blur()" title="Ouvrir le Relevé sur le même horizon">{{ getCompteIcone(key) }} {{ getCompteLabel(key) }}</span><span class="font-black" :class="val < 0 ? 'text-red-400' : ''">{{ formatMAD(val) }}</span></div>
                                 </template>
                                 <!-- v17.45 : Radical — masque tout objectif ayant linkedAccountId, quelle que soit sa valeur -->
-                                <template v-for="(val, key) in detailsEpargneFinal" :key="'tt_'+key">
+                                <template v-for="(val, key) in (projectionJournal ? projectionJournal.ep : detailsEpargneFinal)" :key="'tt_'+key">
                                     <div v-if="!getEpLinkedId(key)" class="flex justify-between"><span class="text-purple-300 font-bold cursor-pointer hover:underline" @click="ouvrirReleveProjection(key); $event.target.closest('[data-projection-entete]').blur()" title="Ouvrir le Relevé sur le même horizon">🎯 {{ getEpargneLabel(key) }}</span><span class="font-black">{{ formatMAD(val) }}</span></div>
                                 </template>
-                                <div class="border-t border-slate-700 pt-1.5 mt-1.5 flex justify-between"><span class="text-emerald-300 font-black">🏛️ Total</span><span class="font-black text-emerald-400">{{ formatMAD(patrimoineProjeteGlobal) }}</span></div>
+                                <div class="border-t border-slate-700 pt-1.5 mt-1.5 flex justify-between"><span class="text-emerald-300 font-black">🏛️ Total</span><span class="font-black text-emerald-400">{{ formatMAD(projectionJournal ? projectionJournal.total : patrimoineProjeteGlobal) }}</span></div>
                                 <p class="text-[8px] text-slate-500 font-bold mt-1">Cliquez un compte pour ouvrir son relevé sur le même horizon.</p>
                             </div>
                         </div>
@@ -3700,6 +3711,12 @@
                         <div class="flex items-baseline gap-1.5 mt-0.5">
                             <span :class="['text-2xl font-black tracking-tight', patrimoineLiquide >= 0 ? 'text-blue-700' : 'text-red-600']">{{ formatMAD(patrimoineLiquide) }}</span>
                         </div>
+                        <!-- v37.213 — la projection, discrète, en haut : un appui déplie le détail -->
+                        <button type="button" data-projection-ligne @click="projectionPanneau = !projectionPanneau" :aria-expanded="projectionPanneau" class="mt-0.5 flex items-center gap-1 text-[11px] font-bold text-gray-500 max-w-full">
+                            <span>🔭 Projeté {{ libProjection }} :</span>
+                            <b data-projection-total :class="(projectionJournal ? projectionJournal.total : patrimoineProjeteGlobal) >= 0 ? 'text-green-700' : 'text-red-600'">{{ formatMAD(projectionJournal ? projectionJournal.total : patrimoineProjeteGlobal) }}</b>
+                            <span class="text-gray-400">{{ projectionPanneau ? '▴' : '▾' }}</span>
+                        </button>
                         <button @click="activeMobileTab = 'parametres'; uiFixer('mobile.comptes', true)" class="text-[8px] font-black uppercase tracking-widest text-blue-500 hover:text-blue-700 mt-0.5">⚙ Gérer les comptes</button>
                         <button type="button" data-vers-aujourdhui-mobile @click="choisirModeAffichage('simple')" class="ml-2 text-[8px] font-black uppercase tracking-widest text-amber-600 hover:text-amber-700 mt-0.5">☀️ Aujourd’hui</button>
                         <button type="button" data-lanceur class="ml-2 text-[10px] font-black text-sky-700 hover:text-sky-800 mt-0.5">🧩 Mes applis</button>
@@ -3707,6 +3724,55 @@
                     <select v-model.number="anneeAffichage" class="bg-blue-600 text-white font-black py-1.5 px-2 rounded-lg text-xs shadow-md border border-blue-700 outline-none shrink-0">
                         <option v-for="a in anneesDisponibles" :key="a" :value="a">{{ a }}</option>
                     </select>
+                </div>
+                <div v-if="projectionPanneau" data-projection-mobile class="mb-2 rounded-2xl border border-indigo-200 bg-white shadow-sm max-h-[60vh] overflow-y-auto">
+                        <div class="px-3 pt-2 pb-3">
+                            <div class="flex items-center gap-2 mb-2">
+                                <p class="flex-1 text-[11px] font-black uppercase tracking-widest text-indigo-900">🔭 Projection des comptes</p>
+                                <button type="button" @click="projectionPanneau = false" aria-label="Fermer" class="w-8 h-8 rounded-lg text-gray-400 font-black">✕</button>
+                            </div>
+                            <div class="flex items-center gap-2 mb-2">
+                                <span class="text-[11px] font-black text-indigo-900 shrink-0">Fin</span>
+                                <select v-model.number="moisCibleProjection" data-projection-mois class="flex-1 min-w-0 px-2 py-2 bg-white border-2 border-indigo-200 rounded-lg text-sm font-bold text-indigo-800 outline-none">
+                                    <option v-for="m in 12" :key="'pm' + m" :value="m" :disabled="anneeCibleProjectionComptes === moisBudgetaire.an && m < moisBudgetaire.mois">{{ nomDuMois(m) }}</option>
+                                </select>
+                                <select v-model.number="anneeCibleProjectionComptes" class="shrink-0 px-2 py-2 bg-white border-2 border-indigo-200 rounded-lg text-sm font-bold text-indigo-800 outline-none">
+                                    <option v-for="a in anneesProjection" :key="'pa' + a" :value="a">{{ a }}</option>
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-1 bg-indigo-50 p-1 rounded-xl mb-2" role="group" aria-label="Avant ou après la paie">
+                                <button type="button" data-projection-avant @click="projectionApresPaie = false" :class="['py-1.5 rounded-lg text-[11px] font-black', !projectionApresPaie ? 'bg-white text-indigo-900 shadow' : 'text-indigo-500']">Avant la paie</button>
+                                <button type="button" data-projection-apres @click="projectionApresPaie = true" :class="['py-1.5 rounded-lg text-[11px] font-black', projectionApresPaie ? 'bg-white text-indigo-900 shadow' : 'text-indigo-500']">Après la paie</button>
+                            </div>
+                            <div class="grid grid-cols-[1fr_auto_auto] gap-x-3 px-1 pb-1 text-[9px] font-black uppercase tracking-widest text-gray-400">
+                                <span>Compte</span><span class="text-right">Aujourd'hui</span><span class="text-right">Projeté</span>
+                            </div>
+                            <div class="divide-y divide-gray-100">
+                                <div v-for="c in comptesProjetes" :key="'pj' + c.id" data-projection-compte :data-compte="c.id" class="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center py-2 px-1">
+                                    <span class="min-w-0">
+                                        <span class="block text-[13px] font-black text-gray-800 truncate">{{ c.icone || '🏦' }} {{ c.label }}</span>
+                                        <span class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{{ c.type === 'epargne' ? 'Épargne' : c.type === 'investissement' ? 'Investissement' : c.type === 'credit' ? 'Crédit' : 'Liquide' }}</span>
+                                    </span>
+                                    <span class="text-right text-[12px] font-bold text-gray-500 tabular-nums">{{ formatMAD(c.solde) }}</span>
+                                    <span class="text-right tabular-nums">
+                                        <span :class="['block text-[13px] font-black', c.soldeProjecte < 0 ? 'text-red-600' : 'text-gray-900']">{{ formatMAD(c.soldeProjecte) }}</span>
+                                        <span v-if="c.delta" :class="['block text-[10px] font-black', c.delta > 0 ? 'text-emerald-600' : 'text-red-500']">{{ c.delta > 0 ? '▲' : '▼' }} {{ formatMAD(Math.abs(c.delta)) }}</span>
+                                    </span>
+                                </div>
+                                <div v-for="e in projectionMobile.epargnes" :key="'pje' + e.cle" data-projection-epargne class="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center py-2 px-1">
+                                    <span class="min-w-0"><span class="block text-[13px] font-black text-gray-800 truncate">🎯 {{ e.label }}</span><span class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">Objectif sans compte</span></span>
+                                    <span class="text-right text-[12px] font-bold text-gray-300">—</span>
+                                    <span class="text-right text-[13px] font-black tabular-nums text-purple-700">{{ formatMAD(e.soldeProjecte) }}</span>
+                                </div>
+                            </div>
+                            <div class="mt-1 pt-2 border-t-2 border-indigo-100 grid grid-cols-[1fr_auto] gap-x-3 px-1 items-baseline" data-projection-pied>
+                                <span class="text-[11px] font-black uppercase tracking-widest text-indigo-900">Patrimoine projeté</span>
+                                <span class="text-right text-[15px] font-black tabular-nums text-indigo-900">{{ formatMAD(projectionMobile.total) }}</span>
+                                <span class="text-[10px] font-bold text-gray-500">dont liquide</span>
+                                <span class="text-right text-[11px] font-black tabular-nums text-gray-600">{{ formatMAD(projectionMobile.liquide) }}</span>
+                            </div>
+                            <p class="mt-2 text-[10px] font-semibold text-gray-400">Le même calcul que le Relevé de comptes et le « Patrimoine Global Projeté » du PC : budget, flux exceptionnels et virements prévus jusqu'à la fin du mois choisi — juste avant la paie, ou après (avec le salaire du jour de paie). Le total est exactement celui du PC pour le même choix.</p>
+                        </div>
                 </div>
                 <!-- v18.00 : KPIs grille 2x3 compacte — tous indicateurs visibles -->
                 <div class="grid grid-cols-3 gap-1.5 mb-1.5">
@@ -3953,59 +4019,6 @@
                         </div>
                     </div>
                     <!-- Items -->
-                    <!-- v37.211 — la projection de chaque compte à une date (fin d'année par défaut), comme « Voyage dans le temps » du PC -->
-                    <details data-projection-mobile :open="uiOuvert('mobile.flux.projection', true)" @toggle="uiFixer('mobile.flux.projection', $event.target.open)" class="rounded-2xl border border-indigo-200 bg-white shadow-sm mb-4 overflow-hidden">
-                        <summary class="list-none cursor-pointer px-3 py-3 bg-indigo-50 flex items-center gap-2">
-                            <span class="text-lg">🔭</span>
-                            <span class="flex-1 min-w-0">
-                                <span class="block text-[11px] font-black uppercase tracking-widest text-indigo-900">Projection des comptes</span>
-                                <span class="block text-[11px] font-bold text-indigo-700">au {{ joursDuMoisCal(moisCibleProjection, anneeCibleProjectionComptes) }} {{ nomDuMois(moisCibleProjection).toLowerCase() }} {{ anneeCibleProjectionComptes }}</span>
-                            </span>
-                            <span class="shrink-0 text-right tabular-nums" data-projection-total>
-                                <span class="block text-sm font-black text-indigo-900">{{ formatMAD(projectionMobile.total) }}</span>
-                                <span :class="['block text-[10px] font-black', projectionMobile.delta >= 0 ? 'text-emerald-600' : 'text-red-500']">{{ projectionMobile.delta >= 0 ? '▲' : '▼' }} {{ formatMAD(Math.abs(projectionMobile.delta)) }}</span>
-                            </span>
-                        </summary>
-                        <div class="px-3 pt-2 pb-3">
-                            <div class="flex items-center gap-2 mb-2">
-                                <select v-model.number="moisCibleProjection" data-projection-mois class="flex-1 min-w-0 px-2 py-2 bg-white border-2 border-indigo-200 rounded-lg text-sm font-bold text-indigo-800 outline-none">
-                                    <option v-for="m in 12" :key="'pm' + m" :value="m">{{ nomDuMois(m) }}</option>
-                                </select>
-                                <select v-model.number="anneeCibleProjectionComptes" class="shrink-0 px-2 py-2 bg-white border-2 border-indigo-200 rounded-lg text-sm font-bold text-indigo-800 outline-none">
-                                    <option v-for="a in anneesDisponibles" :key="'pa' + a" :value="a">{{ a }}</option>
-                                </select>
-                            </div>
-                            <div class="grid grid-cols-[1fr_auto_auto] gap-x-3 px-1 pb-1 text-[9px] font-black uppercase tracking-widest text-gray-400">
-                                <span>Compte</span><span class="text-right">Aujourd'hui</span><span class="text-right">Projeté</span>
-                            </div>
-                            <div class="divide-y divide-gray-100">
-                                <div v-for="c in comptesProjetes" :key="'pj' + c.id" data-projection-compte :data-compte="c.id" class="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center py-2 px-1">
-                                    <span class="min-w-0">
-                                        <span class="block text-[13px] font-black text-gray-800 truncate">{{ c.icone || '🏦' }} {{ c.label }}</span>
-                                        <span class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">{{ c.type === 'epargne' ? 'Épargne' : c.type === 'investissement' ? 'Investissement' : c.type === 'credit' ? 'Crédit' : 'Liquide' }}</span>
-                                    </span>
-                                    <span class="text-right text-[12px] font-bold text-gray-500 tabular-nums">{{ formatMAD(c.solde) }}</span>
-                                    <span class="text-right tabular-nums">
-                                        <span :class="['block text-[13px] font-black', c.soldeProjecte < 0 ? 'text-red-600' : 'text-gray-900']">{{ formatMAD(c.soldeProjecte) }}</span>
-                                        <span v-if="c.delta" :class="['block text-[10px] font-black', c.delta > 0 ? 'text-emerald-600' : 'text-red-500']">{{ c.delta > 0 ? '▲' : '▼' }} {{ formatMAD(Math.abs(c.delta)) }}</span>
-                                    </span>
-                                </div>
-                                <div v-for="e in projectionMobile.epargnes" :key="'pje' + e.cle" data-projection-epargne class="grid grid-cols-[1fr_auto_auto] gap-x-3 items-center py-2 px-1">
-                                    <span class="min-w-0"><span class="block text-[13px] font-black text-gray-800 truncate">🎯 {{ e.label }}</span><span class="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">Objectif sans compte</span></span>
-                                    <span class="text-right text-[12px] font-bold text-gray-300">—</span>
-                                    <span class="text-right text-[13px] font-black tabular-nums text-purple-700">{{ formatMAD(e.soldeProjecte) }}</span>
-                                </div>
-                            </div>
-                            <div class="mt-1 pt-2 border-t-2 border-indigo-100 grid grid-cols-[1fr_auto] gap-x-3 px-1 items-baseline" data-projection-pied>
-                                <span class="text-[11px] font-black uppercase tracking-widest text-indigo-900">Patrimoine projeté</span>
-                                <span class="text-right text-[15px] font-black tabular-nums text-indigo-900">{{ formatMAD(projectionMobile.total) }}</span>
-                                <span class="text-[10px] font-bold text-gray-500">dont liquide</span>
-                                <span class="text-right text-[11px] font-black tabular-nums text-gray-600">{{ formatMAD(projectionMobile.liquide) }}</span>
-                            </div>
-                            <p class="mt-2 text-[10px] font-semibold text-gray-400">Le même calcul que le Relevé de comptes et le « Patrimoine Global Projeté » du PC : budget, flux exceptionnels et virements prévus jusqu'à la fin du cycle choisi, avant la paie. Au 31 décembre, le total est exactement celui du PC.</p>
-                        </div>
-                    </details>
-
                     <!-- v37.211 — les flux rangés PAR MOIS : un mois se replie ou s'ouvre d'un appui, chaque flux est une ligne courte
                          qui s'ouvre pour le modifier ; une barre de mois pour n'en afficher qu'un -->
                     <template v-if="donneesAnnuelles[anneeAffichage] && Array.isArray(donneesAnnuelles[anneeAffichage].depensesIrregulieres)">
@@ -11274,8 +11287,14 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.212 Une seule projection des comptes";
+                    const CURRENT_VERSION = "37.213 Projection discrète, en haut, avant ou après paie";
                     const CHANGELOG = [
+        { version: "37.213 Projection discrète, en haut, avant ou après paie", date: "2026-12-14", changes: [
+            "🔭 Téléphone : la projection des comptes est discrète, en haut sous le patrimoine liquide — « Projeté fin déc. 2026 · avant paie : … ». Un appui déplie le détail par compte (et se replie d'un autre appui) ; le gros bloc de l'onglet Flux est retiré.",
+            "🗓️ PC : « Patrimoine Global Projeté » en haut dit son horizon (« fin déc. 2026 · avant paie »). Dans son détail (survol ou clic), on choisit la fin de quel mois, quelle année, et « avant paie » / « après paie » ; le chiffre et les comptes suivent. Le téléphone a les mêmes choix, et les deux tombent sur le même total.",
+            "💰 « Après paie » = les soldes de fin de mois + le salaire et les virements / versements d'épargne du jour de paie (pas les dépenses de la semaine qui commence).",
+            "🔁 Changer l'année affichée remet la projection à la fin de cette année ; un mois déjà écoulé ne peut pas être choisi."
+        ] },
         { version: "37.212 Une seule projection des comptes", date: "2026-12-14", changes: [
             "🟰 « Pourquoi les 2 chiffres diffèrent ? » — la projection des comptes (téléphone, onglet Flux, et « Voyage dans le temps » du PC) lisait l'ancien moteur de calcul, et son total ne comptait que le liquide. Elle lit maintenant le même calcul que le Relevé de comptes et le « Patrimoine Global Projeté » : au 31 décembre, le total est exactement celui du PC, compte par compte.",
             "🎯 Les objectifs d'épargne sans compte apparaissent dans la projection (comme dans le détail du PC) ; en bas : « Patrimoine projeté » et « dont liquide »."
@@ -30542,16 +30561,44 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         for (let y = curA; y <= a; y++) for (let k = (y === curA ? curM : 1); k <= (y === a ? m : 12); k++) cycles.push(k + '-' + y);
                         return (_buildJournalReleve([], cycles) || {}).soldesFinaux || {};
                     };
+                    //  v37.213 — « préciser avant paie ou non » : APRÈS la paie = les soldes de fin de cycle + le salaire et les
+                    //  virements / versements d'épargne du jour de paie du cycle suivant, lus dans le même journal.
+                    const projectionApresPaie = computed({ get: () => uiOuvert('projection.apresPaie', false), set: (v) => uiFixer('projection.apresPaie', v) });
+                    const projectionPanneau = ref(false);
+                    const soldesApresPaieAu = (m, a, avant) => {
+                        const jdp = Number((soldesInitiaux.value || {}).jourDePaie) || 27, nm = m === 12 ? 1 : m + 1, na = m === 12 ? a + 1 : a;
+                        const curM = moisBudgetaire.value.mois, curA = moisBudgetaire.value.an, cycles = [];
+                        for (let y = curA; y <= na; y++) for (let k = (y === curA ? curM : 1); k <= (y === na ? nm : 12); k++) cycles.push(k + '-' + y);
+                        const E = ((_buildJournalReleve([], cycles) || {}).entries) || [];
+                        let i0 = -1; E.forEach((e, i) => { if (e.type === 'cycle_sep') i0 = i; });
+                        const out = Object.assign({}, avant);
+                        //  seulement le salaire (revenus) et les virements / versements d'épargne du jour de paie — pas les dépenses de la semaine
+                        const PAIE = ['revenu', 'virement', 'epargne'];
+                        E.slice(i0 + 1).forEach(e => { if (!e.compteKey || (e.type !== 'credit' && e.type !== 'debit') || Number(e.jourPrevu) !== jdp || !(e.src && PAIE.includes(e.src.k))) return;
+                            out[e.compteKey] = (Number(out[e.compteKey]) || 0) + (e.type === 'credit' ? 1 : -1) * (Number(e.montant) || 0); });
+                        return out;
+                    };
                     const projectionJournal = computed(() => {
                         const mCible = Number(moisCibleProjection.value), aCible = Number(anneeCibleProjectionComptes.value);
                         const curA = moisBudgetaire.value.an, ciblePC = Math.max(Number(anneeAffichage.value) || curA, curA);
-                        const src = (mCible === 12 && aCible === ciblePC) ? soldesProjetesJournal.value : soldesJournalAu(mCible, aCible);
+                        const avant = (mCible === 12 && aCible === ciblePC) ? soldesProjetesJournal.value : soldesJournalAu(mCible, aCible);
+                        const src = avant && Object.keys(avant).length && projectionApresPaie.value ? soldesApresPaieAu(mCible, aCible, avant) : avant;
                         if (!src || !Object.keys(src).length) return null;
                         const linked = _epargneLinkedKeys.value, epargnes = [];
                         Object.entries(src).forEach(([k, v]) => { if (String(k).startsWith('ep_') && !linked.has(k)) epargnes.push({ cle: k, label: getNomCompte(k), soldeProjecte: Math.round(Number(v) || 0) }); });
                         const total = Object.entries(src).reduce((t, [k, v]) => t + (!String(k).startsWith('ep_') || !linked.has(k) ? (Number(v) || 0) : 0), 0);
-                        return { src, epargnes, total: Math.round(total) };
+                        const comptesMap = {}, epMap = {};
+                        Object.entries(src).forEach(([k, v]) => { if (!String(k).startsWith('ep_')) comptesMap[k] = v; else if (!linked.has(k)) epMap[k] = v; });
+                        return { src, epargnes, total: Math.round(total), comptes: comptesMap, ep: epMap };
                     });
+                    //  le libellé de l'horizon choisi : « fin déc. 2026 · avant paie »
+                    const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+                    const libProjection = computed(() => 'fin ' + MOIS_COURTS[(Number(moisCibleProjection.value) || 12) - 1] + ' ' + anneeCibleProjectionComptes.value + ' · ' + (projectionApresPaie.value ? 'après paie' : 'avant paie'));
+                    const anneesProjection = computed(() => { const a0 = moisBudgetaire.value.an; return [...new Set([...(anneesDisponibles.value || []), a0, a0 + 1])].filter(a => a >= a0).sort(); });
+                    //  l'année affichée change → la projection la suit (fin d'année), comme avant
+                    //  pas d'horizon dans le passé : un mois déjà écoulé de l'année en cours revient au cycle en cours
+                    watch([moisCibleProjection, anneeCibleProjectionComptes], ([m, a]) => { const mb = moisBudgetaire.value; if (Number(a) === mb.an && Number(m) < mb.mois) moisCibleProjection.value = mb.mois; });
+                    watch(anneeAffichage, (a) => { const a0 = moisBudgetaire.value.an; anneeCibleProjectionComptes.value = Math.max(Number(a) || a0, a0); moisCibleProjection.value = 12; }, { immediate: true });
                     const comptesProjetes = computed(() => {
                         calculationTick.value;
                         const mCible = Number(moisCibleProjection.value);
@@ -32469,7 +32516,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         reparationsScenario, annulerApplicationScenario,
                         reparationMontantLibre, recrediterCompteCourant,
                         sandboxChartConfig, sandboxEcartFinancement, sandboxMensualiteEstimee,
-                        comptes, parametres, comptesProjetes, projectionJournal,
+                        comptes, parametres, comptesProjetes, projectionJournal, projectionApresPaie, projectionPanneau, libProjection, anneesProjection, MOIS_COURTS,
                         moisCibleProjection, anneeCibleProjectionComptes,
                         patrimoineLiquide, patrimoineNet, patrimoineSavingsInvest,
                         newCompte, editingCompteId, editingCompte,
