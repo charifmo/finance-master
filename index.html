@@ -203,6 +203,17 @@
         <!-- v17.45 : Toast auto-backup -->
         <transition name="fade"><div v-if="autoBackupToast" class="fixed bottom-6 right-6 z-[9999] bg-emerald-700 text-white px-5 py-3 rounded-2xl shadow-2xl text-sm font-black flex items-center gap-2 border border-emerald-500/40">💾 Auto-backup VPS réussi</div></transition>
 
+        <!-- v37.216 : « c'est quoi ce problème de 0 » — les vraies données ne sont pas chargées : rien n'est enregistré -->
+        <div v-if="chargementBloque" data-chargement-bloque :data-raison="chargementBloque" class="sticky top-0 z-[9998] bg-rose-50 border-b-2 border-rose-400 text-rose-900 px-4 py-3">
+            <p class="text-sm font-black">⛔ Tes données ne sont pas chargées — rien n'est enregistré</p>
+            <p class="text-[11px] font-bold leading-snug mt-1">{{ chargementBloque === 'sans-comptes' ? 'Le serveur a renvoyé des données SANS AUCUN COMPTE (patrimoine à 0 DH) : ce ne sont pas tes vraies données.' : chargementBloque === 'vide' ? 'Le serveur a renvoyé un état VIDE.' : 'Le serveur n\'a pas répondu correctement.' }}
+                Ce qui s'affiche, ce sont des valeurs d'exemple. Pour protéger tes vraies données, aucune sauvegarde n'est envoyée au serveur tant que ce bandeau est là.</p>
+            <div class="flex flex-wrap gap-2 mt-2">
+                <button type="button" data-chargement-reessayer @click="reessayerChargement()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-[11px] uppercase tracking-widest">🔄 Réessayer</button>
+                <button type="button" data-chargement-forcer @click="deverrouillerEcriture()" class="px-3 py-1.5 rounded-lg text-rose-700 hover:underline font-black text-[11px] uppercase tracking-widest">Ce sont bien mes données</button>
+            </div>
+        </div>
+
         <!-- v37.7 : le serveur a bougé sous nos pieds et l'écran ne peut pas suivre tout seul -->
         <transition name="fade">
             <div v-if="serveurDivergent" class="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] w-[92vw] max-w-2xl bg-amber-50 border-2 border-amber-400 text-amber-900 px-5 py-3 rounded-2xl shadow-2xl">
@@ -11326,8 +11337,12 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.215 Studio : supprimer n'importe quel article";
+                    const CURRENT_VERSION = "37.216 Données non chargées : plus rien n'est écrasé";
                     const CHANGELOG = [
+        { version: "37.216 Données non chargées : plus rien n'est écrasé", date: "2026-12-16", changes: [
+            "⛔ « C'est quoi ce problème de 0 ? » : le serveur avait renvoyé un état vide (ou pas de réponse). L'appli affichait alors ses valeurs d'EXEMPLE (Salaire 19 324, Bonification 13 239, Magasin 7 000, CNSS 300, Appartement 2 750, aucun compte → 0 DH)… et les ENREGISTRAIT 2 secondes plus tard sur le serveur, par-dessus les vraies données.",
+            "🛡️ Désormais, si le serveur renvoie un état vide, ne répond pas, ou renvoie des données sans aucun compte : un bandeau rouge le dit, et AUCUNE sauvegarde (ni manuelle, ni automatique, ni l'auto-backup) n'est envoyée. « 🔄 Réessayer » recharge ; « Ce sont bien mes données » déverrouille après deux confirmations.",
+        ] },
         { version: "37.215 Studio : supprimer n'importe quel article", date: "2026-12-14", changes: [
             "🗑️ « Le bouton supprimer a disparu des articles du Studio » : il n'existait que pour les articles ajoutés par toi. Il est maintenant sur la fiche de CHAQUE article (« 🗑️ Supprimer », en bas de la fiche, à côté de « Suivant »).",
             "↺ Un article de la liste de départ supprimé n'est pas perdu : il disparaît de la liste et des totaux, et une ligne « 🗑️ N articles supprimés · les remettre » sous la liste le remet d'un appui, avec son prix choisi et son paiement.",
@@ -16506,6 +16521,7 @@
                             _serverSignature = _sig(texte);
                             _serverVersion = version;
                             serveurDivergent.value = false;
+                            if (Array.isArray(d.comptes) && d.comptes.length && typeof chargementBloque !== 'undefined') chargementBloque.value = '';   // v37.216 : de vraies données sont arrivées
                             // executerImportFusion réveille les watchers profonds
                             // (wealthGoals, masterAssets, donneesAnnuelles) : sans ce
                             // rétablissement différé, l'état repasserait « Modifié »
@@ -20373,7 +20389,24 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (s === 'synced') return { titre: 'Enregistré', detail: h || 'serveur', point: 'bg-emerald-400', aide: 'Tout est enregistré sur le serveur' + (h ? ' (' + h + ')' : '') + ' ; cliquez pour réenregistrer.' };
                         return { titre: 'Connexion…', detail: 'serveur', point: 'bg-slate-400 animate-pulse', aide: 'Chargement des données du serveur.' };
                     });
+                    //  v37.216 — « c'est quoi ce problème de 0 » : le serveur a renvoyé un état vide (ou rien), l'appli a pris
+                    //  ses valeurs d'exemple (Salaire 19 324, Bonification 13 239…, aucun compte → 0 DH) et les ENREGISTRAIT
+                    //  2 s plus tard, par-dessus les vraies données. Désormais : rien n'est écrit tant que le chargement est suspect.
+                    const chargementBloque = ref('');   // '' | 'vide' | 'echec' | 'sans-comptes'
+                    const deverrouillerEcriture = () => {
+                        if (!confirm('Ce qui est affiché est-il VRAIMENT ton état actuel ?\n\nSi tu confirmes, cet écran sera enregistré sur le serveur et REMPLACERA ce qu\'il contient.')) return;
+                        if (!confirm('Dernière confirmation : remplacer les données du serveur par cet écran ?')) return;
+                        chargementBloque.value = '';
+                        addLog('⚠️ Écriture déverrouillée à la main : cet écran sera enregistré.', 'warn');
+                        saveToServer();
+                    };
+                    const reessayerChargement = () => { location.reload(); };
                     const saveToServer = async (forcer = false) => {
+                        if (chargementBloque.value) {
+                            serverSyncStatus.value = 'error';
+                            addLog('⛔ Sauvegarde bloquée : les données du serveur ne sont pas chargées (' + chargementBloque.value + '). Rien n\'a été écrit.', 'error');
+                            return;
+                        }
                         const _numeroEnvoye = _numeroModif;   // v37.103
                         serverSyncStatus.value = 'saving';
                         addLog("Écriture vers VPS...", 'info');
@@ -31299,23 +31332,28 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                                 _serverVersion = res.version;
                                 if (res.mode) addLog('Source des données : ' + res.mode + '.', 'info');
                                 if(_vide(text)) {
-                                    addLog("Fichier vide. Chargement de vos données récupérées.", "warn");
+                                    //  v37.216 : plus d'enregistrement automatique des valeurs d'exemple (elles écrasaient le serveur)
+                                    addLog("⛔ Le serveur a renvoyé un état VIDE : valeurs d'exemple affichées, rien ne sera enregistré.", "error");
+                                    chargementBloque.value = 'vide';
                                     migrateCategoriesV22(); // v22.00 P1 : init référentiel sur défaut
-                                    handleDataChange(); // Force un recalcul avec les données de secours
+                                    forceUpdateCalculations();
                                     donneesChargees.value = true;
                                     return;
                                 }
                                 const d = JSON.parse(text);
                                 executerImportFusion(d);
+                                //  v37.216 : un état sans aucun compte n'est pas un état réel (patrimoine à 0 DH) — on n'écrit rien dessus
+                                if (!(comptes.value || []).length) { chargementBloque.value = 'sans-comptes'; addLog('⛔ Données chargées SANS AUCUN COMPTE : rien ne sera enregistré.', 'error'); }
                                 serverSyncStatus.value = 'synced';
                                 serverLastSync.value = new Date().toLocaleTimeString();
                                 addLog("Structure distante synchronisée.", 'success');
                             } else {
-                                addLog("Aucun fichier distant trouvé.", 'warn');
+                                addLog("⛔ Aucun fichier distant trouvé : rien ne sera enregistré.", 'error');
+                                chargementBloque.value = 'echec';
                                 migrateCategoriesV22(); // v22.00 P1 : init référentiel sur défaut
-                                serverSyncStatus.value = 'synced';
+                                serverSyncStatus.value = 'error';
                             }
-                        } catch (e) { addLog("Mode hors-ligne local activé.", 'warn'); migrateCategoriesV22(); /* v22.00 P1 */ }
+                        } catch (e) { addLog("⛔ Lecture du serveur impossible (" + (e && e.message || e) + ") : rien ne sera enregistré.", 'error'); chargementBloque.value = 'echec'; migrateCategoriesV22(); /* v22.00 P1 */ }
                         donneesChargees.value = true;   // v37.98 : l'écran « Aujourd'hui » attend les vraies données
                         // v37.38 : à l'ouverture, rattraper toute mémorisation demandée mais non écrite
                         garantirMemoire({ silencieux: true });
@@ -32635,6 +32673,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         trousCyclePrecedent, trouPasseReporter,   // v37.167
                         semaineDecalage, changerSemaine, saisirSemaineConso, retirerSaisiesCycle,
                         // v37.7 — retour d'écriture
+                        chargementBloque, deverrouillerEcriture, reessayerChargement,
                         serveurDivergent, rafraichissementEnCours, rafraichirDepuisServeur, forcerRechargementServeur, imposerMaVersion,
                         merlinActive, merlinBubble, toggleMerlin, closeMerlinBubble, askMerlinFollowup,
                         intelMobile, intelMobileAsset, ouvrirIntelMobile, fermerIntelMobile, actifsIntel
