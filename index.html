@@ -9033,6 +9033,20 @@
                             <span :class="['block text-[10px] font-bold tabular-nums whitespace-nowrap', piece === c.v ? 'text-slate-300' : 'text-slate-400']">{{ fmt(c.t) }} · <span :class="c.k ? (piece === c.v ? 'text-amber-300' : 'text-amber-600') : (piece === c.v ? 'text-emerald-300' : 'text-emerald-600')">{{ c.k ? c.k + ' à choisir' : '✓' }}</span></span>
                         </button>
                     </div>
+                    <!-- v37.217 — « ce qui me reste à payer en général » : toujours visible, toutes pièces (ou la pièce choisie) -->
+                    <div v-if="totalFiltre.tous" data-am-reste-global class="rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2">
+                        <p class="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <span class="text-[11px] font-black uppercase tracking-widest text-rose-700">💰 Reste à payer en tout{{ piece ? ' · ' + piece : '' }}</span>
+                            <span data-am-reste-global-total class="text-lg font-black tabular-nums text-rose-700">{{ fmt(totalFiltre.tous.t - totalFiltre.tous.ver) }}</span>
+                        </p>
+                        <p class="mt-0.5 text-[11px] font-bold text-slate-600 tabular-nums flex flex-wrap gap-x-2 gap-y-0.5">
+                            <button type="button" data-am-reste-achetes @click="voirFiltre('apayer')" class="underline decoration-dotted">{{ fmt(totalFiltre.tous.reste) }} sur les achetés</button>
+                            <span>·</span>
+                            <button type="button" data-am-reste-prevus @click="voirFiltre('choisis')" class="underline decoration-dotted">{{ fmt(totalFiltre.tous.t - totalFiltre.tous.eng) }} prévus, pas achetés</button>
+                            <template v-if="totalFiltre.choisir && totalFiltre.choisir.n"><span>·</span><button type="button" data-am-reste-choisir @click="voirFiltre('choisir')" class="underline decoration-dotted text-amber-700">+ {{ fmt(totalFiltre.choisir.lo) }} à {{ fmt(totalFiltre.choisir.hi) }} pour {{ totalFiltre.choisir.n }} à choisir</button></template>
+                            <span class="text-emerald-700">· déjà payé {{ fmt(totalFiltre.tous.ver) }}</span>
+                        </p>
+                    </div>
                     <div data-am-filtres class="flex gap-1.5 overflow-x-auto -mx-1 px-1" style="scrollbar-width:none">
                         <button v-for="f in FILTRES.filter(x => x[0] !== 'exclus' || compteFiltres.exclus || filtre === 'exclus')" :key="'af' + f[0]" type="button" :data-am-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])" :title="f[3]"
                                 :class="['px-2.5 py-1 rounded-xl text-[11px] font-bold ring-1 text-left leading-tight', filtre === f[0] ? (f[0] === 'apayer' ? 'bg-rose-600 text-white ring-rose-600' : 'bg-indigo-600 text-white ring-indigo-600') : (f[0] === 'apayer' && compteFiltres.apayer ? 'bg-rose-50 text-rose-700 ring-rose-200' : 'bg-white text-slate-600 ring-slate-200'), 'shrink-0 whitespace-nowrap']">
@@ -9054,6 +9068,7 @@
                             </template>
                             <template v-else>
                                 <span data-am-resume-total>Total : {{ fmt(totalFiltre[filtre].t) }}</span>
+                                <span v-if="totalFiltre[filtre].eng" data-am-resume-reste :class="totalFiltre[filtre].reste ? 'text-rose-700' : 'text-emerald-700'">{{ totalFiltre[filtre].reste ? 'Reste à payer : ' + fmt(totalFiltre[filtre].reste) : '✓ tout est payé' }}</span>
                                 <span v-if="totalFiltre[filtre].eng" class="text-slate-500 font-bold">dont acheté {{ fmt(totalFiltre[filtre].eng) }} · payé {{ fmt(totalFiltre[filtre].ver) }}<template v-if="totalFiltre[filtre].reste"> · <button type="button" data-am-vers-apayer @click="voirFiltre('apayer')" class="text-rose-700 font-black underline decoration-dotted">reste {{ fmt(totalFiltre[filtre].reste) }} à payer ›</button></template></span>
                             </template>
                         </p>
@@ -9074,11 +9089,14 @@
                                     <span v-if="l.offre" class="block text-[11px] font-semibold text-indigo-600">{{ l.offre }}</span>
                                 </span>
                                 <span class="shrink-0 text-right">
-                                    <template v-if="filtre === 'apayer'">
+                                    <template v-if="filtre === 'apayer' || (['livrer', 'engages'].includes(filtre) && l.reste)">
                                         <span data-am-ligne-reste class="block text-sm font-black tabular-nums text-rose-700">{{ fmt(l.reste) }}</span>
                                         <span class="block text-[10px] font-bold text-slate-400 tabular-nums">reste sur {{ fmt(l.v) }}</span>
                                     </template>
-                                    <span v-else :class="['block text-sm font-black tabular-nums', l.v === null ? 'text-slate-300' : 'text-slate-900']">{{ l.v === null ? '—' : fmt(l.v) }}</span>
+                                    <template v-else>
+                                        <span :class="['block text-sm font-black tabular-nums', l.v === null ? 'text-slate-300' : 'text-slate-900']">{{ l.v === null ? '—' : fmt(l.v) }}</span>
+                                        <span v-if="['livrer', 'engages'].includes(filtre) && st.paye[l.it.id] && st.paye[l.it.id].v != null" data-am-ligne-paye class="block text-[10px] font-bold text-emerald-700">✓ payé</span>
+                                    </template>
                                     <span class="block text-[11px] text-indigo-400">{{ ouvert === l.it.id ? '▴' : '▾' }}</span>
                                 </span>
                             </button>
@@ -11337,8 +11355,13 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.216 Données non chargées : plus rien n'est écrasé";
+                    const CURRENT_VERSION = "37.217 Studio : le reste à payer en tout";
                     const CHANGELOG = [
+        { version: "37.217 Studio : le reste à payer en tout", date: "2026-12-20", changes: [
+            "💰 « Ce qui manque, c'est ce qui me reste à payer en général » : en haut des Articles, toujours visible, « Reste à payer en tout » = le budget prévu moins ce qui est déjà payé (pour toutes les pièces, ou la pièce choisie).",
+            "🧾 Le détail en dessous, chaque morceau cliquable : ce qui reste sur les achetés (→ « À payer »), les prévus pas encore achetés (→ « Prévus »), la fourchette des articles encore à choisir, et ce qui est déjà payé.",
+            "🚚 « À livrer » (et « Achetés ») : le résumé dit « Reste à payer : … » en clair, et chaque ligne montre son reste en rouge (« reste sur … ») ou « ✓ payé ».",
+        ] },
         { version: "37.216 Données non chargées : plus rien n'est écrasé", date: "2026-12-16", changes: [
             "⛔ « C'est quoi ce problème de 0 ? » : le serveur avait renvoyé un état vide (ou pas de réponse). L'appli affichait alors ses valeurs d'EXEMPLE (Salaire 19 324, Bonification 13 239, Magasin 7 000, CNSS 300, Appartement 2 750, aucun compte → 0 DH)… et les ENREGISTRAIT 2 secondes plus tard sur le serveur, par-dessus les vraies données.",
             "🛡️ Désormais, si le serveur renvoie un état vide, ne répond pas, ou renvoie des données sans aucun compte : un bandeau rouge le dit, et AUCUNE sauvegarde (ni manuelle, ni automatique, ni l'auto-backup) n'est envoyée. « 🔄 Réessayer » recharge ; « Ce sont bien mes données » déverrouille après deux confirmations.",
