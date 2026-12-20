@@ -193,6 +193,15 @@ try {
         const n9 = (t) => /9\s?000/.test(t);
         v('  → v37.210 : « 💳 … à régler » ouvre « À payer » : l\'article engagé seul, reste 9 000 (ligne, puce, résumé) ; chaque filtre a son total et une phrase',
           ap.filtre === 'apayer' && ap.lignes.join() === '0' && n9(ap.reste) && n9(ap.ligne) && n9(ap.puce) && /pas entièrement payés/.test(ap.aide) && ap.totaux.includes('tous') && ap.totaux.includes('engages'), JSON.stringify(ap));
+        //  v37.217 — « ce qui me reste à payer en général » : toujours en haut ; « Achetés » / « À livrer » montrent le reste
+        {
+            await page.click('[data-am-filtre="engages"]'); await page.waitForTimeout(150);
+            const g = await page.evaluate(() => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy, T = vm.totalFiltre.tous, t = s => (document.querySelector(s) || {}).textContent || '';
+                return { attendu: T.t - T.ver, total: t('[data-am-reste-global-total]').replace(/\D/g, ''), achetes: t('[data-am-reste-achetes]'), resume: t('[data-am-resume-reste]'),
+                         ligne: t('[data-am-it="0"] [data-am-ligne-reste]') }; });
+            v('  → v37.217 : « 💰 Reste à payer en tout » (budget − déjà payé) en haut ; « Achetés » : « Reste à payer : 9 000 » et 9 000 sur la ligne',
+              g.attendu >= 9000 && Number(g.total) === g.attendu && n9(g.achetes) && /Reste à payer/.test(g.resume) && n9(g.resume) && n9(g.ligne), JSON.stringify(g));
+        }
         await page.click('[data-am-filtre="tous"]'); await page.waitForTimeout(150);
         //  v37.198 — plusieurs livraisons : rangées par semaine (Suivi et petit calendrier), « Voir les N autres »
         await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy;
