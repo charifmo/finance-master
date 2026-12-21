@@ -214,7 +214,8 @@ try {
         await page.reload({ waitUntil: 'load' });
         await charger();
         for (let i = 0; i < 55; i++) {
-            await page.evaluate(({ ST, i }) => { eval(ST).donneesAnnuelles[2026].revenus.studio.base = i + 1; }, { ST, i });
+            //  v37.218 : deux champs en alternance — le même champ modifié à moins de 1,5 s ne fait qu'UN pas (une saisie qui continue)
+            await page.evaluate(({ ST, i }) => { const r = eval(ST).donneesAnnuelles[2026].revenus.studio; if (i % 2) r.jourPrevu = (i % 27) + 1; else r.base = i + 1; }, { ST, i });
             await page.waitForTimeout(60);
         }
         await page.waitForTimeout(300);
@@ -229,7 +230,7 @@ try {
         await page.evaluate((ST) => eval(ST).undo(), ST);
         await page.waitForTimeout(400);
         const un = await page.evaluate((ST) => eval(ST).donneesAnnuelles[2026].revenus.studio.base, ST);
-        v('  → un retour ramène la valeur d\'avant (54)', un === 54, String(un));
+        v('  → un retour ramène la valeur d\'avant (53 : le pas d\'avant touchait l\'autre champ)', un === 53, String(un));
         //  Les données changent ailleurs (autre appareil, CFO) : la pile ne doit pas revenir par-dessus
         await page.waitForTimeout(3000);
         const E = JSON.parse(enregistre); E.donneesAnnuelles['2026'].revenus.studio.base = 999; enregistre = JSON.stringify(E);

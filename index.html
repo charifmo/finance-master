@@ -203,6 +203,31 @@
         <!-- v17.45 : Toast auto-backup -->
         <transition name="fade"><div v-if="autoBackupToast" class="fixed bottom-6 right-6 z-[9999] bg-emerald-700 text-white px-5 py-3 rounded-2xl shadow-2xl text-sm font-black flex items-center gap-2 border border-emerald-500/40">💾 Auto-backup VPS réussi</div></transition>
 
+        <!-- v37.218 : ce que Annuler / Rétablir vient de faire -->
+        <transition name="fade"><div v-if="undoToast" data-undo-toast class="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-2xl text-[12px] font-bold">{{ undoToast }}</div></transition>
+        <!-- v37.218 : l'historique des modifications, avec l'heure ; un appui y revient -->
+        <div v-if="historiqueOuvert" data-historique class="fixed inset-0 z-[9999] bg-black/40 flex items-end md:items-center justify-center" @click.self="historiqueOuvert = false">
+            <div class="bg-white w-full md:max-w-lg max-h-[80vh] rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col">
+                <div class="px-4 py-3 border-b border-slate-200 flex items-center gap-2">
+                    <p class="flex-1 text-sm font-black text-slate-800">🕘 Historique des modifications</p>
+                    <button type="button" @click="undo" :disabled="!canUndo" class="px-2.5 py-1 rounded-lg text-[11px] font-black ring-1 ring-slate-300 disabled:opacity-40">↩ Annuler</button>
+                    <button type="button" @click="redo" :disabled="!canRedo" class="px-2.5 py-1 rounded-lg text-[11px] font-black ring-1 ring-slate-300 disabled:opacity-40">↪ Rétablir</button>
+                    <button type="button" @click="historiqueOuvert = false" aria-label="Fermer" class="px-2 text-slate-400 font-black">✕</button>
+                </div>
+                <p class="px-4 pt-2 text-[11px] font-semibold text-slate-500">{{ undoCount }} retour{{ undoCount > 1 ? 's' : '' }} possible{{ undoCount > 1 ? 's' : '' }} sur 50{{ undoInfo ? ' — ' + undoInfo : '' }}. Un appui sur une ligne y revient ; les lignes grisées sont annulées (« Rétablir » les remet).</p>
+                <ol class="overflow-y-auto px-2 py-2">
+                    <li v-for="e in historiqueListe" :key="'h' + e.i">
+                        <button type="button" :data-historique-etape="e.i" :data-courant="e.courant ? '1' : null" @click="allerEtape(e.i)"
+                                :class="['w-full text-left flex items-start gap-2 px-2 py-1.5 rounded-lg', e.courant ? 'bg-indigo-50 ring-1 ring-indigo-300' : 'hover:bg-slate-50', e.annule ? 'opacity-50' : '']">
+                            <span class="shrink-0 w-16 text-[10px] font-bold tabular-nums text-slate-400 pt-0.5">{{ e.heure || '—' }}</span>
+                            <span :class="['flex-1 text-[12px] font-bold', e.annule ? 'line-through text-slate-500' : 'text-slate-800']">{{ e.lib }}</span>
+                            <span v-if="e.courant" class="shrink-0 text-[10px] font-black text-indigo-600 pt-0.5">← ici</span>
+                        </button>
+                    </li>
+                </ol>
+            </div>
+        </div>
+
         <!-- v37.216 : « c'est quoi ce problème de 0 » — les vraies données ne sont pas chargées : rien n'est enregistré -->
         <div v-if="chargementBloque" data-chargement-bloque :data-raison="chargementBloque" class="sticky top-0 z-[9998] bg-rose-50 border-b-2 border-rose-400 text-rose-900 px-4 py-3">
             <p class="text-sm font-black">⛔ Tes données ne sont pas chargées — rien n'est enregistré</p>
@@ -564,10 +589,12 @@
                         </span>
                     </button>
                     <div :class="isSidebarCollapsed ? 'flex gap-1' : 'contents'">
-                        <button @click="undo" :disabled="!canUndo" :title="'Annuler (' + undoCount + ' disponible' + (undoCount > 1 ? 's' : '') + ' sur 50' + (undoInfo ? ' — ' + undoInfo : '') + ')'" aria-label="Annuler"
+                        <button @click="undo" :disabled="!canUndo" :title="(libUndo ? 'Annuler : ' + libUndo + '\n' : '') + 'Annuler (' + undoCount + ' disponible' + (undoCount > 1 ? 's' : '') + ' sur 50' + (undoInfo ? ' — ' + undoInfo : '') + ')'" aria-label="Annuler"
                                 :class="[isSidebarCollapsed ? 'w-8 h-8 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors' : 'w-9 h-9 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors', canUndo ? 'bg-slate-700 hover:bg-amber-600 text-white border-slate-600' : 'bg-slate-900 text-slate-500 cursor-not-allowed border-slate-800']">↩</button>
-                        <button @click="redo" :disabled="!canRedo" :title="'Rétablir (' + redoCount + ' disponible' + (redoCount > 1 ? 's' : '') + ')'" aria-label="Rétablir"
+                        <button @click="redo" :disabled="!canRedo" :title="(libRedo ? 'Rétablir : ' + libRedo + '\n' : '') + 'Rétablir (' + redoCount + ' disponible' + (redoCount > 1 ? 's' : '') + ')'" aria-label="Rétablir"
                                 :class="[isSidebarCollapsed ? 'w-8 h-8 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors' : 'w-9 h-9 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors', canRedo ? 'bg-slate-700 hover:bg-blue-600 text-white border-slate-600' : 'bg-slate-900 text-slate-500 cursor-not-allowed border-slate-800']">↪</button>
+                        <button @click="historiqueOuvert = true" data-historique-bouton title="Historique : la liste des modifications, avec l'heure" aria-label="Historique des modifications"
+                                :class="[isSidebarCollapsed ? 'w-8 h-8' : 'w-9 h-9', 'shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors bg-slate-700 hover:bg-indigo-600 text-white border-slate-600']">🕘</button>
                     </div>
                     <button @click="menuDonnees = !menuDonnees" data-menu-donnees-bouton :aria-expanded="menuDonnees ? 'true' : 'false'" title="Données : exporter, importer, PDF, Google Drive, nouveautés" aria-label="Données"
                             :class="['w-9 h-9 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors', menuDonnees ? 'bg-slate-600 border-slate-500 text-white' : 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-100']">⋯</button>
@@ -3854,6 +3881,7 @@
                     <div class="flex gap-1">
                         <button @click="undo" :disabled="!canUndo" :class="['flex-1 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all', canUndo ? 'bg-slate-700 text-white border-slate-600 active:bg-amber-600' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed']" title="Annuler">↩</button>
                         <button @click="redo" :disabled="!canRedo" :class="['flex-1 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all', canRedo ? 'bg-slate-700 text-white border-slate-600 active:bg-blue-600' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed']" title="Refaire">↪</button>
+                        <button @click="historiqueOuvert = true" data-historique-bouton-mobile aria-label="Historique des modifications" class="flex-1 flex items-center justify-center rounded-lg text-[11px] font-black border bg-white text-slate-700 border-slate-300 active:bg-indigo-100">🕘</button>
                     </div>
                     <!-- ═══ v32.70 Dépenses-Annuelles (mobile : tap = détail) ═══ -->
                     <div v-if="kpiDepensesAnnuelles.exists" class="col-span-3 relative" @click.stop="showDepAnnuellesTooltip = !showDepAnnuellesTooltip">
@@ -11355,8 +11383,14 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.217 Studio : le reste à payer en tout";
+                    const CURRENT_VERSION = "37.218 Annuler / Rétablir : un historique lisible";
                     const CHANGELOG = [
+        { version: "37.218 Annuler / Rétablir : un historique lisible", date: "2026-12-21", changes: [
+            "⌨️ « Undo ne marche pas bien » : chaque chiffre tapé faisait un pas (taper 4 200 = 4 Annuler). Tant que tu modifies le MÊME champ à moins de 1,5 s d'intervalle, c'est un seul pas ; un autre champ ou une pause en commence un nouveau.",
+            "🏷️ « Il n'affiche pas quelle opération est dans l'historique » : chaque pas dit ce qui a changé — « Flux 2026 « Voyage Espagne » : montant 25 000 DH → 20 000 DH », « Comptes « CIH » : solde … », « … : ajouté / supprimé ». Le survol de ↩ / ↪ le dit avant d'appuyer.",
+            "🕘 Un bouton Historique (PC et téléphone) : la liste des pas avec leur heure (« tampon » hh:mm:ss), « ← ici » sur l'état actuel, les pas annulés grisés. Un appui sur une ligne y revient directement.",
+            "💬 Après Annuler / Rétablir, un bandeau dit ce qui vient d'être annulé ou rétabli.",
+        ] },
         { version: "37.217 Studio : le reste à payer en tout", date: "2026-12-20", changes: [
             "💰 « Ce qui manque, c'est ce qui me reste à payer en général » : en haut des Articles, toujours visible, « Reste à payer en tout » = le budget prévu moins ce qui est déjà payé (pour toutes les pièces, ou la pièce choisie).",
             "🧾 Le détail en dessous, chaque morceau cliquable : ce qui reste sur les achetés (→ « À payer »), les prévus pas encore achetés (→ « Prévus »), la fourchette des articles encore à choisir, et ce qui est déjà payé.",
@@ -20224,6 +20258,13 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const _history = ref([]);
                     const _historyIdx = ref(-1);
                     let _isHistoryOp = false;
+                    //  v37.218 — « undo/redo ne marche pas bien, n'affiche pas quelle opération est dans l'historique, pas de bon
+                    //  tampon » : chaque pas a maintenant son heure et son libellé (ce qui a changé), et les frappes dans un même
+                    //  champ ne font plus un pas par chiffre : tant qu'on modifie LE MÊME champ à moins de 1,5 s d'intervalle,
+                    //  le pas du haut est mis à jour au lieu d'en empiler un nouveau.
+                    const _historyMeta = ref([]);        // [{ t: horodatage, lib: libellé (calculé à la demande) }] — même longueur que _history
+                    const UNDO_REGROUPER_MS = 1500;
+                    let _dernierPas = 0;                 // heure du dernier pas empilé ou regroupé (0 = ne pas regrouper)
 
                     // v37.9 : TOUT le document éditable, pas deux champs sur huit.
                     //   Même périmètre que getExportData(), moins gConfig (des
@@ -20251,14 +20292,116 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (_historyIdx.value >= 0 && _history.value[_historyIdx.value] === snap) return;
                         if (_historyIdx.value < _history.value.length - 1) {
                             _history.value = _history.value.slice(0, _historyIdx.value + 1);
+                            _historyMeta.value = _historyMeta.value.slice(0, _historyIdx.value + 1);
+                        }
+                        _aligneMeta();
+                        const maintenant = Date.now(), i = _historyIdx.value;
+                        //  v37.218 : la même saisie qui continue (même champ, moins de 1,5 s) → on met à jour le pas du haut
+                        if (i >= 1 && _dernierPas && maintenant - _dernierPas < UNDO_REGROUPER_MS) {
+                            const d1 = _diffEtats(_history.value[i - 1], _history.value[i]), d2 = _diffEtats(_history.value[i], snap);
+                            if (d1 && d2 && d1.length === 1 && d2.length === 1 && d1[0].type === 'modif' && d2[0].type === 'modif' && d1[0].chemin.join('/') === d2[0].chemin.join('/')) {
+                                if (_history.value[i - 1] === snap) { _history.value.pop(); _historyMeta.value.pop(); _historyIdx.value = i - 1; }   // revenu à la valeur d'avant
+                                else { _history.value[i] = snap; _historyMeta.value[i] = { t: maintenant, lib: null }; }
+                                _dernierPas = maintenant;
+                                _memoriserPileUndo();
+                                return;
+                            }
                         }
                         _history.value.push(snap);
+                        _historyMeta.value.push({ t: maintenant, lib: null });
                         // 10 pas, c'était l'équivalent de 5 actions réelles vu les
                         // doublons. Sans doublons, 30 pas = 30 actions. — v37.67 : 50.
-                        if (_history.value.length > UNDO_MAX + 1) { _history.value.shift(); }   // 50 retours = 51 états
+                        if (_history.value.length > UNDO_MAX + 1) { _history.value.shift(); _historyMeta.value.shift(); }   // 50 retours = 51 états
                         _historyIdx.value = _history.value.length - 1;
+                        _dernierPas = _history.value.length > 1 ? maintenant : 0;   // le point zéro (chargement) ne se regroupe pas
                         _memoriserPileUndo();
                     };
+                    const _aligneMeta = () => {
+                        const n = _history.value.length, m = _historyMeta.value;
+                        if (m.length > n) _historyMeta.value = m.slice(m.length - n);
+                        while (_historyMeta.value.length < n) _historyMeta.value.unshift({ t: null, lib: null });
+                    };
+
+                    /*  v37.218 — CE QUI A CHANGÉ ENTRE DEUX PAS, EN CLAIR.
+                        On compare les deux états (les listes d'objets à « id » sont appariées par id : un ajout ou une
+                        suppression ne décale pas tout) et on nomme le premier changement : la rubrique, l'élément
+                        (son nom, son libellé…), le champ, avant → après. */
+                    const _parseCache = new Map();
+                    const _parse = (s) => { if (_parseCache.has(s)) return _parseCache.get(s); let o = null; try { o = JSON.parse(s); } catch (_) { o = null; }
+                        _parseCache.set(s, o); if (_parseCache.size > 6) _parseCache.delete(_parseCache.keys().next().value); return o; };
+                    const _diffEtats = (sa, sb) => {
+                        if (sa == null || sb == null) return null;
+                        const a = _parse(sa), b = _parse(sb); if (!a || !b) return null;
+                        const out = [], MAX = 12;
+                        const estObj = (x) => x && typeof x === 'object';
+                        const marche = (x, y, chemin) => {
+                            if (out.length >= MAX || x === y) return;
+                            if (!estObj(x) || !estObj(y) || Array.isArray(x) !== Array.isArray(y)) {
+                                if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ type: x === undefined ? 'ajout' : y === undefined ? 'suppr' : 'modif', chemin, avant: x, apres: y });
+                                return;
+                            }
+                            if (Array.isArray(x)) {
+                                const avecId = (L) => L.length && L.every(e => estObj(e) && e.id != null);
+                                if (avecId(x) || avecId(y)) {
+                                    const mx = new Map(x.filter(estObj).map(e => [String(e.id), e])), my = new Map(y.filter(estObj).map(e => [String(e.id), e]));
+                                    x.forEach(e => { if (estObj(e) && !my.has(String(e.id)) && out.length < MAX) out.push({ type: 'suppr', chemin: chemin.concat('#' + e.id), avant: e }); });
+                                    y.forEach(e => { if (!estObj(e)) return; const k = String(e.id); if (!mx.has(k)) { if (out.length < MAX) out.push({ type: 'ajout', chemin: chemin.concat('#' + k), apres: e }); } else marche(mx.get(k), e, chemin.concat('#' + k)); });
+                                    return;
+                                }
+                                for (let i = 0; i < Math.max(x.length, y.length); i++) marche(x[i], y[i], chemin.concat(i));
+                                return;
+                            }
+                            new Set([...Object.keys(x), ...Object.keys(y)]).forEach(k => marche(x[k], y[k], chemin.concat(k)));
+                        };
+                        marche(a, b, []);
+                        out.forEach(d => { d.racineA = a; d.racineB = b; });
+                        return out;
+                    };
+                    const _RUBRIQUES = { revenus: 'Revenus', chargesFixes: 'Charges fixes', chargesVariables: 'Consommation', epargne: 'Épargne', depensesIrregulieres: 'Flux',
+                        virementsInternes: 'Virements', transactionsReelles: 'Opérations', consoRealiseeT0: 'Réalisé de la semaine', consoClotureT0: 'Semaine clôturée', consoReportsT0: 'Reports',
+                        banqueOperations: 'Relevé bancaire', assurances_tracker: 'Assurances' };
+                    const _RACINES = { cpts: 'Comptes', goals: 'Objectifs', assets: 'Patrimoine', soldes: 'Réglages', params: 'Paramètres', studio: 'Studio' };
+                    const _CHAMPS = { base: 'montant', valeur: 'montant', montant: 'montant', solde: 'solde', paye: 'payé', montantPaye: 'déjà payé', jourPrevu: 'jour', mois: 'mois', annee: 'année',
+                        label: 'nom', nom: 'nom', name: 'nom', libelle: 'libellé', exceptions: 'exceptions', destinationCompte: 'compte', compteId: 'compte', categorieId: 'catégorie', periode: 'rythme',
+                        details: 'détails', nouvelleValeur: 'montant', date: 'date', note: 'note' };
+                    const _nomDe = (o) => estNomme(o) ? String(o.label || o.nom || o.name || o.libelle).slice(0, 40) : '';
+                    const estNomme = (o) => o && typeof o === 'object' && !Array.isArray(o) && ['label', 'nom', 'name', 'libelle'].some(k => typeof o[k] === 'string' && o[k].trim());
+                    const _valTexte = (v, champ) => {
+                        if (v === undefined || v === null || v === '') return '—';
+                        if (typeof v === 'boolean') return v ? 'oui' : 'non';
+                        if (typeof v === 'number') return v.toLocaleString('fr-FR').replace(/[\u00a0\u202f]/g, ' ') + (/montant|solde|payé/.test(champ) ? ' DH' : '');
+                        if (typeof v === 'string') return '« ' + (v.length > 30 ? v.slice(0, 29) + '…' : v) + ' »';
+                        return Array.isArray(v) ? v.length + ' élément' + (v.length > 1 ? 's' : '') : '…';
+                    };
+                    const _libDiff = (d) => {
+                        const c = d.chemin;
+                        let rub = _RACINES[c[0]] || '';
+                        if (c[0] === 'da') rub = (_RUBRIQUES[c[2]] || c[2] || 'Budget') + (c[1] ? ' ' + c[1] : '');
+                        //  le nom le plus proche le long du chemin (dans l'état d'après, sinon d'avant)
+                        let nom = '';
+                        [d.racineB, d.racineA].forEach(r => { if (nom) return; let o = r;
+                            for (const k of c) { if (!o || typeof o !== 'object') break;
+                                o = Array.isArray(o) && String(k).startsWith('#') ? o.find(e => e && String(e.id) === String(k).slice(1)) : o[k];
+                                if (estNomme(o)) nom = _nomDe(o); } });
+                        const tete = rub + (nom ? ' « ' + nom + ' »' : '');
+                        if (d.type === 'ajout') return tete + ' : ajouté';
+                        if (d.type === 'suppr') return tete + ' : supprimé';
+                        const champBrut = [...c].reverse().find(k => typeof k === 'string' && !k.startsWith('#') && !/^[0-9]+$/.test(k)) || '';
+                        const champ = _CHAMPS[champBrut] || champBrut;
+                        return tete + ' : ' + champ + ' ' + _valTexte(d.avant, champ) + ' → ' + _valTexte(d.apres, champ);
+                    };
+                    const libelleEtape = (i) => {
+                        _aligneMeta();
+                        void _history.value[i];   // dépendance : le pas lui-même
+                        const m = toRaw(_historyMeta.value)[i]; if (!m) return '';   // le libellé se met en cache sans réveiller l'affichage
+                        if (m.lib) return m.lib;
+                        if (i === 0) return 'Point de départ de l\'historique';
+                        const D = _diffEtats(_history.value[i - 1], _history.value[i]);
+                        const lib = !D ? 'Modification' : !D.length ? 'Aucun changement visible' : _libDiff(D[0]) + (D.length > 1 ? ' (+ ' + (D.length >= 12 ? '11 autres changements ou plus' : (D.length - 1) + ' autre' + (D.length > 2 ? 's' : '') + ' changement' + (D.length > 2 ? 's' : '')) + ')' : '');
+                        m.lib = lib;
+                        return lib;
+                    };
+                    const heureEtape = (i) => { const m = _historyMeta.value[i]; return m && m.t ? new Date(m.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''; };
 
                     /*  v37.67 — LA PILE SURVIT AU RECHARGEMENT. « Pourquoi Undo n'en a que 3 ? » — la pile
                         vivait dans la mémoire de l'onglet : recharger la page, rouvrir l'appli ou laisser le
@@ -20284,7 +20427,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     let _pileTimer = null;
                     const _memoriserPileUndo = () => {
                         clearTimeout(_pileTimer);
-                        _pileTimer = setTimeout(() => { const v = { snaps: _history.value.slice(), idx: _historyIdx.value, t: Date.now() }; _idbPile('readwrite', s => s.put(v, 'derniere')); }, 600);
+                        _pileTimer = setTimeout(() => { _aligneMeta(); const v = { snaps: _history.value.slice(), meta: _historyMeta.value.map(m => ({ t: m.t, lib: m.lib })), idx: _historyIdx.value, t: Date.now() }; _idbPile('readwrite', s => s.put(v, 'derniere')); }, 600);
                     };
                     const _canonEtat = (s) => {
                         const tri = (x) => Array.isArray(x) ? x.map(tri) : (x && typeof x === 'object' ? Object.keys(x).sort().reduce((o, k) => { o[k] = tri(x[k]); return o; }, {}) : x);
@@ -20302,9 +20445,12 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         }
                         undoInfo.value = 'pile retrouvée après le rechargement de ' + _heureCourte();
                         const pile = v.snaps.slice(0, v.idx + 1).slice(-(UNDO_MAX + 1));
+                        const meta = (Array.isArray(v.meta) && v.meta.length === v.snaps.length ? v.meta.slice(0, v.idx + 1) : v.snaps.slice(0, v.idx + 1).map(() => ({ t: null, lib: null }))).slice(-(UNDO_MAX + 1));
                         pile[pile.length - 1] = ici;
                         _history.value = pile;
+                        _historyMeta.value = meta.map(m => ({ t: m && m.t || null, lib: m && m.lib || null }));
                         _historyIdx.value = pile.length - 1;
+                        _dernierPas = 0;
                         return _historyIdx.value;
                     };
 
@@ -20329,6 +20475,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     };
 
                     const _apresHistorique = () => {
+                        _dernierPas = 0;   // v37.218 : après un retour, la prochaine saisie fait un nouveau pas
                         _memoriserPileUndo();
                         forceUpdateCalculations();
                         serverSyncStatus.value = 'modified';
@@ -20341,11 +20488,37 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const undoCount = computed(() => Math.max(0, _historyIdx.value));
                     const redoCount = computed(() => Math.max(0, _history.value.length - 1 - _historyIdx.value));
 
+                    //  v37.218 : chaque Annuler / Rétablir dit ce qu'il a fait (bandeau en bas de l'écran)
+                    const undoToast = ref('');
+                    let _undoToastTimer = null;
+                    const _direUndo = (t) => { undoToast.value = t; clearTimeout(_undoToastTimer); _undoToastTimer = setTimeout(() => { undoToast.value = ''; }, 4000); addLog(t, 'info'); };
+                    const libUndo = computed(() => canUndo.value ? libelleEtape(_historyIdx.value) : '');
+                    const libRedo = computed(() => canRedo.value ? libelleEtape(_historyIdx.value + 1) : '');
+                    const historiqueOuvert = ref(false);
+                    const historiqueListe = computed(() => {
+                        if (!historiqueOuvert.value) return [];
+                        _aligneMeta();
+                        const L = [];
+                        for (let i = _history.value.length - 1; i >= 0; i--) L.push({ i, lib: libelleEtape(i), heure: heureEtape(i), courant: i === _historyIdx.value, annule: i > _historyIdx.value });
+                        return L;
+                    });
+                    //  revenir directement à un pas de la liste (les pas d'après restent dans « Rétablir »)
+                    const allerEtape = (i) => {
+                        if (i < 0 || i >= _history.value.length || i === _historyIdx.value) return;
+                        const avant = _historyIdx.value;
+                        _historyIdx.value = i;
+                        if (!_restaurerInstantane(_history.value[i])) { _historyIdx.value = avant; return; }
+                        _apresHistorique();
+                        _direUndo(i < avant ? '↩️ Revenu avant : ' + libelleEtape(i + 1) + (avant - i > 1 ? ' (' + (avant - i) + ' pas annulés)' : '') : '↪️ Rétabli jusqu\'à : ' + libelleEtape(i));
+                    };
+
                     const undo = () => {
                         if (!canUndo.value) return;
+                        const lib = libelleEtape(_historyIdx.value);
                         _historyIdx.value--;
                         if (!_restaurerInstantane(_history.value[_historyIdx.value])) { _historyIdx.value++; return; }
                         _apresHistorique();
+                        _direUndo('↩️ Annulé : ' + lib);
                     };
 
                     const redo = () => {
@@ -20353,6 +20526,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         _historyIdx.value++;
                         if (!_restaurerInstantane(_history.value[_historyIdx.value])) { _historyIdx.value--; return; }
                         _apresHistorique();
+                        _direUndo('↪️ Rétabli : ' + libelleEtape(_historyIdx.value));
                     };
 
                     const handleDataChange = () => {
@@ -32653,6 +32827,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         detailsComptesFinal, soldesProjetesJournal, getCompteLabel, getCompteIcone, getNomCompte,
                         getVirementsMois, getVirementsCycle, resumesMois, ajouterVirementInterne, supprimerVirementInterne, joursDuMoisCal, fixerJourExact, jourApresPaie, jourDePaieCal, cycleSuivantNom, isEpLinked, getEpLinkedId,
                         canUndo, canRedo, undoCount, redoCount, undo, redo, autoBackupToast,
+                        undoToast, libUndo, libRedo, historiqueOuvert, historiqueListe, allerEtape,
                         // v37.12 — suivi d'exécution par cycle
                         cycleRealiseActif, cyclePilotage, montantPayeCycle, setMontantPayeCycle, valeurSaisie, saisirMontant, finSaisieMontant, dateReelleCycle,
                         reporterCaseConso, annulerReportConso, basculerReportConso, reportCaseConso, resteCaseConso, cycleSuivantReport, apercuReportable, apercuReport, apercuReste, estClotureItem, cloturerItem, ajouterAuRegle, basculerClotureConso, consoEcoT0, entreesPilotageToutes,
