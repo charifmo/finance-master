@@ -317,6 +317,7 @@
                                         class="mt-1 w-full bg-white text-slate-800 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold outline-none focus:border-sky-500">
                                     <option value="courant">💳 Courant</option>
                                     <option v-for="c in comptesSelectOptions" :key="'vcpt_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
+                                    <option v-for="ep in epargneNonLiee" :key="'vep_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
                                 </select></label>
                             <p v-if="voyageSaisie.nom" data-voyage-ligne class="text-[11px] font-semibold text-emerald-700 leading-snug">✓ « {{ voyageSaisie.nom }} » est dans le Flux ; à la saisie, la case « ✈️ Dépense du voyage » l’y range.
                                 <button type="button" @click="voyageOuvert = false; friseOuverte = false; allerLigneVoyageFlux()" data-voyage-voir-flux class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-black whitespace-nowrap">⚡ Voir dans le Flux →</button></p>
@@ -1934,7 +1935,7 @@
                                         </select>
                                         <span class="text-[9px] text-gray-400 font-bold">➡️</span>
                                         <span class="text-[9px] text-purple-600 font-bold uppercase">Vers :</span>
-                                        <select v-model="obj.linkedAccountId" @change="handleDataChange" :data-ep-sans-compte="!obj.linkedAccountId ? '1' : null" :class="['text-[10px] font-bold border rounded px-1.5 py-0.5 outline-none focus:border-purple-400 cursor-pointer', !obj.linkedAccountId ? 'bg-rose-50 border-rose-400 text-rose-700' : 'bg-gray-50 border-gray-200 text-gray-600']">
+                                        <select v-model="obj.linkedAccountId" @change="relierEpargne" :data-ep-sans-compte="!obj.linkedAccountId ? '1' : null" :class="['text-[10px] font-bold border rounded px-1.5 py-0.5 outline-none focus:border-purple-400 cursor-pointer', !obj.linkedAccountId ? 'bg-rose-50 border-rose-400 text-rose-700' : 'bg-gray-50 border-gray-200 text-gray-600']">
                                             <option :value="null">⚠️ Aucun compte — à choisir</option>
                                             <option v-for="c in comptes" :key="'link4_'+c.id" :value="c.id">{{ c.icone || '💰' }} {{ c.label }}</option>
                                         </select>
@@ -2081,7 +2082,7 @@
                                             <select v-model="part.sourceCompte" @change="handleDataChange" class="text-[10px] font-bold border border-gray-200 rounded bg-gray-50 p-1.5 outline-none max-w-[120px]">
                                                 <option value="courant">💳 Courant</option>
                                                 <option v-for="c in comptesSelectOptions" :key="'psc_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
-                                                <option v-for="ep in epargneNonLiee" :key="'pse_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
+                                                <option v-if="String(part.sourceCompte || '').startsWith('ep_')" :value="part.sourceCompte">{{ libSourceFlux(part.sourceCompte) }}</option><!-- v37.221 : héritée de la ligne scindée, pas proposée (la projection suit le compte de la ligne) -->
                                             </select>
                                             <button title="Supprimer" aria-label="Supprimer" @click="supprimerPart(depense, pi)" class="text-red-400 hover:text-red-600 px-1.5 font-bold text-sm">✕</button>
                                         </div>
@@ -3001,7 +3002,7 @@
                                     </select>
                                     <span class="text-[10px] text-gray-400 font-bold">➡️</span>
                                     <span class="text-[10px] text-purple-600 font-bold uppercase tracking-widest">Vers :</span>
-                                    <select v-model="obj.linkedAccountId" @change="handleDataChange" :data-ep-sans-compte="!obj.linkedAccountId ? '1' : null" :class="['text-xs font-bold border rounded-lg px-2 py-1 outline-none focus:border-purple-400 cursor-pointer', !obj.linkedAccountId ? 'bg-rose-50 border-rose-400 text-rose-700' : 'bg-gray-50 border-gray-200 text-gray-700']">
+                                    <select v-model="obj.linkedAccountId" @change="relierEpargne" :data-ep-sans-compte="!obj.linkedAccountId ? '1' : null" :class="['text-xs font-bold border rounded-lg px-2 py-1 outline-none focus:border-purple-400 cursor-pointer', !obj.linkedAccountId ? 'bg-rose-50 border-rose-400 text-rose-700' : 'bg-gray-50 border-gray-200 text-gray-700']">
                                         <option :value="null">⚠️ Aucun compte — à choisir</option>
                                         <option v-for="c in comptes" :key="'linkw_'+c.id" :value="c.id">{{ c.icone || '💰' }} {{ c.label }}</option>
                                     </select>
@@ -4324,7 +4325,7 @@
                                                     <select v-model="part.sourceCompte" @change="handleDataChange" class="text-[10px] font-bold border border-gray-200 rounded bg-gray-50 p-1.5 outline-none flex-1">
                                                         <option value="courant">💳 Courant</option>
                                                         <option v-for="c in comptesSelectOptions" :key="'mpsc_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
-                                                        <option v-for="ep in epargneNonLiee" :key="'mpse_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
+                                                        <option v-if="String(part.sourceCompte || '').startsWith('ep_')" :value="part.sourceCompte">{{ libSourceFlux(part.sourceCompte) }}</option>
                                                     </select>
                                                 </div>
                                             </div>
@@ -4836,7 +4837,7 @@
                                 </div>
                                 <div class="flex items-center gap-1.5">
                                     <span class="text-[9px] text-purple-600 font-bold shrink-0">Vers :</span>
-                                    <select v-model="obj.linkedAccountId" @change="handleDataChange" :data-ep-sans-compte="!obj.linkedAccountId ? '1' : null" :class="['flex-1 text-xs font-bold border rounded-lg px-2 py-1.5 outline-none cursor-pointer', !obj.linkedAccountId ? 'bg-rose-50 border-rose-400 text-rose-700' : 'bg-gray-50 border-gray-200 text-gray-700']">
+                                    <select v-model="obj.linkedAccountId" @change="relierEpargne" :data-ep-sans-compte="!obj.linkedAccountId ? '1' : null" :class="['flex-1 text-xs font-bold border rounded-lg px-2 py-1.5 outline-none cursor-pointer', !obj.linkedAccountId ? 'bg-rose-50 border-rose-400 text-rose-700' : 'bg-gray-50 border-gray-200 text-gray-700']">
                                         <option :value="null">⚠️ Aucun compte — à choisir</option>
                                         <option v-for="c in comptes" :key="'mlinkw_'+c.id" :value="c.id">{{ c.icone || '💰' }} {{ c.label }}</option>
                                     </select>
@@ -5124,7 +5125,6 @@
                                     <select v-model="soldesInitiaux.destinationSurplus" @change="handleDataChange" class="w-full bg-slate-900 text-white font-bold text-sm p-3 rounded-xl outline-none border border-slate-600">
                                         <option value="courant">💳 Compte Courant</option>
                                         <option v-for="c in comptesSelectOptions" :key="'mdcpt_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
-                                        <option v-for="ep in epargneNonLiee" :key="'mdest_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
                                     </select>
                                 </div>
                                 <!-- 🟢 Entrées cochées — v22.30 -->
@@ -11551,8 +11551,15 @@
             const app = createApp({
                 components: { 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.220 Le voyage a son écran, la frise se lit";
+                    const CURRENT_VERSION = "37.221 Vos objectifs dans les listes de comptes";
                     const CHANGELOG = [
+        { version: "37.221 Vos objectifs dans les listes de comptes", date: "2026-12-22", changes: [
+            "🎯 LES OBJECTIFS D'ÉPARGNE SANS COMPTE SONT ENFIN PROPOSÉS — les listes de comptes des dépenses du Flux, des virements internes (de / vers) et du Studio (source du cash), sur PC et téléphone, devaient les proposer depuis la v17.96 ; ils n'y apparaissaient jamais (la liste était calculée mais pas transmise à l'écran). « Payé par » de l'écran Voyage les propose aussi. Un objectif déjà relié à un compte n'y figure pas : c'est son compte qu'on choisit.",
+            "🧮 CE QUE ÇA CHANGE DANS LES CALCULS — l'argent sort de l'objectif (ou y arrive), pas du Courant, dans la projection comme dans le Relevé. Un objectif sans compte n'a pas de solde en banque : il part de 0, se remplit avec ses versements à venir, et peut passer sous zéro sans alerte de découvert.",
+            "🔗 UN OBJECTIF RELIÉ APRÈS COUP — quand vous lui choisissez un compte (« Vers : »), ou qu'il est rattaché au chargement, les flux et virements qui le désignaient passent sur ce compte. Sans cela, la dépense disparaissait du patrimoine projeté.",
+            "✂️ PAS PROPOSÉS LÀ OÙ LA PROJECTION N'EN TIENT PAS COMPTE — les sous-parties d'une dépense scindée (la projection suit le compte de la ligne) et « Destination du surplus » au téléphone (la projection ne déplace pas le surplus) : options retirées.",
+            "✅ PREUVE — nouvelle suite « Vos objectifs dans les listes de comptes » : chaque liste ouverte et utilisée à l'écran, PC et téléphone, puis soldes projetés vérifiés au dirham.",
+        ]},
         { version: "37.220 Le voyage a son écran, la frise se lit", date: "2026-12-22", changes: [
             "☑️ « Pourquoi il y a ici payé payé ? Il faut revoir ce bug » : le « ✓ payé » était un BOUTON (« marquer comme payé »), affiché justement sur ce qui n'était pas payé. C'est maintenant une vraie case qui dit l'état : « ☐ À payer » → cochée, « ☑ Payé » (décocher annule) ; « ✓ journal » si une opération l'a réglé. Pareil dans la fenêtre d'une case et dans la Météo.",
             "✈️ « Ça aussi rentre dans le voyage » : les lignes « / 15 j » et « / cycle » suivent le voyage. Une quinzaine entièrement en voyage tombe à 0 (« suspendu », rien à payer) ; une ligne « / cycle » ne garde que les jours où vous êtes là ; une semaine entière en voyage n'attend rien (plus de « 0/0 » vert).",
@@ -19945,10 +19952,11 @@
                             .map(c => ({ id: c.id, label: c.label, type: c.type, icone: c.icone || '💰' }));
                     });
                     // v17.96 : Épargne non liée — exclut les objectifs dont la valeur est trackée par un compte physique
-                    const epargneNonLiee = computed(() =>
-                        ((donneesAnnuelles.value[anneeAffichage.value] || {}).epargne || [])
-                            .filter(ep => !ep.linkedAccountId)
-                    );
+                    // v37.221 : exportée au template (oubli depuis la v17.96 : les listes ne proposaient aucun objectif)
+                    const epargneNonLiee = computed(() => {
+                        const ep = (donneesAnnuelles.value[anneeAffichage.value] || {}).epargne;
+                        return (Array.isArray(ep) ? ep : []).filter(e => e && !e.linkedAccountId);
+                    });
 
                     const addCompte = () => {
                         if (!newCompte.value.label.trim()) return;
@@ -21142,6 +21150,40 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         });
                         return faits;
                     };
+                    // ── v37.221 : UN OBJECTIF RELIÉ À UN COMPTE N'EST PLUS UNE POCHE ──
+                    //  Les flux, virements, Studio et voyage payés par « ep_<id> » suivent alors le compte relié. Sans cela, le
+                    //  Relevé gardait un registre ep_<id> que le patrimoine projeté masque (objectif lié) : la dépense ne sortait de
+                    //  nulle part. L'année de la ligne d'abord, sinon le même objectif relié dans une autre (comme _epargneLinkedKeys).
+                    const suivrePochesLiees = (data) => {
+                        let n = 0;
+                        if (!data || typeof data !== 'object') return n;
+                        const A = Object.values(data.donneesAnnuelles || {}).filter(d => d && typeof d === 'object'), cptes = Array.isArray(data.comptes) ? data.comptes : [];
+                        const cc = cptes.find(c => c && (c.type === 'courant' || c.type === 'liquide'));
+                        const liens = (d) => {
+                            const o = {};
+                            (Array.isArray(d.epargne) ? d.epargne : []).forEach(e => {
+                                const c = e && e.linkedAccountId ? cptes.find(x => x && String(x.id) === String(e.linkedAccountId)) : null;
+                                if (c) o['ep_' + e.id] = cc && cc.id === c.id ? 'courant' : 'cpt_' + c.id;
+                            });
+                            return o;
+                        };
+                        const tous = Object.assign({}, ...A.map(liens));
+                        const suivre = (o, champ, L) => { if (o && L[o[champ]]) { o[champ] = L[o[champ]]; n++; } };
+                        A.forEach(d => {
+                            const L = Object.assign({}, tous, liens(d));
+                            (Array.isArray(d.depensesIrregulieres) ? d.depensesIrregulieres : []).forEach(x => { suivre(x, 'sourceCompte', L); ((x && x.parts) || []).forEach(p => suivre(p, 'sourceCompte', L)); });
+                            (Array.isArray(d.virementsInternes) ? d.virementsInternes : []).forEach(v => { suivre(v, 'sourceCompte', L); suivre(v, 'destinationCompte', L); });
+                            suivre(d.projetStudio, 'compteSourceCash', L);
+                        });
+                        suivre(data.soldesInitiaux, 'voyageCompte', tous);
+                        return n;
+                    };
+                    //  Le sélecteur « Vers : » d'une épargne
+                    const relierEpargne = () => {
+                        const n = suivrePochesLiees({ comptes: comptes.value, donneesAnnuelles: donneesAnnuelles.value, soldesInitiaux: soldesInitiaux.value });
+                        if (n) addLog('🔗 ' + n + ' flux ou virement(s) payés par un objectif désormais relié : ils passent sur son compte.', 'success');
+                        handleDataChange();
+                    };
 
                     // ── Patch v15.1 : corrige soldeInitial→solde + inclureLiquidite ──
                     const patchV151 = (data) => {
@@ -21486,6 +21528,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const _corr = corrigerDonneesApprouvees(data);      // v37.68 : schéma 23
                             const _rat = rattacherEpargnes(data);               // v37.70 : à chaque chargement
                             const _vcc = virementsVersCourant(data);            // v37.73 : à chaque chargement
+                            const _poc = suivrePochesLiees(data);               // v37.221 : à chaque chargement, après les rattachements
+                            if (_poc) addLog('🔗 ' + _poc + ' flux ou virement(s) payés par un objectif désormais relié : ils passent sur son compte.', 'success');
                             if (Array.isArray(data.actionsAppli) && data.actionsAppli.length) actionsEnAttente.value = data.actionsAppli.slice();   // v37.89 : demandes du CFO
                             if (_vcc) addLog('🔄 ' + _vcc + ' virement(s) programmé(s) vers le Compte Courant : destination rétablie à l\'écran.', 'success');
                             if (_rat.length) addLog('🔗 ' + _rat.length + ' épargne(s) sans compte de destination rattachée(s) : ' + _rat.map(r => r.epargne + ' ' + r.an + ' → ' + r.compte).join(' · ') + '.', 'success');
@@ -28471,7 +28515,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const eco = Math.max(0, Math.round(economieVoyageBudget.value));
                         const x = _voyageDep(), voyage = Math.max(0, Math.round(Number(x && x.dep.montant) || Number(si.voyageBudget) || 0));
                         let compte = '';
-                        try { const k = voyageCompteCle.value; if (k === 'courant') compte = 'Courant'; else if (k) { const c = (comptesSelectOptions.value || []).find(o => 'cpt_' + o.id === k); compte = c ? c.label : ''; } } catch (e) { compte = ''; }
+                        try { const k = voyageCompteCle.value; if (k === 'courant') compte = 'Courant'; else if (k) { const c = (comptesSelectOptions.value || []).find(o => 'cpt_' + o.id === k); compte = c ? c.label : (k.startsWith('ep_') ? getNomCompte(k) : ''); } } catch (e) { compte = ''; }
                         const potentiel = potentielEpargneDuMois(mb.an, mb.mois), programme = epargneDuMoisHors(mb.an, mb.mois, null);
                         return { eco, voyage, net: eco - voyage, compte, potentiel, programme, aMettre: Math.max(0, potentiel - programme) };
                     });
@@ -33175,7 +33219,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         // v37.10 — copies d'une même règle
                         aiMemoryCopies, oublierToutesLesCopies,
                         surplusMensuelBase, surplusParMois, surplusStats, showSurplusTooltip,
-                        surplusMoisMoyennes, surplusMoyenneHorsMoisCourant, bilan, soldeFinal, epargneTotaleFinal, patrimoineProjeteGlobal, detailsEpargneFinal, epargneNonLieeFinal, getEpargneLabel, getCompteProjection, statsFluxAnnee, formatMAD, exporterDonnees, exporterPDF, triggerImport, importerDonnees, dropdownFacturesOpen, deplacerDepense, budgetConsoRestant, tresoActuelleMois, tresoEntrees, prorataSemainesRestantes, resteAPayerFixes, resteAPayerFactures, resteAPayerVariables, resteAPayerIrregulier, resteAPayerIncompressible, resteAPayerDetailParCompte, resteAPayerCourant, resteAPayerTotalGlobal, tresoActuelleCourante, jourDePaie, moisBudgetaire, cycleLabel, joursRestantsAvantPaie, joursDepuisDernierePaie, progressCyclePaie, dernierePaieLabel, prochainePaieLabel, cashDispoPourConso, budgetSemaineReel,
+                        surplusMoisMoyennes, surplusMoyenneHorsMoisCourant, bilan, soldeFinal, epargneTotaleFinal, patrimoineProjeteGlobal, detailsEpargneFinal, epargneNonLieeFinal, epargneNonLiee, suivrePochesLiees, relierEpargne, getEpargneLabel, getCompteProjection, statsFluxAnnee, formatMAD, exporterDonnees, exporterPDF, triggerImport, importerDonnees, dropdownFacturesOpen, deplacerDepense, budgetConsoRestant, tresoActuelleMois, tresoEntrees, prorataSemainesRestantes, resteAPayerFixes, resteAPayerFactures, resteAPayerVariables, resteAPayerIrregulier, resteAPayerIncompressible, resteAPayerDetailParCompte, resteAPayerCourant, resteAPayerTotalGlobal, tresoActuelleCourante, jourDePaie, moisBudgetaire, cycleLabel, joursRestantsAvantPaie, joursDepuisDernierePaie, progressCyclePaie, dernierePaieLabel, prochainePaieLabel, cashDispoPourConso, budgetSemaineReel,
                         // v22.90 Double-Pilotage
                         revenusTheoriquesMois, engagementsTheoriquesMois, engagementsTheoriquesDetail,
                         budgetConsoTheoriqueMois, rythmeTheoriqueSemaine, pilotageTheoLignes,
