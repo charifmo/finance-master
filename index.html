@@ -205,6 +205,38 @@
 
         <!-- v37.218 : ce que Annuler / Rétablir vient de faire -->
         <transition name="fade"><div v-if="undoToast" data-undo-toast class="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[92vw] bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-2xl text-[12px] font-bold">{{ undoToast }}</div></transition>
+        <!-- v37.219 — « le backup doit se faire, et le restore, par l'interface, avec une confirmation » -->
+        <div v-if="sauvegardesOuvert" data-sauvegardes class="fixed inset-0 z-[10000] bg-black/40 flex items-end md:items-center justify-center" @click.self="sauvegardesOuvert = false">
+            <div class="bg-white w-full md:max-w-xl max-h-[85vh] rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col">
+                <div class="px-4 py-3 border-b border-slate-200 flex items-center gap-2">
+                    <p class="flex-1 text-sm font-black text-slate-800">🗄️ Sauvegardes</p>
+                    <button type="button" data-sauvegarde-creer @click="creerSauvegarde()" :disabled="sauvegardesEtat.occupe" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-black">💾 Faire un backup maintenant</button>
+                    <button type="button" @click="sauvegardesOuvert = false" aria-label="Fermer" class="px-2 text-slate-400 font-black">✕</button>
+                </div>
+                <p v-if="sauvegardesEtat.message" data-sauvegardes-message :class="['mx-4 mt-3 px-3 py-2 rounded-lg text-[12px] font-bold', sauvegardesEtat.erreur ? 'bg-rose-50 text-rose-800 border border-rose-300' : 'bg-emerald-50 text-emerald-800 border border-emerald-300']">{{ sauvegardesEtat.message }}</p>
+                <!-- la confirmation, en toutes lettres -->
+                <div v-if="sauvegardeAConfirmer" data-sauvegarde-confirmation class="mx-4 mt-3 p-3 rounded-xl bg-amber-50 border-2 border-amber-400 text-amber-900 text-[12px] font-bold space-y-2">
+                    <p>⚠️ Remplacer TOUTES les données actuelles de Finance Master par celles du <b>{{ libDateSauvegarde(sauvegardeAConfirmer.quand) }}</b> ({{ sauvegardeAConfirmer.comptes }} comptes, {{ sauvegardeAConfirmer.annees }} années, {{ sauvegardeAConfirmer.operations }} opérations) ?</p>
+                    <p class="text-[11px] font-semibold">L'état actuel est d'abord sauvegardé (« avant restauration ») : vous pourrez y revenir depuis cette liste. L'appli se recharge ensuite.</p>
+                    <div class="flex gap-2">
+                        <button type="button" data-sauvegarde-confirmer @click="restaurerSauvegarde()" :disabled="sauvegardesEtat.occupe" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-black">Oui, restaurer</button>
+                        <button type="button" data-sauvegarde-annuler @click="sauvegardeAConfirmer = null" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-black">Non, garder les données actuelles</button>
+                    </div>
+                </div>
+                <div class="overflow-y-auto px-2 py-2 flex-1">
+                    <p v-if="sauvegardesEtat.chargement" class="px-3 py-6 text-center text-[12px] text-slate-500 font-bold">Chargement de la liste…</p>
+                    <p v-else-if="!sauvegardesListe.length" class="px-3 py-6 text-center text-[12px] text-slate-500 font-bold">Aucune sauvegarde sur le serveur pour l'instant — « 💾 Faire un backup maintenant ».</p>
+                    <div v-for="s in sauvegardesListe" :key="s.id" data-sauvegarde-ligne :data-id="s.id" class="flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 border-b border-slate-100">
+                        <div class="flex-1 min-w-0">
+                            <p class="text-[12px] font-black text-slate-800">{{ libDateSauvegarde(s.quand) }} <span class="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ { manuel: '💾 manuel', 'avant-restauration': '↩️ avant restauration', auto: '⏱️ automatique', nuit: '🌙 nuit' }[s.type] || s.type }}</span></p>
+                            <p :class="['text-[11px] font-semibold', s.restaurable ? 'text-slate-500' : 'text-rose-600']">{{ s.restaurable ? (s.comptes + ' comptes · ' + s.annees + ' années · ' + s.operations + ' opérations · ' + Math.max(1, Math.round(s.octets / 1024)) + ' Ko') : (s.lisible ? '⛔ vide (' + s.comptes + ' comptes, ' + s.annees + ' années) — non restaurable' : '⛔ illisible') }}</p>
+                        </div>
+                        <button v-if="s.restaurable" type="button" data-sauvegarde-restaurer @click="sauvegardeAConfirmer = s" class="px-2.5 py-1 rounded-lg border border-indigo-300 text-indigo-700 hover:bg-indigo-50 text-[11px] font-black whitespace-nowrap">↩️ Restaurer</button>
+                    </div>
+                </div>
+                <p class="px-4 py-2 border-t border-slate-200 text-[10px] text-slate-500 font-semibold">Une copie automatique est prise à chaque enregistrement (30 gardées) ; la sauvegarde de nuit part aussi sur Telegram. Le serveur refuse désormais tout envoi vide ou sans comptes.</p>
+            </div>
+        </div>
         <!-- v37.218 : l'historique des modifications, avec l'heure ; un appui y revient -->
         <div v-if="historiqueOuvert" data-historique class="fixed inset-0 z-[9999] bg-black/40 flex items-end md:items-center justify-center" @click.self="historiqueOuvert = false">
             <div class="bg-white w-full md:max-w-lg max-h-[80vh] rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col">
@@ -235,6 +267,7 @@
                 Ce qui s'affiche, ce sont des valeurs d'exemple. Pour protéger tes vraies données, aucune sauvegarde n'est envoyée au serveur tant que ce bandeau est là.</p>
             <div class="flex flex-wrap gap-2 mt-2">
                 <button type="button" data-chargement-reessayer @click="reessayerChargement()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-black text-[11px] uppercase tracking-widest">🔄 Réessayer</button>
+                <button type="button" data-chargement-restaurer @click="ouvrirSauvegardes()" class="px-3 py-1.5 rounded-lg bg-white border border-rose-400 text-rose-700 font-black text-[11px] uppercase tracking-widest">🗄️ Restaurer un backup</button>
                 <button type="button" data-chargement-forcer @click="deverrouillerEcriture()" class="px-3 py-1.5 rounded-lg text-rose-700 hover:underline font-black text-[11px] uppercase tracking-widest">Ce sont bien mes données</button>
             </div>
         </div>
@@ -593,14 +626,17 @@
                                 :class="[isSidebarCollapsed ? 'w-8 h-8 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors' : 'w-9 h-9 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors', canUndo ? 'bg-slate-700 hover:bg-amber-600 text-white border-slate-600' : 'bg-slate-900 text-slate-500 cursor-not-allowed border-slate-800']">↩</button>
                         <button @click="redo" :disabled="!canRedo" :title="(libRedo ? 'Rétablir : ' + libRedo + '\n' : '') + 'Rétablir (' + redoCount + ' disponible' + (redoCount > 1 ? 's' : '') + ')'" aria-label="Rétablir"
                                 :class="[isSidebarCollapsed ? 'w-8 h-8 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors' : 'w-9 h-9 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors', canRedo ? 'bg-slate-700 hover:bg-blue-600 text-white border-slate-600' : 'bg-slate-900 text-slate-500 cursor-not-allowed border-slate-800']">↪</button>
-                        <button @click="historiqueOuvert = true" data-historique-bouton title="Historique : la liste des modifications, avec l'heure" aria-label="Historique des modifications"
-                                :class="[isSidebarCollapsed ? 'w-8 h-8' : 'w-9 h-9', 'shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors bg-slate-700 hover:bg-indigo-600 text-white border-slate-600']">🕘</button>
+                        <!-- v37.219 — « OÙ EST L'HISTO ?! » : l'horloge seule ne se voyait pas — écrit en toutes lettres, en couleur -->
+                        <button @click="historiqueOuvert = true" data-historique-bouton title="Historique des modifications : la liste, avec l'heure — un appui sur une ligne y revient" aria-label="Historique des modifications"
+                                :class="[isSidebarCollapsed ? 'w-8 h-8 justify-center' : 'h-9 px-2 gap-1', 'shrink-0 rounded-lg border text-[11px] font-black flex items-center transition-colors bg-indigo-700 hover:bg-indigo-500 text-white border-indigo-400']">🕘<span v-if="!isSidebarCollapsed">Histo</span></button>
                     </div>
                     <button @click="menuDonnees = !menuDonnees" data-menu-donnees-bouton :aria-expanded="menuDonnees ? 'true' : 'false'" title="Données : exporter, importer, PDF, Google Drive, nouveautés" aria-label="Données"
                             :class="['w-9 h-9 shrink-0 rounded-lg border text-sm font-black flex items-center justify-center transition-colors', menuDonnees ? 'bg-slate-600 border-slate-500 text-white' : 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-100']">⋯</button>
                 </div>
+
                 <div v-if="menuDonnees" class="fixed inset-0 z-40" @click="menuDonnees = false" aria-hidden="true"></div>
                 <div v-if="menuDonnees" data-menu-donnees role="menu" :class="['absolute z-50 rounded-xl bg-slate-800 border border-slate-600 shadow-2xl p-1.5', isSidebarCollapsed ? 'left-full bottom-2 ml-2 w-64' : 'left-3 right-3 bottom-full mb-2']">
+                    <button role="menuitem" data-menu-sauvegardes @click="menuDonnees = false; ouvrirSauvegardes()" class="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-100 hover:bg-slate-700 flex items-center gap-2"><span aria-hidden="true">🗄️</span>Sauvegardes : backup / restaurer</button>
                     <button role="menuitem" @click="menuDonnees = false; exporterDonnees()" class="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-100 hover:bg-slate-700 flex items-center gap-2"><span aria-hidden="true">💾</span>Exporter les données (.json)</button>
                     <button role="menuitem" @click="menuDonnees = false; triggerImport()" class="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-100 hover:bg-slate-700 flex items-center gap-2"><span aria-hidden="true">📂</span>Importer un fichier…</button>
                     <button role="menuitem" @click="menuDonnees = false; exporterPDF()" class="w-full text-left px-3 py-2 rounded-lg text-[13px] font-semibold text-slate-100 hover:bg-slate-700 flex items-center gap-2"><span aria-hidden="true">📄</span>Exporter en PDF</button>
@@ -3881,7 +3917,7 @@
                     <div class="flex gap-1">
                         <button @click="undo" :disabled="!canUndo" :class="['flex-1 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all', canUndo ? 'bg-slate-700 text-white border-slate-600 active:bg-amber-600' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed']" title="Annuler">↩</button>
                         <button @click="redo" :disabled="!canRedo" :class="['flex-1 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all', canRedo ? 'bg-slate-700 text-white border-slate-600 active:bg-blue-600' : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed']" title="Refaire">↪</button>
-                        <button @click="historiqueOuvert = true" data-historique-bouton-mobile aria-label="Historique des modifications" class="flex-1 flex items-center justify-center rounded-lg text-[11px] font-black border bg-white text-slate-700 border-slate-300 active:bg-indigo-100">🕘</button>
+                        <button @click="historiqueOuvert = true" data-historique-bouton-mobile aria-label="Historique des modifications" class="flex-1 flex items-center justify-center gap-1 rounded-lg text-[11px] font-black border bg-indigo-50 text-indigo-700 border-indigo-300 active:bg-indigo-100">🕘 Histo</button>
                     </div>
                     <!-- ═══ v32.70 Dépenses-Annuelles (mobile : tap = détail) ═══ -->
                     <div v-if="kpiDepensesAnnuelles.exists" class="col-span-3 relative" @click.stop="showDepAnnuellesTooltip = !showDepAnnuellesTooltip">
@@ -6054,20 +6090,42 @@
                                 <span v-else class="text-[10px] font-bold text-slate-400">Une absence allège le budget conso du cycle</span>
                             </summary>
                             <div class="px-4 md:px-5 pb-4 pt-1 space-y-3">
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Du</span>
-                                    <input type="date" :value="soldesInitiaux.voyageDebut || ''" data-voyage-debut
-                                           @change="setVoyage('voyageDebut', $event.target.value)"
-                                           class="bg-slate-950 text-sky-300 border border-slate-600 rounded p-1.5 text-xs font-bold outline-none focus:border-sky-400"/>
-                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">au</span>
-                                    <input type="date" :value="soldesInitiaux.voyageFin || ''" data-voyage-fin
-                                           :min="soldesInitiaux.voyageDebut || null"
-                                           @change="setVoyage('voyageFin', $event.target.value)"
-                                           class="bg-slate-950 text-sky-300 border border-slate-600 rounded p-1.5 text-xs font-bold outline-none focus:border-sky-400"/>
-                                    <button v-if="soldesInitiaux.voyageDebut || soldesInitiaux.voyageFin"
-                                            @click="effacerVoyage()" title="Effacer les dates de voyage"
-                                            class="text-[9px] font-black px-2 py-1.5 rounded-lg border border-slate-600 text-slate-400 hover:border-red-500 hover:text-red-300 transition-all">↩</button>
-                                    <span class="text-[10px] font-bold text-slate-500 w-full md:w-auto">Chaque cycle ne déduit que les jours qui tombent chez lui.</span>
+                                <!-- v37.219 — « où est le calendrier pour mettre du jour 1 au jour X » : un calendrier, deux appuis (le 1er jour, puis le dernier) -->
+                                <div class="space-y-2" data-voyage-dates>
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Dates</span>
+                                        <button type="button" data-voyage-debut @click="ouvrirCalVoyage()" :class="['px-2 py-1 rounded-lg border text-xs font-bold', soldesInitiaux.voyageDebut ? 'bg-slate-950 text-sky-300 border-slate-600' : 'bg-slate-950 text-slate-500 border-dashed border-slate-600']">🛫 {{ soldesInitiaux.voyageDebut ? libDateVoyage(soldesInitiaux.voyageDebut) : 'départ ?' }}</button>
+                                        <span class="text-slate-500 text-xs">→</span>
+                                        <button type="button" data-voyage-fin @click="ouvrirCalVoyage()" :class="['px-2 py-1 rounded-lg border text-xs font-bold', soldesInitiaux.voyageFin ? 'bg-slate-950 text-sky-300 border-slate-600' : 'bg-slate-950 text-slate-500 border-dashed border-slate-600']">🛬 {{ soldesInitiaux.voyageFin ? libDateVoyage(soldesInitiaux.voyageFin) : 'retour ?' }}</button>
+                                        <span v-if="etatVoyage" data-voyage-nb-jours class="text-[11px] font-black text-sky-300 tabular-nums">{{ etatVoyage.jours }} j</span>
+                                        <button type="button" data-voyage-cal-bouton @click="calVoyageOuvert ? (calVoyageOuvert = false) : ouvrirCalVoyage()" class="px-2 py-1 rounded-lg border border-sky-600 bg-sky-900/40 text-sky-200 text-[11px] font-black">📅 {{ calVoyageOuvert ? 'Fermer' : 'Calendrier' }}</button>
+                                        <button v-if="soldesInitiaux.voyageDebut || soldesInitiaux.voyageFin" type="button" data-voyage-effacer
+                                                @click="confirmerEffacerVoyage()" title="Effacer le voyage (dates, destination, budget)"
+                                                class="text-[10px] font-black px-2 py-1 rounded-lg border border-slate-600 text-slate-400 hover:border-red-500 hover:text-red-300 transition-all">✕ Effacer</button>
+                                    </div>
+                                    <div v-if="calVoyageOuvert" data-voyage-cal class="rounded-xl bg-slate-950 border border-slate-700 p-3 w-full max-w-sm">
+                                        <div class="flex items-center justify-between mb-2">
+                                            <button type="button" data-voyage-cal-prec @click="calVoyageDecaler(-1)" class="px-2 py-0.5 rounded-lg text-sky-300 font-black hover:bg-slate-800" aria-label="Mois précédent">‹</button>
+                                            <span data-voyage-cal-titre class="text-[12px] font-black text-slate-100 capitalize">{{ calVoyage.titre }}</span>
+                                            <button type="button" data-voyage-cal-suiv @click="calVoyageDecaler(1)" class="px-2 py-0.5 rounded-lg text-sky-300 font-black hover:bg-slate-800" aria-label="Mois suivant">›</button>
+                                        </div>
+                                        <p data-voyage-cal-aide :class="['text-[10px] font-bold mb-2', calVoyage.enCours ? 'text-amber-300' : 'text-slate-400']">{{ calVoyage.enCours ? 'Jour 1 : ' + libDateVoyage(calVoyage.du) + ' — touche maintenant le DERNIER jour du voyage' : 'Touche le 1er jour du voyage, puis le dernier.' }}</p>
+                                        <div class="grid grid-cols-7 gap-0.5 text-center">
+                                            <span v-for="(j, k) in ['L', 'M', 'M', 'J', 'V', 'S', 'D']" :key="'vcj' + k" class="text-[9px] font-black text-slate-500 py-0.5">{{ j }}</span>
+                                            <template v-for="(c, i) in calVoyage.cases" :key="'vcc' + i">
+                                                <span v-if="!c.iso"></span>
+                                                <button v-else type="button" :data-voyage-jour="c.iso" @click="choisirJourVoyage(c.iso)" :title="c.num ? 'Jour ' + c.num + ' du voyage' : (c.paie ? 'Jour de paie' : '')"
+                                                        :class="['relative h-9 rounded-lg text-[12px] font-black tabular-nums leading-none flex flex-col items-center justify-center',
+                                                                 c.bout ? 'bg-sky-400 text-slate-950' : c.dans ? 'bg-sky-800/70 text-sky-100' : 'text-slate-300 hover:bg-slate-800',
+                                                                 c.auj ? 'ring-1 ring-amber-400' : '']">
+                                                    <span>{{ c.n }}</span>
+                                                    <span v-if="c.num" class="text-[8px] font-bold opacity-80">J{{ c.num }}</span>
+                                                    <span v-if="c.paie" class="absolute top-0.5 right-1 text-[8px]">💰</span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                        <p class="mt-2 text-[9px] font-bold text-slate-500">💰 jour de paie · cadre jaune : aujourd'hui · chaque cycle ne déduit que les jours qui tombent chez lui.</p>
+                                    </div>
                                 </div>
                                 <!-- v37.108 : la destination (et un budget) → une ligne « Voyage <destination> » dans le Flux, et la case « voyage » à la saisie -->
                                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -6076,7 +6134,7 @@
                                            @change="setVoyage('voyageDestination', $event.target.value)"
                                            class="bg-slate-950 text-sky-300 border border-slate-600 rounded p-1.5 text-xs font-bold outline-none focus:border-sky-400 w-36"/>
                                     <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">budget</span>
-                                    <input type="number" min="0" inputmode="decimal" v-valeur="voyageSaisie.nom ? voyageBudgetLigne : (soldesInitiaux.voyageBudget || '')" data-voyage-budget placeholder="facultatif"
+                                    <input type="number" min="0" inputmode="decimal" v-valeur="voyageSaisie.nom ? voyageBudgetLigne : (soldesInitiaux.voyageBudget || '')" data-voyage-budget placeholder="calculé"
                                            @change="setVoyage('voyageBudget', $event.target.value)"
                                            class="bg-slate-950 text-sky-300 border border-slate-600 rounded p-1.5 text-xs font-bold outline-none focus:border-sky-400 w-24"/>
                                     <!-- v37.112 : le compte qui paie le voyage — celui que prennent ses saisies (case cochée, ou rangées par l'IA) -->
@@ -6091,7 +6149,11 @@
                                     </template>
                                     <span v-if="voyageSaisie.nom" data-voyage-ligne class="text-[10px] font-bold text-emerald-300 w-full md:w-auto">✓ « {{ voyageSaisie.nom }} » est dans le Flux ; à la saisie, la case « ✈️ Dépense du voyage » l'y range.
                                         <button type="button" @click="allerLigneVoyageFlux()" data-voyage-voir-flux class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30 font-black whitespace-nowrap">⚡ Voir dans le Flux →</button></span>
-                                    <span v-else class="text-[10px] font-bold text-slate-500 w-full md:w-auto">Dates + destination : une ligne « Voyage … » est créée dans le Flux.</span>
+                                    <span v-else class="text-[10px] font-bold text-slate-500 w-full md:w-auto">Choisis les dates : une ligne « Voyage … » est créée dans le Flux, au budget calculé.</span>
+                                    <!-- v37.219 — le budget du voyage : CALCULÉ par défaut (et tenu à jour), ou le tien -->
+                                    <span v-if="etatVoyage && voyageBudgetAuto" data-voyage-budget-auto class="text-[10px] font-bold text-sky-200 w-full">🧮 Budget calculé : <b class="tabular-nums">{{ formatMAD(voyageBudgetCalcule) }}</b> — ce que coûtent les catégories suspendues pendant les {{ etatVoyage.jours }} j du voyage. Il suit chaque changement (dates, catégories) ; tape un montant pour fixer le tien.</span>
+                                    <span v-else-if="etatVoyage" data-voyage-budget-manuel class="text-[10px] font-bold text-amber-200 w-full">✏️ Budget fixé à la main.
+                                        <button type="button" data-voyage-budget-remettre-auto @click="remettreBudgetVoyageAuto()" class="ml-1 underline decoration-dotted text-sky-200">↺ Revenir au calculé ({{ formatMAD(voyageBudgetCalcule) }})</button></span>
                                 </div>
                                 <p v-if="modeVoyageActif" class="text-[10px] font-bold text-slate-400">
                                     {{ voyageJoursDuMois.total }} j sur ce cycle ({{ cycleLabel }}) · {{ voyageDetailMois }} · {{ voyageJoursDuMois.weekend }} we · {{ voyageJoursDuMois.semaine }} sem · présence {{ Math.round(facteurPresence * 100) }} %
@@ -9206,7 +9268,7 @@
                             </div>
                         </div>
                     </div>
-                    <details v-if="calc.sup.length" data-am-supprimes class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm px-3 py-2 text-[12px]">
+                    <details v-if="calc.sup.length" data-am-supprimes :open="uiOuvert('studio.supprimes', false)" @toggle="uiFixer('studio.supprimes', $event.target.open)" class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm px-3 py-2 text-[12px]">
                         <summary class="cursor-pointer font-bold text-slate-500">🗑️ {{ calc.sup.length }} article{{ calc.sup.length > 1 ? 's' : '' }} supprimé{{ calc.sup.length > 1 ? 's' : '' }} · les remettre</summary>
                         <div v-for="it in calc.sup" :key="'sup' + it.id" class="flex items-center gap-2 py-1.5 border-t border-slate-100">
                             <span class="flex-1 min-w-0 font-bold text-slate-700 truncate">{{ it.name }} <span class="font-semibold text-slate-400">· {{ it.room }}</span></span>
@@ -11383,8 +11445,18 @@
             const app = createApp({
                 components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.218 Annuler / Rétablir : un historique lisible";
+                    const CURRENT_VERSION = "37.219 Voyage : budget calculé et calendrier";
                     const CHANGELOG = [
+        { version: "37.219 Voyage : budget calculé et calendrier", date: "2026-12-22", changes: [
+            "🧮 « Le voyage se crée par défaut avec la valeur calculée » : la ligne « Voyage … » du Flux prend d'office le budget CALCULÉ = ce que coûtent les catégories de conso suspendues pendant les jours du voyage (jour par jour, au budget de son cycle ; sorties 70 % le week-end). Avant : 0 DH si la case « budget » restait vide.",
+            "🔁 « À chaque modif le calcul change et le voyage est modifié » : tant que le budget est calculé, chaque changement (dates, catégorie suspendue ou maintenue, budgets de conso) recalcule et réécrit la ligne du Flux. Taper un montant le fixe ; « ↺ Revenir au calculé » le rend automatique.",
+            "📅 « Où est le calendrier du jour 1 au jour X ? » : un calendrier — un appui sur le 1er jour, un sur le dernier ; les jours du voyage sont surlignés et numérotés (J1… J19), le jour de paie et aujourd'hui sont marqués.",
+            "🕘 « Où est l'histo ?! » : l'historique a maintenant un bouton écrit et coloré « 🕘 Histo » (violet), à droite de ↩ ↪ dans la barre de gauche ; sur téléphone « 🕘 Histo » à côté de ↩ ↪.",
+            "↩️ « J'ai fait undo et l'histo est perdu » : une modification après un Annuler effaçait tous les pas annulés. Maintenant rien ne se perd : ils restent dans la liste 🕘, l'état où vous êtes revenu y est ajouté (« ↩️ Retour à l'état de 19:10:44 »), et un appui sur n'importe quelle ligne y revient. Un Annuler ne déclenche plus de recalcul automatique par-dessus.",
+            "🛡️ « Vérifie ce qui a produit ça et que ça ne se reproduise plus » : l'état vide « {} » n'a pas été écrit par l'appli (bloquée depuis la 37.216) mais accepté tel quel par save_data.php, qui acceptait tout JSON valide — d'un agent (CFO / n8n), d'un ancien onglet ou d'un script. Le serveur refuse maintenant (422, rien n'est écrit) un état vide, sans comptes, sans années, ou qui fait disparaître des années, la moitié des comptes ou les ¾ des données. Chaque écriture, acceptée ou refusée, est notée dans backups/journal_ecritures.log (heure, IP, appareil ou agent, taille) : la prochaine fois on saura qui.",
+            "🗄️ Backup et restauration dans l'appli : menu ⋯ › « Sauvegardes » (et sur le bandeau rouge si les données ne se chargent pas). « 💾 Faire un backup maintenant » ; la liste de toutes les sauvegardes (manuelles, copies automatiques, nuit) avec comptes / années / opérations — une sauvegarde vide est marquée et ne peut pas être restaurée ; « ↩️ Restaurer » demande une confirmation en toutes lettres, sauvegarde d'abord l'état actuel, puis recharge l'appli.",
+            "🛠️ Erreurs corrigées : une date de retour avant le départ laissait la ligne sur les anciennes dates (les dates se remettent dans l'ordre) ; sans destination, aucune ligne n'était créée (elle s'appelle « Voyage » et prend la destination dès qu'elle est tapée) ; « ↩ » effaçait tout sans prévenir (« ✕ Effacer » demande confirmation).",
+        ] },
         { version: "37.218 Annuler / Rétablir : un historique lisible", date: "2026-12-21", changes: [
             "⌨️ « Undo ne marche pas bien » : chaque chiffre tapé faisait un pas (taper 4 200 = 4 Annuler). Tant que tu modifies le MÊME champ à moins de 1,5 s d'intervalle, c'est un seul pas ; un autre champ ou une pause en commence un nouveau.",
             "🏷️ « Il n'affiche pas quelle opération est dans l'historique » : chaque pas dit ce qui a changé — « Flux 2026 « Voyage Espagne » : montant 25 000 DH → 20 000 DH », « Comptes « CIH » : solde … », « … : ajouté / supprimé ». Le survol de ↩ / ↪ le dit avant d'appuyer.",
@@ -20264,6 +20336,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     //  le pas du haut est mis à jour au lieu d'en empiler un nouveau.
                     const _historyMeta = ref([]);        // [{ t: horodatage, lib: libellé (calculé à la demande) }] — même longueur que _history
                     const UNDO_REGROUPER_MS = 1500;
+                    let _heureHistOp = 0;                // v37.219 : heure du dernier Annuler / Rétablir (les recalculs automatiques ne s'y écrivent pas)
                     let _dernierPas = 0;                 // heure du dernier pas empilé ou regroupé (0 = ne pas regrouper)
 
                     // v37.9 : TOUT le document éditable, pas deux champs sur huit.
@@ -20290,11 +20363,17 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         //   qui rend la correction indépendante du moment où les
                         //   watchers se déclenchent.
                         if (_historyIdx.value >= 0 && _history.value[_historyIdx.value] === snap) return;
-                        if (_historyIdx.value < _history.value.length - 1) {
-                            _history.value = _history.value.slice(0, _historyIdx.value + 1);
-                            _historyMeta.value = _historyMeta.value.slice(0, _historyIdx.value + 1);
-                        }
+                        //  v37.219 — « J'AI FAIT UNDO ET L'HISTO EST PERDU » : une modification après un Annuler EFFAÇAIT les pas annulés.
+                        //  Plus rien ne se perd : les pas annulés restent dans la liste, et l'état où l'on est revenu y est ajouté
+                        //  (« ↩️ Retour à l'état de 19:10:44 ») avant la nouvelle modification — un appui sur n'importe quelle ligne y revient.
                         _aligneMeta();
+                        if (_historyIdx.value < _history.value.length - 1) {
+                            const ici = _history.value[_historyIdx.value], h = heureEtape(_historyIdx.value);
+                            _history.value.push(ici);
+                            _historyMeta.value.push({ t: Date.now(), lib: '↩️ Retour à l\'état ' + (h ? 'de ' + h : 'd\'avant') + ' (les pas annulés restent plus haut)' });
+                            _historyIdx.value = _history.value.length - 1;
+                            _dernierPas = 0;
+                        }
                         const maintenant = Date.now(), i = _historyIdx.value;
                         //  v37.218 : la même saisie qui continue (même champ, moins de 1,5 s) → on met à jour le pas du haut
                         if (i >= 1 && _dernierPas && maintenant - _dernierPas < UNDO_REGROUPER_MS) {
@@ -20475,7 +20554,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     };
 
                     const _apresHistorique = () => {
-                        _dernierPas = 0;   // v37.218 : après un retour, la prochaine saisie fait un nouveau pas
+                        _dernierPas = 0;
+                        _heureHistOp = Date.now();   // v37.218 : après un retour, la prochaine saisie fait un nouveau pas
                         _memoriserPileUndo();
                         forceUpdateCalculations();
                         serverSyncStatus.value = 'modified';
@@ -20598,6 +20678,52 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         saveToServer();
                     };
                     const reessayerChargement = () => { location.reload(); };
+                    //  v37.219 — backup et restauration par l'interface (sauvegardes.php), avec confirmation
+                    const SAUVEGARDES_PATH = '/finance/sauvegardes.php';
+                    let _restaurationFaite = false;
+                    const sauvegardesOuvert = ref(false), sauvegardesListe = ref([]), sauvegardeAConfirmer = ref(null);
+                    const sauvegardesEtat = ref({ chargement: false, occupe: false, message: '', erreur: false });
+                    const libDateSauvegarde = (iso) => { const d = new Date(iso); return isNaN(d) ? String(iso || '') : d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+                    const _jsonSauvegardes = async (opts) => {
+                        const r = await fetch(SAUVEGARDES_PATH + (opts ? '' : '?action=liste'), opts ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts) } : { cache: 'no-store' });
+                        let j = null; try { j = JSON.parse(await r.text()); } catch (e) { j = null; }
+                        if (!j) throw new Error('réponse illisible du serveur (' + r.status + ') — sauvegardes.php est-il bien sur le VPS ?');
+                        if (!r.ok || j.ok === false) throw new Error(j.erreur || ('erreur ' + r.status));
+                        return j;
+                    };
+                    const chargerSauvegardes = async () => {
+                        sauvegardesEtat.value = { ...sauvegardesEtat.value, chargement: true };
+                        try { const j = await _jsonSauvegardes(); sauvegardesListe.value = Array.isArray(j.sauvegardes) ? j.sauvegardes : []; }
+                        catch (e) { sauvegardesEtat.value = { ...sauvegardesEtat.value, message: '⛔ ' + e.message, erreur: true }; }
+                        sauvegardesEtat.value = { ...sauvegardesEtat.value, chargement: false };
+                    };
+                    const ouvrirSauvegardes = () => { sauvegardesOuvert.value = true; sauvegardeAConfirmer.value = null; sauvegardesEtat.value = { chargement: false, occupe: false, message: '', erreur: false }; chargerSauvegardes(); };
+                    const creerSauvegarde = async () => {
+                        sauvegardesEtat.value = { ...sauvegardesEtat.value, occupe: true, message: '', erreur: false };
+                        try {
+                            if (serverSyncStatus.value === 'modified' && !chargementBloque.value) await saveToServer();   // vos dernières saisies d'abord
+                            const j = await _jsonSauvegardes({ action: 'creer' });
+                            sauvegardesEtat.value = { ...sauvegardesEtat.value, message: '✅ Backup fait : ' + j.comptes + ' comptes, ' + j.annees + ' années, ' + j.operations + ' opérations (' + (j.contenu || []).join(', ') + ').', erreur: false };
+                            addLog('💾 Backup manuel fait (' + j.nom + ').', 'success');
+                            await chargerSauvegardes();
+                        } catch (e) { sauvegardesEtat.value = { ...sauvegardesEtat.value, message: '⛔ Backup impossible : ' + e.message, erreur: true }; }
+                        sauvegardesEtat.value = { ...sauvegardesEtat.value, occupe: false };
+                    };
+                    const restaurerSauvegarde = async () => {
+                        const s = sauvegardeAConfirmer.value; if (!s) return false;
+                        sauvegardesEtat.value = { ...sauvegardesEtat.value, occupe: true, message: '', erreur: false };
+                        try {
+                            const j = await _jsonSauvegardes({ action: 'restaurer', id: s.id, confirmation: 'RESTAURER' });
+                            sauvegardeAConfirmer.value = null;
+                            sauvegardesEtat.value = { ...sauvegardesEtat.value, message: '✅ Restauré (' + j.comptes + ' comptes, ' + j.annees + ' années). L\'état d\'avant est gardé : ' + j.sauvegarde_avant + '. Rechargement…', erreur: false };
+                            addLog('↩️ Sauvegarde restaurée : ' + s.id + ' (avant : ' + j.sauvegarde_avant + ').', 'success');
+                            clearTimeout(_autoSaveTimer); _restaurationFaite = true;   // plus rien de l'ancien état ne part vers le serveur
+                            setTimeout(() => location.reload(), 1200);
+                            return true;
+                        } catch (e) { sauvegardesEtat.value = { ...sauvegardesEtat.value, message: '⛔ Restauration refusée : ' + e.message, erreur: true }; }
+                        sauvegardesEtat.value = { ...sauvegardesEtat.value, occupe: false };
+                        return false;
+                    };
                     const saveToServer = async (forcer = false) => {
                         if (chargementBloque.value) {
                             serverSyncStatus.value = 'error';
@@ -20606,6 +20732,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         }
                         const _numeroEnvoye = _numeroModif;   // v37.103
                         serverSyncStatus.value = 'saving';
+                        if (_restaurationFaite) return;   // v37.219 : une sauvegarde vient d'être restaurée, l'appli se recharge
                         addLog("Écriture vers VPS...", 'info');
                         try {
                             const controller = new AbortController();
@@ -28056,7 +28183,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const synchroniserVoyage = () => {
                         const si = soldesInitiaux.value || {}, dest = String(si.voyageDestination || '').trim();
                         const d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
-                        if (!dest || !d1 || !d2 || d2.getTime() < d1.getTime()) return false;
+                        //  v37.219 : les dates suffisent — sans destination, la ligne s'appelle « Voyage » (elle prend la destination dès qu'elle est tapée)
+                        if (!d1 || !d2 || d2.getTime() < d1.getTime()) return false;
                         const an = d1.getFullYear(), seau = _assurerSeauAnnee(an);
                         if (!seau) return false;
                         if (!Array.isArray(seau.depensesIrregulieres)) seau.depensesIrregulieres = [];
@@ -28071,7 +28199,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             if (String(deja.an) !== String(an)) { deja.arr.splice(deja.i, 1); seau.depensesIrregulieres.push(dep); }
                             si.voyageDepId = dep.id;
                             if (si.voyageCompte) dep.sourceCompte = si.voyageCompte;
-                            if (Number(dep.montant) > 0 && !(Number(si.voyageBudget) > 0)) si.voyageBudget = String(dep.montant);
+                            if (Number(dep.montant) > 0 && !(Number(si.voyageBudget) > 0)) { si.voyageBudget = String(dep.montant); si.voyageBudgetAuto = false; }   // votre montant reste le vôtre
                         }
                         else {
                             const ids = new Set(Object.values(donneesAnnuelles.value || {}).flatMap(d => (d && Array.isArray(d.depensesIrregulieres) ? d.depensesIrregulieres : []).map(y => y && y.id)));
@@ -28082,8 +28210,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             si.voyageDepId = id;
                         }
                         //  v37.117 : le budget n'est écrit qu'à la création (ou par la case « budget ») — jamais remis à 0 par un changement de dates
-                        if (!x && !deja) dep.montant = Math.max(0, Number(si.voyageBudget) || 0);
-                        Object.assign(dep, { nom: 'Voyage ' + dest, mois: d1.getMonth() + 1, annee: an, jourPrevu: d1.getDate(), voyage: true });
+                        //  v37.219 : à la création, le budget CALCULÉ (sauf un budget tapé à la main)
+                        if (!x && !deja) dep.montant = voyageBudgetAuto.value ? voyageBudgetCalcule.value : Math.max(0, Number(si.voyageBudget) || 0);
+                        Object.assign(dep, { nom: dest ? 'Voyage ' + dest : 'Voyage', mois: d1.getMonth() + 1, annee: an, jourPrevu: d1.getDate(), voyage: true });
                         rangerDepensesExceptionnelles();
                         return true;
                     };
@@ -28115,7 +28244,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         a.voyage = true;
                         const i = x.arr.indexOf(b); if (i >= 0) x.arr.splice(i, 1);
                         si.voyageDepId = a.id;
-                        if (Number(a.montant) > 0) si.voyageBudget = String(a.montant);
+                        if (Number(a.montant) > 0) { si.voyageBudget = String(a.montant); si.voyageBudgetAuto = false; }
                         return true;
                     };
                     //  la case « budget » montre et règle le montant de la ligne du voyage (celui du Flux)
@@ -28132,13 +28261,115 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         return { eco, voyage, net: eco - voyage, compte, potentiel, programme, aMettre: Math.max(0, potentiel - programme) };
                     });
                     const voyageBudgetLigne = computed(() => { calculationTick.value; const x = _voyageDep(); return x && Number(x.dep.montant) > 0 ? String(x.dep.montant) : ''; });
+                    /*  v37.219 — « LE VOYAGE SE CRÉE AVEC PAR DÉFAUT LA VALEUR CALCULÉE, ET À CHAQUE MODIF LE CALCUL CHANGE ET LE VOYAGE EST
+                        MODIFIÉ DANS LES CHOCS » : le budget de la ligne du voyage (Flux) est, par défaut, CALCULÉ = ce que coûtent, pendant les
+                        jours du voyage, les catégories de conso suspendues (jour par jour, chaque jour au budget de SON cycle ; les loisirs
+                        pèsent 70 % le week-end). Tant qu'il est calculé, il est recalculé et réécrit sur la ligne à chaque changement (dates,
+                        catégories suspendues, budgets). Taper un montant le fixe à la main ; « ↺ Revenir au calculé » le rend automatique. */
+                    const voyageBudgetAuto = computed(() => { const si = soldesInitiaux.value || {}; return si.voyageBudgetAuto === true || (si.voyageBudgetAuto !== false && !(Number(si.voyageBudget) > 0)); });
+                    const _economieVoyagePeriode = (d1, d2) => {
+                        if (!d1 || !d2 || d2 < d1) return 0;
+                        const jdp = Math.max(1, Number(jourDePaie.value) || 27), cycles = {};
+                        let total = 0, n = 0;
+                        for (let d = new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 12); d.getTime() <= d2.getTime() + 432e5 && n < 120; d.setDate(d.getDate() + 1), n++) {
+                            let m = d.getMonth() + 1, a = d.getFullYear();
+                            if (d.getDate() >= jdp) { m++; if (m > 12) { m = 1; a++; } }
+                            const cle = a + '-' + m;
+                            if (!cycles[cle]) {
+                                const deb = new Date(a, m - 2, jdp, 12), fin = new Date(a, m - 1, jdp - 1, 12);
+                                let we = 0, sem = 0;
+                                for (let x = new Date(deb); x.getTime() <= fin.getTime() && we + sem < 62; x.setDate(x.getDate() + 1)) { if (_estWeekend(x)) we++; else sem++; }
+                                const cats = Object.values(((donneesAnnuelles.value || {})[a] || {}).chargesVariables || {})
+                                    .filter(c => c && c.categorieId !== 'cat_cv_factures' && estSuspendableAbsence(c))
+                                    .map(c => ({ cout: Math.max(0, Number(coutVariableDuCycle(c, m, a, true)) || 0), loisir: estLoisirAbsence(c) }));
+                                cycles[cle] = { we, sem, L: Math.max(1, we + sem), cats };
+                            }
+                            const C = cycles[cle], w = _estWeekend(d);
+                            C.cats.forEach(c => {
+                                if (c.loisir && C.we > 0 && C.sem > 0) total += w ? c.cout * PART_WEEKEND_LOISIRS / C.we : c.cout * (1 - PART_WEEKEND_LOISIRS) / C.sem;
+                                else total += c.cout / C.L;
+                            });
+                        }
+                        return Number.isFinite(total) ? Math.max(0, Math.round(total)) : 0;
+                    };
+                    const voyageBudgetCalcule = computed(() => {
+                        calculationTick.value;
+                        const si = soldesInitiaux.value || {};
+                        return _economieVoyagePeriode(_dateVoyage(si.voyageDebut), _dateVoyage(si.voyageFin));
+                    });
+                    //  la ligne du voyage prend le budget calculé (seulement s'il est calculé) — vrai si elle a changé
+                    const _majBudgetVoyageAuto = () => {
+                        if (!voyageBudgetAuto.value) return false;
+                        const x = _voyageDep(); if (!x) return false;
+                        const v = voyageBudgetCalcule.value;
+                        if (Number(x.dep.montant) === v) return false;
+                        x.dep.montant = v;
+                        return true;
+                    };
+                    const _suivreBudgetVoyage = () => {
+                        if (_isHistoryOp || Date.now() - _heureHistOp < 1500) return;   // un Annuler remet l'état tel quel : pas de recalcul par-dessus
+                        if (_importInProgress.value) { setTimeout(_suivreBudgetVoyage, 500); return; }
+                        if (_majBudgetVoyageAuto()) { calculationTick.value++; handleDataChange(); }
+                    };
+                    watch(voyageBudgetCalcule, () => _suivreBudgetVoyage());
+                    const remettreBudgetVoyageAuto = () => {
+                        const si = soldesInitiaux.value; si.voyageBudgetAuto = true; si.voyageBudget = '';
+                        _majBudgetVoyageAuto(); calculationTick.value++; handleDataChange();
+                    };
                     const setVoyage = (champ, valeur) => {
-                        soldesInitiaux.value[champ] = String(valeur || '').trim();
-                        synchroniserVoyage();
-                        if (champ === 'voyageBudget') { const x = _voyageDep(); if (x) x.dep.montant = Math.max(0, Number(valeur) || 0); }
+                        const si = soldesInitiaux.value;
+                        if (champ === 'voyageBudget') {
+                            //  un montant tapé = budget fixé à la main ; vide (ou 0) = retour au calculé
+                            const v = Math.max(0, Math.round(Number(String(valeur || '').replace(',', '.')) || 0));
+                            si.voyageBudgetAuto = !(v > 0); si.voyageBudget = v > 0 ? String(v) : '';
+                            synchroniserVoyage();
+                            const x = _voyageDep(); if (x) x.dep.montant = v > 0 ? v : voyageBudgetCalcule.value;
+                        } else {
+                            si[champ] = String(valeur || '').trim();
+                            //  v37.219 : un retour avant le départ (ou un départ après le retour) ne laisse plus la ligne sur les anciennes dates
+                            if ((champ === 'voyageDebut' || champ === 'voyageFin') && /^\d{4}-\d{2}-\d{2}$/.test(si.voyageDebut || '') && /^\d{4}-\d{2}-\d{2}$/.test(si.voyageFin || '') && si.voyageFin < si.voyageDebut) {
+                                const t = si.voyageDebut; si.voyageDebut = si.voyageFin; si.voyageFin = t;   // inversées : on les remet dans l'ordre
+                            }
+                            synchroniserVoyage();
+                            _majBudgetVoyageAuto();
+                        }
                         calculationTick.value++;
                         handleDataChange();
                     };
+                    //  les deux dates d'un coup (le calendrier) : une seule mise à jour de la ligne
+                    const setVoyageDates = (du, au) => {
+                        const si = soldesInitiaux.value; let a = String(du || ''), b = String(au || '');
+                        if (b && a && b < a) { const t = a; a = b; b = t; }
+                        si.voyageDebut = a; si.voyageFin = b || a;
+                        synchroniserVoyage(); _majBudgetVoyageAuto();
+                        calculationTick.value++; handleDataChange();
+                    };
+                    //  ── le calendrier du voyage
+                    const calVoyageOuvert = ref(false), calVoyageMois = ref(''), selVoyage = ref({ du: '', au: '' });
+                    const libDateVoyage = (iso) => { const d = _dateVoyage(iso); return d ? _JOURS_COURTS[d.getDay()] + ' ' + d.getDate() + ' ' + _MOIS_COURTS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') : ''; };
+                    const ouvrirCalVoyage = () => { calVoyageOuvert.value = true; calVoyageMois.value = ''; selVoyage.value = { du: '', au: '' }; };
+                    const calVoyage = computed(() => {
+                        const si = soldesInitiaux.value || {}, s = selVoyage.value, enCours = !!s.du;
+                        const du = enCours ? s.du : String(si.voyageDebut || ''), au = enCours ? '' : String(si.voyageFin || '');
+                        const auj = _ymd(new Date()), m0 = calVoyageMois.value || (du || auj).slice(0, 7);
+                        const [a, m] = m0.split('-').map(Number), n = new Date(a, m, 0).getDate(), dec = (new Date(a, m - 1, 1).getDay() + 6) % 7;
+                        const jdp = Math.max(1, Number(jourDePaie.value) || 27), d0 = _dateVoyage(du), cases = [];
+                        for (let i = 0; i < dec; i++) cases.push({ iso: '' });
+                        for (let j = 1; j <= n; j++) {
+                            const iso = a + '-' + String(m).padStart(2, '0') + '-' + String(j).padStart(2, '0');
+                            const dans = !!(du && au && iso >= du && iso <= au), bout = iso === du || (!!au && iso === au);
+                            cases.push({ iso, n: j, dans, bout, auj: iso === auj, paie: j === Math.min(jdp, n), num: (dans || bout) && d0 ? Math.round((_dateVoyage(iso) - d0) / 864e5) + 1 : null });
+                        }
+                        return { m0, titre: _MOIS_FR[m - 1] + ' ' + a, cases, du, au, enCours };
+                    });
+                    const calVoyageDecaler = (k) => { const [a, m] = calVoyage.value.m0.split('-').map(Number), d = new Date(a, m - 1 + k, 1); calVoyageMois.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+                    const choisirJourVoyage = (iso) => {
+                        const s = selVoyage.value;
+                        if (!s.du || iso < s.du) { selVoyage.value = { du: iso, au: '' }; return; }   // le 1er jour (ou un 1er jour plus tôt)
+                        selVoyage.value = { du: '', au: '' };
+                        setVoyageDates(s.du, iso);                                                    // le dernier jour : le voyage est posé
+                    };
+                    const confirmerEffacerVoyage = () => { if (confirm('Effacer le voyage (dates, destination, budget) ?\n\nSa ligne du Flux part aussi si rien n\'y a été dépensé. Annulable avec ↩.')) effacerVoyage(); };
                     //  v37.112 — le compte du voyage : sur sa ligne (le Flux et le Relevé le suivent), retenu pour le prochain voyage ;
                     //  les saisies du voyage qui n'avaient pas de compte choisi à la main le rejoignent aussitôt
                     const voyageCompteCle = computed(() => { calculationTick.value; const x = _voyageDep(); return (x && x.dep.sourceCompte) || 'courant'; });
@@ -28157,7 +28388,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const cat = x.dep.categorieId, depense = Object.values(donneesAnnuelles.value || {}).some(d => (d && Array.isArray(d.transactionsReelles) ? d.transactionsReelles : []).some(t => t && t.categorieId === cat));
                             if (!depense) x.arr.splice(x.i, 1);   // rien dépensé : la ligne s'en va ; sinon elle reste (l'historique du voyage)
                         }
-                        si.voyageDebut = ''; si.voyageFin = ''; si.voyageDestination = ''; si.voyageBudget = ''; si.voyageDepId = null;
+                        si.voyageDebut = ''; si.voyageFin = ''; si.voyageDestination = ''; si.voyageBudget = ''; si.voyageDepId = null; delete si.voyageBudgetAuto;
                         rangerDepensesExceptionnelles();
                         calculationTick.value++;
                         handleDataChange();
@@ -28286,6 +28517,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const cv = d && d.chargesVariables ? d.chargesVariables[cle] : null;
                         if (!cv) return;
                         cv.suspendreAbsence = !estSuspendableAbsence(cv);
+                        calculationTick.value++; _majBudgetVoyageAuto();   // v37.219 : le budget calculé du voyage suit
                         handleDataChange();
                     };
 
@@ -32743,7 +32975,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         saisieCatSource, saisieCatSuggestions, choisirCategorieSaisie, categoriesLesPlusUtilisees,
                         // v37.49 : catégorisation — règles, IA, À catégoriser
                         categoriserLibelle, saisieCatStatut, saisieCatRaison, SOURCES_CATEGORIE, iaCategorisation, demanderCategorieIA,
-                        aCategoriser, estACategoriser, estNonCategorise, groupesFiltreJournal, voirOperationJournal, trierNonCategorises, rangerTransaction, voyageSaisie, saisieVoyageCoche, fluxTrie, etatVoyage, synchroniserVoyage, realignerComptesSaisies, voyageCompteCle, setVoyageCompte, rubanVoyage, allerAuVoyage, allerLigneVoyageFlux, allerAuPrevuFrise, apercuAjout, apercuCategorieAjout, ouvrirAjoutApercu, ajouterDepuisApercu, getExportData, executerImportFusion, voyageBudgetLigne, habitudesSaisie, suggestionsSaisie, montantHabituelSaisie, utiliserHabitude, completerSaisie, appliquerMontantHabituel, compteDeLaCategorie, retenirCompteCategorie, compteBrouillonModifie, oublierCompteAppris, saisieCompteCat, rangerDepensesExceptionnelles, appliquerSuggestionsSures, demanderIAPourTout, editionCategorieTx, reglesCategorisation, categoriesPourRanger,
+                        aCategoriser, estACategoriser, estNonCategorise, groupesFiltreJournal, voirOperationJournal, trierNonCategorises, rangerTransaction, voyageSaisie, saisieVoyageCoche, sauvegardesOuvert, sauvegardesListe, sauvegardeAConfirmer, sauvegardesEtat, libDateSauvegarde, ouvrirSauvegardes, creerSauvegarde, restaurerSauvegarde, voyageBudgetAuto, voyageBudgetCalcule, remettreBudgetVoyageAuto, setVoyageDates, calVoyageOuvert, calVoyage, calVoyageDecaler, choisirJourVoyage, ouvrirCalVoyage, libDateVoyage, confirmerEffacerVoyage, fluxTrie, etatVoyage, synchroniserVoyage, realignerComptesSaisies, voyageCompteCle, setVoyageCompte, rubanVoyage, allerAuVoyage, allerLigneVoyageFlux, allerAuPrevuFrise, apercuAjout, apercuCategorieAjout, ouvrirAjoutApercu, ajouterDepuisApercu, getExportData, executerImportFusion, voyageBudgetLigne, habitudesSaisie, suggestionsSaisie, montantHabituelSaisie, utiliserHabitude, completerSaisie, appliquerMontantHabituel, compteDeLaCategorie, retenirCompteCategorie, compteBrouillonModifie, oublierCompteAppris, saisieCompteCat, rangerDepensesExceptionnelles, appliquerSuggestionsSures, demanderIAPourTout, editionCategorieTx, reglesCategorisation, categoriesPourRanger,
                         transactionsReellesTriees, supprimerTransactionReelle, ajouterTransactionReelle,
                         journal, journalToutes, journalFiltrees, journalResume, journalParDate, journalParCategorie, journalLecons, journalComptes, journalSources,
                         ouvrirOperation, enregistrerOperation, supprimerOperation, ressaisirOperation, filtrerJournalCategorie, filtrerJournalLibelle, effacerFiltresJournal,
