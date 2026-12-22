@@ -65,8 +65,8 @@ const twCss = essai(() => {
 //    fixes → Assafa · variables et épargne → Courant · cadeau → CIH
 //  v37.xxx : « maintenant » est FIGÉ (fixture ET horloge de la page, page.clock.setFixedTime) — la suite dépendait du jour
 //  du lancement et tombait certains jours (ex. lundi 30/11/2026 : morceau écoulé sans ticket compté à son prévu).
-//  RAYONS_X_DATE=AAAA-MM-JJ permet de rejouer la suite à une autre date (balayage des jours de semaine et des paies).
-const DATE_FIGEE = process.env.RAYONS_X_DATE || '2026-11-11';
+//  RAYONS_X_DATE=AAAA-MM-JJ (ou DATE_FIGEE, commun aux suites figées) rejoue la suite à une autre date (balayage des jours de semaine et des paies).
+const DATE_FIGEE = process.env.RAYONS_X_DATE || process.env.DATE_FIGEE || '2026-11-11';
 const maintenant = (([a, m, j]) => new Date(a, m - 1, j, 10, 0, 0))(DATE_FIGEE.split('-').map(Number));
 const T = maintenant.getDate();
 //  La paie tombe la veille (les tickets d'aujourd'hui sont au lendemain de la paie), sinon le jour même — mais
