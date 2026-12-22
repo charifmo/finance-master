@@ -58,7 +58,7 @@ suite() {
 }
 
 echo "▸ Syntaxe PHP"
-[ "$PERIMETRE" = sante ] || for f in cfo_veille_collecte_lib.php cfo_veille_collecte.php cfo_veille_decouvertes.php cfo_veille_domaines.php cfo_relais.php cfo_intent_engine.php cfo_integrity.php cfo_rag_ids.php pending_commit.php tools_schema.php save_data.php get_ai_memory.php repair_finance_data.php cfo_memoire_lib.php cfo_memoire_garde.php cfo_veille_lib.php cfo_veille_presse.php cfo_veille_serveur.php cfo_veille_sources.php sante/sante_lib.php sante/sante_integrity.php sante/sante_intent_engine.php sante/sante_store.php sante/save_sante.php sante/sante_reparation.php sante/sante_api.php sante/sync_samsung.php sante/sante_hc.php sante/sante_jeton.php sante/sante_pont.php sante/sante_pont_commande.php sante/sante_off.php sante/sante_parcours.php sante/sante_cmo.php n8n/maj_workflow_sante.php sauvegarde.php; do
+[ "$PERIMETRE" = sante ] || for f in cfo_veille_collecte_lib.php cfo_veille_collecte.php cfo_veille_decouvertes.php cfo_veille_domaines.php cfo_relais.php cfo_intent_engine.php cfo_integrity.php cfo_rag_ids.php pending_commit.php tools_schema.php save_data.php get_ai_memory.php repair_finance_data.php cfo_memoire_lib.php cfo_memoire_garde.php cfo_veille_lib.php cfo_veille_presse.php cfo_veille_serveur.php cfo_veille_sources.php sante/sante_lib.php sante/sante_integrity.php sante/sante_intent_engine.php sante/sante_store.php sante/save_sante.php sante/sante_reparation.php sante/sante_api.php sante/sync_samsung.php sante/sante_hc.php sante/sante_jeton.php sante/sante_pont.php sante/sante_pont_commande.php sante/sante_off.php sante/sante_parcours.php sante/sante_cmo.php n8n/maj_workflow_sante.php sauvegarde.php sauvegardes.php; do
     [ -f "$f" ] && php -l "$f" > /dev/null && echo "  ✅ $f"
 done
 
@@ -208,6 +208,8 @@ suite "Santé Master : l'agent Telegram (Médecin-Chef IA) réécrit et publié"
 suite "Santé Master : l'appli, le stockage, l'API du CMO, le webhook Samsung"  node test_cfo_engine_parity/test_sante_appli.mjs
 suite "Mes applis · le lanceur des tests : trois niveaux selon l'impact du changement"  node test_cfo_engine_parity/test_choisir_suites.mjs
 suite "Sauvegarde hors du VPS (Telegram) et surveillance"  php test_cfo_engine_parity/test_sauvegarde.php
+suite "Le serveur refuse un état vide · backup et restauration par l'interface"  php test_cfo_engine_parity/test_sauvegardes_gui.php
+suite "Voyage : budget calculé, calendrier, historique sans perte, sauvegardes"  node test_cfo_engine_parity/test_voyage_absence.mjs
 
 #  v37.109 — DEUX SUITES PAR CŒUR (8 au plus) par défaut : une suite « navigateur » attend beaucoup (Chromium, minuteries de
 #  l'appli) et laisse ses cœurs libres pendant ce temps — mesuré : ≈ 290 s à 4, ≈ 230 s à 8 sur 4 cœurs. JOBS=… pour choisir.
