@@ -237,6 +237,144 @@
                 <p class="px-4 py-2 border-t border-slate-200 text-[10px] text-slate-500 font-semibold">Une copie automatique est prise à chaque enregistrement (30 gardées) ; la sauvegarde de nuit part aussi sur Telegram. Le serveur refuse désormais tout envoi vide ou sans comptes.</p>
             </div>
         </div>
+        <!-- ═══ v37.220 — « LUI DONNER UNE VRAIE PLACE IMPORTANTE DANS L'APPLI » : LE VOYAGE A SON ÉCRAN. Avant, un bloc replié au milieu du Pilotage.
+             Une seule fenêtre, ouverte de partout (✈️ dans « Mes applis », Aujourd'hui, le ruban, le Pilotage, la frise, « Plus » sur téléphone) :
+             ① quand et où · ② ce qui s'arrête (toute une catégorie, ou seulement certaines lignes) · ③ le budget · le bilan. ═══ -->
+        <div v-if="voyageOuvert" data-voyage-fenetre class="fixed inset-0 z-[10004] bg-black/50 flex items-end md:items-center justify-center md:p-4" @click.self="voyageOuvert = false">
+            <div data-voyage role="dialog" aria-label="Voyage" class="bg-slate-50 w-full md:max-w-4xl h-[94vh] md:h-auto md:max-h-[92vh] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+                <!-- l'état du voyage, en grand -->
+                <div class="shrink-0 bg-gradient-to-r from-sky-600 to-indigo-700 text-white px-4 md:px-6 py-3.5">
+                    <div class="flex items-start gap-3">
+                        <span class="text-3xl leading-none">✈️</span>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-lg md:text-xl font-black leading-tight truncate" data-voyage-titre>{{ etatVoyage ? (soldesInitiaux.voyageDestination ? 'Voyage à ' + soldesInitiaux.voyageDestination : 'Mon voyage') : 'Préparer un voyage' }}</p>
+                            <p v-if="etatVoyage" data-voyage-etat :data-statut="etatVoyage.statut" class="text-[12px] font-bold text-sky-100 leading-snug">{{ etatVoyage.texte }}<template v-if="etatVoyage.statut === 'passe'"> · pour un nouveau voyage, changez les dates (ou déplacez la ligne du voyage dans le Flux)</template></p>
+                            <p v-else class="text-[12px] font-bold text-sky-100 leading-snug">Des dates, et c’est tout : ce qui s’arrête chez toi est suspendu, et cet argent devient le budget du voyage.</p>
+                        </div>
+                        <button type="button" data-voyage-fermer @click="voyageOuvert = false" aria-label="Fermer" class="shrink-0 w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 font-black">✕</button>
+                    </div>
+                    <div v-if="rubanVoyage && !rubanVoyage.avenir && rubanVoyage.budget" data-voyage-avancement class="mt-2.5">
+                        <div class="h-2 rounded-full bg-white/25 overflow-hidden relative"><span :class="['absolute inset-y-0 left-0 rounded-full', rubanVoyage.depasse ? 'bg-rose-400' : 'bg-emerald-300']" :style="{ width: Math.min(100, rubanVoyage.pct) + '%' }"></span></div>
+                        <p class="mt-1 text-[12px] font-bold tabular-nums">Dépensé {{ formatMAD(rubanVoyage.depense) }} sur {{ formatMAD(rubanVoyage.budget) }} · {{ rubanVoyage.depasse ? 'dépassé de ' + formatMAD(-rubanVoyage.reste) : 'reste ' + formatMAD(rubanVoyage.reste) }}</p>
+                    </div>
+                </div>
+                <div class="flex-1 overflow-y-auto p-3 md:p-5 grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 content-start">
+                    <!-- téléphone : ① ② ③ puis le bilan ; ordinateur : ① ③ bilan à gauche, ② à droite -->
+                    <div class="contents md:block md:space-y-3 md:min-w-0 md:order-1">
+                        <section class="order-1 min-w-0 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-2.5" data-voyage-dates>
+                            <p class="text-[13px] font-black text-slate-800"><span class="inline-grid place-items-center w-5 h-5 rounded-full bg-sky-600 text-white text-[11px] mr-1">1</span>Quand et où</p>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <button type="button" data-voyage-debut @click="ouvrirCalVoyage()" :class="['px-2.5 py-2 rounded-xl border text-[12px] font-black', soldesInitiaux.voyageDebut ? 'bg-sky-50 text-sky-800 border-sky-300' : 'bg-white text-slate-400 border-dashed border-slate-300']">🛫 {{ soldesInitiaux.voyageDebut ? libDateVoyage(soldesInitiaux.voyageDebut) : 'départ ?' }}</button>
+                                <span class="text-slate-400 text-xs">→</span>
+                                <button type="button" data-voyage-fin @click="ouvrirCalVoyage()" :class="['px-2.5 py-2 rounded-xl border text-[12px] font-black', soldesInitiaux.voyageFin ? 'bg-sky-50 text-sky-800 border-sky-300' : 'bg-white text-slate-400 border-dashed border-slate-300']">🛬 {{ soldesInitiaux.voyageFin ? libDateVoyage(soldesInitiaux.voyageFin) : 'retour ?' }}</button>
+                                <span v-if="etatVoyage" data-voyage-nb-jours class="text-[12px] font-black text-sky-700 tabular-nums">{{ etatVoyage.jours }} j</span>
+                                <button type="button" data-voyage-cal-bouton @click="calVoyageOuvert ? (calVoyageOuvert = false) : ouvrirCalVoyage()" class="ml-auto px-2.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-black">📅 {{ calVoyageOuvert ? 'Fermer' : 'Calendrier' }}</button>
+                            </div>
+                            <div v-if="calVoyageOuvert" data-voyage-cal class="rounded-xl bg-slate-50 ring-1 ring-slate-200 p-3">
+                                <div class="flex items-center justify-between mb-2">
+                                    <button type="button" data-voyage-cal-prec @click="calVoyageDecaler(-1)" class="px-3 py-1 rounded-lg text-sky-700 font-black hover:bg-slate-200" aria-label="Mois précédent">‹</button>
+                                    <span data-voyage-cal-titre class="text-[13px] font-black text-slate-800 capitalize">{{ calVoyage.titre }}</span>
+                                    <button type="button" data-voyage-cal-suiv @click="calVoyageDecaler(1)" class="px-3 py-1 rounded-lg text-sky-700 font-black hover:bg-slate-200" aria-label="Mois suivant">›</button>
+                                </div>
+                                <p data-voyage-cal-aide :class="['text-[11px] font-bold mb-2', calVoyage.enCours ? 'text-amber-700' : 'text-slate-500']">{{ calVoyage.enCours ? 'Jour 1 : ' + libDateVoyage(calVoyage.du) + ' — touche maintenant le DERNIER jour du voyage' : 'Touche le 1er jour du voyage, puis le dernier.' }}</p>
+                                <div class="grid grid-cols-7 gap-0.5 text-center">
+                                    <span v-for="(j, k) in ['L', 'M', 'M', 'J', 'V', 'S', 'D']" :key="'vcj' + k" class="text-[10px] font-black text-slate-400 py-0.5">{{ j }}</span>
+                                    <template v-for="(c, i) in calVoyage.cases" :key="'vcc' + i">
+                                        <span v-if="!c.iso"></span>
+                                        <button v-else type="button" :data-voyage-jour="c.iso" @click="choisirJourVoyage(c.iso)" :title="c.num ? 'Jour ' + c.num + ' du voyage' : (c.paie ? 'Jour de paie' : '')"
+                                                :class="['relative h-9 rounded-lg text-[12px] font-black tabular-nums leading-none flex flex-col items-center justify-center',
+                                                         c.bout ? 'bg-sky-600 text-white' : c.dans ? 'bg-sky-100 text-sky-800' : 'text-slate-700 hover:bg-slate-200',
+                                                         c.auj ? 'ring-2 ring-amber-400' : '']">
+                                            <span>{{ c.n }}</span>
+                                            <span v-if="c.num" class="text-[8px] font-bold opacity-80">J{{ c.num }}</span>
+                                            <span v-if="c.paie" class="absolute top-0.5 right-1 text-[8px]">💰</span>
+                                        </button>
+                                    </template>
+                                </div>
+                                <p class="mt-2 text-[10px] font-semibold text-slate-500">💰 jour de paie · cadre jaune : aujourd’hui · chaque cycle ne déduit que les jours qui tombent chez lui.</p>
+                            </div>
+                            <label class="block text-[11px] font-black text-slate-500">Destination
+                                <input type="text" v-valeur="soldesInitiaux.voyageDestination || ''" data-voyage-destination placeholder="Marrakech, Paris…" @change="setVoyage('voyageDestination', $event.target.value)"
+                                       class="mt-1 w-full bg-white text-slate-800 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold outline-none focus:border-sky-500"/></label>
+                            <p v-if="modeVoyageActif" class="text-[11px] font-semibold text-slate-500" data-voyage-presence>Sur ce cycle ({{ cycleLabel }}) : {{ voyageJoursDuMois.total }} j d’absence · {{ voyageDetailMois }} · {{ voyageJoursDuMois.weekend }} we · {{ voyageJoursDuMois.semaine }} sem · présence {{ Math.round(facteurPresence * 100) }} %</p>
+                            <p v-else-if="voyageJoursDuMois.saisi" class="text-[11px] font-semibold text-slate-500">Aucun jour de ce voyage ne tombe sur le cycle affiché ({{ cycleLabel }}).</p>
+                        </section>
+                        <section class="order-3 min-w-0 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-2.5" data-voyage-section-budget>
+                            <div class="flex items-center gap-2">
+                                <p class="flex-1 text-[13px] font-black text-slate-800"><span class="inline-grid place-items-center w-5 h-5 rounded-full bg-sky-600 text-white text-[11px] mr-1">3</span>Le budget du voyage</p>
+                                <span v-if="etatVoyage" :class="['text-[10px] font-black px-2 py-0.5 rounded-full', voyageBudgetAuto ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800']">{{ voyageBudgetAuto ? '🧮 calculé' : '✏️ fixé à la main' }}</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="number" min="0" inputmode="decimal" v-valeur="voyageSaisie.nom ? voyageBudgetLigne : (soldesInitiaux.voyageBudget || '')" data-voyage-budget placeholder="calculé" aria-label="Budget du voyage" @change="setVoyage('voyageBudget', $event.target.value)"
+                                       class="flex-1 min-w-0 bg-white text-slate-900 border border-slate-300 rounded-xl px-3 py-2 text-xl font-black tabular-nums outline-none focus:border-sky-500"/>
+                                <span class="text-sm font-black text-slate-400">DH</span>
+                            </div>
+                            <p v-if="etatVoyage && voyageBudgetAuto" data-voyage-budget-auto class="text-[11px] font-semibold text-slate-500 leading-snug">🧮 Budget calculé : <b class="tabular-nums text-slate-800">{{ formatMAD(voyageBudgetCalcule) }}</b> — la somme de ce qui s’arrête (②) pendant les {{ etatVoyage.jours }} j. Il suit chaque changement ; tape un montant pour fixer le tien.</p>
+                            <p v-else-if="etatVoyage" data-voyage-budget-manuel class="text-[11px] font-semibold text-amber-800">✏️ Budget fixé à la main.
+                                <button type="button" data-voyage-budget-remettre-auto @click="remettreBudgetVoyageAuto()" class="ml-1 underline decoration-dotted text-sky-700 font-black">↺ Revenir au calculé ({{ formatMAD(voyageBudgetCalcule) }})</button></p>
+                            <label v-if="voyageSaisie.nom" class="block text-[11px] font-black text-slate-500">Payé par
+                                <select :value="voyageCompteCle" @change="setVoyageCompte($event.target.value)" data-voyage-compte title="Le compte des dépenses du voyage"
+                                        class="mt-1 w-full bg-white text-slate-800 border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold outline-none focus:border-sky-500">
+                                    <option value="courant">💳 Courant</option>
+                                    <option v-for="c in comptesSelectOptions" :key="'vcpt_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
+                                </select></label>
+                            <p v-if="voyageSaisie.nom" data-voyage-ligne class="text-[11px] font-semibold text-emerald-700 leading-snug">✓ « {{ voyageSaisie.nom }} » est dans le Flux ; à la saisie, la case « ✈️ Dépense du voyage » l’y range.
+                                <button type="button" @click="voyageOuvert = false; friseOuverte = false; allerLigneVoyageFlux()" data-voyage-voir-flux class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-black whitespace-nowrap">⚡ Voir dans le Flux →</button></p>
+                            <button v-else-if="etatVoyage" type="button" data-voyage-creer-ligne @click="setVoyageDates(soldesInitiaux.voyageDebut, soldesInitiaux.voyageFin)" class="w-full px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-black">⚡ Mettre {{ formatMAD(voyageBudgetAuto ? voyageBudgetCalcule : Number(soldesInitiaux.voyageBudget) || 0) }} dans le Flux pour ce voyage</button>
+                            <p v-else class="text-[11px] font-semibold text-slate-500">Choisis les dates : une ligne « Voyage … » est créée dans le Flux, au budget calculé.</p>
+                        </section>
+                        <div v-if="modeVoyageActif && voyageBilan" data-voyage-bilan class="order-4 min-w-0 rounded-xl bg-emerald-50/60 border border-emerald-200 p-3 space-y-1 text-[12px] font-bold text-slate-700 tabular-nums">
+                                    <p class="text-[10px] font-black uppercase tracking-widest text-emerald-700">Bilan sur ce cycle ({{ cycleLabel }})</p>
+                                    <p class="flex justify-between gap-2"><span>Économisé sur la conso de ce cycle</span><span data-vb-eco class="text-emerald-700">+{{ formatMAD(voyageBilan.eco) }}</span></p>
+                                    <p v-if="voyageBilan.voyage > 0" class="flex justify-between gap-2"><span>Le voyage lui-même<span v-if="voyageBilan.compte" class="text-slate-500"> (payé par {{ voyageBilan.compte }})</span></span><span data-vb-voyage class="text-rose-600">−{{ formatMAD(voyageBilan.voyage) }}</span></p>
+                                    <p v-if="voyageBilan.voyage > 0" class="flex justify-between gap-2 border-t border-emerald-200 pt-1"><span>{{ voyageBilan.net >= 0 ? 'Net : le voyage te rapporte' : 'Net : le voyage te coûte' }}</span><span data-vb-net :class="voyageBilan.net >= 0 ? 'text-emerald-700' : 'text-rose-600'">{{ voyageBilan.net >= 0 ? '+' : '−' }}{{ formatMAD(Math.abs(voyageBilan.net)) }}</span></p>
+                                    <p class="flex justify-between gap-2 border-t border-emerald-200 pt-1"><span>Potentiel d'épargne du cycle (voyage compris)</span><span data-vb-potentiel>{{ formatMAD(voyageBilan.potentiel) }}</span></p>
+                                    <p class="flex justify-between gap-2"><span>Épargne déjà programmée</span><span data-vb-programme>{{ formatMAD(voyageBilan.programme) }}</span></p>
+                                    <p data-vb-conseil :class="['pt-1 text-[12px] font-black', voyageBilan.aMettre > 0 ? 'text-emerald-700' : 'text-slate-500']">{{ voyageBilan.aMettre > 0 ? '→ Tu peux mettre ' + formatMAD(voyageBilan.aMettre) + ' de plus de côté ce cycle.' : '→ Ton épargne programmée prend déjà tout le potentiel du cycle.' }}<span v-if="voyageBilan.voyage > 0 && voyageBilan.compte && voyageBilan.compte !== 'Courant'" class="block text-[11px] font-semibold text-slate-500">Pense d'abord à renflouer {{ voyageBilan.compte }} de {{ formatMAD(voyageBilan.voyage) }} : c'est lui qui paie le voyage.</span></p>
+                                </div>
+                    </div>
+                    <section class="order-2 min-w-0 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-2.5 self-start" data-voyage-arrets>
+                        <div class="flex items-start gap-2">
+                            <div class="flex-1 min-w-0">
+                                <p class="text-[13px] font-black text-slate-800"><span class="inline-grid place-items-center w-5 h-5 rounded-full bg-sky-600 text-white text-[11px] mr-1">2</span>Ce qui s’arrête pendant le voyage</p>
+                                <p class="mt-0.5 text-[11px] font-semibold text-slate-500 leading-snug">Coché = suspendu. Coche toute une catégorie d’un coup ; ouvre-la (▾) pour n’en garder que certaines lignes.</p>
+                            </div>
+                            <button type="button" data-voyage-tout @click="suspendreToutVoyage(voyagePostes.liste.some(c => c.etat !== 'tout'))" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-black text-slate-600 whitespace-nowrap">{{ voyagePostes.liste.some(c => c.etat !== 'tout') ? 'Tout cocher' : 'Tout décocher' }}</button>
+                        </div>
+                        <div v-for="c in voyagePostes.liste" :key="'vp' + c.key" data-voyage-poste :data-cat="c.key" :data-etat="c.etat" :class="['rounded-xl ring-1 overflow-hidden', c.etat === 'rien' ? 'ring-slate-200 bg-slate-50/60' : 'ring-indigo-200 bg-indigo-50/50']">
+                            <div class="flex items-center">
+                                <button type="button" role="checkbox" :aria-checked="c.etat === 'partiel' ? 'mixed' : (c.etat === 'tout' ? 'true' : 'false')" data-voyage-cat :data-cat="c.key" @click="toggleSuspendreAbsence(c.key)" :aria-label="'Suspendre ' + c.label"
+                                        :title="c.etat === 'tout' ? 'Toute la catégorie est suspendue — décocher pour la laisser courir' : 'Cocher : suspendre toute la catégorie'" class="shrink-0 p-3">
+                                    <span :class="['grid place-items-center w-6 h-6 rounded-md border-2 text-sm font-black leading-none', c.etat === 'rien' ? 'border-slate-300 bg-white text-transparent' : 'border-indigo-600 bg-indigo-600 text-white']">{{ c.etat === 'partiel' ? '–' : '✓' }}</span></button>
+                                <button type="button" data-voyage-deplier :data-cat="c.key" @click="c.nb ? uiBasculer('voyage.cat.' + c.key, false) : toggleSuspendreAbsence(c.key)" :aria-expanded="c.nb ? uiOuvert('voyage.cat.' + c.key, false) : null" class="flex-1 min-w-0 py-2.5 pr-3 flex items-center gap-2 text-left">
+                                    <span class="flex-1 min-w-0"><span class="block text-[13px] font-black text-slate-800 leading-snug">{{ c.label }}</span>
+                                        <span :class="['block text-[11px] font-semibold', c.etat === 'rien' ? 'text-slate-500' : 'text-indigo-700']" data-voyage-poste-etat>{{ c.etat === 'rien' ? 'continue normalement' : (c.etat === 'tout' ? '✈️ tout suspendu' : '✈️ ' + c.nbSusp + ' ligne' + (c.nbSusp > 1 ? 's' : '') + ' sur ' + c.nb + ' suspendue' + (c.nbSusp > 1 ? 's' : '')) }}</span></span>
+                                    <span v-if="c.eco > 0" data-voyage-poste-eco class="shrink-0 text-[13px] font-black tabular-nums text-emerald-700">−{{ formatMAD(c.eco) }}</span>
+                                    <span v-if="c.nb" :class="['shrink-0 text-[12px] text-slate-400 transition-transform', uiOuvert('voyage.cat.' + c.key, false) ? 'rotate-180' : '']">▾</span>
+                                </button>
+                            </div>
+                            <div v-if="c.nb && uiOuvert('voyage.cat.' + c.key, false)" class="border-t border-slate-200/70 bg-white/80">
+                                <button v-for="l in c.lignes" :key="l.cle" type="button" role="checkbox" :aria-checked="l.suspendue ? 'true' : 'false'" data-voyage-ligne-case :data-poste="l.cle" @click="toggleSuspendreLigne(c.key, l.cle)"
+                                        class="w-full flex items-center gap-2.5 pl-6 pr-3 py-2 text-left border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                                    <span :class="['shrink-0 grid place-items-center w-5 h-5 rounded border-2 text-[11px] font-black leading-none', l.suspendue ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-transparent']">✓</span>
+                                    <span class="flex-1 min-w-0"><span class="block text-[12px] font-bold text-slate-700 leading-snug">{{ l.emoji }} {{ l.nom }} <span class="font-semibold text-slate-400 whitespace-nowrap">{{ formatMAD(l.montant) }} {{ l.rythme }}</span></span>
+                                        <span v-if="l.suspendue && !l.eco && etatVoyage" class="block text-[10px] font-semibold text-amber-700">due quand même : tu es là au moins un jour {{ l.rythme === '/ 15 j' ? 'de chaque quinzaine' : 'de chaque semaine' }}</span></span>
+                                    <span v-if="l.eco > 0" class="shrink-0 text-[12px] font-black tabular-nums text-emerald-700">−{{ formatMAD(l.eco) }}</span>
+                                    <span v-else-if="!l.suspendue" class="shrink-0 text-[11px] font-bold text-slate-400">continue</span>
+                                </button>
+                            </div>
+                        </div>
+                        <p v-if="etatVoyage" data-voyage-total class="flex items-baseline justify-between gap-2 rounded-xl bg-emerald-50 ring-1 ring-emerald-200 px-3 py-2 text-[13px] font-black text-emerald-900"><span>Économisé pendant les {{ etatVoyage.jours }} j</span><span class="tabular-nums text-base">{{ formatMAD(voyagePostes.total) }}</span></p>
+                        <p class="text-[11px] font-semibold text-slate-400 leading-snug">Les factures, les crédits et les autres charges fixes continuent pendant le voyage.</p>
+                    </section>
+                </div>
+                <div class="shrink-0 border-t border-slate-200 bg-white px-3 md:px-5 py-2.5 flex items-center gap-2">
+                    <button v-if="soldesInitiaux.voyageDebut || soldesInitiaux.voyageFin" type="button" data-voyage-effacer @click="confirmerEffacerVoyage()" title="Effacer le voyage (dates, destination, budget)" class="px-3 py-2 rounded-xl text-[12px] font-black text-rose-700 hover:bg-rose-50">✕ Effacer le voyage</button>
+                    <button v-if="modeVoyageActif && !friseOuverte" type="button" data-voyage-vers-frise @click="voyageOuvert = false; friseOuverte = true" class="ml-auto px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[12px] font-black text-slate-700">📈 Voir la frise</button>
+                    <button type="button" data-voyage-ok @click="voyageOuvert = false" :class="['px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[13px] font-black', modeVoyageActif && !friseOuverte ? '' : 'ml-auto']">Terminé</button>
+                </div>
+            </div>
+        </div>
         <!-- v37.218 : l'historique des modifications, avec l'heure ; un appui y revient -->
         <div v-if="historiqueOuvert" data-historique class="fixed inset-0 z-[9999] bg-black/40 flex items-end md:items-center justify-center" @click.self="historiqueOuvert = false">
             <div class="bg-white w-full md:max-w-lg max-h-[80vh] rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col">
@@ -4883,6 +5021,11 @@
                             <span class="text-xl">⏮️</span><span class="flex-1 min-w-0"><span class="block text-xs font-black text-amber-900">{{ alerteRestes.titre }}</span><span class="block text-[11px] font-semibold text-amber-800">{{ alerteRestes.detail }}</span></span><span class="text-amber-700 font-black">›</span>
                         </button>
                     </div>
+                    <button type="button" data-mobile-voyage @click="ouvrirVoyage()" class="w-full text-left rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 text-white shadow-sm p-3.5 flex items-center gap-3">
+                        <span class="text-2xl shrink-0">✈️</span>
+                        <span class="flex-1 min-w-0"><span class="block text-sm font-black">Voyage</span><span class="block text-[11px] font-semibold text-sky-100 truncate">{{ etatVoyage ? etatVoyage.texte : 'Les dates, ce qui s’arrête, le budget' }}</span></span>
+                        <span class="font-black">›</span>
+                    </button>
                     <p class="text-[10px] font-black uppercase tracking-widest text-gray-500 px-1">Tous les écrans du PC</p>
                     <button v-for="e in ECRANS_PC_MOBILE" :key="e.id" type="button" data-ecran-pc :data-id="e.id" @click="ouvrirEcranPC(e.id)"
                             class="w-full text-left bg-white rounded-2xl border border-gray-200 shadow-sm p-3.5 flex items-center gap-3 active:bg-gray-50">
@@ -5625,10 +5768,21 @@
                             <button @click="cloturerCycle()" title="Sauvegarder l'état du cycle dans l'historique"
                                     class="text-[10px] font-black px-2.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-600 hover:border-purple-500 hover:text-purple-700 transition-colors whitespace-nowrap">💾 Clôturer</button>
                             <!-- v37.76 : « le bouton du visualiseur de cycle et semaines doit être visible » -->
+                            <button type="button" data-ouvrir-voyage @click="ouvrirVoyage()" title="Voyage : les dates, ce qui s’arrête, le budget"
+                                    class="text-[11px] font-black px-3 py-2 rounded-lg bg-sky-600 text-white shadow-sm hover:bg-sky-700 transition-colors whitespace-nowrap">✈️ Voyage</button>
                             <button type="button" data-ouvrir-frise-entete @click="friseOuverte = true" title="La frise du cycle : avancement, morceaux de semaine, dépassements"
                                     class="text-[11px] font-black px-3 py-2 rounded-lg bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 transition-colors whitespace-nowrap">📈 Cycle et semaines</button>
                         </div>
                     </div>
+
+                    <!-- v37.220 : le voyage, en tête du Pilotage dès qu'il existe (à venir, en cours, ou tout juste fini) -->
+                    <button v-if="!isCyclePasse && etatVoyage && (etatVoyage.statut !== 'passe' || modeVoyageActif)" type="button" data-voyage-carte :data-statut="etatVoyage.statut" @click="ouvrirVoyage()"
+                            class="w-full text-left rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 text-white shadow-lg px-4 py-3 flex items-center gap-3 hover:brightness-110 transition">
+                        <span class="text-2xl leading-none">✈️</span>
+                        <span class="flex-1 min-w-0"><span class="block text-sm font-black truncate">{{ soldesInitiaux.voyageDestination ? 'Voyage à ' + soldesInitiaux.voyageDestination : 'Mon voyage' }} · {{ etatVoyage.jours }} j</span>
+                            <span class="block text-[11px] font-semibold text-sky-100 truncate">{{ etatVoyage.texte }}</span></span>
+                        <span class="shrink-0 text-right"><span class="block text-sm font-black tabular-nums">−{{ formatMAD(voyagePostes.total) }}</span><span class="block text-[10px] font-bold text-sky-100">suspendus · régler ›</span></span>
+                    </button>
 
                     <!-- v37.208 — raccourci : le bloc « Restés sans suite » est sous la météo, souvent hors écran sur téléphone -->
                     <button v-if="!isPilotageRetro && alerteRestes.n" type="button" data-restes-raccourci @click="voirRestes(alerteRestes.quoi)"
@@ -6078,113 +6232,6 @@
                              les comptes à approvisionner, le reste à la demande -->
                         <radar-comptes v-if="!isCyclePasse" :radar="radarComptes" :format-mad="formatMAD" :focus="focusCompte" compact
                                        @focus="(k) => focusCompte = (focusCompte === k ? null : k)"></radar-comptes>
-
-                        <!-- ═══ v37.24 : l'ancien bloc « Réalisé à T0 — conso engagée » a quitté le
-                             DOM : la saisie vit sur les lignes de la Météo. Seul son mode
-                             Voyage, sans équivalent ailleurs, reste — replié. ═══ -->
-                        <details v-if="!isCyclePasse && consoCategoriesT0.length" data-voyage :open="modeVoyageActif"
-                                 :class="['rounded-2xl border text-left shadow-lg', modeVoyageActif ? 'bg-sky-950 border-sky-700/60' : 'bg-slate-800 border-slate-700']">
-                            <summary class="flex items-center justify-between gap-3 px-4 md:px-5 py-3 cursor-pointer select-none hover:bg-slate-700/30 rounded-2xl flex-wrap">
-                                <span class="text-[11px] font-black uppercase tracking-widest text-sky-200">✈️ Voyage · absence</span>
-                                <span v-if="modeVoyageActif" class="text-[11px] font-black text-emerald-300 tabular-nums">+{{ formatMAD(economieVoyage) }} d'économie sur ce cycle</span>
-                                <span v-else class="text-[10px] font-bold text-slate-400">Une absence allège le budget conso du cycle</span>
-                            </summary>
-                            <div class="px-4 md:px-5 pb-4 pt-1 space-y-3">
-                                <!-- v37.219 — « où est le calendrier pour mettre du jour 1 au jour X » : un calendrier, deux appuis (le 1er jour, puis le dernier) -->
-                                <div class="space-y-2" data-voyage-dates>
-                                    <div class="flex items-center gap-1.5 flex-wrap">
-                                        <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Dates</span>
-                                        <button type="button" data-voyage-debut @click="ouvrirCalVoyage()" :class="['px-2 py-1 rounded-lg border text-xs font-bold', soldesInitiaux.voyageDebut ? 'bg-slate-950 text-sky-300 border-slate-600' : 'bg-slate-950 text-slate-500 border-dashed border-slate-600']">🛫 {{ soldesInitiaux.voyageDebut ? libDateVoyage(soldesInitiaux.voyageDebut) : 'départ ?' }}</button>
-                                        <span class="text-slate-500 text-xs">→</span>
-                                        <button type="button" data-voyage-fin @click="ouvrirCalVoyage()" :class="['px-2 py-1 rounded-lg border text-xs font-bold', soldesInitiaux.voyageFin ? 'bg-slate-950 text-sky-300 border-slate-600' : 'bg-slate-950 text-slate-500 border-dashed border-slate-600']">🛬 {{ soldesInitiaux.voyageFin ? libDateVoyage(soldesInitiaux.voyageFin) : 'retour ?' }}</button>
-                                        <span v-if="etatVoyage" data-voyage-nb-jours class="text-[11px] font-black text-sky-300 tabular-nums">{{ etatVoyage.jours }} j</span>
-                                        <button type="button" data-voyage-cal-bouton @click="calVoyageOuvert ? (calVoyageOuvert = false) : ouvrirCalVoyage()" class="px-2 py-1 rounded-lg border border-sky-600 bg-sky-900/40 text-sky-200 text-[11px] font-black">📅 {{ calVoyageOuvert ? 'Fermer' : 'Calendrier' }}</button>
-                                        <button v-if="soldesInitiaux.voyageDebut || soldesInitiaux.voyageFin" type="button" data-voyage-effacer
-                                                @click="confirmerEffacerVoyage()" title="Effacer le voyage (dates, destination, budget)"
-                                                class="text-[10px] font-black px-2 py-1 rounded-lg border border-slate-600 text-slate-400 hover:border-red-500 hover:text-red-300 transition-all">✕ Effacer</button>
-                                    </div>
-                                    <div v-if="calVoyageOuvert" data-voyage-cal class="rounded-xl bg-slate-950 border border-slate-700 p-3 w-full max-w-sm">
-                                        <div class="flex items-center justify-between mb-2">
-                                            <button type="button" data-voyage-cal-prec @click="calVoyageDecaler(-1)" class="px-2 py-0.5 rounded-lg text-sky-300 font-black hover:bg-slate-800" aria-label="Mois précédent">‹</button>
-                                            <span data-voyage-cal-titre class="text-[12px] font-black text-slate-100 capitalize">{{ calVoyage.titre }}</span>
-                                            <button type="button" data-voyage-cal-suiv @click="calVoyageDecaler(1)" class="px-2 py-0.5 rounded-lg text-sky-300 font-black hover:bg-slate-800" aria-label="Mois suivant">›</button>
-                                        </div>
-                                        <p data-voyage-cal-aide :class="['text-[10px] font-bold mb-2', calVoyage.enCours ? 'text-amber-300' : 'text-slate-400']">{{ calVoyage.enCours ? 'Jour 1 : ' + libDateVoyage(calVoyage.du) + ' — touche maintenant le DERNIER jour du voyage' : 'Touche le 1er jour du voyage, puis le dernier.' }}</p>
-                                        <div class="grid grid-cols-7 gap-0.5 text-center">
-                                            <span v-for="(j, k) in ['L', 'M', 'M', 'J', 'V', 'S', 'D']" :key="'vcj' + k" class="text-[9px] font-black text-slate-500 py-0.5">{{ j }}</span>
-                                            <template v-for="(c, i) in calVoyage.cases" :key="'vcc' + i">
-                                                <span v-if="!c.iso"></span>
-                                                <button v-else type="button" :data-voyage-jour="c.iso" @click="choisirJourVoyage(c.iso)" :title="c.num ? 'Jour ' + c.num + ' du voyage' : (c.paie ? 'Jour de paie' : '')"
-                                                        :class="['relative h-9 rounded-lg text-[12px] font-black tabular-nums leading-none flex flex-col items-center justify-center',
-                                                                 c.bout ? 'bg-sky-400 text-slate-950' : c.dans ? 'bg-sky-800/70 text-sky-100' : 'text-slate-300 hover:bg-slate-800',
-                                                                 c.auj ? 'ring-1 ring-amber-400' : '']">
-                                                    <span>{{ c.n }}</span>
-                                                    <span v-if="c.num" class="text-[8px] font-bold opacity-80">J{{ c.num }}</span>
-                                                    <span v-if="c.paie" class="absolute top-0.5 right-1 text-[8px]">💰</span>
-                                                </button>
-                                            </template>
-                                        </div>
-                                        <p class="mt-2 text-[9px] font-bold text-slate-500">💰 jour de paie · cadre jaune : aujourd'hui · chaque cycle ne déduit que les jours qui tombent chez lui.</p>
-                                    </div>
-                                </div>
-                                <!-- v37.108 : la destination (et un budget) → une ligne « Voyage <destination> » dans le Flux, et la case « voyage » à la saisie -->
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Vers</span>
-                                    <input type="text" v-valeur="soldesInitiaux.voyageDestination || ''" data-voyage-destination placeholder="Marrakech, Paris…"
-                                           @change="setVoyage('voyageDestination', $event.target.value)"
-                                           class="bg-slate-950 text-sky-300 border border-slate-600 rounded p-1.5 text-xs font-bold outline-none focus:border-sky-400 w-36"/>
-                                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">budget</span>
-                                    <input type="number" min="0" inputmode="decimal" v-valeur="voyageSaisie.nom ? voyageBudgetLigne : (soldesInitiaux.voyageBudget || '')" data-voyage-budget placeholder="calculé"
-                                           @change="setVoyage('voyageBudget', $event.target.value)"
-                                           class="bg-slate-950 text-sky-300 border border-slate-600 rounded p-1.5 text-xs font-bold outline-none focus:border-sky-400 w-24"/>
-                                    <!-- v37.112 : le compte qui paie le voyage — celui que prennent ses saisies (case cochée, ou rangées par l'IA) -->
-                                    <template v-if="voyageSaisie.nom">
-                                        <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">payé par</span>
-                                        <select :value="voyageCompteCle" @change="setVoyageCompte($event.target.value)" data-voyage-compte title="Le compte des dépenses du voyage"
-                                                class="bg-slate-950 text-sky-300 border border-slate-600 rounded p-1.5 text-xs font-bold outline-none focus:border-sky-400 max-w-[11rem]">
-                                            <option value="courant">💳 Courant</option>
-                                            <option v-for="c in comptesSelectOptions" :key="'vcpt_'+c.id" :value="'cpt_'+c.id">{{ c.icone }} {{ c.label }}</option>
-                                            <option v-for="ep in epargneNonLiee" :key="'vep_'+ep.id" :value="'ep_'+ep.id">🎯 {{ ep.nom }}</option>
-                                        </select>
-                                    </template>
-                                    <span v-if="voyageSaisie.nom" data-voyage-ligne class="text-[10px] font-bold text-emerald-300 w-full md:w-auto">✓ « {{ voyageSaisie.nom }} » est dans le Flux ; à la saisie, la case « ✈️ Dépense du voyage » l'y range.
-                                        <button type="button" @click="allerLigneVoyageFlux()" data-voyage-voir-flux class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30 font-black whitespace-nowrap">⚡ Voir dans le Flux →</button></span>
-                                    <span v-else class="text-[10px] font-bold text-slate-500 w-full md:w-auto">Choisis les dates : une ligne « Voyage … » est créée dans le Flux, au budget calculé.</span>
-                                    <!-- v37.219 — le budget du voyage : CALCULÉ par défaut (et tenu à jour), ou le tien -->
-                                    <span v-if="etatVoyage && voyageBudgetAuto" data-voyage-budget-auto class="text-[10px] font-bold text-sky-200 w-full">🧮 Budget calculé : <b class="tabular-nums">{{ formatMAD(voyageBudgetCalcule) }}</b> — ce que coûtent les catégories suspendues pendant les {{ etatVoyage.jours }} j du voyage. Il suit chaque changement (dates, catégories) ; tape un montant pour fixer le tien.</span>
-                                    <span v-else-if="etatVoyage" data-voyage-budget-manuel class="text-[10px] font-bold text-amber-200 w-full">✏️ Budget fixé à la main.
-                                        <button type="button" data-voyage-budget-remettre-auto @click="remettreBudgetVoyageAuto()" class="ml-1 underline decoration-dotted text-sky-200">↺ Revenir au calculé ({{ formatMAD(voyageBudgetCalcule) }})</button></span>
-                                </div>
-                                <p v-if="modeVoyageActif" class="text-[10px] font-bold text-slate-400">
-                                    {{ voyageJoursDuMois.total }} j sur ce cycle ({{ cycleLabel }}) · {{ voyageDetailMois }} · {{ voyageJoursDuMois.weekend }} we · {{ voyageJoursDuMois.semaine }} sem · présence {{ Math.round(facteurPresence * 100) }} %
-                                </p>
-                                <p v-else-if="voyageJoursDuMois.saisi" class="text-[10px] font-bold text-slate-500">Aucun jour de ce voyage ne tombe sur le cycle affiché ({{ cycleLabel }}).</p>
-                                <!-- v37.176 : les dates en toutes lettres et l'état — un voyage passé ou mal daté se voit tout de suite -->
-                                <p v-if="etatVoyage" data-voyage-etat :data-statut="etatVoyage.statut" :class="['text-[11px] font-black', etatVoyage.statut === 'encours' ? 'text-sky-300' : (etatVoyage.statut === 'passe' ? 'text-amber-300' : 'text-indigo-200')]">
-                                    📅 {{ etatVoyage.texte }}<template v-if="etatVoyage.statut === 'passe'"> · pour un nouveau voyage, changez les dates (ou déplacez la ligne du voyage dans le Flux)</template>
-                                </p>
-                                <div>
-                                    <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1.5">Pendant l'absence</p>
-                                    <div class="flex flex-wrap gap-1.5">
-                                        <button v-for="c in consoCategoriesT0" :key="'vy_' + c.key" @click="toggleSuspendreAbsence(c.key)" data-voyage-cat :data-cat="c.key"
-                                                :title="c.suspendue ? 'Suspendu pendant l’absence — cliquer pour le laisser courir' : 'Continue de courir pendant l’absence — cliquer pour le suspendre'"
-                                                :class="['text-[10px] font-black px-2 py-1 rounded-lg border transition-colors', c.suspendue ? 'bg-sky-900/60 text-sky-200 border-sky-600' : 'bg-slate-900 text-slate-400 border-slate-600 hover:text-slate-200']">
-                                            {{ c.label }} · {{ c.suspendue ? '✈️ suspendu' : 'maintenu' }}<template v-if="modeVoyageActif && c.economie > 0"> <span class="text-emerald-300">−{{ formatMAD(c.economie) }}</span></template>
-                                        </button>
-                                    </div>
-                                </div>
-                                <!-- v37.209 — « RIEN NE MONTRE COMBIEN JE DEVRAIS ÉPARGNER » : le bilan du voyage et ce qu'il libère pour l'épargne -->
-                                <div v-if="modeVoyageActif && voyageBilan" data-voyage-bilan class="rounded-xl bg-slate-950/70 border border-emerald-700/50 p-3 space-y-1 text-[12px] font-bold text-slate-200 tabular-nums">
-                                    <p class="text-[10px] font-black uppercase tracking-widest text-emerald-300">Bilan du voyage</p>
-                                    <p class="flex justify-between gap-2"><span>Économisé sur la conso (catégories suspendues)</span><span data-vb-eco class="text-emerald-300">+{{ formatMAD(voyageBilan.eco) }}</span></p>
-                                    <p v-if="voyageBilan.voyage > 0" class="flex justify-between gap-2"><span>Le voyage lui-même<span v-if="voyageBilan.compte" class="text-slate-400"> (payé par {{ voyageBilan.compte }})</span></span><span data-vb-voyage class="text-rose-300">−{{ formatMAD(voyageBilan.voyage) }}</span></p>
-                                    <p v-if="voyageBilan.voyage > 0" class="flex justify-between gap-2 border-t border-slate-700 pt-1"><span>{{ voyageBilan.net >= 0 ? 'Net : le voyage te rapporte' : 'Net : le voyage te coûte' }}</span><span data-vb-net :class="voyageBilan.net >= 0 ? 'text-emerald-300' : 'text-rose-300'">{{ voyageBilan.net >= 0 ? '+' : '−' }}{{ formatMAD(Math.abs(voyageBilan.net)) }}</span></p>
-                                    <p class="flex justify-between gap-2 border-t border-slate-700 pt-1"><span>Potentiel d'épargne du cycle (voyage compris)</span><span data-vb-potentiel>{{ formatMAD(voyageBilan.potentiel) }}</span></p>
-                                    <p class="flex justify-between gap-2"><span>Épargne déjà programmée</span><span data-vb-programme>{{ formatMAD(voyageBilan.programme) }}</span></p>
-                                    <p data-vb-conseil :class="['pt-1 text-[12px] font-black', voyageBilan.aMettre > 0 ? 'text-emerald-300' : 'text-slate-400']">{{ voyageBilan.aMettre > 0 ? '→ Tu peux mettre ' + formatMAD(voyageBilan.aMettre) + ' de plus de côté ce cycle.' : '→ Ton épargne programmée prend déjà tout le potentiel du cycle.' }}<span v-if="voyageBilan.voyage > 0 && voyageBilan.compte && voyageBilan.compte !== 'Courant'" class="block text-[11px] font-semibold text-slate-400">Pense d'abord à renflouer {{ voyageBilan.compte }} de {{ formatMAD(voyageBilan.voyage) }} : c'est lui qui paie le voyage.</span></p>
-                                </div>
-                            </div>
-                        </details>
 
                         <!-- ═══ v37.16 : les comptes, repliés — chiffres du Relevé, bulle au survol/tap ═══ -->
                         <details :open="uiOuvert('pilotage.comptesCycle', false)" @toggle="uiFixer('pilotage.comptesCycle', $event.target.open)" v-if="!isCyclePasse && atterrissageCycle.comptes.length" data-comptes-cycle class="bg-slate-800 rounded-2xl border border-slate-700 text-left shadow-lg">
@@ -7413,7 +7460,15 @@
                         <template v-for="l in lignesRecalibrage(donneesAnnuelles[moisBudgetaire.an].recalibrage)" :key="'aj_' + l.cle"><span>{{ l.lib }}</span><span class="text-right text-slate-500">{{ l.av }}</span><span class="text-right" :class="l.mieux ? 'text-emerald-700' : 'text-rose-700'">{{ l.ap }}</span></template>
                     </div>
                 </div>
-                <div class="grid grid-cols-3 gap-2">
+                <!-- v37.220 : le voyage, à venir ou en cours -->
+                <button v-if="etatVoyage && etatVoyage.statut !== 'passe'" type="button" data-auj-voyage @click="ouvrirVoyage()" class="w-full text-left rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 text-white shadow-sm p-4 flex items-center gap-3">
+                    <span class="text-3xl leading-none">✈️</span>
+                    <span class="flex-1 min-w-0"><span class="block text-base font-black truncate">{{ soldesInitiaux.voyageDestination || 'Mon voyage' }}</span>
+                        <span class="block text-xs font-bold text-sky-100">{{ rubanVoyage && !rubanVoyage.avenir ? 'jour ' + rubanVoyage.jour + ' sur ' + rubanVoyage.jours + (rubanVoyage.budget ? ' · ' + (rubanVoyage.depasse ? 'dépassé de ' + formatMAD(-rubanVoyage.reste) : 'reste ' + formatMAD(rubanVoyage.reste)) : '') : libDateVoyage(etatVoyage.du) + ' → ' + libDateVoyage(etatVoyage.au) + ' · ' + etatVoyage.jours + ' j' }}</span></span>
+                    <span class="font-black text-sky-100">›</span>
+                </button>
+                <div class="grid grid-cols-4 gap-2">
+                    <button type="button" data-auj-vers-voyage @click="ouvrirVoyage()" class="order-last rounded-xl bg-white border border-slate-200 py-3 text-xs font-black text-slate-700 shadow-sm">✈️<br>Voyage</button>
                     <button type="button" data-auj-saisir @click="openSaisieQuickModal" class="rounded-xl bg-white border border-slate-200 py-3 text-xs font-black text-slate-700 shadow-sm">✍️<br>Noter</button>
                     <button type="button" data-auj-importer @click="ouvrirImportBanque" class="rounded-xl bg-white border border-slate-200 py-3 text-xs font-black text-slate-700 shadow-sm">📸<br>Captures</button>
                     <button type="button" data-auj-cfo @click="showCfoModal = true" class="rounded-xl bg-white border border-slate-200 py-3 text-xs font-black text-slate-700 shadow-sm">💬<br>CFO</button>
@@ -8462,7 +8517,7 @@
                             <button v-for="c in friseCycle.categories" :key="'fcf' + c.key" type="button" :data-frise-cat-chip="c.key" @click="friseCatFiltre = friseCatFiltre === c.key ? '' : c.key" :aria-pressed="friseCatFiltre === c.key"
                                     :class="['shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black whitespace-nowrap ring-1', friseCatFiltre === c.key ? 'bg-slate-800 text-white ring-slate-800' : (c.depasse ? 'bg-rose-50 text-rose-700 ring-rose-200' : 'bg-white text-slate-600 ring-slate-200')]">{{ c.label }}</button>
                         </div>
-                        <p v-if="friseZoom === null" class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Une colonne = un morceau de semaine ({{ decalageDebutSemaine() === 6 ? 'dimanche → samedi' : 'lundi → dimanche' }}) ; ✂️ = coupé par la paie. Chaque case : réel / prévu — touchez-la pour voir ce qui a été saisi. Touchez une semaine sur l’axe pour la voir en grand 🔍.</p>
+                        <p v-if="friseZoom === null" data-frise-explication class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Un <b class="text-slate-700">cycle</b> va d’une paie à l’autre ; il contient {{ friseCycle.quinzAxe.length }} <b class="text-violet-700">quinzaine{{ friseCycle.quinzAxe.length > 1 ? 's' : '' }}</b> et {{ friseCycle.morceaux.length }} <b class="text-sky-700">semaines</b> ({{ decalageDebutSemaine() === 6 ? 'dimanche → samedi' : 'lundi → dimanche' }} ; ✂️ = coupée par la paie). Chaque case : dépensé / prévu.</p>
                     </div>
                     <button type="button" data-frise-fermer @click="friseOuverte = false" aria-label="Fermer la frise" class="shrink-0 w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black">✕</button>
                 </div>
@@ -8557,84 +8612,103 @@
                         <p class="text-[10px] font-black uppercase tracking-widest text-rose-700">À surveiller</p>
                         <p v-for="(a, i) in friseCycle.alertes" :key="'fa' + i" data-frise-alerte class="text-[11px] md:text-xs font-bold text-rose-900 leading-snug">{{ a }}</p>
                     </div>
-                    <p v-if="friseCycle.voyage" data-frise-voyage class="rounded-xl bg-indigo-50 ring-1 ring-indigo-200 px-3 py-2 text-[11px] md:text-xs font-bold text-indigo-900 leading-snug">
-                        ✈️ Voyage{{ friseCycle.voyage.dest ? ' à ' + friseCycle.voyage.dest : '' }} {{ friseCycle.voyage.periode }} : {{ friseCycle.voyage.jours }} j sur ce cycle.
+                    <div v-if="friseCycle.voyage" data-frise-voyage class="rounded-xl bg-indigo-50 ring-1 ring-indigo-200 px-3 py-2 flex items-center gap-2 text-[11px] md:text-xs font-bold text-indigo-900 leading-snug">
+                        <p class="flex-1 min-w-0">✈️ Voyage{{ friseCycle.voyage.dest ? ' à ' + friseCycle.voyage.dest : '' }} {{ friseCycle.voyage.periode }} : {{ friseCycle.voyage.jours }} j sur ce cycle.
                         <template v-if="friseCycle.voyage.suspendues.length"> Suspendus (prévu réduit, ✈️ sur les cases) : {{ friseCycle.voyage.suspendues.join(', ') }}.</template>
-                        <template v-if="friseCycle.voyage.maintenues.length"> Maintenus : {{ friseCycle.voyage.maintenues.join(', ') }}.</template>
-                    </p>
+                        <template v-if="friseCycle.voyage.maintenues.length"> Maintenus : {{ friseCycle.voyage.maintenues.join(', ') }}.</template></p>
+                        <button type="button" data-frise-voyage-regler @click="ouvrirVoyage()" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black whitespace-nowrap">Choisir ›</button>
+                    </div>
                     <p v-if="friseCycle.quinzaine" data-frise-quinzaine class="rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2 text-[11px] md:text-xs font-bold text-amber-900 leading-snug">{{ friseCycle.quinzaine }}</p>
                     <p v-if="!friseCycle.alertes.length" data-frise-rien class="rounded-xl bg-emerald-50 ring-1 ring-emerald-200 px-3 py-2 text-[11px] md:text-xs font-bold text-emerald-800">✓ Aucun dépassement ce cycle.</p>
-                    <div class="sticky -top-3 z-30 -mx-2 md:-mx-5 px-2 md:px-5 py-1.5 bg-white/95 backdrop-blur grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-1 items-center" data-frise-axe-ligne>
-                        <span class="hidden md:block text-[10px] font-black uppercase tracking-widest text-slate-400">🔍 touchez une semaine</span>
-                        <div class="relative flex h-9 md:h-8 rounded-lg overflow-hidden ring-1 ring-slate-200" data-frise-axe>
-                            <div v-for="(m, im) in friseCycle.morceaux" :key="'fm' + m.debut" data-frise-morceau data-frise-zoomer role="button" tabindex="0" @click="zoomerFrise(im)" @keydown.enter="zoomerFrise(im)" :data-debut="m.debut" :data-coupe="m.coupe ? '1' : null" :title="m.titre + ' — touchez pour la voir en grand'" :style="{ width: m.part + '%' }"
+                    <!-- v37.220 — « C'EST PAS CLAIR, LES CYCLES, SOUS-CYCLES, SEMAINES » : l'axe a trois étages, posés l'un sur l'autre — le cycle
+                         (d'une paie à l'autre), ses quinzaines, ses semaines. La couleur d'un étage est celle du rythme écrit sur chaque ligne. -->
+                    <div class="sticky -top-3 z-30 -mx-2 md:-mx-5 px-2 md:px-5 py-1.5 bg-white/95 backdrop-blur space-y-0.5 border-b border-slate-100" data-frise-axe-ligne>
+                        <div class="grid grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)] gap-x-2 items-center px-2 md:px-2.5" data-frise-etage="cycle">
+                            <span class="hidden md:flex items-center gap-1.5 text-[10px] font-bold text-slate-500"><span class="w-12 text-center rounded-full bg-slate-800 text-white font-black leading-4">/ cycle</span> d’une paie à l’autre</span>
+                            <div class="h-5 rounded-md bg-slate-800 text-white flex items-center justify-between gap-2 px-2 text-[10px] font-black tabular-nums whitespace-nowrap overflow-hidden"><span>💰 {{ friseCycle.du }}</span><span class="truncate">Le cycle · {{ friseCycle.jours }} jours</span><span class="opacity-80">{{ friseCycle.au }}<span class="hidden md:inline"> · paie le {{ friseCycle.paieSuivante }} 💰</span></span></div>
+                        </div>
+                        <div v-if="friseCycle.quinzAxe.length > 1" class="grid grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)] gap-x-2 items-center px-2 md:px-2.5" data-frise-etage="quinzaine">
+                            <span class="hidden md:flex items-center gap-1.5 text-[10px] font-bold text-slate-500"><span class="w-12 text-center rounded-full bg-violet-600 text-white font-black leading-4">/ 15 j</span> ses quinzaines</span>
+                            <div class="flex rounded-md overflow-hidden">
+                                <span v-for="q in friseCycle.quinzAxe" :key="'qa' + q.rang" data-frise-axe-quinzaine :data-rang="q.rang" :style="{ width: q.part + '%' }" :title="q.label + ' : ' + q.dates"
+                                      :class="['h-5 flex items-center justify-center px-1 text-[10px] font-black border-r-2 border-white last:border-0 whitespace-nowrap overflow-hidden', q.encours ? 'bg-violet-600 text-white' : 'bg-violet-100 text-violet-800']"><span class="truncate">{{ q.label }}<span class="hidden md:inline font-bold opacity-80"> · {{ q.dates }}</span></span></span>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)] gap-x-2 items-center px-2 md:px-2.5" data-frise-etage="semaine">
+                            <span class="hidden md:flex items-center gap-1.5 text-[10px] font-bold text-slate-500"><span class="w-12 text-center rounded-full bg-sky-600 text-white font-black leading-4">/ sem</span> 🔍 touchez une semaine</span>
+                            <div class="relative flex h-9 md:h-8 rounded-md overflow-hidden ring-1 ring-slate-200" data-frise-axe>
+                            <div v-for="(m, im) in friseCycle.morceaux" :key="'fm' + m.debut" data-frise-morceau data-frise-zoomer role="button" tabindex="0" @click="zoomerFrise(im)" @keydown.enter="zoomerFrise(im)" :data-debut="m.debut" :data-coupe="m.coupe ? '1' : null" :title="'Semaine ' + (im + 1) + ' — ' + m.titre + ' — touchez pour la voir en grand'" :style="{ width: m.part + '%' }"
                                  :class="['flex items-center justify-center text-[9px] md:text-[10px] font-black border-r border-white leading-none text-center cursor-pointer hover:brightness-95 active:brightness-90',
                                           m.coupe ? 'bg-amber-100 text-amber-900' : (m.etat === 'passe' ? 'bg-slate-200 text-slate-600' : (m.etat === 'encours' ? 'bg-sky-200 text-sky-900' : 'bg-slate-50 text-slate-500')), m.etat === 'encours' ? 'ring-2 ring-inset ring-sky-500' : '']"><span class="relative z-10">{{ m.coupe ? '✂️' : '' }}{{ m.voyage ? '✈️' : '' }}{{ m.label }}</span></div>
                             <span v-if="friseCycle.voyage" data-frise-bande-voyage class="absolute bottom-0 h-1.5 bg-indigo-500/70 rounded-full" :style="{ left: friseCycle.voyage.debut + '%', width: friseCycle.voyage.part + '%' }" :title="'✈️ Voyage ' + friseCycle.voyage.periode"></span>
                             <span data-frise-auj class="absolute inset-y-0 w-0.5 bg-rose-500/60" :style="{ left: friseCycle.aujPct + '%' }" title="Aujourd’hui"></span>
+                            </div>
                         </div>
                     </div>
                     <p v-if="!friseCycle.categories.filter(friseCatVisible).length" data-frise-aucun class="rounded-xl bg-slate-50 px-3 py-4 text-center text-[12px] font-bold text-slate-500">Rien ne correspond à « {{ friseRecherche }} ».</p>
-                    <div v-for="c in friseCycle.categories.filter(friseCatVisible)" :key="'fc' + c.key" data-frise-categorie :data-cat="c.key" class="relative rounded-xl ring-1 ring-slate-200 p-2 md:p-2.5 space-y-1">
+                    <template v-for="(c, ic) in friseCycle.categories.filter(friseCatVisible)" :key="'fc' + c.key">
+                    <!-- v37.220 : les groupes, dans l'ordre du cycle — ce qui rentre (à la paie), la vie courante, ce qui part tout seul, l'exceptionnel -->
+                    <div v-if="ic === 0 || friseCycle.categories.filter(friseCatVisible)[ic - 1].groupe !== c.groupe" data-frise-groupe :data-groupe="c.groupe" class="flex items-baseline gap-2 pt-1 px-1">
+                        <p class="text-[13px] font-black text-slate-800">{{ (friseCycle.groupes.find(g => g.cle === c.groupe) || {}).titre }}</p>
+                        <p class="flex-1 min-w-0 truncate text-[11px] font-semibold text-slate-400">{{ (friseCycle.groupes.find(g => g.cle === c.groupe) || {}).aide }}</p>
+                    </div>
+                    <div data-frise-categorie :data-cat="c.key" class="relative rounded-xl ring-1 ring-slate-200 p-2 md:p-2.5 space-y-1">
                         <!-- v37.126 : la semaine en cours, sur toute la hauteur de la colonne (par-dessus, translucide : rien n'est caché) -->
-                        <div v-if="friseCycle.semCourante" data-frise-semaine-courante aria-hidden="true" class="pointer-events-none absolute inset-y-1 z-20 rounded-md bg-sky-400/10 ring-2 ring-sky-400/60 [--fn:0px] md:[--fn:11.5rem] [--pad:0.5rem] md:[--pad:0.625rem]"
+                        <div v-if="friseCycle.semCourante" data-frise-semaine-courante aria-hidden="true" class="pointer-events-none absolute inset-y-1 z-20 rounded-md bg-sky-400/10 ring-2 ring-sky-400/60 [--fn:0px] md:[--fn:13.5rem] [--pad:0.5rem] md:[--pad:0.625rem]"
                              :style="{ left: 'calc(var(--pad) + var(--fn) + (100% - 2 * var(--pad) - var(--fn)) * ' + (friseCycle.semCourante.debut / 100) + ')', width: 'calc((100% - 2 * var(--pad) - var(--fn)) * ' + (friseCycle.semCourante.part / 100) + ')' }"></div>
-                        <div class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-1 items-center">
-                            <p class="min-w-0 flex items-baseline justify-between gap-2 md:block"><span class="block md:truncate text-[13px] font-black text-slate-800">{{ c.label }}<span v-if="c.voyage" data-frise-cat-voyage class="ml-1 align-middle text-[10px] font-black px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200" :title="'Suspendu pendant le voyage : ' + c.voyage + ' j retirés du prévu'">✈️ suspendu {{ c.voyage }} j</span></span>
-                               <span :class="['block text-[10px] font-bold tabular-nums', c.depasse ? 'text-rose-600' : 'text-slate-500']" data-frise-cat-total>{{ formatMAD(c.engage) }} / {{ formatMAD(c.budget) }}{{ c.estime ? ' (estimé)' : '' }}</span></p>
-                            <div class="relative h-3 rounded-full bg-slate-100 overflow-hidden" :title="'Engagé ' + c.pct + ' % du budget' + (c.pctAttendu !== null ? ' ; rythme attendu à ce jour : ' + c.pctAttendu + ' %' : '')">
+                        <div class="grid grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)] gap-x-2 gap-y-1 items-center cursor-pointer select-none" role="button" tabindex="0" data-frise-cat-entete @click="uiBasculer('frise.cat.' + c.key, true)" @keydown.enter="uiBasculer('frise.cat.' + c.key, true)" :aria-expanded="friseCatOuverte(c.key)" :title="friseCatOuverte(c.key) ? 'Replier' : 'Déplier'">
+                            <div class="min-w-0">
+                               <p class="flex items-baseline gap-1 text-[13px] font-black text-slate-800 leading-snug"><span :class="['shrink-0 text-[9px] text-slate-400 transition-transform', friseCatOuverte(c.key) ? 'rotate-90' : '']">▶</span><span class="min-w-0 break-words">{{ c.label }}</span></p>
+                               <p class="pl-3.5 flex flex-wrap items-center gap-x-1.5 text-[10px] font-bold tabular-nums"><span :class="c.depasse ? 'text-rose-600' : 'text-slate-500'" data-frise-cat-total>{{ formatMAD(c.engage) }} / {{ formatMAD(c.budget) }}{{ c.estime ? ' (estimé)' : '' }}</span>
+                                  <span v-if="c.voyage" data-frise-cat-voyage :data-etat="c.etatVoyage" class="font-black px-1.5 rounded-full bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200 whitespace-nowrap" :title="(c.etatVoyage === 'partiel' ? 'En partie suspendue' : 'Suspendue') + ' pendant le voyage : ' + c.voyage + ' j retirés du prévu'">✈️ {{ c.etatVoyage === 'partiel' ? 'en partie' : 'suspendu' }} {{ c.voyage }} j</span></p>
+                            </div>
+                            <div class="relative h-3 rounded-full bg-slate-100 overflow-hidden" :title="(c.entree ? 'Reçu ' : 'Engagé ') + c.pct + ' % du budget' + (c.pctAttendu !== null ? ' ; rythme attendu à ce jour : ' + c.pctAttendu + ' %' : '')">
                                 <span :class="['absolute inset-y-0 left-0 rounded-full', c.depasse ? 'bg-rose-400' : 'bg-emerald-400']" :style="{ width: c.pct + '%' }"></span>
                                 <span v-if="c.pctAttendu !== null" class="absolute inset-y-0 w-0.5 bg-slate-700" :style="{ left: c.pctAttendu + '%' }"></span>
                             </div>
                         </div>
-                        <div v-for="l in c.lignes.filter(l => friseLigneVisible(c, l))" :key="'fl' + l.cle" data-frise-ligne :data-poste="l.cle" :data-unite="l.unite" class="grid grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 items-center pt-1 md:pt-0 border-t border-slate-100 md:border-0">
-                            <p class="min-w-0 md:truncate text-[12px] md:text-[11px] font-semibold text-slate-700 md:text-slate-600 pl-1 cursor-pointer select-none leading-snug" data-frise-nom @dblclick="ouvrirPrevuFrise(c, l)" title="Double-clic (ou ✏️) : changer le prévu de cette ligne"><button type="button" @click.stop="ouvrirPrevuFrise(c, l)" data-frise-vers-prevu class="mr-0.5 opacity-50 hover:opacity-100" title="Changer le prévu (Budget Structurel ou Calendrier Pluriannuel)" aria-label="Changer le prévu">✏️</button>{{ l.emoji }} {{ l.nom }} <span class="text-slate-400">{{ l.unite === 'semaine' ? '/ sem' : (l.unite === 'quinzaine' ? '/ 15 j' : '/ cycle') }}</span><span v-if="l.compte" data-frise-compte :title="'Prélevé sur ' + l.compte + (l.compteRegle ? ' — ' + l.compteRegle : '')" class="ml-1 inline-block align-middle max-w-[9rem] truncate px-1.5 rounded-full bg-slate-100 ring-1 ring-slate-200 text-[10px] font-bold text-slate-600">💳 {{ l.compte }}</span></p>
+                        <template v-if="friseCatOuverte(c.key)">
+                        <div v-for="l in c.lignes.filter(l => friseLigneVisible(c, l))" :key="'fl' + l.cle" data-frise-ligne :data-poste="l.cle" :data-unite="l.unite" class="grid grid-cols-1 md:grid-cols-[13rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 items-center pt-1 border-t border-slate-100">
+                            <div class="min-w-0 pl-1 cursor-pointer select-none leading-tight flex flex-wrap items-center gap-x-1.5 md:block" data-frise-nom @dblclick="ouvrirPrevuFrise(c, l)" title="Double-clic (ou ✏️) : changer le prévu de cette ligne">
+                                <p class="text-[12px] font-bold text-slate-700 break-words"><button type="button" @click.stop="ouvrirPrevuFrise(c, l)" data-frise-vers-prevu class="mr-0.5 opacity-50 hover:opacity-100" title="Changer le prévu (Budget Structurel ou Calendrier Pluriannuel)" aria-label="Changer le prévu">✏️</button>{{ l.emoji }} {{ l.nom }}</p>
+                                <p class="mt-0.5 flex flex-wrap items-center gap-1 text-[9px] font-black"><span v-if="c.groupe !== 'courant' && l.seances && l.seances[0]" data-frise-jour class="px-1.5 rounded-full bg-slate-700 text-white leading-[14px]" :title="(c.entree ? 'Attendu' : 'Prévu') + ' le ' + l.seances[0].quand">📅 {{ l.seances[0].quand }}</span><span v-else data-frise-rythme :class="['px-1.5 rounded-full text-white leading-[14px]', l.unite === 'semaine' ? 'bg-sky-600' : (l.unite === 'quinzaine' ? 'bg-violet-600' : 'bg-slate-700')]" :title="l.unite === 'semaine' ? 'Une case par semaine' : (l.unite === 'quinzaine' ? 'Une case par quinzaine' : 'Une seule fois pour tout le cycle')">{{ l.unite === 'semaine' ? '/ sem' : (l.unite === 'quinzaine' ? '/ 15 j' : '/ cycle') }}</span>
+                                    <span v-if="l.compte" data-frise-compte :title="'Prélevé sur ' + l.compte + (l.compteRegle ? ' — ' + l.compteRegle : '')" class="max-w-[7.5rem] truncate px-1.5 rounded-full bg-slate-100 ring-1 ring-slate-200 font-bold text-slate-600 leading-[14px]">💳 {{ l.compte }}</span>
+                                    <span v-if="l.voyage" data-frise-ligne-voyage class="px-1.5 rounded-full bg-indigo-100 ring-1 ring-indigo-200 text-indigo-800 leading-[14px]" :title="'Suspendue pendant le voyage : le prévu perd ' + l.voyage + ' j'">✈️</span></p>
+                            </div>
                             <div v-if="l.cellules" class="flex rounded-md overflow-hidden ring-1 ring-slate-200">
-                                <span v-for="(x, i) in l.cellules" :key="'fx' + i" data-frise-case role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, x)" @keydown.enter="ouvrirApercuFrise(c, l, x)" :data-etat="x.depasse && !x.avenir ? 'depasse' : (x.avenir ? 'avenir' : (x.trou ? 'trou' : (x.auPrevu ? 'auprevu' : (x.encours ? 'encours' : 'tenu'))))" :data-reporte="x.reporte ? 'oui' : null" :data-recu="x.recu || null" :style="{ width: x.part + '%' }" :data-voyage="x.voyage ? x.voyage : null" :title="x.titre + ' : ' + x.reel + ' / ' + x.prevu + ' DH' + (x.auPrevu ? ' (au prévu, rien tapé)' : '') + (x.voyage ? ' — ✈️ ' + x.voyage + ' j de voyage : prévu réduit' : '') + (x.trou ? ' — rien saisi : à renseigner (dépensé, reporter ou rien dépensé)' : '') + (x.reporte ? ' — ↪ ' + x.reporte.montant + ' DH reportés (' + x.reporte.nom + ')' : '') + (x.recu ? ' — dont +' + x.recu + ' DH reportés d’une autre semaine' : '')"
+                                <span v-for="(x, i) in l.cellules" :key="'fx' + i" data-frise-case role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, x)" @keydown.enter="ouvrirApercuFrise(c, l, x)" :data-etat="x.suspendu ? 'voyage' : (x.depasse && !x.avenir ? 'depasse' : (x.avenir ? 'avenir' : (x.trou ? 'trou' : (x.auPrevu ? 'auprevu' : (x.encours ? 'encours' : 'tenu')))))" :data-reporte="x.reporte ? 'oui' : null" :data-recu="x.recu || null" :style="{ width: x.part + '%' }" :data-voyage="x.voyage ? x.voyage : null" :title="x.titre + ' : ' + (x.suspendu ? '✈️ suspendu pendant le voyage, rien n’est attendu' : x.reel + ' / ' + x.prevu + ' DH') + (x.auPrevu ? ' (au prévu, rien tapé)' : '') + (x.voyage && !x.suspendu ? ' — ✈️ ' + x.voyage + ' j de voyage' + (x.prevu > 0 ? ' : vous êtes là au moins un jour, elle reste due' : '') : '') + (x.trou ? ' — rien saisi : à renseigner (dépensé, reporter ou rien dépensé)' : '') + (x.reporte ? ' — ↪ ' + x.reporte.montant + ' DH reportés (' + x.reporte.nom + ')' : '') + (x.recu ? ' — dont +' + x.recu + ' DH reportés d’une autre semaine' : '')"
                                       :class="['h-7 md:h-6 flex items-center justify-center text-[11px] md:text-[10px] font-bold tabular-nums border-r border-white leading-none cursor-pointer hover:brightness-95 hover:ring-2 hover:ring-inset hover:ring-blue-400',
-                                               x.clos && !x.depasse ? 'bg-slate-200 text-slate-700 ring-2 ring-inset ring-slate-500' : (x.avenir ? 'bg-slate-50 text-slate-400' : (x.depasse ? 'bg-rose-200 text-rose-900' : (x.trou ? 'bg-orange-100 text-orange-900 ring-2 ring-inset ring-orange-400' : (x.auPrevu ? 'bg-emerald-50 text-emerald-700 italic' : (x.encours ? 'bg-sky-100 text-sky-900' : 'bg-emerald-200 text-emerald-900')))))]" :data-clos="x.clos ? 'oui' : 'non'">{{ x.clos && !x.reporte ? '🔒 ' : '' }}{{ x.reporte ? '↪ ' : '' }}{{ x.trou ? '⚠️ ' : '' }}{{ x.voyage ? '✈️' : '' }}{{ x.avenir ? x.prevu : x.reel + '/' + x.prevu }}<sup v-if="x.recu" data-frise-recu class="ml-0.5 text-[8px] font-black text-indigo-700">+{{ x.recu }}</sup></span>
+                                               x.suspendu ? 'text-indigo-600 bg-[repeating-linear-gradient(135deg,#eef2ff_0,#eef2ff_6px,#e0e7ff_6px,#e0e7ff_12px)]' : x.clos && !x.depasse ? 'bg-slate-200 text-slate-700 ring-2 ring-inset ring-slate-500' : (x.avenir || (!x.prevu && !x.reel && !x.encours) ? 'bg-slate-50 text-slate-400' : (x.depasse ? 'bg-rose-200 text-rose-900' : (x.trou ? 'bg-orange-100 text-orange-900 ring-2 ring-inset ring-orange-400' : (x.auPrevu ? 'bg-emerald-50 text-emerald-700 italic' : (x.encours ? 'bg-sky-100 text-sky-900' : 'bg-emerald-200 text-emerald-900')))))]" :data-clos="x.clos ? 'oui' : 'non'">{{ x.clos && !x.reporte ? '🔒 ' : '' }}{{ x.reporte ? '↪ ' : '' }}{{ x.trou ? '⚠️ ' : '' }}{{ x.voyage ? '✈️' : '' }}{{ x.suspendu ? '' : (!x.prevu && !x.reel ? '–' : (x.avenir ? x.prevu : x.reel + '/' + x.prevu)) }}<sup v-if="x.recu" data-frise-recu class="ml-0.5 text-[8px] font-black text-indigo-700">+{{ x.recu }}</sup></span>
                             </div>
                             <div v-else class="min-w-0">
                                 <div class="flex items-stretch gap-1">
                                 <div data-frise-enveloppe :data-clos="l.clos ? 'oui' : 'non'" role="button" tabindex="0" @click="ouvrirApercuFrise(c, l, null)" @keydown.enter="ouvrirApercuFrise(c, l, null)"
                                      :class="['relative flex-1 min-w-0 h-6 rounded-md overflow-hidden cursor-pointer hover:ring-2 hover:ring-blue-400', l.clos ? 'bg-slate-200 ring-2 ring-slate-500 bg-[repeating-linear-gradient(135deg,transparent_0,transparent_6px,rgba(100,116,139,0.18)_6px,rgba(100,116,139,0.18)_12px)]' : 'bg-slate-100 ring-1 ring-slate-200']"
                                      :title="l.clos ? '🔒 Clôturé pour ce cycle : plus rien n’est attendu — ' + l.engage + ' DH réglés' + (l.eco > 0 ? ', ' + l.eco + ' DH libérés' : '') : l.engage + ' / ' + l.enveloppe + ' DH sur le cycle — touchez pour voir ce qui a été saisi'">
-                                    <span :class="['absolute inset-y-0 left-0', l.clos ? 'bg-slate-400/60' : (l.depasse ? 'bg-rose-300' : 'bg-violet-200')]" :style="{ width: l.pct + '%' }"></span>
+                                    <span :class="['absolute inset-y-0 left-0', l.clos ? 'bg-slate-400/60' : (l.depasse ? 'bg-rose-300' : (l.pct >= 100 ? 'bg-emerald-200' : 'bg-violet-200'))]" :style="{ width: l.pct + '%' }"></span>
                                     <!-- v37.107 : les repères (payé ●, prochaine ○) passent DERRIÈRE les chiffres, translucides : ils ne cachent plus rien -->
                                     <span v-for="(s, k) in l.seances" :key="'fs' + k" data-frise-seance :data-etat="s.etat" :title="(s.etat === 'paye' ? 'Payé le ' : (s.etat === 'suivant' ? 'Prochaine ≈ ' + s.quand + ' : au cycle suivant' : 'Prochaine ≈ ')) + (s.etat === 'suivant' ? '' : s.quand)"
                                           :class="['absolute top-0.5 bottom-0.5 w-1.5 -ml-[3px] rounded-full ring-2 opacity-60', s.etat === 'paye' ? 'bg-violet-600 ring-white' : (s.etat === 'suivant' ? 'bg-white ring-amber-500' : 'bg-white ring-violet-500')]" :style="{ left: Math.min(99, s.pos) + '%' }"></span>
-                                    <span class="absolute inset-0 z-10 flex items-center justify-center pointer-events-none"><span data-frise-chiffres :class="['pointer-events-auto px-1.5 rounded text-[10px] font-bold tabular-nums', l.clos ? 'bg-slate-700 text-white' : 'bg-white/75 text-slate-700']"><template v-if="l.clos">🔒 Clôturé · {{ l.engage }} / {{ l.enveloppe }} DH<template v-if="l.eco > 0"> · {{ l.eco }} libérés</template></template><template v-else>{{ l.engage }} / {{ l.enveloppe }} DH sur le cycle{{ l.fois ? ' · ≈ ' + l.fois + '×' : '' }}</template></span></span>
+                                    <span class="absolute inset-0 z-10 flex items-center justify-center pointer-events-none"><span data-frise-chiffres :class="['pointer-events-auto px-1.5 rounded text-[10px] font-bold tabular-nums', l.clos ? 'bg-slate-700 text-white' : 'bg-white/75 text-slate-700']"><template v-if="l.clos">🔒 Clôturé · {{ l.engage }} / {{ l.enveloppe }} DH<template v-if="l.eco > 0"> · {{ l.eco }} libérés</template></template><template v-else-if="l.suspendu">✈️ suspendu pendant le voyage</template><template v-else>{{ l.engage }} / {{ l.enveloppe }} DH {{ c.entree ? 'reçus' : 'sur le cycle' }}{{ l.fois ? ' · ≈ ' + l.fois + '×' : '' }}</template></span></span>
+                                </div>
+                                <div v-if="l.quinzaines && l.quinzaines.length === 1" data-frise-quinzaines :data-poste="l.cle" :class="['shrink-0 flex rounded-md overflow-hidden ring-1 ring-slate-200', l.clos ? 'opacity-50' : '']">
+                                    <frise-quinzaine v-for="q in l.quinzaines" :key="'fq' + q.rang" seule :q="q" :edite="friseQEdit === l.cle + '#' + q.rang" @editer="friseQEdit = l.cle + '#' + q.rang" @fermer="friseQEdit = null" @saisir="saisirQuinzaineFrise(l, q, $event)"></frise-quinzaine>
                                 </div>
                                 <button v-if="l.verrouillable" type="button" data-frise-cloturer :data-poste="l.cle" :aria-pressed="l.clos ? 'true' : 'false'" @click.stop="basculerClotureFrise(l)"
                                         :title="l.clos ? 'Rouvrir ' + l.nom + ' : son enveloppe attend de nouveau des dépenses' : 'Clôturer ' + l.nom + ' pour ce cycle : plus rien n’est attendu, le reste de son enveloppe est libéré'"
                                         :class="['shrink-0 w-7 h-6 grid place-items-center rounded-md text-[12px] transition', l.clos ? 'bg-slate-700 text-white ring-2 ring-slate-500' : 'bg-slate-100 ring-1 ring-slate-200 opacity-60 hover:opacity-100 hover:bg-slate-200']">{{ l.clos ? '🔒' : '🔓' }}</button>
                                 </div>
-                                <div v-if="l.quinzaines && l.quinzaines.length" data-frise-quinzaines :data-poste="l.cle" :class="['mt-0.5 flex rounded-md overflow-hidden ring-1 ring-slate-200', l.clos ? 'opacity-50' : '']">
-                                    <span v-for="q in l.quinzaines" :key="'fq' + q.rang" data-frise-quinzaine :data-rang="q.rang" :style="{ width: q.part + '%' }"
-                                          :class="['relative h-7 md:h-6 flex items-center justify-center gap-1 border-r border-white text-[11px] md:text-[10px] font-bold tabular-nums leading-none',
-                                                   Math.max(q.saisi, q.tickets) > q.prevu + 0.5 ? 'bg-rose-200 text-rose-900' : (Math.max(q.saisi, q.tickets) > 0 ? 'bg-emerald-200 text-emerald-900' : (q.encours ? 'bg-sky-100 text-sky-900' : (q.passe ? 'bg-amber-50 text-amber-800' : 'bg-slate-50 text-slate-500')))]"
-                                          :title="q.label + ' (' + q.dates + ') : ' + Math.max(q.saisi, q.tickets) + ' / ' + q.prevu + ' DH' + (q.tickets ? ' (tapé ' + q.saisi + ' DH, journal ' + q.tickets + ' DH : le plus grand compte)' : '') + ' — touchez pour saisir'">
-                                        <input v-if="friseQEdit === l.cle + '#' + q.rang" data-frise-quinzaine-saisie :data-rang="q.rang" type="text" inputmode="decimal" autocomplete="off"
-                                               :value="q.tape ? q.saisi : ''" :placeholder="String(q.prevu)" @vue:mounted="({ el }) => { el.focus(); el.select(); }"
-                                               @change="saisirQuinzaineFrise(l, q, $event.target.value)" @blur="friseQEdit = null" @keydown.enter.prevent="$event.target.blur()" @keydown.esc="friseQEdit = null"
-                                               class="w-full h-full bg-white text-center text-[12px] font-black text-slate-900 outline-none ring-2 ring-inset ring-blue-400">
-                                        <template v-else>
-                                            <button type="button" data-frise-quinzaine-ouvrir :data-rang="q.rang" @click="friseQEdit = l.cle + '#' + q.rang" class="min-w-0 flex-1 h-full truncate px-1">
-                                                <span class="hidden md:inline">{{ q.rang === 1 && l.quinzaines.length === 1 ? '' : (q.rang + (q.rang === 1 ? 'ʳᵉ' : 'ᵉ') + ' · ') }}</span>{{ Math.max(q.saisi, q.tickets) > 0 || q.tape ? Math.max(q.saisi, q.tickets) : '–' }} / {{ q.prevu }}
-                                            </button>
-                                            <!-- v37.143 — « C'EST QUOI CE ✓ ? PARFOIS IL DISPARAÎT » : « ✓ payé » inscrit le prévu de la quinzaine comme réglé ; une fois inscrit, « ✕ » l'annule -->
-                                            <button v-if="!(q.saisi + q.tickets > 0) && q.prevu > 0 && (q.passe || q.encours)" type="button" data-frise-quinzaine-payee :data-rang="q.rang" @click="saisirQuinzaineFrise(l, q, String(q.prevu))"
-                                                    :title="'Marquer ' + q.label + ' payée au prévu : ' + q.prevu + ' DH (✕ annule ensuite)'" class="shrink-0 mr-0.5 px-1.5 py-0.5 rounded bg-white/80 hover:bg-white text-emerald-700 text-[10px] font-black whitespace-nowrap">✓ payé</button>
-                                            <button v-else-if="q.tape && q.saisi > 0" type="button" data-frise-quinzaine-annuler :data-rang="q.rang" @click="saisirQuinzaineFrise(l, q, '')"
-                                                    :title="'Annuler les ' + q.saisi + ' DH inscrits pour ' + q.label" class="shrink-0 mr-0.5 px-1 rounded text-slate-500 hover:text-rose-700 hover:bg-white/80 text-[11px] font-black">✕</button>
-                                        </template>
-                                    </span>
+                                <!-- v37.220 : chaque quinzaine sous la sienne sur l'axe ; une ligne « / cycle » n'a qu'une case, posée à côté de son enveloppe -->
+                                <div v-if="l.quinzaines && l.quinzaines.length > 1" data-frise-quinzaines :data-poste="l.cle" :class="['mt-0.5 flex rounded-md overflow-hidden ring-1 ring-slate-200', l.clos ? 'opacity-50' : '']">
+                                    <frise-quinzaine v-for="q in l.quinzaines" :key="'fq' + q.rang" :q="q" :edite="friseQEdit === l.cle + '#' + q.rang" @editer="friseQEdit = l.cle + '#' + q.rang" @fermer="friseQEdit = null" @saisir="saisirQuinzaineFrise(l, q, $event)"></frise-quinzaine>
                                 </div>
                                 <p v-if="l.alerte && l.alerte.niveau !== 'info'" data-frise-alerte-ligne :class="['mt-0.5 text-[10px] font-bold leading-snug', l.alerte.niveau === 'depasse' ? 'text-rose-600' : (l.alerte.niveau === 'info' ? 'text-amber-700' : 'text-slate-500')]">{{ l.alerte.texte }}</p>
                             </div>
                             <p v-if="l.ecartRealise" data-frise-ecart-realise class="md:col-start-2 text-[10px] font-bold text-violet-700 leading-snug">🟣 Réalisé : {{ l.realise }} DH réglés — dont {{ l.ecartRealise }} DH cochés sans semaine (absents des cases)</p>
                         </div>
+                        </template>
                     </div>
+                    </template>
                     <!-- v37.162 — le réglage des bouts de semaine coupés par la paie -->
                     <div class="rounded-xl border px-3 py-2 text-[11px] space-y-1.5" :class="modeJourHebdo() ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'" data-reglage-semaine>
                         <div class="flex flex-wrap items-center gap-2">
@@ -8662,7 +8736,8 @@
                         <span class="inline-block w-3 h-3 align-middle rounded bg-rose-200"></span> dépassé ·
                         <span class="inline-block w-3 h-3 align-middle rounded bg-slate-50 ring-1 ring-slate-200"></span> à venir (prévu) ·
                         <span class="inline-block w-3 h-3 align-middle rounded bg-amber-100"></span> ✂️ coupé par la paie ·
-                        <span class="inline-block px-1 align-middle rounded bg-white ring-1 ring-emerald-300 text-emerald-700 text-[9px] font-black">✓ payé</span> inscrire le prévu de la quinzaine comme réglé (✕ annule) ·
+                        <span class="inline-block px-1 align-middle rounded bg-white ring-1 ring-slate-300 text-slate-600 text-[9px] font-black">☐ À payer</span> pas encore payé — cochez : le prévu est inscrit, la case devient <span class="inline-block px-1 align-middle rounded bg-emerald-600 text-white text-[9px] font-black">☑ Payé</span> (décochez pour annuler) ·
+                        <span class="inline-block w-3 h-3 align-middle rounded bg-indigo-100 ring-1 ring-indigo-200"></span> ✈️ suspendu pendant le voyage ·
                         <span class="inline-block px-1 align-middle rounded bg-slate-700 text-white text-[9px]">🔒</span> clôturé (plus rien n’est attendu, le reste est libéré ; 🔓 pour clôturer ou rouvrir) ·
                         <span class="inline-block w-2 h-2 align-middle rounded-full bg-violet-600"></span> séance payée ·
                         <span class="inline-block w-2 h-2 align-middle rounded-full ring-2 ring-violet-500"></span> prochaine ·
@@ -8760,7 +8835,7 @@
                     </label>
                     <!-- v37.131 — « TOUT LE CYCLE DIVISÉ SUR 2, JE RENTRE CHAQUE PARTIE » : les moitiés du poste, chacune sa part de l'enveloppe -->
                     <div v-if="apercuFrise.quinz && apercuQuinzaines.length" data-frise-apercu-quinzaines class="rounded-lg bg-violet-50 ring-1 ring-violet-200 px-2.5 py-2 space-y-1.5">
-                        <p class="text-[11px] font-black text-violet-900">Le cycle en {{ apercuQuinzaines.length }} partie{{ apercuQuinzaines.length > 1 ? 's' : '' }} — {{ formatMAD(apercuFrise.prevu) }} ÷ {{ apercuQuinzaines.length }}</p>
+                        <p class="text-[11px] font-black text-violet-900">Le cycle en {{ apercuQuinzaines.length }} partie{{ apercuQuinzaines.length > 1 ? 's' : '' }} <template v-if="!apercuQuinzaines.some(q => q.voyage)"> — {{ formatMAD(apercuFrise.prevu) }} ÷ {{ apercuQuinzaines.length }}</template><template v-else> — ✈️ la part passée en voyage est retirée</template></p>
                         <div v-for="q in apercuQuinzaines" :key="'aq' + q.rang" data-frise-apercu-quinzaine :data-rang="q.rang" class="flex items-center gap-2">
                             <span class="flex-1 min-w-0">
                                 <span class="block text-[11px] font-black text-slate-800">{{ q.encours ? '● ' : '' }}{{ q.label }} <span class="font-semibold text-slate-500">· {{ q.dates }}</span></span>
@@ -8770,9 +8845,10 @@
                                    @change="saisirQuinzaineFrise({ cle: apercuFrise.cle }, q, $event.target.value)" @keydown.enter.prevent="$event.target.blur()"
                                    class="w-20 rounded-md bg-white ring-1 ring-violet-300 px-2 py-1 text-right text-sm font-black text-slate-900 tabular-nums outline-none focus:ring-2 focus:ring-violet-500">
                             <button v-if="!(q.saisi + q.tickets > 0) && q.prevu > 0 && (q.passe || q.encours)" type="button" data-frise-apercu-quinzaine-payee :data-rang="q.rang" @click="saisirQuinzaineFrise({ cle: apercuFrise.cle }, q, String(q.prevu))"
-                                    class="shrink-0 rounded-md bg-emerald-100 hover:bg-emerald-200 px-2 py-1 text-[11px] font-black text-emerald-800 whitespace-nowrap" :title="'Marquer payée au prévu : ' + q.prevu + ' DH'">✓ Payé</button>
+                                    class="shrink-0 rounded-md bg-white ring-1 ring-slate-300 hover:ring-emerald-500 px-2 py-1 text-[11px] font-black text-slate-600 hover:text-emerald-700 whitespace-nowrap" :title="'Pas encore payé — cocher : payé au prévu, ' + q.prevu + ' DH'">☐ À payer</button>
                             <button v-else-if="q.tape && q.saisi > 0" type="button" data-frise-apercu-quinzaine-annuler :data-rang="q.rang" @click="saisirQuinzaineFrise({ cle: apercuFrise.cle }, q, '')"
-                                    class="shrink-0 rounded-md bg-slate-100 hover:bg-rose-100 px-2 py-1 text-[11px] font-black text-slate-600 hover:text-rose-700" :title="'Annuler les ' + q.saisi + ' DH inscrits'">✕</button>
+                                    class="shrink-0 rounded-md bg-emerald-600 hover:bg-emerald-700 px-2 py-1 text-[11px] font-black text-white whitespace-nowrap" :title="'Payé : ' + q.saisi + ' DH inscrits — décocher pour annuler'">☑ Payé</button>
+                            <span v-else-if="q.suspendu" class="shrink-0 rounded-md bg-indigo-100 px-2 py-1 text-[11px] font-black text-indigo-700">✈️ suspendu</span>
                             <span v-else class="shrink-0 w-7"></span>
                         </div>
                     </div>
@@ -9815,7 +9891,36 @@
         //  v37.114 — LE RUBAN DU VOYAGE. Pendant le voyage (aujourd'hui entre ses dates), une bande fine en tête de l'appli :
         //  la destination, le jour du voyage, ce qui est dépensé sur le prévu (barre, repère du rythme), le reste, aujourd'hui.
         //  Dans le flux de l'en-tête (rien n'est recouvert) ; ▴ la réduit en pastille « ✈️ 42 % » (retenu sur cet appareil,
-        //  pour ce voyage) ; un clic sur le titre ouvre le bloc du voyage (Pilotage).
+        //  pour ce voyage) ; un clic sur le titre ouvre l’écran du voyage.
+        const FriseQuinzaine = {
+            /*  v37.220 — « POURQUOI IL Y A ICI PAYÉ PAYÉ ? IL FAUT REVOIR CE BUG ! » : le bouton « ✓ payé » (qui sert à MARQUER payé) s'affichait
+                sur tout ce qui n'était PAS payé : on le lisait comme un état. C'est maintenant une case à cocher qui dit l'état vrai :
+                ☐ À payer → ☑ Payé (décocher annule) · « ✓ au journal » quand une opération l'a réglé · ✈️ suspendu pendant le voyage. */
+            props: { q: { type: Object, required: true }, edite: Boolean, seule: Boolean },
+            emits: ['editer', 'fermer', 'saisir'],
+            computed: {
+                compte() { return Math.max(this.q.saisi, this.q.tickets); },
+                etat() { const q = this.q; return this.compte > 0 ? (q.tape && q.saisi > 0 ? 'paye' : 'journal') : (q.suspendu ? 'voyage' : (q.prevu > 0 && (q.passe || q.encours) ? 'apayer' : 'attente')); },
+                fond() { const q = this.q; return this.compte > q.prevu + 0.5 ? 'bg-rose-200 text-rose-900' : (this.compte > 0 ? 'bg-emerald-200 text-emerald-900' : (q.suspendu ? 'text-indigo-700 bg-[repeating-linear-gradient(135deg,#eef2ff_0,#eef2ff_6px,#e0e7ff_6px,#e0e7ff_12px)]' : (q.encours ? 'bg-sky-100 text-sky-900' : (q.passe ? 'bg-amber-50 text-amber-800' : 'bg-slate-50 text-slate-500')))); },
+                rang() { return this.seule ? '' : this.q.rang + (this.q.rang === 1 ? 'ʳᵉ' : 'ᵉ') + ' · '; },
+            },
+            methods: { focaliser({ el }) { el.focus(); el.select(); } },
+            template: `<span data-frise-quinzaine :data-rang="q.rang" :data-etat="etat" :style="seule ? null : { width: q.part + '%' }"
+                :class="['relative flex items-center justify-center gap-1 text-[11px] md:text-[10px] font-bold tabular-nums leading-none', seule ? 'h-6' : 'h-7 md:h-6 border-r-2 border-white last:border-0', fond]"
+                :title="q.label + ' (' + q.dates + ') : ' + compte + ' / ' + q.prevu + ' DH' + (q.tickets ? ' (tapé ' + q.saisi + ' DH, journal ' + q.tickets + ' DH : le plus grand compte)' : '') + (q.voyage ? ' — ✈️ ' + q.voyage + ' j de voyage' : '') + ' — touchez pour saisir'">
+                <input v-if="edite" data-frise-quinzaine-saisie :data-rang="q.rang" type="text" inputmode="decimal" autocomplete="off" :value="q.tape ? q.saisi : ''" :placeholder="String(q.prevu)" @vue:mounted="focaliser"
+                       @change="$emit('saisir', $event.target.value)" @blur="$emit('fermer')" @keydown.enter.prevent="$event.target.blur()" @keydown.esc="$emit('fermer')"
+                       :class="['h-full bg-white text-center text-[12px] font-black text-slate-900 outline-none ring-2 ring-inset ring-blue-400', seule ? 'w-24' : 'w-full']">
+                <template v-else>
+                    <button v-if="seule" type="button" data-frise-quinzaine-ouvrir :data-rang="q.rang" @click="$emit('editer')" class="h-full px-2 underline decoration-dotted">{{ compte > 0 || q.tape ? 'modifier' : (q.suspendu ? '✈️ suspendu' : 'saisir') }}</button>
+                    <button v-else type="button" data-frise-quinzaine-ouvrir :data-rang="q.rang" @click="$emit('editer')" class="min-w-0 flex-1 h-full truncate px-1.5">{{ rang }}<template v-if="q.suspendu && !compte && !q.tape">✈️ suspendu</template><template v-else>{{ compte > 0 || q.tape ? compte : '–' }} / {{ q.prevu }}</template></button>
+                    <button v-if="etat === 'apayer'" type="button" data-frise-quinzaine-payee :data-rang="q.rang" aria-pressed="false" @click="$emit('saisir', String(q.prevu))"
+                            :title="'Pas encore payé — cocher : ' + q.label + ' payée au prévu, ' + q.prevu + ' DH'" class="shrink-0 mr-0.5 px-1.5 py-0.5 rounded bg-white ring-1 ring-slate-300 hover:ring-emerald-500 text-slate-600 hover:text-emerald-700 text-[10px] font-black whitespace-nowrap">☐ À payer</button>
+                    <button v-else-if="etat === 'paye'" type="button" data-frise-quinzaine-annuler :data-rang="q.rang" aria-pressed="true" @click="$emit('saisir', '')"
+                            :title="'Payé : ' + q.saisi + ' DH inscrits pour ' + q.label + ' — décocher pour annuler'" class="shrink-0 mr-0.5 px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black whitespace-nowrap">☑ Payé</button>
+                    <span v-else-if="etat === 'journal'" data-frise-quinzaine-journal title="Réglé par une opération du journal" class="shrink-0 mr-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black whitespace-nowrap">✓ journal</span>
+                </template></span>`,
+        };
         const RubanVoyage = {
             props: { r: { type: Object, default: null } },
             emits: ['voir'],
@@ -9826,12 +9931,12 @@
                 reduire(oui) { this.reduit = oui; try { if (oui) localStorage.setItem('fm_ruban_voyage_reduit', String(this.r.cle)); else localStorage.removeItem('fm_ruban_voyage_reduit'); } catch (_) { } },
             },
             template: `<div v-if="r && r.avenir" data-ruban-voyage data-etat="avenir" class="w-full text-[11px] leading-tight border-b bg-indigo-50 text-indigo-900 border-indigo-200">
-                <button type="button" @click="$emit('voir')" data-ruban-voyage-avenir class="px-3 md:px-6 py-1 w-full text-left font-black hover:underline" title="Ouvrir le voyage (Pilotage)">🧳 Voyage{{ r.dest ? ' à ' + r.dest : '' }} {{ r.dans === 0 ? 'aujourd’hui' : (r.dans === 1 ? 'demain' : 'dans ' + r.dans + ' j') }} <span class="font-semibold opacity-70">· {{ r.periode }}<template v-if="r.budget"> · budget {{ fmt(r.budget) }} DH</template> — vos saisies de ces jours iront d’office sur le voyage</span></button>
+                <button type="button" @click="$emit('voir')" data-ruban-voyage-avenir class="px-3 md:px-6 py-1 w-full text-left font-black hover:underline" title="Ouvrir le voyage">🧳 Voyage{{ r.dest ? ' à ' + r.dest : '' }} {{ r.dans === 0 ? 'aujourd’hui' : (r.dans === 1 ? 'demain' : 'dans ' + r.dans + ' j') }} <span class="font-semibold opacity-70">· {{ r.periode }}<template v-if="r.budget"> · budget {{ fmt(r.budget) }} DH</template> — vos saisies de ces jours iront d’office sur le voyage</span></button>
             </div>
             <div v-else-if="r" data-ruban-voyage :data-etat="r.depasse ? 'depasse' : (r.enAvance ? 'avance' : 'ok')"
                  :class="['w-full text-[11px] leading-tight border-b', r.depasse ? 'bg-rose-50 text-rose-900 border-rose-200' : (r.enAvance ? 'bg-amber-50 text-amber-900 border-amber-200' : 'bg-sky-50 text-sky-900 border-sky-200')]">
                 <div v-if="!reduit" class="px-3 md:px-6 py-1 flex items-center gap-x-3 gap-y-0.5 flex-wrap">
-                    <button type="button" @click="$emit('voir')" data-ruban-voyage-titre class="font-black whitespace-nowrap hover:underline" title="Ouvrir le voyage (Pilotage)">✈️ Tu es en voyage{{ r.dest ? ' — ' + r.dest : '' }} <span class="font-semibold opacity-70">· jour {{ r.jour }}/{{ r.jours }} · conso suspendue, saisies sur le voyage</span></button>
+                    <button type="button" @click="$emit('voir')" data-ruban-voyage-titre class="font-black whitespace-nowrap hover:underline" title="Ouvrir le voyage">✈️ Tu es en voyage{{ r.dest ? ' — ' + r.dest : '' }} <span class="font-semibold opacity-70">· jour {{ r.jour }}/{{ r.jours }} · conso suspendue, saisies sur le voyage</span></button>
                     <span data-ruban-voyage-etat class="tabular-nums font-bold whitespace-nowrap">{{ fmt(r.depense) }}<template v-if="r.budget"> / {{ fmt(r.budget) }} DH prévus ({{ r.pct }} %)</template><template v-else> DH dépensés (aucun budget prévu)</template><span v-if="r.avant" data-ruban-voyage-avant class="font-semibold opacity-70"> · dont {{ fmt(r.avant) }} avant le départ</span></span>
                     <span v-if="r.budget" data-ruban-voyage-barre class="relative flex-1 min-w-[40px] max-w-[220px] h-1.5 rounded-full bg-white ring-1 ring-black/10 overflow-hidden" :title="fmt(r.prevuAce) + ' DH prévus à ce jour'">
                         <span :class="['absolute inset-y-0 left-0 rounded-full', r.depasse ? 'bg-rose-500' : (r.enAvance ? 'bg-amber-500' : 'bg-sky-500')]" :style="{ width: Math.min(100, r.pct) + '%' }"></span>
@@ -11182,7 +11287,7 @@
                         <!-- 📅 v37.66 : les postes du CYCLE (/ 15 j, / cycle) — une enveloppe pour tout le cycle, tapée quand ça arrive ; v37.127 : SOUS LEUR CATÉGORIE, ouverts d'office -->
                         <details v-if="c.sem.postes.length && ouverte(c.key) && sm.dansCycle && cyclePostes(p, c.key).length" data-pulse-cycle :data-cat="c.key" :open="uiOuvert('meteo.cycle.' + c.key, true)" @toggle="uiFixer('meteo.cycle.' + c.key, $event.target.open)" class="mt-1.5 ml-3 md:ml-5 rounded-xl bg-black/15 ring-1 ring-white/15 p-2 md:p-2.5">
                             <summary data-pulse-cycle-resume class="cursor-pointer px-1.5 text-[10px] md:text-[11px] font-black uppercase tracking-[0.14em] text-white/85">📅 Sur tout le cycle <span class="normal-case tracking-normal font-semibold text-white/60">· {{ cyclePostes(p, c.key).length }} poste{{ cyclePostes(p, c.key).length > 1 ? 's' : '' }} à la quinzaine ou au cycle · {{ chiffre(cyclePostes(p, c.key).reduce((s, d) => s + d.cycleEngage, 0)) }} / {{ chiffre(cyclePostes(p, c.key).reduce((s, d) => s + d.cyclePrevu, 0)) }} DH</span></summary>
-                            <p class="px-1.5 mt-1 text-[10px] font-semibold text-white/60 leading-snug">{{ p.cycleDu }} → {{ p.cycleAu }} : une enveloppe pour tout le cycle — une case par quinzaine (✓ = payé au prévu), tapable depuis n'importe quelle semaine.<template v-if="cyclePostes(p, c.key).some(d => d.unite === 'quinzaine')"> <span class="text-amber-200" data-pulse-cycle-quinzaine>« / 15 j » : ≈ {{ cyclePostes(p, c.key).find(d => d.unite === 'quinzaine').fois }} fois sur ce cycle — une fois de plus dépasserait l'enveloppe ; après le {{ p.cycleAu }}, elle compte au cycle suivant.</span></template></p>
+                            <p class="px-1.5 mt-1 text-[10px] font-semibold text-white/60 leading-snug">{{ p.cycleDu }} → {{ p.cycleAu }} : une enveloppe pour tout le cycle — une case par quinzaine (☐ à payer → ☑ payé au prévu), tapable depuis n'importe quelle semaine.<template v-if="cyclePostes(p, c.key).some(d => d.unite === 'quinzaine')"> <span class="text-amber-200" data-pulse-cycle-quinzaine>« / 15 j » : ≈ {{ cyclePostes(p, c.key).find(d => d.unite === 'quinzaine').fois }} fois sur ce cycle — une fois de plus dépasserait l'enveloppe ; après le {{ p.cycleAu }}, elle compte au cycle suivant.</span></template></p>
                             <div v-for="d in cyclePostes(p, c.key)" :key="'pcy_' + d.cle" data-pulse-poste data-pulse-poste-cycle :data-poste="d.cle" :data-cat="d.cat" class="mt-1 flex items-start gap-2 rounded-lg px-1.5 py-1 hover:bg-white/[0.06] transition-colors">
                                 <span aria-hidden="true" class="shrink-0 w-5 text-center text-base leading-none">{{ d.emoji }}</span>
                                 <span class="min-w-0 flex-1">
@@ -11208,10 +11313,11 @@
                                                 </span>
                                             </label>
                                             <button v-if="!(q.tape && q.saisi > 0) && !(q.tickets > 0) && q.prevu > 0" type="button" data-pulse-quinzaine-payee :data-rang="q.rang" @click="ecrireQuinzaine(d, q, String(q.prevu)); fermer()"
-                                                    :title="'Payé : ' + chiffre(q.prevu) + ' DH (le prévu) pour ' + q.label"
-                                                    class="shrink-0 rounded-md bg-emerald-400/25 hover:bg-emerald-400/45 ring-1 ring-emerald-200/50 px-1.5 py-1 text-[10px] font-black text-emerald-50 leading-none">✓</button>
-                                            <button v-else-if="q.tape" type="button" data-pulse-quinzaine-vider :data-rang="q.rang" @click="ecrireQuinzaine(d, q, ''); fermer()" :title="'Vider ' + q.label"
-                                                    class="shrink-0 rounded-md px-1 py-1 text-[10px] font-black text-white/45 hover:text-white hover:bg-white/10 leading-none">✕</button>
+                                                    :title="'Pas encore payé — cocher : payé au prévu, ' + chiffre(q.prevu) + ' DH pour ' + q.label" :aria-label="'À payer : ' + d.nom + ', ' + q.label"
+                                                    class="shrink-0 rounded-md bg-white/10 hover:bg-emerald-400/45 ring-1 ring-white/40 px-1.5 py-1 text-[11px] font-black text-white leading-none">☐</button>
+                                            <button v-else-if="q.tape" type="button" data-pulse-quinzaine-vider :data-rang="q.rang" @click="ecrireQuinzaine(d, q, ''); fermer()" :title="(q.saisi > 0 ? 'Payé : ' + chiffre(q.saisi) + ' DH — décocher pour annuler' : 'Vider ' + q.label)"
+                                                    :class="['shrink-0 rounded-md px-1.5 py-1 text-[11px] font-black leading-none', q.saisi > 0 ? 'bg-emerald-500 text-white hover:bg-emerald-600' : 'text-white/45 hover:text-white hover:bg-white/10']">{{ q.saisi > 0 ? '☑' : '✕' }}</button>
+                                            <span v-else-if="q.suspendu" data-pulse-quinzaine-voyage title="Suspendu pendant le voyage" class="shrink-0 text-[11px]">✈️</span>
                                         </span>
                                     </span>
                                 </span>
@@ -11308,7 +11414,7 @@
                         <button v-if="!rxTousPostes && rxContenu.c.prevu.length > 8" type="button" data-rx-plus @click.stop="deplierPostes()"
                                 class="inline-flex items-center rounded-md bg-slate-200/70 hover:bg-slate-300/70 px-1.5 py-0.5 text-[10px] font-black text-slate-600">+{{ rxContenu.c.prevu.length - 8 }}</button>
                     </div>
-                    <p v-if="rxContenu.c.prevuAjuste" class="mt-1.5 text-[10px] font-semibold text-slate-400 leading-snug">Ajusté au budget du cycle (exception du mois, mode voyage) : postes ramenés en proportion.</p>
+                    <p v-if="rxContenu.c.prevuAjuste" class="mt-1.5 text-[10px] font-semibold text-slate-400 leading-snug">Ajusté au budget du cycle : exception du mois (postes ramenés en proportion) ou ✈️ voyage (postes suspendus réduits).</p>
                     <p v-if="rxContenu.c.nonVentile > 0" class="mt-1.5 text-[10px] font-semibold text-slate-400 leading-snug" data-rx-non-ventile>{{ formatMad(rxContenu.c.nonVentile) }} de tickets saisis sur « {{ rxContenu.c.label }} » sans sous-catégorie : non répartis ci-dessus.</p>
                 </div>
                 <!-- Ce qui a été retenu, et pourquoi (la saisie se fait sur la ligne de la carte) -->
@@ -11443,10 +11549,19 @@
 
         try {
             const app = createApp({
-                components: { 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
+                components: { 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.219 Voyage : budget calculé et calendrier";
+                    const CURRENT_VERSION = "37.220 Le voyage a son écran, la frise se lit";
                     const CHANGELOG = [
+        { version: "37.220 Le voyage a son écran, la frise se lit", date: "2026-12-22", changes: [
+            "☑️ « Pourquoi il y a ici payé payé ? Il faut revoir ce bug » : le « ✓ payé » était un BOUTON (« marquer comme payé »), affiché justement sur ce qui n'était pas payé. C'est maintenant une vraie case qui dit l'état : « ☐ À payer » → cochée, « ☑ Payé » (décocher annule) ; « ✓ journal » si une opération l'a réglé. Pareil dans la fenêtre d'une case et dans la Météo.",
+            "✈️ « Ça aussi rentre dans le voyage » : les lignes « / 15 j » et « / cycle » suivent le voyage. Une quinzaine entièrement en voyage tombe à 0 (« suspendu », rien à payer) ; une ligne « / cycle » ne garde que les jours où vous êtes là ; une semaine entière en voyage n'attend rien (plus de « 0/0 » vert).",
+            "🧩 « Suspendre toute une catégorie, puis décocher ou cocher des sous-catégories » : la case d'une catégorie a trois états (tout ✓, en partie –, rien). Par défaut, tout d'un coup ; dépliez-la (▾) pour ne garder que certaines lignes, chacune avec ce qu'elle fait économiser. Le budget calculé du voyage = la somme de ces lignes, exactement.",
+            "🏠 « Lui donner une vraie place » : le voyage a son écran — ① quand et où, ② ce qui s'arrête, ③ le budget, puis le bilan. On y entre par la tuile ✈️ de « Mes applis » (elle n'est plus « bientôt »), Aujourd'hui, la carte en tête du Pilotage, le ruban, la frise et « Plus » au téléphone. L'ancien bloc replié au milieu du Pilotage est parti.",
+            "💰 « Pourquoi les salaires sont en bas ? » : la frise suit l'ordre du cycle — ce qui rentre, la vie courante, ce qui part tout seul, l'exceptionnel ; les lignes datées par date.",
+            "📏 « Pas clair, les cycles, sous-cycles, semaines » : l'axe a trois étages posés l'un sur l'autre — le cycle (d'une paie à l'autre), ses quinzaines, ses semaines. Chaque ligne porte son rythme (/ sem, / 15 j, / cycle) à la couleur de son étage, et ses cases sont pile en dessous. Les catégories se replient.",
+            "🧮 Corrigé au passage : le total d'une catégorie en voyage ne tombait pas sur la somme de ses lignes (la réduction était étalée sur toute la catégorie) ; l'historique nomme la case touchée (« ✈️ Voyage « khdra » : continue normalement ») au lieu de « ajouté / supprimé ».",
+        ]},
         { version: "37.219 Voyage : budget calculé et calendrier", date: "2026-12-22", changes: [
             "🧮 « Le voyage se crée par défaut avec la valeur calculée » : la ligne « Voyage … » du Flux prend d'office le budget CALCULÉ = ce que coûtent les catégories de conso suspendues pendant les jours du voyage (jour par jour, au budget de son cycle ; sorties 70 % le week-end). Avant : 0 DH si la case « budget » restait vide.",
             "🔁 « À chaque modif le calcul change et le voyage est modifié » : tant que le budget est calculé, chaque changement (dates, catégorie suspendue ou maintenue, budgets de conso) recalcule et réécrit la ligne du Flux. Taper un montant le fixe ; « ↺ Revenir au calculé » le rend automatique.",
@@ -20463,12 +20578,17 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 o = Array.isArray(o) && String(k).startsWith('#') ? o.find(e => e && String(e.id) === String(k).slice(1)) : o[k];
                                 if (estNomme(o)) nom = _nomDe(o); } });
                         const tete = rub + (nom ? ' « ' + nom + ' »' : '');
-                        if (d.type === 'ajout') return tete + ' : ajouté';
-                        if (d.type === 'suppr') return tete + ' : supprimé';
+                        //  v37.220 : la case d'un poste du voyage se dit en clair ; et un champ qui apparaît (ou s'en va) n'est pas un élément « ajouté »
+                        if (c[c.length - 1] === 'suspendreAbsence') return '✈️ Voyage' + (nom ? ' « ' + nom + ' »' : '') + ' : ' + (d.apres === true ? 'suspendu' : d.apres === false ? 'continue normalement' : 'comme sa catégorie');
+                        const element = String(c[c.length - 1]).startsWith('#') || estNomme(d.type === 'suppr' ? d.avant : d.apres);
+                        if (d.type === 'ajout' && element) return tete + ' : ajouté';
+                        if (d.type === 'suppr' && element) return tete + ' : supprimé';
                         const champBrut = [...c].reverse().find(k => typeof k === 'string' && !k.startsWith('#') && !/^[0-9]+$/.test(k)) || '';
                         const champ = _CHAMPS[champBrut] || champBrut;
                         return tete + ' : ' + champ + ' ' + _valTexte(d.avant, champ) + ' → ' + _valTexte(d.apres, champ);
                     };
+                    //  v37.220 : une case du voyage recalcule aussi des montants — c'est la case qu'on nomme, pas le premier montant qui a bougé
+                    const _principal = (D) => D.filter(d => d.chemin[d.chemin.length - 1] === 'suspendreAbsence').sort((a, b) => a.chemin.length - b.chemin.length)[0] || D[0];
                     const libelleEtape = (i) => {
                         _aligneMeta();
                         void _history.value[i];   // dépendance : le pas lui-même
@@ -20476,7 +20596,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (m.lib) return m.lib;
                         if (i === 0) return 'Point de départ de l\'historique';
                         const D = _diffEtats(_history.value[i - 1], _history.value[i]);
-                        const lib = !D ? 'Modification' : !D.length ? 'Aucun changement visible' : _libDiff(D[0]) + (D.length > 1 ? ' (+ ' + (D.length >= 12 ? '11 autres changements ou plus' : (D.length - 1) + ' autre' + (D.length > 2 ? 's' : '') + ' changement' + (D.length > 2 ? 's' : '')) + ')' : '');
+                        const lib = !D ? 'Modification' : !D.length ? 'Aucun changement visible' : _libDiff(_principal(D)) + (D.length > 1 ? ' (+ ' + (D.length >= 12 ? '11 autres changements ou plus' : (D.length - 1) + ' autre' + (D.length > 2 ? 's' : '') + ' changement' + (D.length > 2 ? 's' : '')) + ')' : '');
                         m.lib = lib;
                         return lib;
                     };
@@ -26609,6 +26729,11 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         paiements.sort();
                         if (p.unite !== 'quinzaine' || !(p.prevu > 0)) return { paiements, prochaine: null, alerte: null };
                         const reste = p.cyclePrevu - p.cycleEngage;
+                        //  v37.220 : une ligne suspendue par le voyage n'attend pas de séance pendant l'absence
+                        const cvS = ((donneesAnnuelles.value[consoT0Annee.value] || {}).chargesVariables || {})[cat] || {}, detS = (cvS.details || []).find(x => x && cleDetailT0(cat, x) === p.cle);
+                        const suspS = !!detS && _joursVoyageCycle.value.length > 0 && ligneSuspendueAbsence(detS, cvS);
+                        if (suspS && !paiements.length) return { paiements, prochaine: null, alerte: null };
+                        if (suspS) { const it = _ymd(_decaler(paiements[paiements.length - 1], 14)); if (it <= d1 && joursVoyageEntre(it, it) > 0) return { paiements, prochaine: null, alerte: { niveau: 'suivant', texte: '✈️ Prochaine séance ≈ ' + lib(it) + ' : pendant le voyage, suspendue' } }; }
                         if (!paiements.length) {
                             const fois = p.cyclePrevu > 0 ? p.cyclePrevu / p.prevu : nSem / 2, n = Math.floor(fois + 1e-9);
                             if (fois - n < 0.05) return { paiements, prochaine: null, alerte: null };
@@ -26631,11 +26756,19 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (!ms.length) return [];
                         const J = ms[0].total, n = p.unite === 'quinzaine' ? Math.max(1, Math.round(J / 14)) : 1;
                         const auj = _ymd(new Date()), lib = (dt) => dt.getDate() + ' ' + _MOIS_COURTS[dt.getMonth()];
-                        const tranches = Array.from({ length: n }, () => []);
-                        //  v37.131 : une semaine va dans la moitié qui contient son MILIEU (27 oct. → 8 nov. | 9 → 26 nov., pas 20 j | 11 j)
-                        ms.forEach(m => tranches[Math.min(n - 1, Math.floor((m.avant + m.jours / 2) / (J / n) + 1e-9))].push(m));
+                        const tranches = tranchesQuinzaines(ms, n).filter(t => t.length);
+                        //  v37.220 — chaque quinzaine porte SA part : celle passée en voyage tombe à 0 (« entière » : si elle l'est toute),
+                        //  l'autre garde la sienne. Avant : l'enveloppe réduite, coupée en parts égales — on attendait un paiement en plein voyage.
+                        const nbQ = Math.max(1, tranches.length), total = Math.round((p.cyclePrevu || (n === 1 ? p.prevu : p.prevu * n) || 0));
+                        const cvQ = ((donneesAnnuelles.value[consoT0Annee.value] || {}).chargesVariables || {})[cat] || {}, detQ = (cvQ.details || []).find(x => x && cleDetailT0(cat, x) === p.cle) || null;
+                        const susp = !!detQ && ligneSuspendueAbsence(detQ, cvQ) && _joursVoyageCycle.value.length > 0;
+                        const absQ = tranches.map(t => susp ? joursVoyageEntre(_ymd(t[0].debut), _ymd(t[t.length - 1].fin)) : 0);
+                        const poidsQ = tranches.map((t, i) => { if (!susp || nbQ === 1) return 1; if (quinzaineEntiere(detQ)) return t.every(morceauEnVoyage) ? 0 : 1; const j = t.reduce((a, m) => a + m.jours, 0); return Math.max(0, j - absQ[i]) / j; });
+                        const Wq = poidsQ.reduce((a, b) => a + b, 0), inegal = poidsQ.some(w => Math.abs(w - poidsQ[0]) > 1e-9);
+                        const prevusQ = poidsQ.map(w => Math.round(inegal ? (Wq > 0 ? total * w / Wq : 0) : (p.cyclePrevu || (n === 1 ? p.prevu : p.prevu * n) || 0) / nbQ));
+                        if (inegal && Wq > 0) { const k = poidsQ.indexOf(Math.max(...poidsQ)); prevusQ[k] += total - prevusQ.reduce((a, b) => a + b, 0); }
                         const tx = ((_ticketsCycle.value.parCle[cat] || {}).tx || []).filter(t => p.categorieId && t.categorieId === p.categorieId && t.date);
-                        return tranches.filter(t => t.length).map((t, i) => {
+                        return tranches.map((t, i) => {
                             const du = _ymd(t[0].debut), au = _ymd(t[t.length - 1].fin), semaines = t.map(m => _ymd(m.debut));
                             const vals = semaines.map(iso => { const v = _valeursSemaine(iso); return Object.prototype.hasOwnProperty.call(v, p.cle) ? Number(v[p.cle] || 0) : null; });
                             const tape = vals.some(v => v !== null), saisi = Math.round(vals.reduce((a, v) => a + (v || 0), 0));
@@ -26646,7 +26779,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                      du, au, dates: lib(t[0].debut) + ' → ' + lib(t[t.length - 1].fin), semaines, saisi, tape, tickets, cible,
                                      encours: du <= auj && auj <= au, passe: au < auj, part: t.reduce((a, m) => a + m.jours, 0) / J * 100,
                                      //  v37.131 — « TOUT LE CYCLE DOIT ÊTRE DIVISÉ SUR 2 ET JE RENTRE CHAQUE PARTIE » : chaque case = l'enveloppe ÷ n (≈ 2,2 séances ÷ 2)
-                                     prevu: Math.round((p.cyclePrevu || (n === 1 ? p.prevu : p.prevu * n) || 0) / n) };
+                                     prevu: prevusQ[i], voyage: absQ[i], suspendu: absQ[i] > 0 && prevusQ[i] <= 0, rangs: t.map(m => ms.indexOf(m)) };
                         });
                     };
                     const liberteCycle = computed(() => {
@@ -26706,13 +26839,16 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             //  v37.30 : le poids d'une ligne dans le cycle = montant × (N, N/2 ou 1)
                             //  selon SON rythme ; le budget du moteur (exception, voyage) se répartit
                             //  au prorata de ces poids — `ajuste` vaut 1 sans exception ni voyage.
-                            const poidsLigne = (x) => Number(x.montant) * facteurLigne(x, cv, mb.mois, mb.an);   // v37.162
+                            //  v37.220 : le voyage aussi, ligne par ligne — une ligne suspendue porte sa réduction, les autres gardent leur montant
+                            //  (avant : la réduction se diluait sur toute la catégorie, et la somme des lignes dépassait le budget affiché)
+                            const parVoyage = _absenceParLigne(cv);
+                            const poidsLigne = (x) => Math.max(0, Number(x.montant) * facteurLigne(x, cv, mb.mois, mb.an) - (parVoyage ? ecoLigneAbsence(x, cv) : 0));   // v37.162
                             const W = dets.reduce((s, x) => s + poidsLigne(x), 0);
                             const ajuste = W > 0 ? c.budget / W : 1;
-                            const uniformes = dets.every(x => periodeDetail(x, cv) === (cv.periode === 'semaine' ? 'semaine' : 'cycle'));
+                            const uniformes = !parVoyage && dets.every(x => periodeDetail(x, cv) === (cv.periode === 'semaine' ? 'semaine' : 'cycle'));
                             const parId = {};
                             const prevu = dets.map(x => {
-                                const part = poidsLigne(x) / W;
+                                const part = W > 0 ? poidsLigne(x) / W : 0;
                                 const dep = Math.round(g.parPoste[x.categorieId] || 0);
                                 const partCycle = c.budget * part;
                                 //  v37.26 : ce que l'utilisateur a TAPÉ sur ce poste (sans date) ; les
@@ -26730,14 +26866,14 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 const p = { nom: x.nom || '—', emoji: emojiPoste(x.nom, x.icone), montant: Math.round(Number(x.montant) * ajuste), unite: periodeDetail(x, cv), categorieId: x.categorieId || null, jour: periodeDetail(x, cv) === 'semaine' ? jourHebdo(x, cv) : null,
                                             depense: dep, pct: partCycle > 0 ? Math.min(100, Math.round(dep / partCycle * 100)) : (dep > 0 ? 100 : 0), depasse: dep > partCycle,
                                             cle, saisi: saisiP, declare: Object.prototype.hasOwnProperty.call(consoT0Saisies.value, cle),
-                                            partCycle: Math.round(partCycle), partBrute: budgetCategorieRevise(cv) * part, engage: engP,
+                                            partCycle: Math.round(partCycle), partExacte: partCycle, partBrute: budgetCategorieRevise(cv) * part, engage: engP,
                                             pctEngage: partCycle > 0 ? Math.min(100, Math.round(engP / partCycle * 100)) : (engP > 0 ? 100 : 0) };
                                 if (x.categorieId) parId[x.categorieId] = p;
                                 return p;
                             }).sort((a, b) => b.partCycle - a.partCycle || b.montant - a.montant);
                             //  Les parts du cycle tombent juste sur le budget ; les montants affichés
                             //  aussi, quand toutes les lignes ont le rythme de la catégorie.
-                            if (prevu.length) prevu[0].partCycle += Math.round(c.budget) - prevu.reduce((s, x) => s + x.partCycle, 0);
+                            if (prevu.length) _calerSomme(prevu, 'partCycle', x => x.partExacte, c.budget);
                             if (prevu.length && uniformes) prevu[0].montant += Math.round(v) - prevu.reduce((s, x) => s + x.montant, 0);
                             const transactions = g.tx.map(t => { const p = parId[t.categorieId]; return p ? { ...t, poste: p.nom, posteEmoji: p.emoji } : t; }).sort(_parDateDesc);
                             const autres = {};
@@ -26763,7 +26899,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 const trou = p.unite === 'semaine' ? Math.round(trousSem[p.cle] || 0) : 0;   // v37.166
                                 const base = { cle: p.cle, nom: p.nom, emoji: p.emoji, unite: p.unite, saisi: sai, declare: aSaisie(p.cle), tickets: tk, engage: eng, defaut, trou };
                                 if (p.unite === 'semaine') {
-                                    const bud = pj && p.jour !== null ? Math.round(Number(pj[p.cle] || 0)) : Math.max(0, partSem(p.partBrute, p.partCycle) + deltaSem(p.cle));
+                                    const bud = pj && (p.jour !== null || parVoyage) ? Math.round(Number(pj[p.cle] || 0)) : Math.max(0, partSem(p.partBrute, p.partCycle) + deltaSem(p.cle));
                                     const clos = !!closS[p.cle];
                                     return { ...base, budget: bud, prevu: bud, planifie: 0, reporte: (repS[p.cle] || null),
                                              pct: bud > 0 ? Math.min(100, Math.round(eng / bud * 100)) : (eng > 0 ? 100 : 0), depasse: eng > bud,
@@ -26784,7 +26920,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             //  v37.65 : avec des lignes « / sem », la somme de leurs prévus (la case tenue au prévu = la catégorie tenue)
                             const lignesSem = postesSem.filter(p => p.unite === 'semaine');
                             const prevuSemaine = lignesSem.length ? lignesSem.reduce((s, p) => s + p.budget, 0)
-                                : (pj && !prevu.length && cv.periode === 'semaine' && jourHebdo(null, cv) !== null) ? Math.round(Number(pj[c.key] || 0)) : Math.max(0, partSem(budgetCategorieRevise(cv) - prevu.filter(p => p.unite !== 'semaine').reduce((s, p) => s + p.partBrute, 0), c.budget - prevuCycleLignes) + (prevu.length ? 0 : deltaSem(c.key)));
+                                : (pj && !prevu.length && ((cv.periode === 'semaine' && jourHebdo(null, cv) !== null) || (estSuspendableAbsence(cv) && _joursVoyageCycle.value.length > 0))) ? Math.round(Number(pj[c.key] || 0)) : Math.max(0, partSem(budgetCategorieRevise(cv) - prevu.filter(p => p.unite !== 'semaine').reduce((s, p) => s + p.partBrute, 0), c.budget - prevuCycleLignes) + (prevu.length ? 0 : deltaSem(c.key)));
                             const semBudget = prevuSemaine + postesSem.reduce((s, p) => s + p.planifie, 0);
                             const libreS = Math.max(0, Math.round(Number(valsSem[c.key] || 0)));
                             const saisiS = libreS + postesSem.reduce((s, p) => s + p.saisi, 0);
@@ -26827,7 +26963,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 source: !c.declare ? 'estime' : (c.saisi === 0 && c.tickets === 0 && c.defaut > 0 ? 'defaut' : (c.tickets > c.saisi ? 'tickets' : 'compteur')),
                                 transactions, nb: transactions.length, comptesAutres: Object.values(autres),
                                 prevu, prevuUnite: cv.periode === 'semaine' ? 'semaine' : 'mois',
-                                prevuAjuste: W > 0 && Math.abs(c.budget - W) > 0.5,
+                                prevuAjuste: parVoyage ? dets.some(x => ecoLigneAbsence(x, cv) > 0.5) : (W > 0 && Math.abs(c.budget - W) > 0.5),
                                 nonVentile: Math.round(g.total - Object.values(g.parPoste).reduce((s, x) => s + x, 0)),
                             };
                         });
@@ -26947,6 +27083,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const cv = (d.chargesVariables || {})[c.key] || {};
                             const budget = Math.round(budgetCategorieRevise(cv));
                             const suspendueV = estSuspendableAbsence(cv);   // v37.176 : ✈️ suspendue pendant le voyage
+                            //  v37.220 : ligne par ligne — les jours de voyage d'un morceau ne pèsent que sur les lignes suspendues
+                            const ligneSusp = (cle) => { if (!suspendueV) return false; const x = (cv.details || []).find(y => y && cleDetailT0(c.key, y) === cle); return x ? ligneSuspendueAbsence(x, cv) : (cle === c.key ? catSuspendueParDefaut(cv) : false); };
+                            const jV = morceaux.reduce((t, m) => t + m.voyage, 0);
                             const prevus = morceaux.map(m => prevuHebdoLignes(c.key, cv, budget, nSem, m.m));
                             const cellule = (cle, catId, i) => {
                                 const m = morceaux[i], g = m.T.parCle[c.key] || { total: 0, parPoste: {} };
@@ -26963,7 +27102,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 const rep = (_reportsConso.value['S' + m.debut] || {})[cle] || null;
                                 const recu = Math.max(0, Math.round(Number((_transfertsSemaines.value[m.debut] || {})[cle]) || 0));
                                 const trou = m.etat === 'passe' && !tape && tk <= 0 && !clos && !rep && prevu > 0;
-                                return { voyage: suspendueV ? m.voyage : 0, prevu, reel: reelC, auPrevu: auP, clos, trou, reporte: rep ? { montant: Math.round(Number(rep.montant) || 0), nom: rep.nom || '', semaine: rep.versSemaine || null } : null, recu, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
+                                const v = ligneSusp(cle) ? m.voyage : 0;
+                                return { voyage: v, suspendu: v > 0 && prevu <= 0 && reelC <= 0 && !clos && !rep, prevu, reel: reelC, auPrevu: auP, clos, trou, reporte: rep ? { montant: Math.round(Number(rep.montant) || 0), nom: rep.nom || '', semaine: rep.versSemaine || null } : null, recu, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
                             };
                             const lignes = [];
                             //  v37.128 — AUDIT Réalisé ↔ frise : une sous-catégorie cochée (ou « + ajouter ») dans le Réalisé, sans semaine.
@@ -26986,6 +27126,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                     p.paiements.forEach(iso => seances.push({ pos: pos(iso), quand: libIso(iso), etat: 'paye' }));
                                     let iso = p.paiements.length ? _ymd(_decaler(p.paiements[p.paiements.length - 1], 14)) : null;
                                     for (let k = 0; iso && k < 3; k++, iso = _ymd(_decaler(iso, 14))) {
+                                        if (ligneSusp(p.cle) && joursVoyageEntre(iso, iso) > 0) continue;   // v37.220 : pas de séance attendue en voyage
                                         const hors = iso > _ymd(fin);
                                         seances.push({ pos: hors ? 100 : pos(iso), quand: libIso(iso), etat: hors ? 'suivant' : 'prevue' });
                                         if (hors) break;
@@ -26993,6 +27134,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 } else p.paiements.forEach(iso => seances.push({ pos: pos(iso), quand: libIso(iso), etat: 'paye' }));
                                 lignes.push({ cle: p.cle, nom: p.nom, emoji: p.emoji, unite: p.unite, catKey: c.key, catId: p.categorieId || null, du: _ymd(debut), au: _ymd(fin), saisi: morceaux.reduce((s, m) => s + (Object.prototype.hasOwnProperty.call(m.vals, p.cle) ? Number(m.vals[p.cle] || 0) : 0), 0), enveloppe: p.cyclePrevu, engage: p.cycleEngage, depasse: p.exces > 0, fois: p.unite === 'quinzaine' ? p.fois : null,
                                               pct: p.cyclePrevu > 0 ? Math.min(100, Math.round(p.cycleEngage / p.cyclePrevu * 100)) : (p.cycleEngage > 0 ? 100 : 0), seances, alerte: p.alerte,
+                                              voyage: ligneSusp(p.cle) ? jV : 0, suspendu: ligneSusp(p.cle) && jV > 0 && p.cyclePrevu <= 0 && p.cycleEngage <= 0,
                                               quinzaines: p.quinzaines || [],   // v37.130 : les mêmes cases que la Météo
                                               //  v37.143 — « LHRRI EST VERROUILLÉ POUR CE CYCLE MAIS PAS DANS LA FRISE » : le même verrou que la Météo et le Réalisé
                                               verrouillable: true, clos: !!p.clos, eco: Math.round(p.eco || 0) });
@@ -27010,7 +27152,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             lignes.forEach(l => (l.cellules || []).forEach(x => { if (x.depasse && x.etat !== 'avenir' && !x.auPrevu) alertes.push('🟠 ' + l.nom + ' : ' + x.reel + ' DH pour ' + x.prevu + ' prévus (' + x.titre + ')'); }));
                             const engage = Math.round(c.engage || 0);
                             if (engage > c.budget) alertes.unshift('🔴 ' + c.label + ' : ' + engage + ' DH engagés pour un budget de ' + c.budget + ' DH — dépassement de ' + (engage - c.budget) + ' DH');
-                            return { key: c.key, label: c.label, budget: c.budget, engage, estime: !c.declare && !L.declare, voyage: suspendueV ? morceaux.reduce((t, m) => t + m.voyage, 0) : 0,
+                            return { key: c.key, label: c.label, budget: c.budget, engage, estime: !c.declare && !L.declare, voyage: suspendueV ? jV : 0, etatVoyage: suspendueV && jV ? etatSuspension(cv) : 'rien',
                                      pct: c.budget > 0 ? Math.min(100, Math.round(engage / c.budget * 100)) : 0,
                                      pctAttendu: c.budget > 0 ? Math.min(100, Math.round((c.theorique || 0) / c.budget * 100)) : 0,
                                      depasse: engage > c.budget, lignes };
@@ -27151,6 +27293,21 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             morceaux.forEach((m, i) => { if (aujJ > cj && aujJ <= cj + m.jours) aujPct = cp + (aujJ - cj) / m.jours * parts[i]; cj += m.jours; cp += parts[i]; m.part = parts[i]; });
                             categories.forEach(c => (c.lignes || []).forEach(l => (l.cellules || []).forEach((x, i) => { if (parts[i] !== undefined) x.part = parts[i]; })));
                         }
+                        //  v37.220 : une quinzaine a la largeur de SES semaines (au téléphone, elles ne tombaient plus en face de l'axe)
+                        const largeur = (rangs) => (rangs || []).reduce((t, i) => t + ((morceaux[i] || {}).part || 0), 0);
+                        categories.forEach(c => (c.lignes || []).forEach(l => { if ((l.quinzaines || []).length) l.quinzaines = l.quinzaines.map(q => ({ ...q, part: largeur(q.rangs) || q.part })); }));
+                        const nbQ = Math.max(1, Math.round(J / 14)), quinzAxe = tranchesQuinzaines(ms, nbQ).filter(t => t.length).map((t, i) => ({ rang: i + 1, label: (i === 0 ? '1ʳᵉ' : (i + 1) + 'ᵉ') + ' quinzaine', dates: lib(t[0].debut) + ' → ' + lib(t[t.length - 1].fin),
+                            part: largeur(t.map(m => ms.indexOf(m))), semaines: t.length, encours: _ymd(t[0].debut) <= aujIso && aujIso <= _ymd(t[t.length - 1].fin), passe: _ymd(t[t.length - 1].fin) < aujIso }));
+                        /*  v37.220 — « POURQUOI LES SALAIRES SONT EN BAS ALORS QU'ILS SONT REÇUS AU DÉBUT ? » : l'ordre du cycle — ce qui rentre
+                            (à la paie), la vie courante à suivre chaque semaine, ce qui part tout seul, puis l'exceptionnel. Les lignes datées
+                            (revenus, charges fixes…) se rangent dans l'ordre de leurs dates. */
+                        const GROUPES = [{ cle: 'entrees', titre: '💰 Ce qui rentre', aide: 'reçu à la paie, au début du cycle' }, { cle: 'courant', titre: '🛒 La vie courante', aide: 'à suivre semaine par semaine' },
+                                         { cle: 'office', titre: '🏢 Ce qui part tout seul', aide: 'factures, charges fixes, épargne, virements' }, { cle: 'exception', titre: '⚡ L’exceptionnel', aide: 'une fois, à sa date' }];
+                        const rangDe = (c) => c.entree ? [0, 0] : (c.key === '__exceptionnel' ? [3, 0] : (c.factures ? [2, 0] : (c.key === '__fixes' ? [2, 1] : (c.key === '__epargne' ? [2, 2] : (c.key === '__virements' ? [2, 3] : [1, 0])))));
+                        categories.forEach((c, i) => { const [g, r] = rangDe(c); c.groupe = GROUPES[g].cle; c._r = g * 1e4 + r * 1e3 + i;
+                            if (['__revenus', '__fixes', '__epargne', '__virements'].includes(c.key)) c.lignes = c.lignes.map((l, k) => [l, k]).sort((a, b) => { const p = ([l]) => l.seances && l.seances[0] ? l.seances[0].pos : 101; return p(a) - p(b) || a[1] - b[1]; }).map(x => x[0]); });
+                        categories.sort((a, b) => a._r - b._r);
+                        categories.forEach(c => { delete c._r; });
                         let cumul = 0, semCourante = null;
                         morceaux.forEach(m => { if (m.etat === 'encours' && !semCourante) semCourante = { debut: cumul, part: m.part, label: m.label }; cumul += m.part; });
                         //  v37.176 — « QUAND JE SUIS EN VOYAGE, RIEN N'EST SUSPENDU SUR LA FRISE » : le voyage dit en tête, sa bande sur l'axe,
@@ -27161,12 +27318,14 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const si = soldesInitiaux.value || {}, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
                             let cp = 0, deb = null, fin2 = 0;
                             morceaux.forEach(m => { if (m.voyage > 0) { const avant = Math.max(0, Math.round((d1 - _decaler(m.debut, 0)) / 864e5)); if (deb === null) deb = cp + Math.min(m.jours, avant) / m.jours * m.part; const apres = Math.max(0, Math.round((_decaler(m.fin, 0) - d2) / 864e5)); fin2 = cp + m.part - Math.min(m.jours, apres) / m.jours * m.part; } cp += m.part; });
-                            const sus = (L.categories || []).filter(c => estSuspendableAbsence((d.chargesVariables || {})[c.key] || {})).map(c => c.label);
-                            const mnt = (L.categories || []).filter(c => !estSuspendableAbsence((d.chargesVariables || {})[c.key] || {})).map(c => c.label);
+                            //  v37.220 : une catégorie en partie suspendue dit lesquelles de ses lignes
+                            const cvDe = (c) => (d.chargesVariables || {})[c.key] || {};
+                            const sus = (L.categories || []).filter(c => etatSuspension(cvDe(c)) !== 'rien').map(c => etatSuspension(cvDe(c)) === 'tout' ? c.label : c.label + ' (seulement ' + lignesVoyage(cvDe(c)).filter(x => ligneSuspendueAbsence(x, cvDe(c))).map(x => x.nom).join(', ') + ')');
+                            const mnt = (L.categories || []).filter(c => etatSuspension(cvDe(c)) === 'rien').map(c => c.label);
                             voyage = { jours: nV, debut: deb || 0, part: Math.max(1, fin2 - (deb || 0)), dest: String(si.voyageDestination || '').trim(),
                                        periode: d1 && d2 ? 'du ' + lib(d1) + ' au ' + lib(d2) : '', suspendues: sus, maintenues: mnt };
                         }
-                        return { du: lib(debut), au: lib(fin), jours: J, aujJ, aujPct, morceaux: morceaux.map(({ vals, T, defs, m, ...x }) => x), categories, alertes, quinzaine, semCourante, voyage };
+                        return { du: lib(debut), au: lib(fin), jours: J, aujJ, aujPct, morceaux: morceaux.map(({ vals, T, defs, m, ...x }) => x), categories, alertes, quinzaine, semCourante, voyage, quinzAxe, groupes: GROUPES, paieSuivante: lib(_decaler(_ymd(fin), 1)) };
                     });
                     const friseCycle = computed(() => friseOuverte.value ? _friseCalc.value : null);
                     /*  v37.183 — « LA FRISE EST UN ÉLÉMENT IMPORTANT… ZOOMER SUR UN SOUS-CYCLE, SURTOUT EN PORTABLE CAR C'EST TROP PETIT » :
@@ -27398,7 +27557,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (x.sansRythme) return 'Le montant prévu chaque mois (une exception sur un mois, s\'il y en a une, reste prioritaire).';
                         //  v37.185 — « PRÉVU LE DIMANCHE, VOYAGE LE JEUDI : C'EST DÛ, PAS ÉCONOMISÉ » : le voyage dit en clair, pour une catégorie suspendue
                         const cvV = (((donneesAnnuelles.value[x.an] || {}).chargesVariables || {})[x.key]) || null, nomsJ = ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'];
-                        const voyageActif = !!(cvV && estSuspendableAbsence(cvV) && _joursVoyageCycle.value.length);
+                        const detV = cvV && x.id ? (cvV.details || []).find(y => y && String(y.id) === String(x.id)) : null;
+                        const voyageActif = !!(cvV && (detV ? ligneSuspendueAbsence(detV, cvV) : estSuspendableAbsence(cvV)) && _joursVoyageCycle.value.length);
+                        const attendu = voyageActif ? ' ✈️ Voyage : ' + formatMAD(Math.max(0, Math.round(v * f - ecoLigneVoyage({ ...tmp, montant: v, suspendreAbsence: true }, { ...cvV, jour: x.catJour }, mb.mois, mb.an)))) + ' attendus ce cycle' : '';
                         if (x.periode === 'semaine' && j !== null) {
                             const nV = voyageActif ? foisSauteesVoyage(j) : 0;
                             const noteV = !voyageActif ? '' : (nV > 0 ? ' ✈️ Voyage : ' + nV + ' de ces ' + nomsJ[j] + ' tombe' + (nV > 1 ? 'nt' : '') + ' dans une semaine entièrement en voyage et saute' + (nV > 1 ? 'nt' : '') + ' — ' + formatMAD(Math.round(v * Math.max(0, f - nV))) + ' attendus ce cycle.'
@@ -27406,8 +27567,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : ' + f + ' ' + ['lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis', 'dimanches'][j] + ' (le bout de semaine qui contient ce jour prend le montant entier).' + noteV;
                         }
                         if (x.periode === 'semaine' && voyageActif) return 'Soit ≈ ' + formatMAD(Math.round(v * f)) + ' sur ce cycle (' + String(Math.round(f * 10) / 10).replace('.', ',') + ' fois), moins les jours du voyage (au prorata).';
-                        if (x.periode === 'quinzaine' && quinzaineEntiere(tmp)) return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : une fois par quinzaine (' + f + ' quinzaines), le montant entier dans chaque case.';
-                        return x.periode === 'cycle' ? 'Soit ' + formatMAD(v) + ' sur le cycle.' : 'Soit ≈ ' + formatMAD(Math.round(v * f)) + ' sur ce cycle (' + String(Math.round(f * 10) / 10).replace('.', ',') + ' fois).';
+                        if (x.periode === 'quinzaine' && quinzaineEntiere(tmp)) return 'Soit ' + formatMAD(Math.round(v * f)) + ' sur ce cycle : une fois par quinzaine (' + f + ' quinzaines), le montant entier dans chaque case.' + (attendu ? attendu + ' (une quinzaine entièrement en voyage saute).' : '');
+                        const fin = attendu ? attendu + ' (les jours d’absence sont retirés).' : '';
+                        return x.periode === 'cycle' ? 'Soit ' + formatMAD(v) + ' sur le cycle.' + fin : 'Soit ≈ ' + formatMAD(Math.round(v * f)) + ' sur ce cycle (' + String(Math.round(f * 10) / 10).replace('.', ',') + ' fois).' + fin;
                     });
                     const enregistrerPrevuFrise = () => {
                         const x = prevuFrise.value; if (!x) return false;
@@ -28005,10 +28167,31 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const CAT_LOISIRS = /sortie|loisir|resto|restaurant|divertis|cinema|ciné|weekend/i;
                     const PART_WEEKEND_LOISIRS = 0.70;   // 70 % du budget loisirs tombe le week-end
 
-                    const estSuspendableAbsence = (cv) => {
+                    /*  v37.220 — « PAR DÉFAUT JE SUSPENDS TOUTE UNE CATÉGORIE, PUIS JE PEUX DÉCOCHER OU COCHER DES SOUS-CATÉGORIES » :
+                        la règle vit sur la LIGNE. details[i].suspendreAbsence (vrai / faux) si on y a touché, sinon celle de sa
+                        catégorie (cv.suspendreAbsence), sinon la règle d'office (alimentation, voiture, sorties…). Une catégorie est donc
+                        « tout », « partiel » ou « rien » — un état DÉDUIT de ses lignes, jamais rangé à part. */
+                    const catSuspendueParDefaut = (cv) => {
                         if (!cv) return false;
                         if (cv.suspendreAbsence !== undefined && cv.suspendreAbsence !== null) return !!cv.suspendreAbsence;
                         return CAT_SUSPENDABLES.test(String(cv.label || '') + ' ' + String(cv.categorieId || ''));
+                    };
+                    const ligneSuspendueAbsence = (d, cv) => (d && typeof d.suspendreAbsence === 'boolean') ? d.suspendreAbsence : catSuspendueParDefaut(cv);
+                    const lignesVoyage = (cv) => aDesLignes(cv) ? cv.details.filter(x => x && Number(x.montant) > 0) : [];
+                    const etatSuspension = (cv) => {
+                        const L = lignesVoyage(cv);
+                        if (!L.length) return catSuspendueParDefaut(cv) ? 'tout' : 'rien';
+                        const n = L.filter(x => ligneSuspendueAbsence(x, cv)).length;
+                        return n === 0 ? 'rien' : (n === L.length ? 'tout' : 'partiel');
+                    };
+                    //  la catégorie est-elle touchée par le voyage (au moins une de ses lignes) ?
+                    const estSuspendableAbsence = (cv) => !!cv && etatSuspension(cv) !== 'rien';
+                    //  la part (0 → 1) du coût de la catégorie que le voyage suspend
+                    const partSuspendue = (cv, mois, an) => {
+                        const L = lignesVoyage(cv);
+                        if (!L.length) return catSuspendueParDefaut(cv) ? 1 : 0;
+                        const mb = moisBudgetaire.value, w = (x) => Number(x.montant) * facteurLigne(x, cv, Number(mois) || mb.mois, Number(an) || mb.an), W = L.reduce((t, x) => t + w(x), 0);
+                        return W > 0 ? L.reduce((t, x) => t + (ligneSuspendueAbsence(x, cv) ? w(x) : 0), 0) / W : 0;
                     };
                     const estLoisirAbsence = (cv) =>
                         CAT_LOISIRS.test(String((cv || {}).label || '') + ' ' + String((cv || {}).categorieId || ''));
@@ -28098,13 +28281,6 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         for (let d = new Date(debut.getFullYear(), debut.getMonth(), debut.getDate(), 12); d.getTime() <= fin.getTime() + 432e5 && out.length < 62; d.setDate(d.getDate() + 1)) out.push((d.getDay() + 6) % 7);
                         return out;
                     });
-                    //  la part du cycle que retire l'absence d'une ligne au prorata (linéaire, ou pondérée week-end pour les loisirs)
-                    const _tauxAbsence = (cv) => {
-                        const abs = voyageJoursDuMois.value, rep = cycleRepartitionJours.value;
-                        if (!(abs.total > 0)) return 0;
-                        if (estLoisirAbsence(cv)) return (rep.weekend > 0 ? abs.weekend * PART_WEEKEND_LOISIRS / rep.weekend : 0) + (rep.semaine > 0 ? abs.semaine * (1 - PART_WEEKEND_LOISIRS) / rep.semaine : 0);
-                        return rep.total > 0 ? abs.total / rep.total : 0;
-                    };
                     /*  v37.185 — « PRÉVU LE DIMANCHE, VOYAGE LE JEUDI : C'EST DÛ » / « POURQUOI KHDRA EST EN ROUGE ? » : présent ne serait-ce qu'un
                         jour de la semaine, la dépense de la semaine se fait (avant le départ, ou au retour) — elle reste DUE, entière, même si son
                         jour tombe pendant le voyage. Elle ne saute que pour un morceau de semaine ENTIÈREMENT en voyage. */
@@ -28119,37 +28295,76 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const b = cycleBornes.value;
                         return morceauxEntre(b.debut, b.fin).reduce((t, m) => t + (morceauEnVoyage(m) ? joursHebdoEntre(j, m.debut, m.fin) : 0), 0);
                     };
-                    //  l'économie d'une ligne (d) — à jour habituel : montant × ses fois sautées (semaines entières en voyage) ; sinon son coût × le taux
-                    const ecoLigneAbsence = (d, cv) => {
-                        if (!d || !estSuspendableAbsence(cv) || !_joursVoyageCycle.value.length) return 0;
-                        const mb = moisBudgetaire.value, mont = Number(d.montant) || 0;
-                        if (!(mont > 0)) return 0;
-                        const j = periodeDetail(d, cv) === 'semaine' ? jourHebdo(d, cv) : null;
-                        if (j !== null) return mont * foisSauteesVoyage(j);
-                        return mont * facteurLigne(d, cv, mb.mois, mb.an) * Math.min(1, _tauxAbsence(cv));
+                    /*  v37.220 — « ÇA AUSSI, ÇA RENTRE DANS LE VOYAGE, NON ? » (/ 15 j, / cycle) — LE VOYAGE DANS UN CYCLE, UNE SEULE RÈGLE,
+                        pour le cycle affiché comme pour les suivants (un voyage du 2 au 28 déc. déborde sur le cycle de janvier) :
+                          • / sem à jour habituel : la fois saute si toute sa semaine est en voyage, sinon elle reste due, entière ;
+                          • / 15 j « entière » : pareil, par quinzaine — elle saute si toute la quinzaine est en voyage ;
+                          • au prorata, / cycle : elle perd ses jours d'absence (week-end pesé pour les loisirs).
+                        La frise, la Météo, le Pilotage ET le budget calculé du voyage passent par ici : le même chiffre partout. */
+                    const tranchesQuinzaines = (ms, n) => {
+                        const J = ms.length ? ms[0].total : 1, t = Array.from({ length: n }, () => []);
+                        //  v37.131 : une semaine va dans la moitié qui contient son MILIEU (27 oct. → 8 nov. | 9 → 26 nov., pas 20 j | 11 j)
+                        ms.forEach(m => t[Math.min(n - 1, Math.floor((m.avant + m.jours / 2) / (J / n) + 1e-9))].push(m));
+                        return t;
                     };
-                    //  le voyage se compte-t-il ligne par ligne pour cette catégorie ? (suspendue, des lignes, pas d'exception ce mois-ci)
-                    const _absenceParLigne = (cv) => estSuspendableAbsence(cv) && aDesLignes(cv) && _joursVoyageCycle.value.length > 0 && exceptionDuMois(cv, moisBudgetaire.value.mois) === null;
-                    const economieCategorieAbsence = (cv) => {
-                        if (!estSuspendableAbsence(cv)) return 0;
-                        const abs = voyageJoursDuMois.value;
-                        if (!(abs.total > 0)) return 0;
-                        const budget = getMonthlyVariableValue(cv || {});
-                        if (!(budget > 0)) return 0;
-                        const rep = cycleRepartitionJours.value;
-                        let eco;
-                        const jc = (cv || {}).periode === 'semaine' && !aDesLignes(cv) ? jourHebdo(null, cv) : null;
-                        if (_absenceParLigne(cv)) eco = cv.details.reduce((t, d) => t + ecoLigneAbsence(d, cv), 0);
-                        else if (jc !== null && _joursVoyageCycle.value.length) eco = (Number(cv.valeur) || 0) * foisSauteesVoyage(jc);
-                        else if (estLoisirAbsence(cv)) {
-                            const parWe  = rep.weekend > 0 ? (budget * PART_WEEKEND_LOISIRS) / rep.weekend : 0;
-                            const parSem = rep.semaine > 0 ? (budget * (1 - PART_WEEKEND_LOISIRS)) / rep.semaine : 0;
-                            eco = abs.weekend * parWe + abs.semaine * parSem;
-                        } else {
-                            eco = rep.total > 0 ? budget * (abs.total / rep.total) : 0;
+                    const _memoAbsence = computed(() => { const si = soldesInitiaux.value || {}; return { cle: [si.voyageDebut, si.voyageFin, si.jourDePaie, si.debutSemaine].join('|'), m: new Map() }; });
+                    const absenceDuCycle = (mois, an) => {
+                        const M = _memoAbsence.value.m, k = an + '-' + mois;
+                        if (M.has(k)) return M.get(k);
+                        const si = soldesInitiaux.value || {}, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin);
+                        let out = null;
+                        if (d1 && d2 && d2.getTime() >= d1.getTime()) {
+                            const b = _bornesCycle(mois, an), J = Math.round((b.fin - b.debut) / 864e5) + 1;
+                            let we = 0, sem = 0, absWe = 0, absSem = 0;
+                            for (let i = 0; i < J && i < 62; i++) {
+                                const d = new Date(b.debut.getFullYear(), b.debut.getMonth(), b.debut.getDate() + i, 12), w = _estWeekend(d), t = d.getTime();
+                                if (w) we++; else sem++;
+                                if (t >= d1.getTime() && t <= d2.getTime()) { if (w) absWe++; else absSem++; }
+                            }
+                            if (absWe + absSem > 0) {
+                                const ms = morceauxEntre(b.debut, b.fin);
+                                out = { J, we, sem, abs: absWe + absSem, absWe, absSem, vides: ms.filter(morceauEnVoyage), quinz: tranchesQuinzaines(ms, quinzainesDuCycle(mois, an)).map(t => t.length > 0 && t.every(morceauEnVoyage)) };
+                            }
                         }
+                        M.set(k, out);
+                        return out;
+                    };
+                    //  la part du cycle que retire l'absence d'une ligne au prorata (linéaire, ou pondérée week-end pour les loisirs)
+                    const _tauxAbsence = (cv, A) => {
+                        if (!A) return 0;
+                        if (estLoisirAbsence(cv) && A.we > 0 && A.sem > 0) return Math.min(1, A.absWe * PART_WEEKEND_LOISIRS / A.we + A.absSem * (1 - PART_WEEKEND_LOISIRS) / A.sem);
+                        return Math.min(1, A.abs / Math.max(1, A.J));
+                    };
+                    //  ce que le voyage économise sur UNE ligne, dans le cycle (mois, an)
+                    const ecoLigneVoyage = (d, cv, mois, an) => {
+                        const mont = Number((d || {}).montant) || 0;
+                        if (!(mont > 0) || !ligneSuspendueAbsence(d, cv)) return 0;
+                        const A = absenceDuCycle(mois, an);
+                        if (!A) return 0;
+                        const p = periodeDetail(d, cv), j = p === 'semaine' ? jourHebdo(d, cv) : null;
+                        if (j !== null) return mont * A.vides.reduce((t, m) => t + joursHebdoEntre(j, m.debut, m.fin), 0);
+                        if (p === 'quinzaine' && quinzaineEntiere(d)) return mont * A.quinz.filter(Boolean).length;
+                        return mont * facteurLigne(d, cv, mois, an) * _tauxAbsence(cv, A);
+                    };
+                    //  … et sur une catégorie : la somme de ses lignes ; sans ligne (ou un mois d'exception) : sa part suspendue
+                    const ecoCategorieVoyage = (cv, mois, an) => {
+                        if (!estSuspendableAbsence(cv)) return 0;
+                        const A = absenceDuCycle(mois, an);
+                        if (!A) return 0;
+                        const budget = coutVariableDuCycle(cv, mois, an, true), exc = exceptionDuMois(cv, mois);
+                        if (!(budget > 0)) return 0;
+                        const jc = (cv || {}).periode === 'semaine' && !aDesLignes(cv) ? jourHebdo(null, cv) : null;
+                        let eco;
+                        if (exc === null && aDesLignes(cv)) eco = cv.details.reduce((t, d) => t + ecoLigneVoyage(d, cv, mois, an), 0);
+                        else if (jc !== null) eco = (exc !== null ? exc : (Number(cv.valeur) || 0)) * A.vides.reduce((t, m) => t + joursHebdoEntre(jc, m.debut, m.fin), 0);
+                        else eco = budget * partSuspendue(cv, mois, an) * _tauxAbsence(cv, A);
                         return Number.isFinite(eco) ? Math.min(budget, Math.max(0, eco)) : 0;
                     };
+                    //  les mêmes, pour le cycle AFFICHÉ (un cycle passé, clos, n'est pas réécrit)
+                    const ecoLigneAbsence = (d, cv) => { const mb = moisBudgetaire.value; return d && _joursVoyageCycle.value.length ? ecoLigneVoyage(d, cv, mb.mois, mb.an) : 0; };
+                    //  le voyage se compte-t-il ligne par ligne pour cette catégorie ? (touchée, des lignes, pas d'exception ce mois-ci)
+                    const _absenceParLigne = (cv) => estSuspendableAbsence(cv) && aDesLignes(cv) && _joursVoyageCycle.value.length > 0 && exceptionDuMois(cv, moisBudgetaire.value.mois) === null;
+                    const economieCategorieAbsence = (cv) => { const mb = moisBudgetaire.value; return _joursVoyageCycle.value.length ? ecoCategorieVoyage(cv, mb.mois, mb.an) : 0; };
                     const budgetCategorieRevise = (cv) => {
                         const c = cv || {};
                         //  v37.23 : l'exception du mois budgétaire, comme au Prévisionnel.
@@ -28263,40 +28478,49 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const voyageBudgetLigne = computed(() => { calculationTick.value; const x = _voyageDep(); return x && Number(x.dep.montant) > 0 ? String(x.dep.montant) : ''; });
                     /*  v37.219 — « LE VOYAGE SE CRÉE AVEC PAR DÉFAUT LA VALEUR CALCULÉE, ET À CHAQUE MODIF LE CALCUL CHANGE ET LE VOYAGE EST
                         MODIFIÉ DANS LES CHOCS » : le budget de la ligne du voyage (Flux) est, par défaut, CALCULÉ = ce que coûtent, pendant les
-                        jours du voyage, les catégories de conso suspendues (jour par jour, chaque jour au budget de SON cycle ; les loisirs
+                        jours du voyage, les lignes de conso suspendues (v37.220 : la même règle que la frise, chaque cycle à SON budget ; les loisirs
                         pèsent 70 % le week-end). Tant qu'il est calculé, il est recalculé et réécrit sur la ligne à chaque changement (dates,
                         catégories suspendues, budgets). Taper un montant le fixe à la main ; « ↺ Revenir au calculé » le rend automatique. */
                     const voyageBudgetAuto = computed(() => { const si = soldesInitiaux.value || {}; return si.voyageBudgetAuto === true || (si.voyageBudgetAuto !== false && !(Number(si.voyageBudget) > 0)); });
-                    const _economieVoyagePeriode = (d1, d2) => {
-                        if (!d1 || !d2 || d2 < d1) return 0;
-                        const jdp = Math.max(1, Number(jourDePaie.value) || 27), cycles = {};
-                        let total = 0, n = 0;
-                        for (let d = new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 12); d.getTime() <= d2.getTime() + 432e5 && n < 120; d.setDate(d.getDate() + 1), n++) {
+                    //  les cycles que le voyage traverse → [{ mois, an }]
+                    const cyclesDuVoyage = computed(() => {
+                        const si = soldesInitiaux.value || {}, d1 = _dateVoyage(si.voyageDebut), d2 = _dateVoyage(si.voyageFin), out = [];
+                        if (!d1 || !d2 || d2.getTime() < d1.getTime()) return out;
+                        const jdp = Math.max(1, Number(jourDePaie.value) || 27);
+                        for (let d = new Date(d1.getFullYear(), d1.getMonth(), d1.getDate(), 12), n = 0; d.getTime() <= d2.getTime() + 432e5 && n < 370; d.setDate(d.getDate() + 1), n++) {
                             let m = d.getMonth() + 1, a = d.getFullYear();
                             if (d.getDate() >= jdp) { m++; if (m > 12) { m = 1; a++; } }
-                            const cle = a + '-' + m;
-                            if (!cycles[cle]) {
-                                const deb = new Date(a, m - 2, jdp, 12), fin = new Date(a, m - 1, jdp - 1, 12);
-                                let we = 0, sem = 0;
-                                for (let x = new Date(deb); x.getTime() <= fin.getTime() && we + sem < 62; x.setDate(x.getDate() + 1)) { if (_estWeekend(x)) we++; else sem++; }
-                                const cats = Object.values(((donneesAnnuelles.value || {})[a] || {}).chargesVariables || {})
-                                    .filter(c => c && c.categorieId !== 'cat_cv_factures' && estSuspendableAbsence(c))
-                                    .map(c => ({ cout: Math.max(0, Number(coutVariableDuCycle(c, m, a, true)) || 0), loisir: estLoisirAbsence(c) }));
-                                cycles[cle] = { we, sem, L: Math.max(1, we + sem), cats };
-                            }
-                            const C = cycles[cle], w = _estWeekend(d);
-                            C.cats.forEach(c => {
-                                if (c.loisir && C.we > 0 && C.sem > 0) total += w ? c.cout * PART_WEEKEND_LOISIRS / C.we : c.cout * (1 - PART_WEEKEND_LOISIRS) / C.sem;
-                                else total += c.cout / C.L;
-                            });
+                            const der = out[out.length - 1];
+                            if (!der || der.mois !== m || der.an !== a) out.push({ mois: m, an: a });
                         }
-                        return Number.isFinite(total) ? Math.max(0, Math.round(total)) : 0;
-                    };
-                    const voyageBudgetCalcule = computed(() => {
-                        calculationTick.value;
-                        const si = soldesInitiaux.value || {};
-                        return _economieVoyagePeriode(_dateVoyage(si.voyageDebut), _dateVoyage(si.voyageFin));
+                        return out;
                     });
+                    const _varDeLAnnee = (an) => { const D = donneesAnnuelles.value || {}, x = D[an] || D[moisBudgetaire.value.an] || {}; return x.chargesVariables || {}; };
+                    /*  v37.220 — CE QUE LE VOYAGE ARRÊTE, poste par poste, sur TOUT le voyage : les cases de l'écran « Voyage » et leur montant.
+                        Le budget calculé est EXACTEMENT la somme de ces montants (arrondis au dirham, ligne par ligne). */
+                    const voyagePostes = computed(() => {
+                        calculationTick.value;
+                        const cyc = cyclesDuVoyage.value, base = _varDeLAnnee(moisBudgetaire.value.an), cats = {};
+                        const garder = (cv) => cv && cv.categorieId !== 'cat_cv_factures';
+                        Object.entries(base).forEach(([key, cv]) => { if (garder(cv)) cats[key] = cv; });
+                        cyc.forEach(c => Object.entries(_varDeLAnnee(c.an)).forEach(([key, cv]) => { if (garder(cv) && !cats[key]) cats[key] = cv; }));
+                        const LIB = { semaine: '/ sem', quinzaine: '/ 15 j', cycle: '/ cycle' };
+                        const liste = Object.entries(cats).map(([key, cv]) => {
+                            const lignes = lignesVoyage(cv).map(x => ({ cle: cleDetailT0(key, x), id: x.id, nom: String(x.nom || '—').trim(), emoji: emojiPoste(x.nom, x.icone), montant: Math.round(Number(x.montant) || 0), rythme: LIB[periodeDetail(x, cv)], suspendue: ligneSuspendueAbsence(x, cv), brut: 0 }));
+                            let reste = 0, cout = 0;
+                            cyc.forEach(({ mois, an }) => {
+                                const c = _varDeLAnnee(an)[key]; if (!c) return;
+                                cout += coutVariableDuCycle(c, mois, an, true);
+                                if (!aDesLignes(c) || exceptionDuMois(c, mois) !== null) { reste += ecoCategorieVoyage(c, mois, an); return; }
+                                lignesVoyage(c).forEach(x => { const e = ecoLigneVoyage(x, c, mois, an), k = cleDetailT0(key, x), l = lignes.find(y => y.cle === k); if (l) l.brut += e; else reste += e; });
+                            });
+                            const lg = lignes.map(({ brut, ...l }) => ({ ...l, eco: Math.max(0, Math.round(brut)) }));
+                            const etat = etatSuspension(cv), nb = lg.length, nbSusp = lg.filter(l => l.suspendue).length;
+                            return { key, label: cv.label || key, etat, nb, nbSusp, eco: lg.reduce((t, l) => t + l.eco, 0) + Math.max(0, Math.round(reste)), cout: Math.round(cout || coutVariableDuCycle(cv)), lignes: lg };
+                        }).filter(c => c.cout > 0 || c.eco > 0).sort((a, b) => (b.etat !== 'rien') - (a.etat !== 'rien') || b.eco - a.eco || b.cout - a.cout);
+                        return { liste, total: liste.reduce((t, c) => t + c.eco, 0), nbCycles: cyc.length };
+                    });
+                    const voyageBudgetCalcule = computed(() => cyclesDuVoyage.value.length ? voyagePostes.value.total : 0);
                     //  la ligne du voyage prend le budget calculé (seulement s'il est calculé) — vrai si elle a changé
                     const _majBudgetVoyageAuto = () => {
                         if (!voyageBudgetAuto.value) return false;
@@ -28506,19 +28730,47 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         }
                         return false;
                     };
-                    const allerAuVoyage = async () => {
-                        appMode.value = 'reel'; activeTab.value = 'pilotage';
-                        await nextTick();
-                        const el = document.querySelector('details[data-voyage]');
-                        if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+                    //  v37.220 — l'écran du voyage : ouvert de partout ; sans dates, le calendrier est déjà déplié
+                    const voyageOuvert = ref(false);
+                    const ouvrirVoyage = () => { const si = soldesInitiaux.value || {}; if (!si.voyageDebut || !si.voyageFin) ouvrirCalVoyage(); else calVoyageOuvert.value = false; voyageOuvert.value = true; };
+                    const allerAuVoyage = ouvrirVoyage;   // le ruban
+                    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && voyageOuvert.value) voyageOuvert.value = false; });
+                    //  la tuile ✈️ de « Mes applis » : …/finance/#voyage, d'où qu'on vienne (Santé, Studio, l'écran d'accueil)
+                    const _voyageParAdresse = () => {
+                        if (location.hash !== '#voyage' || !donneesChargees.value) return;
+                        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* cadre fermé */ }
+                        ouvrirVoyage();
                     };
-                    const toggleSuspendreAbsence = (cle) => {
-                        const d = donneesAnnuelles.value[moisBudgetaire.value.an];
-                        const cv = d && d.chargesVariables ? d.chargesVariables[cle] : null;
-                        if (!cv) return;
-                        cv.suspendreAbsence = !estSuspendableAbsence(cv);
-                        calculationTick.value++; _majBudgetVoyageAuto();   // v37.219 : le budget calculé du voyage suit
-                        handleDataChange();
+                    window.addEventListener('hashchange', _voyageParAdresse);
+                    watch(donneesChargees, () => _voyageParAdresse(), { immediate: true });
+                    /*  v37.220 — LES CASES DU VOYAGE. La case d'une catégorie : tout ↔ rien (en partie → tout), et ses lignes suivent.
+                        La case d'une ligne : elle seule ; si toutes se rejoignent, c'est la catégorie qui le dit (rien d'autre à retenir).
+                        Le choix vaut pour les années que le voyage traverse (décembre → janvier). */
+                    const _cvDuVoyage = (cle) => [...new Set([moisBudgetaire.value.an, ...cyclesDuVoyage.value.map(c => c.an)])]
+                        .map(an => ((donneesAnnuelles.value[an] || {}).chargesVariables || {})[cle]).filter(Boolean);
+                    const _apresCaseVoyage = () => { calculationTick.value++; _majBudgetVoyageAuto(); handleDataChange(); };   // v37.219 : le budget calculé du voyage suit
+                    const suspendreCategorieVoyage = (cle, oui) => {
+                        const L = _cvDuVoyage(cle); if (!L.length) return;
+                        L.forEach(cv => { cv.suspendreAbsence = !!oui; (cv.details || []).forEach(x => { if (x) delete x.suspendreAbsence; }); });
+                        _apresCaseVoyage();
+                    };
+                    const suspendreToutVoyage = (oui) => {
+                        voyagePostes.value.liste.map(c => c.key).forEach(cle => _cvDuVoyage(cle).forEach(cv => { cv.suspendreAbsence = !!oui; (cv.details || []).forEach(x => { if (x) delete x.suspendreAbsence; }); }));
+                        _apresCaseVoyage();
+                    };
+                    const toggleSuspendreAbsence = (cle) => { const L = _cvDuVoyage(cle); if (L.length) suspendreCategorieVoyage(cle, etatSuspension(L[0]) !== 'tout'); };
+                    const toggleSuspendreLigne = (cle, cleLigne) => {
+                        const L = _cvDuVoyage(cle); if (!L.length) return;
+                        const de = (cv) => (cv.details || []).find(x => x && cleDetailT0(cle, x) === cleLigne), d0 = de(L[0]) || L.map(de).find(Boolean);
+                        if (!d0) return;
+                        const oui = !ligneSuspendueAbsence(d0, L[0]);
+                        L.forEach(cv => {
+                            const x = de(cv); if (!x) return;
+                            x.suspendreAbsence = oui;
+                            const e = etatSuspension(cv);
+                            if (e !== 'partiel') { cv.suspendreAbsence = e === 'tout'; (cv.details || []).forEach(y => { if (y) delete y.suspendreAbsence; }); }
+                        });
+                        _apresCaseVoyage();
                     };
 
                     const budgetVariableProrataBase = computed(() => {
@@ -28697,6 +28949,15 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         entière, sans ligne) pour un budget de cycle donné : le MÊME calcul que
                         l'affichage de la Météo (parts du cycle triées, reste d'arrondi sur la
                         première), pour que le défaut tombe pile sur le « Prévu » affiché. */
+                    //  v37.220 : des parts arrondies dont la somme doit tomber juste — le dirham d'écart va à la première ligne que l'arrondi a
+                    //  faussée dans ce sens, jamais à une ligne exacte (en voyage, « khdra 200 » devenait 199)
+                    const _calerSomme = (L, champ, brut, cible) => {
+                        const diff = Math.round(cible) - L.reduce((s, x) => s + x[champ], 0), sens = Math.sign(diff);
+                        if (!sens || !L.length) return;
+                        if (Math.abs(diff) > L.length) { L[0][champ] += diff; return; }
+                        const faussee = (x) => sens * (brut(x) - x[champ]) > 1e-6;
+                        [...L.filter(faussee), ...L.filter(x => !faussee(x))].slice(0, Math.abs(diff)).forEach(x => { x[champ] += sens; });
+                    };
                     //  v37.51 : la part du CYCLE de chaque ligne (même calcul que l'affichage)
                     const _partsCycleLignes = (cv, budget, n) => {
                         const mbP = moisBudgetaire.value;
@@ -28706,7 +28967,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const W = dets.reduce((s, x) => s + poids(x), 0);
                         const parts = dets.map(x => ({ x, part: Math.round(W > 0 ? budget * poids(x) / W : 0), montant: Math.round(Number(x.montant) * (W > 0 ? budget / W : 1)) }))
                                           .sort((a, b) => b.part - a.part || b.montant - a.montant);
-                        if (parts.length) parts[0].part += Math.round(budget) - parts.reduce((s, p) => s + p.part, 0);
+                        if (parts.length) _calerSomme(parts, 'part', p => W > 0 ? budget * poids(p.x) / W : 0, budget);
                         return parts;
                     };
                     //  v37.65 : q = un morceau du cycle — sa part des lignes (partDuMorceau : une semaine
@@ -28771,14 +29032,15 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const _prevuHebdoLignesBrut = (key, cv, budget, n, q = 1) => {
                         const dets = (cv.details || []).filter(x => x && Number(x.montant) > 0);
                         if (q && typeof q === 'object') {
-                            const B = budgetCategorieRevise(cv), pA = poidsAbsenceMorceau(cv, q);
-                            if (!dets.length) return { [key]: cv.periode === 'semaine' && jourHebdo(null, cv) !== null ? partJourHebdo(budget, null, cv, q, pA) : partDuMorceau(budget, B, q, pA) };
+                            const B = budgetCategorieRevise(cv), pA0 = poidsAbsenceMorceau(cv, q);
+                            const pA = (x) => !x || ligneSuspendueAbsence(x, cv) ? pA0 : null;   // v37.220 : une ligne maintenue garde ses semaines entières
+                            if (!dets.length) return { [key]: cv.periode === 'semaine' && jourHebdo(null, cv) !== null ? partJourHebdo(budget, null, cv, q, pA(null)) : partDuMorceau(budget, B, q, pA(null)) };
                             //  v37.162 : une ligne / sem avec un jour habituel — entière dans le morceau qui contient ce jour, 0 ailleurs ;
                             //  sans jour (mode prorata) : la part de ses jours, comme avant
                             const parLigne = _absenceParLigne(cv);
                             const poids = (x) => Math.max(0, Number(x.montant) * facteurLigne(x, cv, moisBudgetaire.value.mois, moisBudgetaire.value.an) - (parLigne ? ecoLigneAbsence(x, cv) : 0));
                             const W = dets.reduce((s, x) => s + poids(x), 0), out = {};
-                            _partsCycleLignes(cv, budget, n).forEach(p => { if (periodeDetail(p.x, cv) === 'semaine') out[cleDetailT0(key, p.x)] = jourHebdo(p.x, cv) === null ? partDuMorceau(p.part, W > 0 ? B * poids(p.x) / W : 0, q, pA) : partJourHebdo(p.part, p.x, cv, q, pA); });
+                            _partsCycleLignes(cv, budget, n).forEach(p => { if (periodeDetail(p.x, cv) === 'semaine') out[cleDetailT0(key, p.x)] = jourHebdo(p.x, cv) === null ? partDuMorceau(p.part, W > 0 ? B * poids(p.x) / W : 0, q, pA(p.x)) : partJourHebdo(p.part, p.x, cv, q, pA(p.x)); });
                             return out;
                         }
                         if (!dets.length) return { [key]: Math.round(budget / n * q) };
@@ -29264,7 +29526,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 const parPostes = clesPostes.reduce((s, k) => s + Math.max(0, Math.round(Number(saisies[k] || 0))), 0);
                                 const saisi = libre + parPostes;
                                 const tickets = Math.round(((_ticketsCycle.value.parCle[key] || {}).total) || 0);
-                                const theoriqueCat = Math.round(budget * (estSuspendableAbsence(cv) ? ratioEcoule : ratioEcouleBrut));
+                                const pS = partSuspendue(cv), ratioCat = pS * ratioEcoule + (1 - pS) * ratioEcouleBrut;   // v37.220 : seulement la part suspendue
+                                const theoriqueCat = Math.round(budget * ratioCat);
                                 //  v37.31 : les semaines écoulées sans saisie comptent leur prévu. Ces
                                 //  défauts ne couvrent que des lignes-semaines SANS saisie ni ticket :
                                 //  ils s'ajoutent au max(saisi, tickets), sans double comptage.
@@ -29286,11 +29549,11 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                     engage,
                                     reste: Math.max(0, budget - engage - eco),
                                     pondere: estSuspendableAbsence(cv) && estLoisirAbsence(cv),
-                                    theorique: Math.round(budget * (estSuspendableAbsence(cv) ? ratioEcoule : ratioEcouleBrut)),
+                                    theorique: theoriqueCat, etatVoyage: etatSuspension(cv),
                                     pct: budget > 0 ? Math.round((engage / budget) * 100) : (engage > 0 ? 100 : 0),
                                 };
                             })
-                            .filter(c => c.budget > 0 || c.engage > 0)
+                            .filter(c => c.budget > 0 || c.engage > 0 || (c.economie > 0 && c.budgetInitial > 0))   // v37.220 : toute suspendue par le voyage, elle reste visible (0)
                             .sort((a, b) => b.budget - a.budget);
                     });
 
@@ -32975,7 +33238,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         saisieCatSource, saisieCatSuggestions, choisirCategorieSaisie, categoriesLesPlusUtilisees,
                         // v37.49 : catégorisation — règles, IA, À catégoriser
                         categoriserLibelle, saisieCatStatut, saisieCatRaison, SOURCES_CATEGORIE, iaCategorisation, demanderCategorieIA,
-                        aCategoriser, estACategoriser, estNonCategorise, groupesFiltreJournal, voirOperationJournal, trierNonCategorises, rangerTransaction, voyageSaisie, saisieVoyageCoche, sauvegardesOuvert, sauvegardesListe, sauvegardeAConfirmer, sauvegardesEtat, libDateSauvegarde, ouvrirSauvegardes, creerSauvegarde, restaurerSauvegarde, voyageBudgetAuto, voyageBudgetCalcule, remettreBudgetVoyageAuto, setVoyageDates, calVoyageOuvert, calVoyage, calVoyageDecaler, choisirJourVoyage, ouvrirCalVoyage, libDateVoyage, confirmerEffacerVoyage, fluxTrie, etatVoyage, synchroniserVoyage, realignerComptesSaisies, voyageCompteCle, setVoyageCompte, rubanVoyage, allerAuVoyage, allerLigneVoyageFlux, allerAuPrevuFrise, apercuAjout, apercuCategorieAjout, ouvrirAjoutApercu, ajouterDepuisApercu, getExportData, executerImportFusion, voyageBudgetLigne, habitudesSaisie, suggestionsSaisie, montantHabituelSaisie, utiliserHabitude, completerSaisie, appliquerMontantHabituel, compteDeLaCategorie, retenirCompteCategorie, compteBrouillonModifie, oublierCompteAppris, saisieCompteCat, rangerDepensesExceptionnelles, appliquerSuggestionsSures, demanderIAPourTout, editionCategorieTx, reglesCategorisation, categoriesPourRanger,
+                        aCategoriser, estACategoriser, estNonCategorise, groupesFiltreJournal, voirOperationJournal, trierNonCategorises, rangerTransaction, voyageSaisie, saisieVoyageCoche, ouvrirVoyage, voyageOuvert, voyagePostes, suspendreCategorieVoyage, suspendreToutVoyage, toggleSuspendreLigne, sauvegardesOuvert, sauvegardesListe, sauvegardeAConfirmer, sauvegardesEtat, libDateSauvegarde, ouvrirSauvegardes, creerSauvegarde, restaurerSauvegarde, voyageBudgetAuto, voyageBudgetCalcule, remettreBudgetVoyageAuto, setVoyageDates, calVoyageOuvert, calVoyage, calVoyageDecaler, choisirJourVoyage, ouvrirCalVoyage, libDateVoyage, confirmerEffacerVoyage, fluxTrie, etatVoyage, synchroniserVoyage, realignerComptesSaisies, voyageCompteCle, setVoyageCompte, rubanVoyage, allerAuVoyage, allerLigneVoyageFlux, allerAuPrevuFrise, apercuAjout, apercuCategorieAjout, ouvrirAjoutApercu, ajouterDepuisApercu, getExportData, executerImportFusion, voyageBudgetLigne, habitudesSaisie, suggestionsSaisie, montantHabituelSaisie, utiliserHabitude, completerSaisie, appliquerMontantHabituel, compteDeLaCategorie, retenirCompteCategorie, compteBrouillonModifie, oublierCompteAppris, saisieCompteCat, rangerDepensesExceptionnelles, appliquerSuggestionsSures, demanderIAPourTout, editionCategorieTx, reglesCategorisation, categoriesPourRanger,
                         transactionsReellesTriees, supprimerTransactionReelle, ajouterTransactionReelle,
                         journal, journalToutes, journalFiltrees, journalResume, journalParDate, journalParCategorie, journalLecons, journalComptes, journalSources,
                         ouvrirOperation, enregistrerOperation, supprimerOperation, ressaisirOperation, filtrerJournalCategorie, filtrerJournalLibelle, effacerFiltresJournal,

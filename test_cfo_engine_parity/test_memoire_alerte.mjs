@@ -25,8 +25,8 @@ console.log('\n  L\'INTERFACE SE SOUVIENT · LE DÉCOUVERT D\'ABORD\n  ' + '─'
 
 /* ── A. Statique ─────────────────────────────────────────────────────── */
 v('plus aucun drapeau d\'interface écrit dans les données (showDetails / showExceptions basculés)', !/\.show(Details|Exceptions) = !/.test(html));
-v('tous les accordéons <details> mémorisés (sauf le mode Voyage, piloté par ses dates)',
-  (html.match(/<details\s/g) || []).length === (html.match(/<details[^>]*@toggle="uiFixer\(/g) || []).length + 1 && /data-voyage :open="modeVoyageActif"/.test(html));
+v('tous les accordéons <details> mémorisés (v37.220 : sans exception, le voyage a son écran)',
+  (html.match(/<details\s/g) || []).length === (html.match(/<details[^>]*@toggle="uiFixer\(/g) || []).length && /data-voyage-fenetre/.test(html));
 v('plus de tuiles « ≈ par semaine » / « par jour » ; un bloc d\'alerte découvert', !/data-liberte-semaine|data-meteo-jour/.test(html) && /data-meteo-decouvert/.test(html));
 
 const require = createRequire(import.meta.url);
