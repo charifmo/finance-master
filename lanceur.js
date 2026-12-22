@@ -73,7 +73,12 @@
     };
     document.addEventListener('click', function (e) {
         var b = e.target && e.target.closest && e.target.closest('[data-lanceur]');
-        if (b) { e.preventDefault(); ouvrir(); }
+        if (b) { e.preventDefault(); ouvrir(); return; }
+        //  v37.220 : une tuile qui ouvre un écran de l'appli où l'on est déjà (« ✈️ Voyage » depuis Finance) — sur place, sans recharger
+        var l = e.target && e.target.closest && e.target.closest('a[data-lanceur-appli]');
+        if (!l || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        var u = new URL(l.href), nu = function (c) { return c.replace(/index\.html$/, ''); };
+        if (u.hash && nu(u.pathname) === nu(location.pathname)) { e.preventDefault(); fermer(); location.hash = u.hash; }
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fermer(); });
     //  Les emplacements (page d'accueil, rangée du menu) se remplissent dès qu'ils apparaissent — y compris quand

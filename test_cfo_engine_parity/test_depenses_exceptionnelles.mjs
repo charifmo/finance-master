@@ -244,7 +244,7 @@ try {
           && f.alertes.some(a => /Cadeau mariage \(dépense exceptionnelle\) : 650 DH pour 500 prévus — dépassement de 150 DH/.test(a)), JSON.stringify([cad.seances, f.exc.engage, f.exc.budget, f.alertes]));
         await page.waitForSelector('[data-frise-categorie][data-cat="__exceptionnel"]', { state: 'visible', timeout: 10000 });
         const bloc = (await page.textContent('[data-frise-categorie][data-cat="__exceptionnel"]')).replace(/\s+/g, ' ');
-        v('  → à l’écran : « ⚡ Dépenses exceptionnelles », « Cadeau mariage / cycle », « 650 / 500 DH sur le cycle »', /⚡ Dépenses exceptionnelles/.test(bloc) && /Cadeau mariage \/ cycle/.test(bloc) && /650 \/ 500 DH sur le cycle/.test(bloc), bloc.slice(0, 300));
+        v('  → à l’écran : « ⚡ Dépenses exceptionnelles », « Cadeau mariage » avec sa date (📅 12 oct.), « 650 / 500 DH sur le cycle »', /⚡ Dépenses exceptionnelles/.test(bloc) && /Cadeau mariage ?📅 12 oct\./.test(bloc) && /650 \/ 500 DH sur le cycle/.test(bloc), bloc.slice(0, 300));
         if (tw) {
             const cache = await page.evaluate(() => {
                 const l = document.querySelector('[data-frise-ligne][data-poste="irr_810"]'); l.scrollIntoView({ block: 'center' });

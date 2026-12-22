@@ -19,8 +19,8 @@ console.log('\n  🧩 MES APPLIS — LE LANCEUR\n  ' + '─'.repeat(80));
 
 const apps = JSON.parse(fs.readFileSync(path.join(RACINE, 'apps.json'), 'utf8'));
 const fin = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8'), san = fs.readFileSync(path.join(RACINE, 'sante/index.html'), 'utf8');
-v('A. apps.json : Finance, Santé, Studio, puis Psy et Voyage « bientôt » ; un bouton 🧩 dans chaque appli',
-  apps.applis.map(a => a.id).join(',') === 'finance,sante,studio,psy,voyage' && apps.applis.filter(a => a.bientot).length === 2
+v('A. apps.json : Finance, Santé, Studio, Psy « bientôt », et Voyage (v37.220 : ouvert, …/#voyage) ; un bouton 🧩 dans chaque appli',
+  apps.applis.map(a => a.id).join(',') === 'finance,sante,studio,psy,voyage' && apps.applis.filter(a => a.bientot).map(a => a.id).join() === 'psy' && apps.applis.find(a => a.id === 'voyage').url === './#voyage'
   && /data-lanceur /.test(fin) && /fetch\('lanceur\.js'/.test(fin) && /data-lanceur /.test(san) && /fetch\('\.\.\/lanceur\.js'/.test(san));
 try { new Function(fs.readFileSync(path.join(RACINE, 'lanceur.js'), 'utf8')); v('  → lanceur.js se lit sans erreur de syntaxe', true); } catch (e) { v('  → lanceur.js se lit sans erreur de syntaxe', false, String(e)); }
 
@@ -56,7 +56,9 @@ const preparer = async (ctx, { sansApps = false } = {}) => {
     await page.route('https://cdn.jsdelivr.net/npm/chart.js', r => r.fulfill({ body: fs.readFileSync(chartJs), contentType: 'text/javascript' }));
     await page.route('https://cdn.tailwindcss.com/**', r => r.fulfill({ body: twJs, contentType: 'text/javascript' }));
     await page.route(/^https:\/\/(?!unpkg\.com|cdn\.tailwindcss\.com|cdn\.jsdelivr\.net\/npm\/chart\.js)/, r => r.fulfill({ body: '', contentType: 'text/javascript' }));
-    await page.route('**/save_data.php**', r => r.fulfill({ status: 404, body: '' }));
+    //  v37.220 : de vraies données (celles des autres tests) — sans elles, le bandeau « ⛔ Tes données ne sont pas chargées » (v37.219) couvre le haut de l'écran
+    await page.route('**/save_data.php**', r => r.request().method() === 'POST' ? r.fulfill({ body: '{"status":"ok"}', contentType: 'application/json' })
+        : r.fulfill({ body: fs.readFileSync(path.join(RACINE, 'test_cfo_engine_parity/fixture.json'), 'utf8'), contentType: 'application/json', headers: { 'X-Finance-Version': 'v0', 'X-Finance-Mode': 'postgres' } }));
     await page.route('**/webhook/**', r => r.abort());
     if (sansApps) await page.route('**/apps.json', r => r.fulfill({ status: 404, body: '' }));
     return page;
@@ -66,16 +68,25 @@ const tuiles = (page) => page.$$eval('[data-lanceur-panneau] [data-lanceur-appli
 try {
     await section('B', async () => {
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await ctx.addInitScript(() => { try { localStorage.setItem('fm_mode_affichage', 'simple'); } catch (e) {} });
         const page = await preparer(ctx);
         await page.goto(U, { waitUntil: 'load' });
         await page.waitForFunction(() => window.Lanceur && document.querySelector('[data-aujourdhui]'), null, { timeout: 30000 });
         await page.click('[data-aujourdhui] [data-lanceur]');
         await page.waitForSelector('[data-lanceur-panneau]');
         const T = await tuiles(page);
-        v('B. Finance (téléphone, écran Aujourd’hui) : 🧩 ouvre « Mes applis » — Finance (ici), Santé, Psy et Voyage bientôt',
-          JSON.stringify(T) === JSON.stringify(['finance*', 'sante', 'studio', 'psy~', 'voyage~']), JSON.stringify(T));
+        v('B. Finance (téléphone, écran Aujourd’hui) : 🧩 ouvre « Mes applis » — Finance (ici), Santé, Studio, Psy bientôt, Voyage',
+          JSON.stringify(T) === JSON.stringify(['finance*', 'sante', 'studio', 'psy~', 'voyage']), JSON.stringify(T));
         await page.click('[data-lanceur-panneau] [data-lanceur-appli="psy"]'); await page.waitForTimeout(300);
         v('  → une tuile « bientôt » ne mène nulle part', new URL(page.url()).pathname === '/' && await page.isVisible('[data-lanceur-panneau]'), page.url());
+        //  v37.220 : la tuile ✈️ Voyage ouvre l'écran du voyage, sur place (sans recharger la page)
+        await page.evaluate(() => { window.__memePage = true; });
+        await page.click('[data-lanceur-panneau] [data-lanceur-appli="voyage"]');
+        await page.waitForSelector('[data-voyage-fenetre]', { state: 'visible', timeout: 5000 }).catch(() => {});
+        v('  → la tuile « ✈️ Voyage » ouvre l’écran du voyage sur place ; le panneau se ferme, l’adresse reste propre',
+          await page.isVisible('[data-voyage-fenetre]') && !(await page.$('[data-lanceur-panneau]')) && await page.evaluate(() => window.__memePage === true && location.hash === ''), page.url());
+        await page.click('[data-voyage-fermer]');
+        await page.click('[data-aujourdhui] [data-lanceur]'); await page.waitForSelector('[data-lanceur-panneau]');
         await page.keyboard.press('Escape'); await page.waitForTimeout(100);
         v('  → Échap ferme le panneau', !(await page.$('[data-lanceur-panneau]')), '');
         await page.click('[data-aujourdhui] [data-lanceur]'); await page.waitForSelector('[data-lanceur-panneau]');
@@ -87,15 +98,18 @@ try {
         if (twCss) v('  → Santé sur le téléphone : menu replié (hors de l\u2019écran), un bouton ☰ ; la barre du haut dit l\u2019onglet', await horsEcran() && await page.isVisible('[data-menu-sante]') && /Tableau de bord/.test(await page.textContent('[data-titre-onglet]')), '');
         await page.click('[data-menu-sante]'); await page.waitForTimeout(400);
         const R = await page.$$eval('[data-barre-sante] [data-lanceur-barre] [data-lanceur-appli]', l => l.map(x => x.getAttribute('data-lanceur-appli') + (x.hasAttribute('data-lanceur-ici') ? '*' : '') + (x.hasAttribute('data-lanceur-bientot') ? '~' : '')));
-        v('  → ☰ ouvre le menu sombre : la rangée « Mes applis » (Santé entourée) et les 5 onglets', await page.isVisible('[data-barre-sante] [data-onglet="analyses"]') && JSON.stringify(R) === JSON.stringify(['finance', 'sante*', 'studio', 'psy~', 'voyage~']), JSON.stringify(R));
+        v('  → ☰ ouvre le menu sombre : la rangée « Mes applis » (Santé entourée) et les 5 onglets', await page.isVisible('[data-barre-sante] [data-onglet="analyses"]') && JSON.stringify(R) === JSON.stringify(['finance', 'sante*', 'studio', 'psy~', 'voyage']), JSON.stringify(R));
         await page.click('[data-barre-sante] [data-onglet="analyses"]'); await page.waitForTimeout(500);
         if (twCss) v('  → un onglet choisi : le menu se referme, la barre du haut suit', await horsEcran() && /Analyses/.test(await page.textContent('[data-titre-onglet]')), '');
         await page.click('[data-menu-sante]'); await page.waitForTimeout(400);
         await page.click('[data-barre-sante] [data-lanceur]'); await page.waitForSelector('[data-lanceur-panneau]');
         const T2 = await tuiles(page);
-        v('  → dans Santé, 🧩 « Mes applis » : Santé est « ici »', JSON.stringify(T2) === JSON.stringify(['finance', 'sante*', 'studio', 'psy~', 'voyage~']), JSON.stringify(T2));
+        v('  → dans Santé, 🧩 « Mes applis » : Santé est « ici »', JSON.stringify(T2) === JSON.stringify(['finance', 'sante*', 'studio', 'psy~', 'voyage']), JSON.stringify(T2));
         await Promise.all([page.waitForURL(U), page.click('[data-lanceur-panneau] [data-lanceur-appli="finance"]')]);
         v('  → retour à Finance d’un toucher', new URL(page.url()).pathname === '/', page.url());
+        await page.goto(U + 'sante/', { waitUntil: 'load' }); await page.goto(U + '#voyage', { waitUntil: 'load' });
+        await page.waitForSelector('[data-voyage-fenetre]', { state: 'visible', timeout: 15000 }).catch(() => {});
+        v('  → …/#voyage depuis une autre appli : Finance s’ouvre directement sur l’écran du voyage', await page.isVisible('[data-voyage-fenetre]'), page.url());
         await ctx.close();
     });
     await section('D', async () => {
@@ -132,7 +146,7 @@ try {
         await page.goto(U + 'accueil.html', { waitUntil: 'load' });
         await page.waitForSelector('[data-lanceur-page] [data-lanceur-appli]');
         const T = await page.$$eval('[data-lanceur-page] [data-lanceur-appli]', l => l.map(x => x.getAttribute('data-lanceur-appli') + (x.getAttribute('href') ? '→' + new URL(x.href).pathname : '')));
-        v('E. accueil.html (à mettre sur l’écran d’accueil du téléphone) : les 5 tuiles, liens vers /, /sante/ et /studio/', JSON.stringify(T) === JSON.stringify(['finance→/', 'sante→/sante/', 'studio→/studio/', 'psy', 'voyage']), JSON.stringify(T));
+        v('E. accueil.html (à mettre sur l’écran d’accueil du téléphone) : les 5 tuiles, liens vers /, /sante/ et /studio/', JSON.stringify(T) === JSON.stringify(['finance→/', 'sante→/sante/', 'studio→/studio/', 'psy', 'voyage→/']), JSON.stringify(T));
         await ctx.close();
     });
     v('aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');

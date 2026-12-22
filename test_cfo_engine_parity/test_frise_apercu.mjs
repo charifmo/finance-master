@@ -111,7 +111,7 @@ try {
     await section('M', async () => {
         //  v37.126 — « la frise n'est pas adaptée au portable ; ajouter un fond surlignant la semaine en cours pour toute la colonne »
         const mesure = () => page.evaluate(() => {
-            const cat = document.querySelector('[data-frise-categorie]'), bande = cat && cat.querySelector('[data-frise-semaine-courante]');
+            const cat = document.querySelector('[data-frise-categorie][data-cat="alimentation"]'), bande = cat && cat.querySelector('[data-frise-semaine-courante]');
             const caseEnCours = cat && cat.querySelector('[data-frise-case][data-etat="encours"], [data-frise-case][data-etat="depasse"]:nth-child(3)');
             const enc = [...cat.querySelectorAll('[data-frise-ligne]')].map(l => [...l.querySelectorAll('[data-frise-case]')]).find(c => c.length >= 3);
             const iEnc = [...document.querySelectorAll('[data-frise-morceau]')].findIndex(m => m.classList.contains('ring-sky-500'));

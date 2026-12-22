@@ -187,7 +187,7 @@ try {
     //  I. v37.165 — au téléphone, une colonne de frise garde une largeur minimale (le bout de 4 jours n'est plus un trait)
     await section('I', async () => {
         const parts = (mob) => page.evaluate(async ([ST, mob]) => { const st = eval(ST); st.isMobile = mob; st.friseOuverte = true; st.forceUpdateCalculations && st.forceUpdateCalculations(); await new Promise(r => setTimeout(r, 300));
-            const F = st.friseCycle, l = F.categories[0].lignes[0]; const r = { m: F.morceaux.map(m => Math.round(m.part * 10) / 10), c: l.cellules.map(x => Math.round(x.part * 10) / 10), auj: Math.round(F.aujPct) };
+            const F = st.friseCycle, l = F.categories.flatMap(c => c.lignes).find(x => x.cellules); const r = { m: F.morceaux.map(m => Math.round(m.part * 10) / 10), c: l.cellules.map(x => Math.round(x.part * 10) / 10), auj: Math.round(F.aujPct) };
             st.friseOuverte = false; return r; }, [ST, mob]);
         const pc = await parts(false), mo = await parts(true);
         const somme = mo.m.reduce((a, b) => a + b, 0);

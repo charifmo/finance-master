@@ -76,9 +76,10 @@ try {
     // A. le calendrier
     await page.evaluate((ST) => { const st = eval(ST); st.appMode = 'reel'; st.activeTab = 'pilotage'; }, ST);
     await avance();
-    const ouvert = await page.evaluate(() => { const d = document.querySelector('[data-voyage]'); if (!d) return false; d.open = true; return true; });
+    const ouvert = await page.evaluate(() => { const b = document.querySelector('[data-ouvrir-voyage]'); if (!b) return false; b.click(); return true; });
     await avance(300);
-    if (ouvert) await page.click('[data-voyage-cal-bouton]');
+    v('   v37.220 : « ✈️ Voyage » en tête du Pilotage ouvre l\u2019écran du voyage ; sans dates, le calendrier est déjà déplié', ouvert && await page.isVisible('[data-voyage-fenetre] [data-voyage-cal]'), String(ouvert));
+    if (ouvert) { if (!(await page.isVisible('[data-voyage-cal]'))) await page.click('[data-voyage-cal-bouton]'); }
     else await page.evaluate((ST) => eval(ST).ouvrirCalVoyage(), ST);
     await avance(300);
     const cal0 = await page.evaluate((ST) => ({ titre: eval(ST).calVoyage.titre, ouvert: eval(ST).calVoyageOuvert, dom: !!document.querySelector('[data-voyage-cal]') }), ST);

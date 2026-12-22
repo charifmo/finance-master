@@ -329,8 +329,8 @@ try {
         const vide = { payer: (await page.textContent(qH + ' [data-frise-quinzaine-payee]').catch(() => '')).trim(), engage: await page.evaluate(({ ST, HRI }) => eval(ST).friseCycle.categories.flatMap(c => c.lignes).find(x => x.cle === HRI).engage, { ST, HRI }) };
         await page.click(qH + ' [data-frise-quinzaine-payee]'); await page.waitForTimeout(300);
         const paye = { annuler: !!(await page.$(qH + ' [data-frise-quinzaine-annuler]')), engage: await page.evaluate(({ ST, HRI }) => eval(ST).friseCycle.categories.flatMap(c => c.lignes).find(x => x.cle === HRI).engage, { ST, HRI }) };
-        v('  → Hri : saisi → « ✕ » (annuler) ; ✕ touché → vide, « ✓ payé » apparaît ; ✓ payé touché → le prévu (1 000) inscrit, « ✕ » revient',
-          avant.annuler && !avant.payer && vide.payer === '✓ payé' && vide.engage === 0 && paye.annuler && paye.engage === 1000, JSON.stringify({ avant, vide, paye }));
+        v('  → Hri : v37.220 une vraie case à cocher — payé : « ☑ Payé » ; décochée → vide, « ☐ À payer » ; cochée → le prévu (1 000) inscrit, « ☑ Payé » (plus de « ✓ payé » sur ce qui ne l’est pas)',
+          avant.annuler && !avant.payer && vide.payer === '☐ À payer' && vide.engage === 0 && paye.annuler && paye.engage === 1000, JSON.stringify({ avant, vide, paye }));
         //  v37.144 — « CHAQUE LIGNE DOIT MENTIONNER SON COMPTE » : la règle du Relevé (compte choisi sur la charge, sinon celui des charges variables)
         const cptAvant = await page.$$eval('[data-frise-categorie] [data-frise-ligne] [data-frise-compte]', l => l.map(x => x.textContent.trim()));
         await page.evaluate((ST) => { const st = eval(ST); st.comptes.push({ id: 'acc_as', label: 'Assafa principal', type: 'liquide', solde: 5000, icone: '🏦' });

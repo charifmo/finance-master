@@ -316,7 +316,7 @@ try {
         champsHorsMeteo: [...document.querySelectorAll('input[type=number]')].filter(i => !i.closest('[data-meteo]') && /conso|engag/i.test(i.closest('div')?.textContent || '')).length,
         champs: [...document.querySelectorAll('[data-meteo] [data-pulse-saisie]')].map(i => i.dataset.cat),
         ouvrir: [...document.querySelectorAll('[data-meteo] [data-pulse-ouvrir]')].map(i => i.dataset.cat),
-        voyage: !!document.querySelector('[data-voyage]'),
+        voyage: !!document.querySelector('[data-ouvrir-voyage]'),
     }));
     v('l\'ancien bloc « Réalisé à T0 » a quitté la page', !surface.ancienBloc, JSON.stringify(surface));
     v('une case par catégorie sans poste ; un bouton ✎ qui déplie les postes pour les autres',
@@ -384,14 +384,16 @@ try {
     const vy = await page.evaluate(async (ST) => {
         const st = eval(ST);
         const avant = st.consoCategoriesT0.find(c => c.key === 'sorties').suspendue;
-        document.querySelector('[data-voyage]').open = true;
+        document.querySelector('[data-ouvrir-voyage]').click();
         await new Promise(r => setTimeout(r, 100));
         document.querySelector('[data-voyage-cat][data-cat="sorties"]').click();
         await new Promise(r => setTimeout(r, 150));
         const apres = st.consoCategoriesT0.find(c => c.key === 'sorties').suspendue;
         document.querySelector('[data-voyage-cat][data-cat="sorties"]').click();
         await new Promise(r => setTimeout(r, 150));
-        return { avant, apres, dates: !!document.querySelector('[data-voyage-debut]') && !!document.querySelector('[data-voyage-fin]') };
+        const dates = !!document.querySelector('[data-voyage-debut]') && !!document.querySelector('[data-voyage-fin]');
+        document.querySelector('[data-voyage-ok]').click(); await new Promise(r => setTimeout(r, 100));
+        return { avant, apres, dates };
     }, ST);
     v('le mode Voyage survit : dates d\'absence et catégories suspendues', surface.voyage && vy.dates && vy.avant !== vy.apres, JSON.stringify(vy));
     /* ── K. v37.26 : une case par POSTE, pas de totaux à éditer ─────────── */
