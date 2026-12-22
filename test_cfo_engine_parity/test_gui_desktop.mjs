@@ -122,7 +122,8 @@ const mesurer = () => {
         els.forEach((el, i) => {
             if (avec[i] === sans[i]) return;
             const bgs = fonds(el), pire = (c) => Math.min(...bgs.map(b => ratio(rgb(c), b)));
-            if (bgs.some(b => lum(b) < 0.5)) out.effet.push('foncé sur fond sombre : ' + sans[i] + ' → ' + avec[i] + ' ' + txt(el));
+            //  v37.221 : la feuille éclaircit aussi des gris sur fond sombre ; seul un texte rendu MOINS lisible y est une faute
+            if (bgs.some(b => lum(b) < 0.5) && pire(avec[i]) < pire(sans[i])) out.effet.push('foncé sur fond sombre : ' + sans[i] + ' → ' + avec[i] + ' ' + txt(el));
             else if (pire(avec[i]) < pire(sans[i]) - 0.01) out.effet.push('contraste baissé : ' + pire(sans[i]).toFixed(2) + ' → ' + pire(avec[i]).toFixed(2) + ' ' + txt(el));
         });
         out.recolores = els.filter((_, i) => avec[i] !== sans[i]).length;

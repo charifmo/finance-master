@@ -211,6 +211,7 @@ suite "Sauvegarde hors du VPS (Telegram) et surveillance"  php test_cfo_engine_p
 suite "Le serveur refuse un état vide · backup et restauration par l'interface"  php test_cfo_engine_parity/test_sauvegardes_gui.php
 suite "Voyage : budget calculé, calendrier, historique sans perte, sauvegardes"  node test_cfo_engine_parity/test_voyage_absence.mjs
 suite "Voyage : son écran, suspension par ligne ; frise lisible, à payer / payé"  node test_cfo_engine_parity/test_voyage_ecran.mjs
+suite "Le confort de chaque écran : lisible, touchable, rien ne dépasse (PC et téléphone)"  node test_cfo_engine_parity/test_confort_ecrans.mjs
 
 #  v37.109 — DEUX SUITES PAR CŒUR (8 au plus) par défaut : une suite « navigateur » attend beaucoup (Chromium, minuteries de
 #  l'appli) et laisse ses cœurs libres pendant ce temps — mesuré : ≈ 290 s à 4, ≈ 230 s à 8 sur 4 cœurs. JOBS=… pour choisir.

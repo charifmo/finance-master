@@ -258,6 +258,10 @@ try {
       j.nom === 'Novembre 2026' && j.lignes.length === 20 && j.total === 7060 && Object.keys(j.parS).length === 5, JSON.stringify([j.nom, j.lignes.length, j.total, Object.keys(j.parS)]));
     v('  → morceau par morceau : du 8 au 11 911 (comme dans le cycle), les semaines entières 1 594',
       sem(S8) === 911 && sem(S12) === 1594 && sem(S19) === 1594 && sem('2026-10-26') === 1594 && j.parS[S8][M] === 343 && j.parS[S8].voiture === 111, JSON.stringify(j.parS));
+    //  v37.221 : une longue liste montre ses 6 premières lignes ; « Voir les 14 autres » l'ouvre en entier (retenu)
+    const court = { dom: j.dom, bouton: await p3.textContent('[data-liste-suite="avant"]') };
+    await p3.click('[data-liste-suite="avant"]'); await attendre(p3); j = await tp();
+    v('  → v37.221 : 6 cases d\'abord, puis « Voir les 14 autres » ouvre toute la liste', court.dom === 6 && /Voir les 14 autres/.test(court.bouton), JSON.stringify(court));
     v('  → dans « ⏮️ Restés sans suite », en haut : 20 cases, « 20 cases d\'enveloppe vides (7 060 DH prévus) »',
       j.dom === 20 && /20casesd'enveloppevides\(7060DHprévus\)/.test(sansEsp(j.resume)), JSON.stringify([j.dom, j.resume]));
     const env0 = j.env, eco0 = j.eco, eng0 = j.engage;
