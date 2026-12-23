@@ -401,11 +401,11 @@ try {
     await section('D', async () => {
         const tel = await ouvrirPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
         const flottants = () => tel.evaluate(() => [...document.querySelectorAll('button')].filter(b => getComputedStyle(b).position === 'fixed' && b.offsetWidth > 0 && b.offsetWidth < 80)
-            .map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 2), l: r.left, r: r.right, h: r.top, b: r.bottom }; }));
+            .map(b => { const r = b.getBoundingClientRect(); return { t: ({ cfo: '🧠', releve: '📑', frise: '📈', saisie: '➕' })[b.dataset.flottant] || b.textContent.trim().slice(0, 2), l: r.left, r: r.right, h: r.top, b: r.bottom }; }));
         const fl = await flottants();
         const chev = []; fl.forEach((a, i) => fl.slice(i + 1).forEach(b => { if (a.l < b.r && b.l < a.r && a.h < b.b && b.h < a.b) chev.push(a.t + '×' + b.t); }));
         const plus = fl.find(x => x.t === '➕');
-        const auCentre = plus && await tel.evaluate(({ x, y }) => (document.elementFromPoint(x, y) || {}).textContent.trim().slice(0, 2), { x: (plus.l + plus.r) / 2, y: (plus.h + plus.b) / 2 });
+        const auCentre = plus && await tel.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y), b = e && e.closest('[data-flottant]'); return b ? (b.dataset.flottant === 'saisie' ? '➕' : b.dataset.flottant) : null; }, { x: (plus.l + plus.r) / 2, y: (plus.h + plus.b) / 2 });
         v('D. téléphone 390 px : le ➕ se touche (plus rien posé dessus), aucun bouton flottant n\'en chevauche un autre',
           !!plus && auCentre === '➕' && chev.length === 0 && fl.length >= 3, JSON.stringify([auCentre, chev, fl.map(x => x.t)]));
         await tel.tap('button[title="Saisie rapide"]'); await tel.waitForTimeout(300);

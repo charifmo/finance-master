@@ -41,7 +41,7 @@
     };
     //  La rangée d'icônes, en haut du menu sombre de chaque appli : toutes les applis, celle où l'on est entourée
     var rangee = function (L) {
-        var cur = courante(L), cote = L.length > 4 ? 28 : 34;   // v37.221 : cinq applis et plus tiennent encore sur une ligne
+        var cur = courante(L), cote = L.length > 4 ? 30 : 34;   // v37.221 : cinq applis et plus tiennent encore sur une ligne
         return L.map(function (a) {
             var u = adresse(a), ici = cur && cur.id === a.id;
             var style = 'display:inline-flex;align-items:center;justify-content:center;width:' + cote + 'px;height:' + cote + 'px;border-radius:9px;font-size:' + (cote > 30 ? 18 : 15) + 'px;line-height:1;text-decoration:none;'
@@ -91,7 +91,7 @@
         if (!pages.length && !rangees.length) return;
         charger().then(function (L) {
             pages.forEach(function (c) { c.style.cssText += ';' + GRILLE; c.innerHTML = tuiles(L); });
-            rangees.forEach(function (c) { c.style.cssText += ';display:flex;flex-wrap:wrap;gap:6px'; c.innerHTML = rangee(L); });
+            rangees.forEach(function (c) { c.style.cssText += ';display:flex;flex-wrap:wrap;gap:' + (L.length > 4 ? 4 : 6) + 'px'; c.innerHTML = rangee(L); });
         });
     };
     var plusTard = function () { if (!enAttente) { enAttente = true; (window.requestAnimationFrame || setTimeout)(surPlace); } };

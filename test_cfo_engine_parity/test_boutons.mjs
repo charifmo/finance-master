@@ -137,7 +137,7 @@ const analyser = (...textes) => page.evaluate(({ ST, textes, AUJ }) => { const s
 const ops = (a) => a.operations.map(o => [o.dateOp, o.dateAchat || '', o.montant, o.libelle].join(' | '));
 const attendre = (ms = 250) => page.waitForTimeout(ms);
 const flottants = (p) => p.evaluate(() => [...document.querySelectorAll('button')].filter(b => getComputedStyle(b).position === 'fixed' && b.offsetWidth > 0 && b.offsetWidth < 80)
-    .map(b => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 2), l: r.left, r: r.right, h: r.top, b: r.bottom, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2 }; }));
+    .map(b => { const r = b.getBoundingClientRect(); return { t: ({ cfo: '🧠', releve: '📑', frise: '📈', saisie: '➕' })[b.dataset.flottant] || b.textContent.trim().slice(0, 2), l: r.left, r: r.right, h: r.top, b: r.bottom, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2 }; }));
 try {
     await section('B', async () => {
         await page.evaluate(async ({ ST, CC }) => { const st = eval(ST);
@@ -151,7 +151,7 @@ try {
         v('B. téléphone 390 px, écran Saisie : quatre boutons flottants exactement — 📈 🧠 📑 ➕', fl.length === 4 && ['📈', '🧠', '📑', '➕'].every(t => fl.some(x => x.t === t)), noms);
         const ys = fl.map(x => x.cy);
         v('  → sur UNE rangée (mêmes hauteurs), aucun ne chevauche l\'autre', Math.max(...ys) - Math.min(...ys) <= 6 && chev.length === 0, JSON.stringify([ys, chev]));
-        const touch = await page.evaluate((fl) => fl.map(x => (document.elementFromPoint(x.cx, x.cy) || {}).textContent.trim().slice(0, 2)), fl);
+        const touch = await page.evaluate((fl) => fl.map(x => { const e = document.elementFromPoint(x.cx, x.cy), b = e && e.closest('[data-flottant]'); return b ? ({ cfo: '🧠', releve: '📑', frise: '📈', saisie: '➕' })[b.dataset.flottant] : null; }), fl);
         v('  → chacun se touche (rien n\'est posé dessus)', JSON.stringify(touch) === JSON.stringify(fl.map(x => x.t)), JSON.stringify(touch));
     });
     await section('C', async () => {

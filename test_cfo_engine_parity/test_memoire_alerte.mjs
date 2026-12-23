@@ -175,8 +175,8 @@ try {
     await mo.page.waitForTimeout(200);
     await recharger(mo.page);
     await mo.page.evaluate(async (ST) => { const st = eval(ST); st.appMode = 'previsionnel'; await new Promise(r => setTimeout(r, 300)); st.activeMobileTab = 'parametres'; await new Promise(r => setTimeout(r, 300)); }, ST);
-    const mob = await mo.page.evaluate(() => { const d = [...document.querySelectorAll('details')]; return { revenus: d.find(x => x.className.includes('border-green-500'))?.open, boussole: d.find(x => x.querySelector('summary')?.textContent.includes('🧭'))?.open }; });
-    v('  → après rechargement : 💰 Revenus reste ouvert, 🧭 (ouvert par défaut) aussi', mob.revenus === true && mob.boussole === true, JSON.stringify(mob));
+    const mob = await mo.page.evaluate(() => { const d = [...document.querySelectorAll('details')]; return { revenus: d.find(x => x.className.includes('border-green-500'))?.open, boussole: d.find(x => x.querySelector('summary')?.textContent.includes('Pilotage & checklist'))?.open }; });
+    v('  → après rechargement : 💰 Revenus reste ouvert, « Pilotage & checklist » (ouvert par défaut) aussi', mob.revenus === true && mob.boussole === true, JSON.stringify(mob));
     v('aucune erreur JavaScript (mémoire, téléphone)', mo.erreurs.length === 0, mo.erreurs[0] || '');
     await mo.page.close();
 
