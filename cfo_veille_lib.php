@@ -244,7 +244,7 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
             if ($l === null) continue;
             $phrase = '"' . cfo_vp_phrase_site($l, $ortho($l)) . '"';
             $api = ['type' => 'page', 'canal' => 'api', 'format' => 'wp_json', 'nom' => $s['nom'], 'libelle' => 'recherche dans le texte des articles', 'q' => $phrase, 'langue' => $b['langue'],
-                    'specifique' => true, 'url' => $b['base'] . '/wp-json/wp/v2/posts?search=' . rawurlencode($phrase) . '&per_page=20&_fields=link,title,date_gmt,excerpt,content',
+                    'specifique' => true, 'url' => $b['base'] . '/wp-json/wp/v2/posts?search=' . rawurlencode($phrase) . '&per_page=20' . cfo_vp_wp_depuis($cfg) . '&_fields=link,title,date_gmt,excerpt,content',
                     'secours' => $b['base'] . '/?s=' . rawurlencode($l), 'lieux' => $lieuxTous] + $freq;
             if (!$directe) { $apis[] = $api; continue; }
             $directs[] = $api;
@@ -398,6 +398,15 @@ function cfo_vp_bases_wp(array $s): array {
         $out[] = ['base' => $sch . '://' . $h, 'langue' => str_starts_with($h, 'fr.') ? 'fr' : (str_starts_with($h, 'ar.') ? 'ar' : $lgS)];
     }
     return $out;
+}
+
+/**
+ * v37.228 — la recherche dans le texte est bornée au 1er janvier de l'année où commence la fenêtre de la veille : sans borne, Hespress
+ * relit toutes ses archives (16 s la première fois, mesuré le 23/12/2026) et la revue abandonne avant ; bornée, 2 à 4 s. Le 1er janvier,
+ * pas « il y a 730 jours » : l'adresse ne change qu'une fois par an, le journal la garde en mémoire et la collecte la reconnaît.
+ */
+function cfo_vp_wp_depuis(array $cfg, ?int $maintenant = null): string {
+    return '&after=' . gmdate('Y', ($maintenant ?? time()) - max(30, (int)($cfg['fenetre_jours'] ?? 730)) * 86400) . '-01-01T00:00:00';
 }
 
 /**
@@ -937,6 +946,19 @@ function cfo_vp_absolu(string $href, string $base): ?string {
 }
 
 /**
+ * v37.228 — L'ENVELOPPE D'UNE PAGE n'est jamais du « bruit ». Beaucoup de thèmes écrivent « elementor_header_footer », « right-sidebar » ou
+ * « has-widgets » sur le <body> ou sur le bloc qui contient TOUT : la page entière était retirée avec le pied de page, et le journal
+ * paraissait vide (vu sur l'accueil d'Attasiaa : 87 articles, aucun lu).
+ */
+function cfo_vp_enveloppe(DOMXPath $xp, DOMNode $n): bool {
+    if (!$n instanceof DOMElement) return false;
+    if (in_array($n->nodeName, ['html', 'body', 'main'], true)) return true;
+    if (in_array($n->nodeName, ['script', 'style', 'noscript', 'nav', 'iframe', 'header', 'footer', 'aside'], true)) return false;
+    return $xp->query('.//main|.//*[@role="main" or @id="main" or @id="content" or @id="primary"]', $n)->length > 0
+        || ($xp->query('.//h1', $n)->length > 0 && $xp->query('.//article', $n)->length > 0);
+}
+
+/**
  * Une page HTML d'un journal — sa page de résultats ou sa page d'accueil —
  * → articles. null si ce n'est pas du HTML. Les articles sont les <article>
  * (WordPress et la plupart des thèmes), à défaut les liens des titres (h1-h4),
@@ -971,7 +993,7 @@ function cfo_vp_lire_html(string $html, array $req, array $cfg, string $urlPage)
            . ' or contains(@class,"footer") or contains(@id,"footer")'
            . ($accueil ? ']' : ' or contains(@class,"sidebar") or contains(@id,"sidebar") or contains(@class,"widget") or contains(@class,"related")'
                              . ' or contains(@class,"popular") or contains(@class,"trending")]|//aside');
-    foreach ($xp->query($bruit) as $n) if ($n->parentNode) $n->parentNode->removeChild($n);
+    foreach (iterator_to_array($xp->query($bruit)) as $n) if ($n->parentNode && !cfo_vp_enveloppe($xp, $n)) $n->parentNode->removeChild($n);
 
     $propre = fn($t) => trim((string)preg_replace('/\s+/u', ' ', (string)$t));
     $items = []; $vus = [];
@@ -1182,7 +1204,7 @@ function cfo_vp_corps_article(string $html): array {
             if ($ok) {
                 $xp = new DOMXPath($doc);
                 foreach (iterator_to_array($xp->query('//script|//style|//noscript|//nav|//form|//iframe|//aside|//header[not(ancestor::article)]|//footer|//*[contains(@class,"related") or contains(@class,"sidebar") or contains(@class,"comment")'
-                    . ' or contains(@class,"popular") or contains(@class,"trending") or contains(@class,"widget") or contains(@class,"menu")]')) as $n) if ($n->parentNode) $n->parentNode->removeChild($n);
+                    . ' or contains(@class,"popular") or contains(@class,"trending") or contains(@class,"widget") or contains(@class,"menu")]')) as $n) if ($n->parentNode && !cfo_vp_enveloppe($xp, $n)) $n->parentNode->removeChild($n);
                 $corps = null; $taille = 199;
                 foreach ($xp->query('//*[@itemprop="articleBody"]|//article|//*[contains(@class,"article-content") or contains(@class,"entry-content") or contains(@class,"post-content") or contains(@class,"single-content")]') as $c) {
                     $l = 0; foreach ($xp->query('.//p', $c) as $p) $l += mb_strlen(trim($p->textContent));
@@ -1958,7 +1980,7 @@ function cfo_vp_requetes_test(array $cfg, array $s): array {
     foreach (cfo_vp_bases_wp($s) as $b) {   // v37.226 : sa recherche dans le texte des articles
         $w = $b['langue'] === 'ar' ? 'مراكش' : 'Marrakech';
         $req[] = ['type' => 'page', 'canal' => 'api', 'format' => 'wp_json', 'nom' => $s['nom'], 'libelle' => 'test', 'q' => $w, 'langue' => $b['langue'], 'specifique' => true, 'lieux' => [$w],
-                  'url' => $b['base'] . '/wp-json/wp/v2/posts?search=' . rawurlencode($w) . '&per_page=5&_fields=link,title,date_gmt,excerpt,content'] + $media;
+                  'url' => $b['base'] . '/wp-json/wp/v2/posts?search=' . rawurlencode($w) . '&per_page=5' . cfo_vp_wp_depuis($cfg) . '&_fields=link,title,date_gmt,excerpt,content'] + $media;
     }
     return $req;
 }

@@ -43,7 +43,8 @@ const twCss = essai(() => {
     return css.length > 10000 ? css : null;
 });
 const twJs = twCss ? '(function(){var s=document.createElement("style");s.textContent=' + JSON.stringify(twCss) + ';document.head.appendChild(s);})();' : '';
-const port = 25000 + Math.floor(Math.random() * 3000);
+const { createServer: srvPort } = await import('node:net');   // v37.228 : un port LIBRE donné par le système (tiré au hasard, il était parfois déjà pris)
+const port = await new Promise(r => { const s = srvPort(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: path.join(tmp, 'sante.json') }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 50; i++) { try { await fetch(U + 'apps.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }

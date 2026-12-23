@@ -26,7 +26,8 @@ v('0. la page sans le stockage claude.ai (window.claude), servie avec le lanceur
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'atelier-'));
 const DATA = path.join(tmp, 'atelier_data.json');
-const port = 31000 + Math.floor(Math.random() * 3000);
+const { createServer: srvPort } = await import('node:net');   // v37.228 : un port LIBRE donné par le système (tiré au hasard, il était parfois déjà pris)
+const port = await new Promise(r => { const s = srvPort(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, ATELIER_DATA_FILE: DATA }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/`, API = U + 'studio/atelier_api.php';
 for (let i = 0; i < 50; i++) { try { await fetch(U + 'apps.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }

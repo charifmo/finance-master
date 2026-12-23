@@ -34,7 +34,8 @@ const twBin = path.join(RACINE, 'node_modules/.bin/tailwindcss');
 fs.writeFileSync(path.join(tmp, 'in.css'), '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
 fs.writeFileSync(path.join(tmp, 'cfg.js'), 'module.exports={content:[' + JSON.stringify(path.join(RACINE, 'sante/index.html')) + '],theme:{extend:{}}};');
 twCompiler(twBin, ['-c', path.join(tmp, 'cfg.js'), '-i', path.join(tmp, 'in.css'), '-o', path.join(tmp, 'out.css'), '--minify'], { stdio: 'ignore' }); css = fs.readFileSync(path.join(tmp, 'out.css'), 'utf8');
-const port = 29600 + Math.floor(Math.random() * 300);
+const { createServer: srvPort } = await import('node:net');   // v37.228 : un port LIBRE donné par le système (tiré au hasard, il était parfois déjà pris)
+const port = await new Promise(r => { const s = srvPort(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/sante/biomarqueurs.json`); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
 const browser = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });

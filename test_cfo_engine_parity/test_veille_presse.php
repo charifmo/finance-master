@@ -737,6 +737,31 @@ v('  → une fois ouvert, l\'article d\'Hespress montre la phrase qui nomme la c
 v('« واحة سيدي براهيم » (sans alif) est reconnu ; « سيدي ابراهيم » seul ou « واحة سيدي يحيى » ne le sont pas ; aucune requête de plus',
   cfo_vp_nomme('جماعة واحة سيدي براهيم', $lieux) && !cfo_vp_nomme('حي سيدي ابراهيم', $lieux) && !cfo_vp_nomme('واحة سيدي يحيى', $lieux) && !array_filter($R, fn($r) => str_contains($r['q'], 'سيدي براهيم')));
 
+/* ── v37.228 — essayé sur les vrais sites (23/12/2026) : Hespress lent sans borne de date, page d'Attasiaa jetée en entier ── */
+echo "  ── v37.228 : ce que les vrais sites ont montré\n";
+$apis = array_filter($R, fn($r) => $r['canal'] === 'api'); $an = gmdate('Y', time() - 730 * 86400);
+v('la recherche dans le texte est bornée (« after » : 1er janvier de l\'année où la fenêtre commence) — l\'adresse ne change qu\'une fois par an',
+  count($apis) > 0 && !array_filter($apis, fn($r) => !str_contains($r['url'], "&after=$an-01-01T00:00:00&"))
+  && cfo_vp_wp_depuis(['fenetre_jours' => 730], gmmktime(0, 0, 0, 12, 23, 2026)) === '&after=2024-01-01T00:00:00' && cfo_vp_wp_depuis(['fenetre_jours' => 730], gmmktime(0, 0, 0, 1, 5, 2027)) === '&after=2025-01-01T00:00:00');
+$accA = array_values(array_filter($R, fn($r) => $r['canal'] === 'accueil' && $r['domaine'] === 'attasiaa.com'))[0];
+$rechA = array_values(array_filter($R, fn($r) => $r['canal'] === 'recherche' && $r['domaine'] === 'attasiaa.com'))[0];
+$carteA = fn($slug, $t) => '<article class="att-slide"><div class="att-slide-copy"><h1><a href="https://www.attasiaa.com/' . rawurlencode($slug) . '/">' . $t . '</a></h1><div class="meta">الثلاثاء 22 دجنبر 2026 · 15:01</div></div></article>';
+$pied = '<div class="site-footer"><h3><a href="https://www.attasiaa.com/' . rawurlencode('حول-الموقع-وشروط-الاستعمال') . '/">حول الموقع وشروط الاستعمال والاتصال بنا</a></h3></div>';
+$cote = '<div class="right-sidebar-widgets"><article><h3><a href="https://www.attasiaa.com/' . rawurlencode('الأكثر-قراءة-هذا-الأسبوع-كرة') . '/">الأكثر قراءة هذا الأسبوع في كرة القدم</a></h3></article></div>';
+$pageAcc = '<!doctype html><html><head><title>التاسعة</title></head><body class="rtl home page-template-elementor_header_footer"><main id="content" class="site-main">' . $carteA('قنطرة-جديدة-لربط-الطريق-المداري', 'واحة سيدي إبراهيم: قنطرة جديدة لربط الطريق المداري') . $carteA('حصيلة-الأمن-الوطني-في-سنة', 'حصيلة الأمن الوطني في سنة 2026') . '</main>' . $pied . '</body></html>';
+$bAc = cfo_vp_bilan($accA, ['http' => 200, 'corps' => $pageAcc], $cfg);
+v('« footer » écrit sur le <body> (Elementor) : la page n\'est plus jetée — les 2 titres et leur date sont lus, le vrai pied de page reste écarté',
+  $bAc['statut'] === 'ok' && $bAc['n'] === 2 && $bAc['articles'][0]['date'] === '2026-12-22' && !str_contains($j($bAc['articles']), 'شروط'), $j($bAc));
+$pageRe = '<!doctype html><html><head><title>نتائج البحث عن واحة سيدي ابراهيم</title></head><body class="search right-sidebar has-widgets"><div class="wrap with-sidebar"><div id="primary">' . $carteA('قنطرة-جديدة-لربط-الطريق-المداري', 'قنطرة جديدة لربط الطريق المداري شمال مراكش') . '</div>' . $cote . '</div></body></html>';
+$bRe = cfo_vp_bilan($rechA, ['http' => 200, 'corps' => $pageRe], $cfg);
+v('  → pareil pour « right-sidebar » sur le <body> et « with-sidebar » sur le bloc de la page de recherche ; la vraie barre latérale reste écartée', $bRe['statut'] === 'ok' && count($bRe['articles']) === 1 && str_contains($bRe['articles'][0]['titre'], 'قنطرة'), $j($bRe));
+$corpsS = cfo_vp_corps_article('<!doctype html><html><body class="single right-sidebar"><div class="has-sidebar"><main><article><div class="entry-content">' . $TEXTE . str_repeat('<p>فقرة إضافية حول المشاريع الطرقية بالمدينة الحمراء.</p>', 5) . '</div></article></main></div></body></html>');
+v('  → et pour le texte d\'un article', str_contains($corpsS['texte'], 'واحة سيدي إبراهيم'), $j($corpsS));
+v('  → les blocs « enveloppe » : le corps et le contenu principal ; pas un menu, un pied de page ni une barre latérale', (function () {
+    libxml_use_internal_errors(true); $d = new DOMDocument(); $d->loadHTML('<html><body class="x-footer"><header class="menu"><h1>t</h1></header><div id="a" class="widget"><div id="content"><p>x</p></div></div><div id="b" class="menu"><p>y</p></div><aside id="c"><div id="main"></div></aside></body></html>');
+    $x = new DOMXPath($d); $e = fn($q) => cfo_vp_enveloppe($x, $x->query($q)->item(0));
+    return $e('//body') && $e('//*[@id="a"]') && !$e('//*[@id="b"]') && !$e('//*[@id="c"]') && !$e('//header'); })());
+
 echo "  " . str_repeat('─', 86) . "\n";
 echo $ko === 0 ? "  ✅ TOUT PASSE — $n contrôles\n" : "  ❌ $ko contrôle(s) en échec sur $n\n";
 exit($ko === 0 ? 0 : 1);
