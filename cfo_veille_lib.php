@@ -608,6 +608,10 @@ function cfo_vp_selection(array $articles, array $lieux, array $sujets, array $c
                     //  v37.226 : trouvé en cherchant le nom exact de la commune, mais ni le titre ni l'extrait ne la montrent (Google n'a pas d'extrait) :
                     //  il parle d'elle dans son texte — il ne finit plus derrière les généralités
                     + ($a['specifique'] && !$nl ? 3 : 0);
+        //  v37.229 — UN PONT N'EST PAS UNE COUPURE DE COURANT : les deux nomment la commune, donc la même note, et le plus récent gagnait
+        $a['genre'] = cfo_vp_genre($a);
+        if (in_array($a['genre'], ['coupure', 'divers'], true)) $a['score'] -= 5;
+        elseif ($a['genre'] !== '' && ($nl || $a['specifique'])) $a['score'] += ($a['genre'] === 'projet' ? 3 : 2) + (cfo_vp_evolution_majeure($a) ? 1 : 0);
         $a['nomme'] = $nl > 0;
         //  v37.121 : un article qui ne nomme pas le lieu mais parle d'un catalyseur de la zone (Grand Stade, LGV…) — dit « zone »
         $a['zone'] = !$nl && !$a['specifique'];
@@ -618,9 +622,11 @@ function cfo_vp_selection(array $articles, array $lieux, array $sujets, array $c
     //  v37.136 — UNE MÊME HISTOIRE, UNE PLACE (deux de plus au plus, en fin de liste) : dix articles « Grand Stade · Mondial 2030 » prenaient
     //  dix places sur vingt. Même histoire = titres qui partagent plus de la moitié de leurs mots significatifs.
     $mots = function (string $t): array { $o = []; foreach (preg_split('/\s+/u', cfo_vp_norm($t)) as $w) if (mb_strlen($w) >= 4) $o[$w] = true; return $o; };
-    $uniques = []; $echos = []; $vusM = [];
+    $uniques = []; $echos = []; $vusM = []; $parGenre = ['coupure' => 0, 'divers' => 0];
     foreach ($garde as $a) {
         $m = $mots($a['titre']); $echo = false;
+        //  v37.229 : la dernière coupure annoncée et deux faits divers suffisent — les suivants passent en fin de liste, comme des échos
+        if (isset($parGenre[$a['genre']]) && ++$parGenre[$a['genre']] > ($a['genre'] === 'coupure' ? 1 : 2)) { $echos[] = $a; continue; }
         foreach ($vusM as $v) { $inter = count(array_intersect_key($m, $v)); $union = count($m + $v);
             if ($union > 0 && $inter / $union >= 0.5) { $echo = true; break; } }
         if ($echo) $echos[] = $a; else { $uniques[] = $a; $vusM[] = $m; }
@@ -731,6 +737,31 @@ function cfo_vp_evolution_majeure(array $a): bool {
               cfo_vp_norm('مسار'), cfo_vp_norm('طلب عروض')] as $m)
         if ($m !== '' && preg_match('/(^|\s)' . preg_quote($m, '/') . '/u', $t)) return true;
     return false;
+}
+
+/**
+ * v37.229 — DE QUOI PARLE L'ARTICLE, pour le tri seulement (l'IA garde le dernier mot) : « coupure » (courant, eau), « divers » (accident, crime,
+ * fête…), « projet » (route, pont, plan d'aménagement, marché, équipement — dit par le TITRE), « evoque » (dit par le passage lu), « » sinon.
+ * Un titre de fait divers qui nomme un projet (« … condamné : urbanisme ») reste un projet ; une coupure et un accident, jamais.
+ */
+function cfo_vp_genre(array $a): string {
+    static $r = null;
+    if ($r === null) {
+        $ar = fn(string $mots) => implode('|', array_map(fn($m) => preg_quote(cfo_vp_norm($m), '/'), explode(',', $mots)));
+        $r = [
+            'coupure' => '/(انقطاع|قطع|توقف|توقيف).{0,25}(كهرب|الماء)|(^|[^\p{L}])(coupures?|interruptions?)[^.]{0,25}(electri|courant|eau)/u',
+            'accident' => '/' . $ar('حادثة سير,حوادث السير,حادث سير,تنهي حياة,تودي بحياة,يودي بحياة,مصرع,جثة') . '|(^|[^\p{L}])(accidents?|cadavre|noyade)([^\p{L}]|$)/u',
+            'divers' => '/' . $ar('وفاة,اعتقال,توقيف,سرقة,بالحبس,بالسجن,مخدرات,انتحار,حريق,الدرك,الشرطة,توشيح,تعزية,مهرجان,كرة القدم,دوري') . '|(^|[^\p{L}])(deces|meurtre|arrestations?|interpelle\w*|vols?|drogue|incendie|obseques|condoleances|festival|football|condamne\w*)([^\p{L}]|$)/u',
+            'projet' => '/' . $ar('قنطر,قناطر,طريق مداري,الطريق السيار,طرق إضافية,الطرقي,طرقي ,البنية التحتية,البنيات التحتية,تهيئة,التعمير,تأهيل,صفقة,السكة الحديدية,القطار,تجزئة,استثمار,المنطقة الصناعية,لوجستي,نزع الملكية,التطهير السائل,الصرف الصحي,الماء الصالح,ملعب,ملاعب,مونديال,مشروع,مشاريع,العقار,المطار,الاختناق المروري,الضغط المروري')
+                . '|(^|[^\p{L}])(ponts?|rocades?|routes?|routier\w*|autoroutes?|voies? express|echangeurs?|amenagements?|sdau|urbanisme|zonage|marche attribue|appel d\'offres|lotissements?|investissements?|zones? industrielles?|expropriations?|assainissement|eau potable|lgv|gare|stades?|mondial|projets?|foncier\w*|immobilier\w*|aeroport)([^\p{L}]|$)/u',
+        ];
+    }
+    $t = cfo_vp_norm((string)($a['titre'] ?? ''));
+    if (preg_match($r['coupure'], $t)) return 'coupure';
+    if (preg_match($r['accident'], $t)) return 'divers';
+    if (preg_match($r['projet'], $t)) return 'projet';
+    $evoque = (bool)preg_match($r['projet'], cfo_vp_norm((string)($a['extrait'] ?? '')));   // le titre dit « incendie », le passage « lotissement » : à lire
+    return $evoque ? 'evoque' : (preg_match($r['divers'], $t) ? 'divers' : '');
 }
 
 /**
