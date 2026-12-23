@@ -24,7 +24,8 @@ v('0. apps.json : la tuile « Studio » 🛋️ → studio/ ; les données jamai
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-'));
 const DATA = path.join(tmp, 'studio_data.json');
-const port = 28000 + Math.floor(Math.random() * 3000);
+const { createServer: srvPort } = await import('node:net');   // v37.228 : un port LIBRE donné par le système (tiré au hasard, il était parfois déjà pris)
+const port = await new Promise(r => { const s = srvPort(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, STUDIO_DATA_FILE: DATA }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/`;
 const API = U + 'studio/studio_api.php';

@@ -24,7 +24,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sante-courbes-')), DATA = pat
 const journal = {}, fin = Date.UTC(2026, 10, 29);
 for (let i = 0; i < 400; i++) { const d = new Date(fin - i * 864e5).toISOString().slice(0, 10); journal[d] = { samsung: { pas: 6000 + (i % 7) * 1000, sommeil_min: 400 + (i % 5) * 10, fc_repos: 60 + (i % 4), kcal_mangees: 2000 } }; }
 fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H', taille_cm: 180 }, journal, poids: [{ date: '2026-01-10', kg: 110, source: 'manuel' }, { date: '2026-11-20', kg: 108, source: 'manuel' }] }));
-const port = 26500 + Math.floor(Math.random() * 1500);
+const { createServer: srvPort } = await import('node:net');   // v37.228 : un port LIBRE donné par le système (tiré au hasard, il était parfois déjà pris)
+const port = await new Promise(r => { const s = srvPort(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA }, stdio: 'ignore' });
 const U = `http://127.0.0.1:${port}/sante/`;
 for (let i = 0; i < 50; i++) { try { await fetch(U + 'biomarqueurs.json'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }

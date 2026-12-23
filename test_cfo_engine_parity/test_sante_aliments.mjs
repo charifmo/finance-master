@@ -36,7 +36,8 @@ if (!pw || !vueJs || !fs.existsSync(chartJs) || !fs.existsSync(chromium)) { cons
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sante-alim-')), DATA = path.join(tmp, 'sante_data.json');
 fs.writeFileSync(DATA, JSON.stringify({ profil: { nom: 'TESTEUR', naissance: '1982-01-01', sexe: 'H' } }));
-const port = 28000 + Math.floor(Math.random() * 1500);
+const { createServer: srvPort } = await import('node:net');   // v37.228 : un port LIBRE donné par le système (tiré au hasard, il était parfois déjà pris)
+const port = await new Promise(r => { const s = srvPort(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const portOff = port + 1600;
 const offFaux = spawn('php', ['-S', `127.0.0.1:${portOff}`, path.join(ICI, 'fixtures/off_faux.php')], { stdio: 'ignore' });
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', RACINE], { env: { ...process.env, SANTE_DATA_FILE: DATA, SANTE_OFF_URL: `http://127.0.0.1:${portOff}`, SANTE_OFF_SEARCH_URL: `http://127.0.0.1:${portOff}` }, stdio: 'ignore' });

@@ -117,7 +117,9 @@ const H_PONT = 'http://www.hespress.com/marrakech-pont-1854431.html', H_ZONE = '
 const API_HESPRESS = [
     { link: H_PONT, title: { rendered: 'مليونَا درهم لدراسة قنطرة في مراكش' }, date_gmt: '2026-10-06T09:00:00', excerpt: { rendered: '' },
       content: { rendered: '<p>أعلن عن نتائج طلب العروض.</p><p>وتهم الدراسة إنجاز قنطرة تربط الطريق المداري لمراكش بجماعة واحة سيدي إبراهيم فوق السكة الحديدية، بكلفة 2.175.000 درهم.</p>' } },
-    { link: H_FOOT, title: { rendered: 'دوري لكرة القدم يجمع شباب الدواوير' }, date_gmt: '2026-10-03T09:00:00', excerpt: { rendered: '' }, content: { rendered: '<p>احتضنت جماعة واحة سيدي إبراهيم دوري كرة القدم للأحياء.</p>' } }];
+    { link: H_FOOT, title: { rendered: 'دوري لكرة القدم يجمع شباب الدواوير' }, date_gmt: '2026-10-03T09:00:00', excerpt: { rendered: '' }, content: { rendered: '<p>احتضنت جماعة واحة سيدي إبراهيم دوري كرة القدم للأحياء.</p>' } },
+    //  v37.228 : un vrai cas — un article d'histoire de la soupe qui cite un personnage du même nom : jugé « hors sujet » par l'IA
+    { link: 'http://www.hespress.com/soupe-1850500.html', title: { rendered: 'الحساء من نظرة اجتماعية' }, date_gmt: '2026-02-22T09:00:00', excerpt: { rendered: '' }, content: { rendered: '<p>عرف ساكنة السهل الحساء عبر واحة سيدي إبراهيم الكندالي.</p>' } }];
 const carteH = (u, t) => `<div class="overlay card"><a href="${u}" class="stretched-link" title="${t}"></a><div class="card-body"><h3 class="card-title">${t}</h3><small class="time">الإثنين 5 أكتوبر 2026 - 10:00</small></div></div>`;
 const PAGE_HESPRESS = '<!doctype html><html lang="ar"><head><title>هسبريس</title></head><body><h1>نتائج البحث</h1><div class="row">' + carteH(H_ZONE, 'إحداث منطقة لوجستيكية شمال مراكش') + carteH(H_FEST, 'مهرجان مراكش الدولي يكشف عن برنامجه') + '</div></body></html>';
 const articleH = (p) => '<!doctype html><html><head><meta property="article:published_time" content="2026-10-05T10:00:00+00:00"></head><body><article><div class="article-content">' + p.map(x => '<p>' + x + '</p>').join('') + '</div></article>'
@@ -326,7 +328,7 @@ try {
       !!hes(H_PONT)?.cite && hes(H_PONT).extrait.includes('واحة سيدي إبراهيم') && hes(H_PONT).extrait.includes('2.175.000') && hes(H_PONT).date === '2026-10-06' && hes(H_PONT).source === 'Hespress', JSON.stringify(hes(H_PONT) || titres));
     v('  → la zone logistique, trouvée sur sa page de recherche : l\'article est OUVERT, la commune est dans son texte (40 hectares, RN9)', !!hes(H_ZONE)?.cite && hes(H_ZONE).extrait.includes('40 هكتارا'), JSON.stringify(hes(H_ZONE) || titres));
     v('  → le festival, ouvert aussi, ne parle pas de la commune : écarté', !hes(H_FEST) && !(r.d?.candidats || []).some(a => a.url === H_FEST && a.nomme));
-    v('  → le bilan de lecture : articles ouverts, et combien nomment la commune', r.d?.lecture?.ouverts === 2 && r.d.lecture.nomment === 3 && recues.some(x => x.chemin === new URL(H_ZONE).pathname), JSON.stringify(r.d?.lecture));
+    v('  → le bilan de lecture : articles ouverts, et combien nomment la commune', r.d?.lecture?.ouverts === 2 && r.d.lecture.nomment === 4 && recues.some(x => x.chemin === new URL(H_ZONE).pathname), JSON.stringify(r.d?.lecture));
     v('Kech24 par Bing : l\'article que Google n\'a pas, lien du journal extrait de l\'enrobage', (r.d?.articles || []).some(a => a.titre === 'واحة سيدي ابراهيم: مشروع تجزئة سكنية جديدة يثير الجدل'
       && a.url === 'https://www.kech24.com/2026/07/10/tajzi2a/' && a.source === 'Kech24'), JSON.stringify(titres));
     v('Kech24 par sa page d\'accueil : le titre de une qui nomme le lieu, pas le football', titres.includes('واحة سيدي ابراهيم: انطلاق أشغال تثنية الطريق الوطنية رقم 9') && !titres.some(t => t.includes('الكوكب')));
@@ -388,6 +390,7 @@ try {
       if (modeTri && q.startsWith('TÂCHE — filtre de pertinence')) {
           const notes = q.split('\n').filter(l => /^\[\d+\] /.test(l)).map(l => { const n = Number(l.match(/^\[(\d+)\]/)[1]);
               if (l.includes('دوري')) return { n, p: 1, r: 'sport, sans effet sur le terrain' };   // v37.226 : la commune, mais rien pour la valeur
+              if (l.includes('الحساء')) return { n, p: 0, r: 'hors sujet' };
               if (l.includes('الكهرباء')) return { n, p: 1, r: 'réseau électrique, effet non établi' };   // v37.227
               const p = /Ouahat|واحة/.test(l) ? 3 : (/LGV|contournement|المداري/i.test(l) ? 2 : 0);
               return { n, p, r: p === 3 ? 'nomme le lieu' : (p === 2 ? 'projet de la zone' : 'hors sujet') }; });
@@ -468,7 +471,7 @@ try {
       /^\[\d+\] Hespress/.test(lP) && /nomme le lieu/.test(lP) && lP.includes('واحة سيدي إبراهيم') && lP.includes('2.175.000') && !/Médias locaux sans article retenu ici : [^\n]*(Hespress|Mubawab)/.test(qN), lP);
     const passages = await page.$$eval('tr [data-mi-passage]', els => els.map(e => e.textContent));
     v('  → à l\'écran, sous le titre : la phrase de l\'article (pont, zone logistique)', passages.some(p => p.includes('2.175.000')) && passages.some(p => p.includes('40 هكتارا')), JSON.stringify(passages));
-    v('  → « 3 articles où le texte nomme la commune · 2 ouverts à l’instant »', /3 articles où le texte nomme la commune · 2 ouverts à l’instant/.test(bandeau), bandeau.slice(0, 900));
+    v('  → « 4 articles où le texte nomme la commune · 2 ouverts à l’instant »', /4 articles où le texte nomme la commune · 2 ouverts à l’instant/.test(bandeau), bandeau.slice(0, 900));
     //  le bloc était coupé à droite sur PC : une longue ligne élargissait le tableau (mesuré avec les vraies classes, donc seulement avec CAPTURES)
     if (CAPTURES) for (const [w, h] of [[1400, 900], [1280, 800], [1024, 768]]) {
         await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200);
@@ -489,7 +492,7 @@ try {
       liens.some(l => l.t === '🔗 almarrakchia.net' && l.href === 'https://news.google.com/rss/articles/A1') && !liens.some(l => l.t === '🔗 news.google.com'), JSON.stringify(liens));
     const medias = await page.$$eval('tr [data-mi-media]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     v('la carte détaille chaque média local, porte par porte (Google, page de recherche, Bing, accueil)',
-      medias.length === 17 && medias.some(m => /^Hespress — \d+ retenus .*recherche dans le texte des articles : 2 articles qui nomment le lieu/.test(m)) && medias.some(m => /^Mubawab \(liste des terrains\) — .*liste des terrains du site \(lue directement\) : 1/.test(m)) && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · recherche dans le texte des articles : non proposée par ce site · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
+      medias.length === 17 && medias.some(m => /^Hespress — \d+ retenus .*recherche dans le texte des articles : 3 articles qui nomment le lieu/.test(m)) && medias.some(m => /^Mubawab \(liste des terrains\) — .*liste des terrains du site \(lue directement\) : 1/.test(m)) && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · recherche dans le texte des articles : non proposée par ce site · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
       && medias.some(m => /Marrakech 7 — 0 retenu .*page de recherche du site : échec \(pas de réponse en 2 s\).*page d'accueil : échec \(pas de réponse en 2 s\)/.test(m)), JSON.stringify(medias));
     v('v37.111 : la carte détaille aussi les familles — réseaux sociaux (2 signaux : le post trouvé par DuckDuckGo et la vidéo YouTube), forums, annonces',
       medias.some(m => /^Réseaux sociaux \(facebook\.com, instagram\.com, youtube\.com\) — 2 retenus · Bing \(web\) : aucun article · DuckDuckGo : 1 article$/.test(m))
@@ -705,7 +708,7 @@ try {
     const s = await new Promise((ok) => { let o = ''; const c = spawn(php, [path.join(F, 'cfo_veille_collecte.php'), 'journaux', 'واحة سيدي ابراهيم'], { env: { ...ENV, FM_VEILLE_DSN: 'sqlite:' + path.join(doc, 'journaux.sqlite') } });
         c.stdout.on('data', d => { o += d; }); c.stderr.on('data', d => { o += d; }); c.on('close', code => ok({ code, o })); });
     v('J. « journaux » : pour chaque journal, le code HTTP, les articles trouvés, combien nomment le lieu',
-      s.code === 0 && /hespress\.com\n   Google Actualités/.test(s.o) && /recherche dans le texte des articles +HTTP 200 · 2 article\(s\), 2 nomment le lieu/.test(s.o) && /non proposée par ce site/.test(s.o) && /marrakech7\.com[\s\S]*HTTP {3}\d|HTTP 200/.test(s.o), s.o.slice(0, 1500));
+      s.code === 0 && /hespress\.com\n   Google Actualités/.test(s.o) && /recherche dans le texte des articles +HTTP 200 · 3 article\(s\), 3 nomment le lieu/.test(s.o) && /non proposée par ce site/.test(s.o) && /marrakech7\.com[\s\S]*HTTP {3}\d|HTTP 200/.test(s.o), s.o.slice(0, 1500));
     v('  → puis les articles eux-mêmes, avec la phrase qui nomme la commune (le pont, la zone logistique ouverte), sans avertissement PHP',
       /Articles qui nomment le lieu : \d+/.test(s.o) && s.o.includes('مليونَا درهم لدراسة قنطرة في مراكش') && s.o.includes('2.175.000') && s.o.includes('40 هكتارا') && !/Warning|Notice|Deprecated|Fatal/.test(s.o), s.o.slice(-1800));
     if (process.env.VOIR) console.log(s.o);
@@ -737,7 +740,7 @@ try {
       lignePont.includes('LE TEXTE NOMME LE LIEU') && lignePont.includes('2.175.000') && /juge sur ce PASSAGE, pas sur le titre/.test(qT) && final.some(l => l.includes('قنطرة في مراكش')), lignePont);
     const autres = await page.$$eval('tr [data-mi-autres]', els => els.map(e => ({ s: e.querySelector('summary').textContent.trim(), l: [...e.querySelectorAll('[data-mi-autre]')].map(x => x.textContent.replace(/\s+/g, ' ').trim()) })));
     v('  → le tournoi de football de la commune : écarté de l\'analyse, montré sous « Aussi sur la commune » avec la raison ; v37.227 : l\'article que seul Google connaît (trouvé par le nom exact, impossible à ouvrir) y est aussi',
-      autres.length === 1 && /même nouvelle ailleurs, ou sans effet direct sur la valeur \(2\)/.test(autres[0].s) && autres[0].l.some(x => /دوري لكرة القدم.*sport, sans effet sur le terrain/.test(x)) && autres[0].l.some(x => /الكهرباء.*effet non établi/.test(x)) && !final.some(l => l.includes('دوري')), JSON.stringify(autres));
+      autres.length === 1 && /même nouvelle ailleurs, ou sans effet direct sur la valeur \(2\)/.test(autres[0].s) && autres[0].l.some(x => /دوري لكرة القدم.*sport, sans effet sur le terrain/.test(x)) && autres[0].l.some(x => /الكهرباء.*effet non établi/.test(x)) && !autres[0].l.some(x => /الحساء/.test(x)) && !final.some(l => l.includes('دوري')), JSON.stringify(autres));
     if (CAPTURES) { await page.setViewportSize({ width: 1400, height: 2600 }); await page.waitForTimeout(300);
         const b = await page.evaluate(() => { const r = document.querySelector('tr [data-mi-articles]').closest('.cfo-bloc-visible').getBoundingClientRect(); return { x: r.x, y: Math.max(0, r.y), width: r.width, height: Math.min(2500, r.height) }; });
         await page.screenshot({ path: path.join(CAPTURES, 'articles_et_autres.png'), clip: b }); await page.setViewportSize({ width: 1400, height: 900 }); }
