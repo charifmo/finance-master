@@ -10034,7 +10034,7 @@
                                                         </details>
                                                         <!-- v37.226 : le reste de ce que la presse dit de la commune — lu, jugé sans effet sur la valeur, montré quand même -->
                                                         <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && (mi.contexte.presse.autres || []).length" data-mi-autres :open="uiOuvert('intel.autres', true)" @toggle="uiFixer('intel.autres', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
-                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">📎 Aussi sur la commune, sans effet direct sur la valeur ({{ mi.contexte.presse.autres.length }})</summary>
+                                                            <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">📎 Aussi sur la commune : même nouvelle ailleurs, ou sans effet direct sur la valeur ({{ mi.contexte.presse.autres.length }})</summary>
                                                             <ul class="mt-2 space-y-1 text-[11px] text-slate-700">
                                                                 <li v-for="(ar, k) in mi.contexte.presse.autres" :key="'au' + k" data-mi-autre>
                                                                     <span class="font-bold text-slate-500">{{ ar.date || 'sans date' }} · {{ ar.source }}</span> —
@@ -11939,9 +11939,14 @@
             const app = createApp({
                 components: { 'ico': Ico, 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.226 La recherche lit les articles, Hespress en direct";
+                    const CURRENT_VERSION = "37.227 Trois journaux de Marrakech de plus";
                     window.__versionFinance = CURRENT_VERSION;   // le message d'erreur la cite
                     const CHANGELOG = [
+        { version: "37.227 Trois journaux de Marrakech de plus", date: "2026-12-23", changes: [
+            "🗞️ ALBAHJA24, KLAMKOM ET MARRAKECH ALYAOUM rejoignent la recherche : tous les trois ont déjà publié sur la commune de Ouahat Sidi Brahim.",
+            "🔎 LA RECHERCHE EST REJOUÉE SUR DE VRAIS TITRES : l'étude du pont vers la Ouaha chez Hespress, Al Marrakchia et Attasiaa, les 10 routes et 2 ponts autour du stade.",
+            "📎 Un article trouvé par le nom exact de la commune mais que le journal ne laisse pas ouvrir n'est plus perdu : il reste visible sous « Aussi sur la commune », avec la même nouvelle parue ailleurs."
+        ]},
         { version: "37.226 La recherche lit les articles, Hespress en direct", date: "2026-12-23", changes: [
             "🔎 « SUR HESPRESS, PLUSIEURS ARTICLES SUR LA OUAHA, ET RIEN ICI ». La recherche ne regardait que les titres. Or Hespress titre « Deux millions de dirhams pour étudier un pont à Marrakech » : la commune n'est nommée que dans le texte. Hespress est maintenant interrogé directement, en arabe et en français, et les journaux qui le permettent sont cherchés dans le texte entier des articles.",
             "📖 LES ARTICLES SONT OUVERTS : jusqu'à 16 par recherche, et 6 toutes les 10 minutes par la collecte de fond. La phrase qui nomme la commune s'affiche sous le titre, et c'est elle que l'IA juge. Un article qui ne parle pas de la commune est écarté.",
@@ -18195,7 +18200,8 @@
                             //  v37.226 — « RIEN N'EST ICI » : ce qui parle de la commune sans changer la valeur du bien n'est plus jeté en silence — une liste à part, avec la raison
                             const pris = new Set(gardes.map(x => x.url));
                             const autres = cands.map((x, i) => ({ ...x, pertinence: notes[i + 1] ? notes[i + 1].p : null, raisonIA: notes[i + 1] ? notes[i + 1].r : '' }))
-                                .filter(x => (x.nomme || x.cite) && !pris.has(x.url)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15);
+                                .filter(x => (x.nomme || x.cite || (x.exact && x.pertinence > 0)) && !pris.has(x.url))   // v37.227 : « exact », un journal qui ne se laisse pas ouvrir
+                               .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15);
                             return { ...p, articles: gardes, autres, medias: [...new Set(gardes.map(x => x.source))].slice(0, 6),
                                      ia: { ok: true, lus: cands.length, notes: nb, gardes: gardes.length, ecartes: cands.length - gardes.length } };
                         } catch (e) {

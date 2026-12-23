@@ -417,7 +417,10 @@ function cfo_vp_phrase_site(string $l, array $graphies): string {
 
 /** v37.226 — un lieu et ses graphies, normalisés (« Wahat Sidi Brahim » compte pour « Ouahat Sidi Brahim »). */
 function cfo_vp_lieu_normes(string $l): array {
-    return array_values(array_unique(array_filter(array_map('cfo_vp_norm', array_merge([$l], cfo_vp_arabe($l) ? cfo_vp_orthographes_ar($l) : cfo_vp_orthographes_fr($l))))));
+    $n = array_map('cfo_vp_norm', array_merge([$l], cfo_vp_arabe($l) ? cfo_vp_orthographes_ar($l) : cfo_vp_orthographes_fr($l)));
+    //  v37.227 : « سيدي براهيم » (la forme parlée, sans alif) — pour reconnaître le lieu seulement, sans requête de plus
+    foreach ($n as $x) $n[] = (string)preg_replace('/(?<!\p{L})ابراهيم(?!\p{L})/u', 'براهيم', $x);
+    return array_values(array_unique(array_filter($n)));
 }
 /** v37.226 — ce texte nomme-t-il l'un des lieux ? */
 function cfo_vp_nomme(string $texte, array $lieux): bool {
