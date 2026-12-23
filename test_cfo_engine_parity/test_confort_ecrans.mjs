@@ -37,6 +37,16 @@ const chartJs = essai(() => fs.existsSync(path.join(RACINE, 'node_modules/chart.
 const twBin = path.join(RACINE, 'node_modules/.bin/tailwindcss');
 const chromium = process.env.CHROMIUM || ['/opt/pw-browsers/chromium'].find(p => essai(() => fs.existsSync(p) && fs.statSync(p).isFile()));
 
+//  v37.222 : une icône mal nommée ne laisse aucun message, juste un trou ; et la police vient de l'appli, jamais d'un autre site
+{
+    const bloc = html.slice(html.indexOf('const ICONES = {'), html.indexOf('};', html.indexOf('const ICONES = {')));
+    const connues = new Set([...bloc.matchAll(/['"]([a-z]+)['"]\s*:\s*['"]</g)].map(m => m[1]));
+    const citees = [...html.matchAll(/<ico n="([a-z]+)"/g)].map(m => m[1]).concat([...html.matchAll(/ico: '([a-z]+)', teinte/g)].map(m => m[1]));
+    const inconnues = [...new Set(citees)].filter(n => !connues.has(n));
+    v(`0. les ${new Set(citees).size} icônes citées sont toutes dessinées`, connues.size > 20 && citees.length > 20 && !inconnues.length, JSON.stringify({ connues: connues.size, inconnues }));
+    const police = path.join(RACINE, 'assets/polices/inter.woff2');
+    v('0. la police est dans l’appli (fichier présent, licence jointe, aucune adresse extérieure)', fs.existsSync(police) && fs.statSync(police).size > 20000 && fs.existsSync(path.join(RACINE, 'assets/polices/inter-LICENCE.txt')) && !/fonts\.g(oogleapis|static)\.com/.test(html));
+}
 v('0. les objectifs d’épargne sont bien fournis aux listes « Payé par » / « Verser sur »', /\bepargneNonLiee, epargneNonLieeFinal,/.test(html));
 if (!pw || !vueJs || !chartJs || !chromium || !fs.existsSync(twBin)) {
     console.log('  ⏭️  partie navigateur ignorée (playwright-core, vue, chart.js, tailwindcss ou Chromium absent)');
@@ -182,6 +192,23 @@ const mob = (ou) => ou === 'téléphone';
 try {
     const [pc, tel] = await Promise.all([ouvrir(false), ouvrir(true)]);
     await section('écrans', async () => { const [a, b] = await Promise.all([passer(pc, PC, false), passer(tel, TEL, true)]); juger('PC', a); juger('téléphone', b); });
+    //  v37.222 : tablette et petite fenêtre — la Météo gardait deux colonnes trop étroites, le nom des comptes disparaissait (« C.. »)
+    await section('T', async () => {
+        const lus = [];
+        for (const [w, h] of [[820, 1180], [1024, 768], [1400, 900]]) {
+            await pc.setViewportSize({ width: w, height: h }); await agir(pc, "s.appMode='reel';s.activeTab='pilotage'");
+            const r = await pc.evaluate(() => { const L = [...document.querySelectorAll('[data-meteo-atterrissage-nom]')].filter(e => e.offsetParent !== null), z = document.querySelector('[data-meteo]').getBoundingClientRect();
+                return { n: L.length, coupes: L.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim()), sortis: [...document.querySelectorAll('[data-meteo] [data-liberte] > *')].filter(e => e.getBoundingClientRect().right > z.right + 1).length }; });
+            lus.push([w, r]);
+        }
+        v('T. 820, 1024 et 1400 px : dans la Météo, le nom de chaque compte se lit et rien ne sort de la carte', lus.every(([, r]) => r.n > 0 && !r.coupes.length && !r.sortis), JSON.stringify(lus));
+        await agir(pc, "s.showReleveModal=true");
+        const o = await pc.evaluate(() => { const x = (s) => { const e = document.querySelector('[data-releve] ' + s); return e ? Math.round(e.getBoundingClientRect().left) : null; }; return { titre: x('h3'), mois: x('[data-releve-periode]'), fermer: x('[data-releve-fermer]') }; });
+        v('T. PC : l’en-tête du Relevé se lit de gauche à droite — le titre, les mois, fermer', o.titre !== null && o.titre < o.mois && o.mois < o.fermer, JSON.stringify(o));
+        await agir(pc, "s.showReleveModal=false"); await agir(tel, "s.appMode='previsionnel';s.activeMobileTab='bilan';s.showReleveModal=true");
+        const poses = await tel.evaluate(() => [...document.querySelectorAll('[data-flottant="cfo"], [data-flottant="releve"]')].filter(e => getComputedStyle(e).pointerEvents !== 'none').length);
+        v('T. téléphone : Relevé ouvert, aucun bouton flottant posé sur les montants', poses === 0, String(poses)); await agir(tel, "s.showReleveModal=false");
+    });
     await section('F', async () => {
         await agir(tel, "s.appMode='previsionnel';s.activeMobileTab='bilan'"); await tel.evaluate(() => window.scrollTo(0, 0)); await tel.clock.runFor(400);
         const h = await tel.evaluate(() => { const e = [...document.querySelectorAll('.sticky.top-0')].find(x => x.offsetParent !== null); return Math.round(e.getBoundingClientRect().height); });
