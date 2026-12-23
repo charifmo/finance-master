@@ -859,9 +859,9 @@ try {
         await page3.selectOption('[data-sp-a-type]', 'reseau'); await page3.selectOption('[data-sp-a-langue]', 'ar'); await page3.selectOption('[data-sp-a-confiance]', 'faible');
         await page3.click('[data-sp-a-ajouter]');
         await page3.waitForFunction((ST) => { const S = eval(ST).srcProp; return S.suivies.some(p => p.cle === 'facebook.com/ouahat.actualites') || S.erreur; }, ST, { timeout: 20000, polling: 100 });
-        const sv = await page3.$eval('[data-sp-suivie][data-cle="facebook.com/ouahat.actualites"]', e => e.textContent.replace(/\s+/g, ' ')).catch(() => '');
+        const sv = await page3.$eval('[data-sp-suivie][data-cle="facebook.com/ouahat.actualites"]', e => '[' + e.dataset.statut + '] ' + e.textContent.replace(/\s+/g, ' ')).catch(() => '');
         v('  → l\'ajout manuel depuis l\'écran : adresse normalisée (m. et fbclid retirés), acceptée, marquée « signal public indexé, non vérifié »',
-          /Ouahat actualités/.test(sv) && /acceptée/.test(sv) && /signal public indexé, non vérifié/.test(sv), sv + ' | ' + await page3.evaluate((ST) => eval(ST).srcProp.erreur, ST));
+          /Ouahat actualités/.test(sv) && sv.startsWith('[accepted]') && /signal public indexé, non vérifié/.test(sv), sv + ' | ' + await page3.evaluate((ST) => eval(ST).srcProp.erreur, ST));
         await page3.fill('[data-sp-a-url]', 'https://facebook.com/ouahat.actualites');
         await page3.click('[data-sp-a-ajouter]');
         await page3.waitForFunction((ST) => !!eval(ST).srcProp.erreur, ST, { timeout: 20000, polling: 100 });

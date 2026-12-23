@@ -145,6 +145,25 @@ function scenario(PDO $pdo, string $nom): void {
     for ($i = 0; $i < 3; $i++) vdo_passe_ia($pdo, $cfg, ['force' => true, 'maintenant' => $T3 + $i, 'demander' => fn($q) => ['http' => 200, 'corps' => json_encode(['html' => 'Bonjour, je suis votre CFO.']), 'erreur' => '']]);
     v('  → un lot auquel il répond trois fois à côté est laissé : il ne bloque pas les suivants', vdo_reste($pdo, $bien) === $reste - 20, [$reste, vdo_reste($pdo, $bien)]);
 
+    /* ── 5 bis. v37.230 — LES DOUBLONS : « 10 routes, 2 ponts et rocade » et « Programme routier, ponts et rocade », le même vote du 12 novembre ── */
+    $aff = fn(string $m) => (int)$pdo->query("SELECT COALESCE(MIN(id), 0) FROM veille_affaires WHERE bien = '$bien' AND titre LIKE '%$m%'")->fetchColumn();
+    $k10 = $aff('10 routes'); $tr = 'Programme routier, ponts et rocade, Ouahat Sidi Brahim'; $kp = vdo_affaire($pdo, $bien, $tr, $T3); $kl = $aff('LGV'); $kpont = $aff('Pont sur');
+    $pdo->exec("INSERT INTO veille_faits (bien, cle, url, domaine, source, titre, ts, ajout, note, resume, stade, affaire, ia_le) VALUES ('$bien', 'dbl', 'https://sawt.ma/1', 'sawt.ma', 'Sawt', 'مجلس الجماعة يصادق', " . ($T0 - 40 * 86400) . ", $T3, 3, 'Le conseil approuve des projets routiers.', 'voté', $kp, $T3)");
+    v('le nom de la commune ne se répète plus dans les titres', $pdo->query("SELECT titre FROM veille_affaires WHERE id = $kp")->fetchColumn() === 'Programme routier, ponts et rocade', $kp);
+    $pdo->exec("UPDATE veille_faits SET ia_le = $T3 WHERE ia_le IS NULL"); $qd = ''; $T4 = $T3 + 86400;
+    $dbl = function (string $json) use (&$qd) { return function (string $q) use (&$qd, $json) { $qd = $q; return ['http' => 200, 'corps' => json_encode(['html' => "```json\n$json\n```"]), 'erreur' => '']; }; };
+    $avant = count(vdo_lire($pdo, $bien, $LIEUX, $cfg, $T4)['affaires']);
+    $g = vdo_passe_ia($pdo, $cfg, ['maintenant' => $T4, 'demander' => $dbl('{"groupes":[{"t":"10 routes, 2 ponts et une rocade","a":["A' . $k10 . '","A' . $kp . '","A99999"]}]}')]);
+    $L4 = vdo_lire($pdo, $bien, $LIEUX, $cfg, $T4)['affaires']; $r10 = array_values(array_filter($L4, fn($a) => $a['titre'] === '10 routes, 2 ponts et une rocade'));
+    v('les doublons sont réunis tout seuls quand tout est lu : une carte de moins, les articles des deux ensemble', str_contains($g['raison'], '1 doublon') && count($L4) === $avant - 1 && count($r10) === 1 && $r10[0]['n'] === 5 && in_array('Sawt', $r10[0]['sources'], true), [$g, array_column($L4, 'titre')]);
+    v('  → la question ne montre que la liste des projets, avec dates et résumés', str_starts_with($qd, 'TÂCHE — repérer les DOUBLONS') && str_contains($qd, "A$kp · ") && str_contains($qd, 'projets routiers') && !str_contains($qd, 'كهرب'), mb_substr($qd, 0, 900));
+    v('  → l\'ancien code mène à l\'affaire réunie', vdo_affaire($pdo, $bien, "A$kp", $T4) === $k10);
+    $app2 = 0; $cp = function ($q) use (&$app2) { $app2++; return ['http' => 200, 'corps' => '{"groupes":[]}', 'erreur' => '']; };
+    vdo_passe_ia($pdo, $cfg, ['maintenant' => $T4 + 3 * 86400, 'demander' => $cp]); v('  → sans projet nouveau, la question n\'est plus posée', $app2 === 0, $app2);
+    $fou = vdo_regrouper($pdo, ['bien' => $bien, 'lieux' => $LIEUX], ['maintenant' => $T4, 'demander' => $dbl('{"groupes":[{"t":"Tout","a":[' . implode(',', array_map(fn($a) => '"A' . substr($a['id'], 1) . '"', array_filter($L4, fn($a) => $a['id'][0] === 'a'))) . ']}]}')]);
+    v('  → une réponse qui réunit presque tout est refusée ; une réponse illisible aussi', $fou['reunis'] === 0 && str_contains($fou['erreur'], 'peu crédible') && count(vdo_lire($pdo, $bien, $LIEUX, $cfg, $T4)['affaires']) === count($L4)
+      && str_contains(vdo_regrouper($pdo, ['bien' => $bien, 'lieux' => $LIEUX], ['maintenant' => $T4, 'demander' => $dbl('Bonjour')])['erreur'], 'lisibles'), $fou);
+
     /* ── 6. Rien ne passe d'un bien à l'autre ── */
     $b2 = vdo_ouvrir($pdo, $cfg, ['Tamesloht', 'تامصلوحت'], ['SDAU'], 'Autre terrain', '', $T3); $code = (int)$pdo->query('SELECT MIN(id) FROM veille_affaires')->fetchColumn();
     v('le code d\'une affaire d\'un autre bien est refusé ; le dossier de l\'autre bien est vide', vdo_affaire($pdo, $b2, "A$code", $T3) === null && vdo_affaire($pdo, $bien, "A$code", $T3) === $code && !vdo_lire($pdo, $b2, ['Tamesloht'], $cfg, $T3)['affaires']);
@@ -153,6 +172,9 @@ function scenario(PDO $pdo, string $nom): void {
 }
 
 /* ── La réponse de l'IA, sous toutes ses formes ── */
+$OSB = 'Ouahat Sidi Brahim';
+v('titres : la commune en fin de titre est retirée, jamais au point d\'abîmer le titre', vdo_titre("Pont sur la voie ferrée, commune de $OSB", $OSB) === 'Pont sur la voie ferrée' && vdo_titre("Construction de deux pistes rurales à $OSB", $OSB) === 'Construction de deux pistes rurales'
+  && vdo_titre("Tramway de Marrakech desservant $OSB", $OSB) === "Tramway de Marrakech desservant $OSB" && vdo_titre("École, $OSB", $OSB) === "École, $OSB" && vdo_titre('Pavage route Hay Al Madaris, Oulad Belaagid', $OSB) === 'Pavage route Hay Al Madaris, Oulad Belaagid');
 $rep = '{"notes":[{"n":1,"p":3,"s":"En chantier","a":"A4","r":"Un « pont » de 2 travées"},{"n":2,"p":"1","s":"inconnu","a":"","r":""},{"n":9,"p":3}]}'; $w = vdo_lire_reponse($rep, 3);
 v('la réponse de l\'IA : JSON simple ; stade hors liste vidé ; numéro inconnu ignoré', count($w) === 2 && $w[1] === ['p' => 3, 's' => 'en chantier', 'a' => 'A4', 'r' => 'Un « pont » de 2 travées'] && $w[2]['s'] === '' && $w[2]['p'] === 1, $w);
 $formes = [json_encode(['html' => '<p>Voici :</p><pre>' . htmlspecialchars($rep) . '</pre>']), json_encode(['output' => "```json\n$rep\n```"]), str_replace('"', '”', '[{"n":1,"p":3,"s":"","a":"","r":"x"}]'), '{"n":1,"p":7,"r":"a",}'];

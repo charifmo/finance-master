@@ -47,6 +47,14 @@
         .mi-note table { display: block; max-width: 100%; overflow-x: auto; background: #fff; border-radius: 8px; }
         .mi-note th { background: #f1f5f9; text-align: left; white-space: nowrap; }
         .mi-note td { vertical-align: top; }
+        /* v37.230 — l'Intelligence marché en onglets : des cartes côte à côte dès qu'il y a la place ; écran très large (ou page dézoomée) : tout grossit */
+        .md-grille { display: grid; gap: .625rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr)); grid-auto-flow: dense; }
+        .md-grille > .md-large { grid-column: 1 / -1; }
+        .md-serre { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .375rem .625rem; }
+        .mi-rubrique ul { list-style: disc; padding-inline-start: 1.1rem; } .mi-rubrique li { margin: .3rem 0; } .mi-rubrique p + p { margin-top: .4rem; }
+        .mi-rubrique a { color: #0369a1; font-weight: 700; text-decoration: underline; }
+        .mi-rubrique table { width: 100%; } @media (min-width: 1100px) { .mi-rubrique table { display: table; } }
+        @media (min-width: 1900px) { .cfo-bloc-visible .md-zoom { zoom: 1.2; } }
         /* ═══ v37.11 — TYPOGRAPHIE DES MESSAGES DU CFO ═══════════════════════
            Classe DISTINCTE de .cfo-html, qui sert aussi à la bulle Merlin (texte
            clair sur fond sombre) et à l'intelligence marché. Y toucher aurait
@@ -2755,7 +2763,7 @@
                 <!-- ONGLET PARAMÈTRES v15                                       -->
                 <!-- ═══════════════════════════════════════════════════════════ -->
                 <!-- ━━ WEALTH : PATRIMOINE & OBJECTIFS (v16.1) ━━ -->
-                <div v-if="activeTab === 'wealth'" class="max-w-7xl mx-auto space-y-6">
+                <div v-if="activeTab === 'wealth'" :class="[Object.values(marketIntel).some(m => m && m.open) ? 'max-w-none' : 'max-w-7xl', 'mx-auto space-y-6']">
                     <h2 class="flex items-center gap-3 text-xl md:text-2xl font-black text-slate-900 tracking-tight pb-1"><span class="fm-pastille bg-emerald-100 text-emerald-800"><ico n="patrimoine"></ico></span>Patrimoine & Objectifs</h2>
 
                     <!-- ══ v33.99 : KPI en tête — le patrimoine d'un coup d'œil ══ -->
@@ -9886,12 +9894,12 @@
     </script>
     <script type="text/x-template" id="tpl-bloc-intel">
                                                 <template v-for="mi in [marketIntel[asset.id] || {}]" :key="'mi'+asset.id">
-                                                <div class="rounded-2xl border-2 border-slate-700 overflow-hidden">
+                                                <div class="md-zoom rounded-2xl border-2 border-slate-700 overflow-hidden">
                                                     <div class="px-4 py-2.5 bg-gradient-to-r from-slate-900 to-sky-900 text-white flex items-center justify-between flex-wrap gap-2">
                                                         <p class="font-black uppercase tracking-widest text-[11px]">🧠 Intelligence marché — {{ asset.name }}</p>
                                                         <div class="flex items-center gap-2">
                                                             <span v-if="mi.at" class="text-[9px] opacity-60">{{ mi.dossier ? 'analyse' : 'recherche' }} du {{ mi.at }}</span>
-                                                            <button @click="ouvrirSourcesVeille()" data-mi-sources title="Choisir les journaux interrogés"
+                                                            <button v-if="!mi.dossier" @click="ouvrirSourcesVeille()" data-mi-sources title="Choisir les journaux interrogés"
                                                                     class="text-[9px] font-black uppercase tracking-widest bg-white/10 hover:bg-white/25 px-2 py-1 rounded-lg transition-colors">📰 Sources</button>
                                                             <button @click="rafraichirMarketIntel(asset)" :disabled="mi.loading"
                                                                     class="text-[9px] font-black uppercase tracking-widest bg-white/15 hover:bg-white/25 disabled:opacity-40 px-2 py-1 rounded-lg transition-colors">↻ Actualiser</button>
@@ -9931,11 +9939,26 @@
                                                     </div>
                                                     <div class="p-3 md:p-5 bg-slate-100">
                                                         <!-- v37.229 — LE DOSSIER PERMANENT : lu tout prêt, avant et pendant l'analyse. Un projet = une carte, avec son stade et tous ses articles -->
-                                                        <section v-if="mi.dossier" data-md class="mb-3 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4">
-                                                            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                                                                <p class="text-base font-black text-slate-900">📁 Le dossier : {{ mi.dossier.lieux[0] }}</p>
-                                                                <p data-md-etat class="text-[11px] font-semibold text-slate-500">{{ texteDossier(mi.dossier) }}</p>
+                                                        <template v-if="mi.dossier">
+                                                            <div v-if="mi.loading" data-md-travail class="mb-3 flex items-center gap-3 rounded-xl bg-sky-50 ring-1 ring-sky-200 px-3 py-2">
+                                                                <span class="inline-block shrink-0 w-4 h-4 border-2 border-sky-200 border-t-sky-700 rounded-full animate-spin"></span>
+                                                                <p class="text-[13px] font-bold text-sky-900">{{ etapeDossier(mi)[0] }} <span class="block text-[11px] font-semibold text-sky-800">{{ etapeDossier(mi)[1] }}</span></p>
                                                             </div>
+                                                            <div v-else-if="mi.error" data-md-erreur class="mb-3 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 ring-1 ring-amber-200 px-3 py-2">
+                                                                <p class="flex-1 min-w-[12rem] text-[13px] font-bold text-amber-900">⚠️ {{ mi.error }}</p>
+                                                                <button type="button" @click="rafraichirMarketIntel(asset)" class="min-h-[34px] px-3 rounded-lg bg-slate-800 text-white text-[12px] font-bold">Réessayer</button>
+                                                            </div>
+                                                            <div v-if="noteDossier(mi).verdict" data-md-verdict class="mb-3 rounded-2xl bg-indigo-50 ring-1 ring-indigo-200 px-4 py-3">
+                                                                <p class="text-[13px] font-black text-indigo-800">🧭 Verdict</p>
+                                                                <div class="mi-rubrique mt-1 text-[15px] leading-relaxed text-slate-800 max-w-[110ch]" v-html="noteDossier(mi).verdict"></div>
+                                                            </div>
+                                                            <div role="tablist" aria-label="Intelligence marché" class="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-slate-200 p-1">
+                                                                <button v-for="g in ongletsDossier(mi)" :key="g.cle" type="button" role="tab" :data-md-onglet="g.cle" :aria-selected="dossierVue.onglet === g.cle" @click="dossierVue.onglet = g.cle"
+                                                                        :class="['min-h-[44px] rounded-xl px-1 text-[13px] md:text-[14px] font-bold transition-colors', dossierVue.onglet === g.cle ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:bg-slate-100']"><span class="block md:inline">{{ g.icone }}</span> {{ g.nom }}<span v-if="g.n" class="ms-1 font-semibold text-slate-500">{{ g.n }}</span></button>
+                                                            </div>
+                                                        </template>
+                                                        <section v-if="mi.dossier && dossierVue.onglet === 'projets'" data-md class="mb-3 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4">
+                                                            <p data-md-etat class="text-[13px] font-bold text-slate-700">{{ texteDossier(mi.dossier) }}</p>
                                                             <p v-for="(al, k) in alertesDossier(mi.dossier)" :key="'al' + k" :data-md-alerte="al.startsWith('⚠️') ? 'panne' : 'info'" :class="['mt-1 text-[11px] font-semibold', al.startsWith('⚠️') ? 'text-amber-800' : 'text-slate-500']">{{ al }}</p>
                                                             <div class="mt-2 flex flex-wrap items-center gap-1.5">
                                                                 <button v-for="f in filtresDossier(mi.dossier)" :key="f.cle" type="button" :data-md-filtre="f.cle" :aria-pressed="dossierVue.filtre === f.cle && !dossierVue.q" @click="dossierVue.filtre = f.cle; dossierVue.q = ''; dossierVue.tout = false"
@@ -9944,14 +9967,17 @@
                                                             </div>
                                                             <template v-for="vd in [vueDossier(mi.dossier)]" :key="'vd' + asset.id">
                                                             <p v-if="!vd.projets.length && !vd.vie.length" data-md-vide class="mt-3 text-[13px] text-slate-600">{{ dossierVue.q ? 'Rien dans le dossier avec « ' + dossierVue.q + ' ».' : (dossierVue.filtre === 'nouveau' ? 'Rien de nouveau depuis votre dernière visite.' : 'Rien ici pour l’instant.') }}</p>
-                                                            <div v-if="vd.projets.length" class="mt-3 grid gap-2">
-                                                                <article v-for="x in vd.projets" :key="x.id" data-md-projet :data-note="x.note" :data-id="x.id" :class="['rounded-xl ring-1 p-3', x.nouveau ? 'ring-violet-300 bg-violet-50' : 'ring-slate-200 bg-white']">
+                                                            <div v-if="vd.projets.length" class="mt-3 md-grille">
+                                                                <template v-for="(x, ix) in vd.projets" :key="x.id">
+                                                                <p v-if="vd.coupe && ix === vd.coupe" data-md-anciens class="md-large mt-2 text-[13px] font-black text-slate-600">Plus anciens : rien de publié depuis six mois</p>
+                                                                <article data-md-projet :data-note="x.note" :data-id="x.id" :class="['rounded-xl ring-1 p-3', x.nouveau ? 'ring-violet-300 bg-violet-50' : 'ring-slate-200 bg-white']">
                                                                     <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                                                                         <span data-md-note class="font-black text-amber-700" :title="x.note === 3 ? 'Change directement la valeur du bien' : 'Peut toucher le bien'">{{ '★'.repeat(x.note) }}</span>
                                                                         <span v-if="x.stade" data-md-stade class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 font-bold">{{ x.stade }}</span>
                                                                         <span v-if="x.nouveau" data-md-nouveau class="px-2 py-0.5 rounded-full bg-violet-700 text-white font-bold">Nouveau</span>
                                                                         <span v-if="x.zone" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">Marrakech</span>
                                                                         <span v-if="!x.lu" class="text-slate-500 font-semibold">pas encore résumé</span>
+                                                                        <span v-if="!x.articles.some(a => a.extrait)" data-md-titre-seul class="text-slate-500 font-semibold" title="Le journal ne se laisse pas lire : résumé tiré du titre">titre seul</span>
                                                                         <span class="ms-auto text-slate-500 font-semibold whitespace-nowrap">{{ dateDossier(x.date) }}</span>
                                                                     </div>
                                                                     <p dir="auto" data-md-titre class="mt-1 text-[15px] leading-snug font-black text-slate-900">{{ x.titre }}</p>
@@ -9968,9 +9994,10 @@
                                                                         </ul>
                                                                     </details>
                                                                 </article>
-                                                                <button v-if="vd.caches" type="button" data-md-tout @click="dossierVue.tout = true" class="min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-[12px] font-bold text-slate-700">Voir les {{ vd.caches }} autres</button>
+                                                                </template>
+                                                                <button v-if="vd.caches" type="button" data-md-tout @click="dossierVue.tout = true" class="md-large min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200 text-[12px] font-bold text-slate-700">Voir {{ vd.caches }} projet{{ vd.caches > 1 ? 's' : '' }} plus ancien{{ vd.caches > 1 ? 's' : '' }} (rien de publié depuis six mois)</button>
                                                             </div>
-                                                            <ul v-if="vd.vie.length" data-md-vie class="mt-3 divide-y divide-slate-100">
+                                                            <ul v-if="vd.vie.length" data-md-vie class="mt-3 md-grille">
                                                                 <li v-for="ar in vd.vie" :key="ar.url" class="py-1.5 text-[12px]">
                                                                     <span class="font-bold text-slate-500">{{ ar.genre === 'coupure' ? '⚡ ' : (ar.genre === 'divers' ? '🚨 ' : '') }}{{ dateDossier(ar.date) }} · {{ ar.source }}</span>
                                                                     <a v-if="ar.lien" :href="ar.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="block text-sky-700 hover:underline">{{ ar.titre }}</a><span v-else dir="auto" class="block">{{ ar.titre }}</span>
@@ -9987,15 +10014,15 @@
                                                                 <li v-for="ar in mi.contexte.presse.articles.filter(x => x.nomme).slice(0, 6)" :key="ar.url"><span class="font-bold text-slate-500">{{ ar.date || 'sans date' }} · {{ ar.source }}</span> — <a v-if="ar.lien" :href="ar.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ ar.titre }}</a><span v-else dir="auto">{{ ar.titre }}</span></li>
                                                             </ul>
                                                         </div>
-                                                        <div v-if="mi.loading" class="flex items-center gap-3 text-slate-600 py-4">
+                                                        <div v-if="!mi.dossier && mi.loading" class="flex items-center gap-3 text-slate-600 py-4">
                                                             <span class="inline-block w-5 h-5 border-2 border-slate-300 border-t-sky-600 rounded-full animate-spin"></span>
                                                             <div>
-                                                                <p class="text-sm font-black">{{ mi.dossier && mi.etape === 'lecture' ? 'L’IA lit les nouveaux articles…' : mi.dossier && mi.etape === 'presse' ? 'Dernières nouvelles des journaux…' : mi.etape === 'memoire' ? 'Lecture de la fiche mémorisée de l’actif…' : (mi.etape === 'presse' ? 'Revue de presse locale…' : (mi.etape === 'tri' ? 'Sélection des actualités pertinentes…' : 'Analyse ciblée par l’IA…')) }}</p>
-                                                                <p class="text-[10px] text-slate-400 font-bold">{{ mi.dossier && mi.etape === 'lecture' ? (mi.dossier.etat.a_lire + ' à lire, 20 à la fois ; chacun n’est lu qu’une fois') : mi.dossier && mi.etape === 'presse' ? 'Le dossier ci-dessus se complète tout seul' : mi.etape === 'memoire' ? 'Superficie, zonage et contraintes, avant toute requête web' : (mi.etape === 'presse' ? 'Hespress, Al Marrakchia, Kech24, Le Desk… dans le texte entier des articles, puis Facebook, forums et annonces, en français et en arabe' : (mi.etape === 'tri' ? ((mi.contexte && mi.contexte.presse && mi.contexte.presse.candidats ? mi.contexte.presse.candidats.length : 0) + ' articles trouvés : l’IA garde ceux qui comptent pour CE bien') : 'Les articles lus, puis des requêtes expertes : comparables du même zonage, SDAU, infrastructures')) }}</p>
+                                                                <p class="text-sm font-black">{{ mi.etape === 'memoire' ? 'Lecture de la fiche mémorisée de l’actif…' : (mi.etape === 'presse' ? 'Revue de presse locale…' : (mi.etape === 'tri' ? 'Sélection des actualités pertinentes…' : 'Analyse ciblée par l’IA…')) }}</p>
+                                                                <p class="text-[10px] text-slate-400 font-bold">{{ mi.etape === 'memoire' ? 'Superficie, zonage et contraintes, avant toute requête web' : (mi.etape === 'presse' ? 'Hespress, Al Marrakchia, Kech24, Le Desk… dans le texte entier des articles, puis Facebook, forums et annonces, en français et en arabe' : (mi.etape === 'tri' ? ((mi.contexte && mi.contexte.presse && mi.contexte.presse.candidats ? mi.contexte.presse.candidats.length : 0) + ' articles trouvés : l’IA garde ceux qui comptent pour CE bien') : 'Les articles lus, puis des requêtes expertes : comparables du même zonage, SDAU, infrastructures')) }}</p>
                                                             </div>
                                                         </div>
                                                         <!-- Erreur -->
-                                                        <div v-else-if="mi.error" class="flex items-start gap-3 py-2">
+                                                        <div v-else-if="!mi.dossier && mi.error" class="flex items-start gap-3 py-2">
                                                             <span class="text-lg leading-none">⚠️</span>
                                                             <div>
                                                                 <p class="text-sm font-black text-red-700">{{ mi.error }}</p>
@@ -10004,9 +10031,21 @@
                                                         </div>
                                                         <!-- v37.140 — LA CALIBRATION FONCIÈRE (calculée par l'application) ; v37.141 : APRÈS l'analyse (« elle doit venir après l'intelligence marché ») -->
                                                         <template v-else>
-                                                        <div data-mi-note class="cfo-html mi-note text-sm text-slate-800 leading-relaxed" v-html="mi.html"></div>
+                                                        <div v-if="!mi.dossier" data-mi-note class="cfo-html mi-note text-sm text-slate-800 leading-relaxed" v-html="mi.html"></div>
+                                                        <!-- v37.230 : la note en cartes, une par rubrique ; le verdict est en haut du bloc, les sources repliées -->
+                                                        <div v-else-if="dossierVue.onglet === 'analyse'" data-mi-note class="md-grille">
+                                                            <p v-if="!noteDossier(mi).rubriques.length" class="md-large rounded-2xl bg-white ring-1 ring-slate-200 p-4 text-[13px] text-slate-600">{{ mi.loading ? 'L’analyse s’écrit. Elle arrive ici dans une minute.' : 'Pas encore d’analyse : « Actualiser » en lance une.' }}</p>
+                                                            <section v-for="(r, k) in noteDossier(mi).rubriques" :key="'ru' + k" data-md-rubrique :class="['rounded-2xl bg-white ring-1 ring-slate-200 p-4', r.large ? 'md-large' : '']">
+                                                                <h4 v-if="r.titre" class="text-[15px] font-black text-slate-900">{{ r.titre }}</h4>
+                                                                <div class="cfo-html mi-note mi-rubrique mt-1 text-[14px] leading-relaxed text-slate-700" v-html="r.html"></div>
+                                                            </section>
+                                                            <details v-if="noteDossier(mi).sources" data-md-sources-note :open="uiOuvert('intel.sourcesNote', false)" @toggle="uiFixer('intel.sourcesNote', $event.target.open)" class="md-large rounded-2xl bg-white ring-1 ring-slate-200 px-4 py-2">
+                                                                <summary class="cursor-pointer select-none py-1.5 text-[13px] font-bold text-slate-700">Sources citées par l’analyse</summary>
+                                                                <div class="cfo-html mi-note mi-rubrique pb-2 text-[13px] text-slate-700" v-html="noteDossier(mi).sources"></div>
+                                                            </details>
+                                                        </div>
                                                         <template v-for="cv in [calibrationVue(asset, mi.contexte && mi.contexte.presse)]" :key="'cv' + asset.id">
-                                                        <section data-calib class="mt-4 rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-3">
+                                                        <section v-if="!mi.dossier || dossierVue.onglet === 'prix'" data-calib :class="mi.dossier ? 'mb-3' : 'mt-4'" class="rounded-2xl bg-white ring-1 ring-slate-200 p-3 md:p-4 space-y-3">
                                                             <div data-calib-bandeau class="grid grid-cols-2 md:grid-cols-6 gap-2 text-[11px]">
                                                                 <div class="rounded-xl bg-slate-50 p-2"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Valeur retenue</p><p data-calib-valeur class="font-black text-slate-900 text-sm">{{ cv.valeur ? cv.valeur.toLocaleString('fr-FR') + ' DH/m²' : 'non renseignée' }}</p></div>
                                                                 <div class="rounded-xl p-2 col-span-2" :class="cv.valide ? 'bg-emerald-50' : 'bg-amber-50'"><p class="font-black uppercase tracking-widest text-[9px] text-slate-400">Statut</p><p data-calib-statut :class="['font-bold', cv.valide ? 'text-emerald-800' : 'text-amber-800']">{{ cv.statut }}</p></div>
@@ -10030,8 +10069,8 @@
                                                                             <td class="p-1"><span :class="['px-1 rounded text-[9px] font-black uppercase', o.categorie === 'annonce' ? 'bg-amber-100 text-amber-800' : (o.categorie === 'signal' ? 'bg-slate-100 text-slate-500' : 'bg-emerald-100 text-emerald-800')]">{{ CALIB_CATEGORIES[o.categorie] }}</span>
                                                                                 <a v-if="o.url" :href="o.url" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="block text-sky-700 hover:underline truncate max-w-[14rem]">{{ o.titre || o.source || o.url }}</a><span v-else class="block">{{ o.source || '—' }}</span></td>
                                                                             <td class="p-1" dir="auto">{{ o.localisation || 'inconnue' }}</td>
-                                                                            <td class="p-1 text-right tabular-nums">{{ o.surface_m2 ? Math.round(o.surface_m2).toLocaleString('fr-FR') + ' m²' : 'inconnue' }}</td>
-                                                                            <td class="p-1 text-right tabular-nums">{{ o.prix_total ? Math.round(o.prix_total).toLocaleString('fr-FR') + ' DH' : 'inconnu' }}<span v-if="o.categorie === 'annonce'" class="block text-[9px] text-amber-700 font-bold">prix demandé</span></td>
+                                                                            <td class="p-1 text-right tabular-nums whitespace-nowrap">{{ o.surface_m2 ? Math.round(o.surface_m2).toLocaleString('fr-FR') + ' m²' : 'inconnue' }}</td>
+                                                                            <td class="p-1 text-right tabular-nums whitespace-nowrap">{{ o.prix_total ? Math.round(o.prix_total).toLocaleString('fr-FR') + ' DH' : 'inconnu' }}<span v-if="o.categorie === 'annonce'" class="block text-[9px] text-amber-700 font-bold">prix demandé</span></td>
                                                                             <td class="p-1 text-right tabular-nums font-bold">{{ o.prixM2 ? o.prixM2.toLocaleString('fr-FR') : 'inconnu' }}<span v-if="o.prixM2 && o.calcule" class="block text-[9px] text-slate-400">calculé</span></td>
                                                                             <td class="p-1">{{ o.zonage || 'inconnu' }}</td>
                                                                             <td class="p-1"><span :class="['font-black', o.classe === 'comparable' ? 'text-emerald-700' : (o.classe === 'zonage_different' ? 'text-violet-700' : 'text-slate-500')]">{{ o.classe === 'comparable' ? 'comparable' : (o.classe === 'zonage_different' ? 'zonage différent' : 'indication') }}</span><span v-if="o.raisons && o.raisons.length" class="block text-[9px] text-slate-400">{{ o.raisons.join(' · ') }}</span></td>
@@ -10094,7 +10133,7 @@
                                                             </ul>
                                                         </details>
                                                         <!-- v37.138 : les annonces — des prix DEMANDÉS ; comparables ou simples indications, avec leurs raisons ; « inconnu » quand l'annonce ne dit pas -->
-                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && (mi.contexte.presse.annonces || []).length" data-mi-annonces :open="uiOuvert('intel.annonces', false)" @toggle="uiFixer('intel.annonces', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
+                                                        <details v-if="(mi.dossier ? dossierVue.onglet === 'prix' : mi.html && !mi.loading) && mi.contexte && mi.contexte.presse && (mi.contexte.presse.annonces || []).length" data-mi-annonces :open="uiOuvert('intel.annonces', false)" @toggle="uiFixer('intel.annonces', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
                                                             <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">🏷️ Annonces — prix demandés, pas des ventes ({{ mi.contexte.presse.annonces.filter(x => x.classe === 'comparable').length }} comparables · {{ mi.contexte.presse.annonces.filter(x => x.classe !== 'comparable').length }} indications)</summary>
                                                             <ul class="mt-2 space-y-1.5 text-[11px] text-slate-700">
                                                                 <li v-for="(x, k) in mi.contexte.presse.annonces" :key="'an' + k" data-mi-annonce :data-classe="x.classe" class="rounded-lg ring-1 px-2 py-1" :class="x.classe === 'comparable' ? 'ring-emerald-300 bg-emerald-50' : 'ring-slate-200 bg-white'">
@@ -10106,18 +10145,20 @@
                                                             </ul>
                                                         </details>
                                                         <!-- v37.138 : les signaux sociaux — traçables, non vérifiés -->
-                                                        <details v-if="mi.html && !mi.loading && mi.contexte && mi.contexte.presse && (mi.contexte.presse.signaux || []).length" data-mi-signaux :open="uiOuvert('intel.signaux', false)" @toggle="uiFixer('intel.signaux', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
+                                                        <details v-if="(mi.dossier ? dossierVue.onglet === 'projets' : mi.html && !mi.loading) && mi.contexte && mi.contexte.presse && (mi.contexte.presse.signaux || []).length" data-mi-signaux :open="uiOuvert('intel.signaux', false)" @toggle="uiFixer('intel.signaux', $event.target.open)" class="mt-3 pt-2 border-t border-slate-200">
                                                             <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">💬 Ce qui se dit localement — signaux non vérifiés ({{ mi.contexte.presse.signaux.length }})</summary>
-                                                            <ul class="mt-2 space-y-1 text-[11px] text-slate-700">
+                                                            <p v-if="mi.dossier" class="mt-1 text-[12px] text-slate-500">Repérés par leur titre seulement : ni regardés, ni vérifiés.</p>
+                                                            <ul :class="mi.dossier ? 'mt-2 md-grille text-[13px] text-slate-700' : 'mt-2 space-y-1 text-[11px] text-slate-700'">
                                                                 <li v-for="(x, k) in mi.contexte.presse.signaux" :key="'sg' + k" data-mi-signal>
                                                                     <span class="font-bold text-slate-500">{{ x.date || 'sans date' }} · {{ /youtube\.com|youtu\.be/.test(x.plateforme || '') ? '▶ YouTube' : x.plateforme }}</span> —
                                                                     <a :href="x.lien" target="_blank" rel="noopener noreferrer nofollow" dir="auto" class="text-sky-700 hover:underline">{{ x.titre }}</a>
-                                                                    <span class="block text-[10px] text-slate-400 font-semibold">lu : {{ x.niveau }}</span>
+                                                                    <span v-if="!mi.dossier" class="block text-[10px] text-slate-400 font-semibold">lu : {{ x.niveau }}</span>
                                                                 </li>
                                                             </ul>
                                                         </details>
                                                         <!-- v37.142 : LES SOURCES PROPOSÉES — trouvées par la collecte, normalisées, notées ; rien ne s'active sans votre décision -->
-                                                        <details v-if="mi.html && !mi.loading" data-sp :open="uiOuvert('intel.sourcesProposees', false)" @toggle="uiFixer('intel.sourcesProposees', $event.target.open); if ($event.target.open) chargerSourcesProposees(mi.contexte && mi.contexte.presse ? mi.contexte.presse.lieux : [], asset, mi.contexte ? mi.contexte.fiches : [])" class="mt-3 pt-2 border-t border-slate-200">
+                                                        <button v-if="mi.dossier && dossierVue.onglet === 'sources'" type="button" @click="ouvrirSourcesVeille()" data-mi-sources class="min-h-[40px] px-4 rounded-xl bg-white ring-1 ring-slate-300 hover:bg-slate-50 text-[13px] font-bold text-slate-800">📰 Choisir les journaux interrogés</button>
+                                                        <details v-if="mi.dossier ? dossierVue.onglet === 'sources' : mi.html && !mi.loading" data-sp :open="mi.dossier ? true : uiOuvert('intel.sourcesProposees', false)" @toggle="uiFixer('intel.sourcesProposees', $event.target.open); if ($event.target.open) chargerSourcesProposees(mi.contexte && mi.contexte.presse ? mi.contexte.presse.lieux : [], asset, mi.contexte ? mi.contexte.fiches : [])" class="mt-3 pt-2 border-t border-slate-200">
                                                             <summary class="text-[10px] font-black uppercase tracking-widest text-slate-500 cursor-pointer select-none">🧭 Sources proposées<span v-if="srcProp.charge"> ({{ srcProp.propositions.length }} à décider · {{ srcProp.suivies.length }} suivie{{ srcProp.suivies.length > 1 ? 's' : '' }})</span></summary>
                                                             <p class="mt-1 text-[10px] text-slate-500">Des sites et des pages trouvés plusieurs fois par la collecte pour ce bien. <b>L'IA les trie d'elle-même</b> : elle accepte celles qui couvrent la zone, écarte les autres, et ne vous laisse que les cas douteux. Chaque choix garde sa raison et reste réversible ; une source acceptée entre dans la collecte au cycle suivant.</p>
                                                             <div v-if="srcProp.charge" class="mt-2 flex flex-wrap items-center gap-2" data-sp-ia>
@@ -10181,17 +10222,20 @@
                                                                 </li>
                                                             </ul>
                                                             <div v-if="srcProp.charge && srcProp.suivies.length" data-sp-suivies class="mt-3">
-                                                                <p class="text-[10px] font-black uppercase tracking-widest text-slate-400">Sources acceptées</p>
-                                                                <ul class="mt-1 space-y-1 text-[11px]">
-                                                                    <li v-for="p in srcProp.suivies" :key="p.cle" data-sp-suivie :data-cle="p.cle" :data-statut="p.statut" class="flex flex-wrap items-center gap-1">
-                                                                        <b dir="auto">{{ (p.config && p.config.nom) || p.domaine }}</b>
-                                                                        <span class="text-slate-400">{{ p.page ? p.registrable + '/' + p.page : p.domaine }} · {{ SP_TYPES[p.type] || p.type }}</span>
-                                                                        <span :class="['px-1 rounded font-bold', p.statut === 'accepted' ? 'bg-emerald-50 text-emerald-700' : (p.statut === 'one_time' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-500')]">{{ SP_STATUTS[p.statut] || p.statut }}</span>
-                                                                        <span v-if="p.mention" class="text-amber-700 font-bold">{{ p.mention }}</span>
-                                                                        <span v-if="p.config && p.config.ia && p.config.ia.verdict === 'accepter'" data-sp-par-ia class="px-1 rounded bg-violet-50 text-violet-700 font-bold" :title="p.config.ia.raison">🤖 acceptée par l'IA{{ p.config.ia.raison ? ' : ' + p.config.ia.raison : '' }}</span>
-                                                                        <button v-if="p.statut === 'accepted' || p.statut === 'one_time'" type="button" data-sp-pause @click="deciderSourceProposee(p, 'pause')" class="px-1.5 rounded bg-slate-100 text-[10px] font-black">⏸️ Pause</button>
-                                                                        <button v-if="p.statut === 'paused'" type="button" data-sp-reprendre @click="deciderSourceProposee(p, 'reprendre')" class="px-1.5 rounded bg-slate-100 text-[10px] font-black">▶️ Reprendre</button>
-                                                                        <button type="button" data-sp-retirer @click="deciderSourceProposee(p, 'ignorer')" class="px-1.5 rounded text-rose-600 text-[10px] font-black">Retirer</button>
+                                                                <p class="text-[13px] font-black text-slate-700">Sources acceptées <span class="font-semibold text-slate-500">{{ srcProp.suivies.length }}</span></p>
+                                                                <ul class="mt-1.5 md-grille md-serre text-[12px]">
+                                                                    <li v-for="p in srcProp.suivies" :key="p.cle" data-sp-suivie :data-cle="p.cle" :data-statut="p.statut" class="rounded-xl bg-white ring-1 ring-slate-200 px-2.5 py-1.5">
+                                                                        <div class="flex items-center gap-1.5">
+                                                                            <b dir="auto" class="flex-1 min-w-0 truncate text-slate-800" :title="p.page ? p.registrable + '/' + p.page : p.domaine">{{ (p.config && p.config.nom) || p.domaine }}</b>
+                                                                            <span v-if="p.type !== 'presse'" class="text-[11px] text-slate-500">{{ SP_TYPES[p.type] || p.type }}</span>
+                                                                            <span v-if="p.statut !== 'accepted'" class="px-1.5 rounded bg-slate-100 text-[11px] text-slate-700 font-bold">{{ SP_STATUTS[p.statut] || p.statut }}</span>
+                                                                            <button v-if="p.statut === 'accepted' || p.statut === 'one_time'" type="button" data-sp-pause @click="deciderSourceProposee(p, 'pause')" title="Mettre en pause" class="min-w-[32px] min-h-[32px] rounded-lg bg-slate-100 hover:bg-slate-200 text-[12px]">⏸️</button>
+                                                                            <button v-if="p.statut === 'paused'" type="button" data-sp-reprendre @click="deciderSourceProposee(p, 'reprendre')" title="Reprendre" class="min-w-[32px] min-h-[32px] rounded-lg bg-slate-100 hover:bg-slate-200 text-[12px]">▶️</button>
+                                                                            <button type="button" data-sp-retirer @click="deciderSourceProposee(p, 'ignorer')" title="Retirer cette source" class="min-w-[32px] min-h-[32px] rounded-lg text-rose-700 hover:bg-rose-50 text-[13px] font-black">✕</button>
+                                                                        </div>
+                                                                        <p v-if="(p.config && p.config.nom && p.config.nom !== p.domaine) || p.page" class="truncate text-[11px] text-slate-500">{{ p.page ? p.registrable + '/' + p.page : p.domaine }}</p>
+                                                                        <p v-if="p.mention" class="text-[11px] text-amber-800 font-semibold">{{ p.mention }}</p>
+                                                                        <p v-if="p.config && p.config.ia && p.config.ia.verdict === 'accepter'" data-sp-par-ia class="truncate text-[11px] text-slate-500" :title="p.config.ia.raison">🤖 acceptée par l'IA{{ p.config.ia.raison ? ' : ' + p.config.ia.raison : '' }}</p>
                                                                     </li>
                                                                 </ul>
                                                             </div>
@@ -11988,9 +12032,18 @@
             const app = createApp({
                 components: { 'ico': Ico, 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.229 Le dossier permanent de la commune";
+                    const CURRENT_VERSION = "37.230 Intelligence marché en onglets";
                     window.__versionFinance = CURRENT_VERSION;   // le message d'erreur la cite
                     const CHANGELOG = [
+        { version: "37.230 Intelligence marché en onglets", date: "2026-12-23", changes: [
+            "🗂️ INTELLIGENCE MARCHÉ REFAITE À L'ÉCRAN : tout était à la suite dans une colonne étroite. Le verdict est maintenant en haut, puis quatre onglets : Projets, Analyse, Prix, Sources.",
+            "🖥️ Toute la largeur de l'écran est utilisée : les projets et les rubriques de l'analyse sont côte à côte. Sur un écran très large, les textes grossissent.",
+            "🕰️ Les projets dont personne n'a parlé depuis six mois passent derrière un bouton.",
+            "🔁 LES DOUBLONS SONT RÉUNIS : le même vote raconté par deux journaux pouvait donner deux cartes. Quand tout est lu, l'IA relit la liste des projets et réunit ceux qui sont identiques (une question par jour au plus).",
+            "✂️ Le nom de la commune n'est plus répété à la fin de chaque titre. Les nouveaux résumés disent la fonction (« le président de la commune »), plus le nom, qui changeait d'orthographe d'un journal à l'autre.",
+            "📌 Pendant une mise à jour, ou si l'IA ne répond pas, le dernier verdict reste affiché.",
+            "📰 Les sources acceptées sont en petites cartes, sans répéter deux fois l'adresse."
+        ]},
         { version: "37.229 Le dossier permanent de la commune", date: "2026-12-23", changes: [
             "📁 LA RECHERCHE EST REFAITE DEPUIS LA BASE : avant, chaque clic cherchait pendant 20 secondes puis oubliait tout. Maintenant le serveur tient un dossier permanent pour chaque terrain. Il le remplit tout seul, et Intelligence marché l'ouvre aussitôt.",
             "🏗️ UN PROJET = UNE CARTE : un pont raconté par quatre journaux donne une seule carte, avec son stade (annoncé, voté, à l'étude, en chantier…), un résumé en français et tous ses articles, du plus récent au plus ancien.",
@@ -18432,8 +18485,35 @@
                        range dans son projet. L'écran l'affiche aussitôt ; « Actualiser » va chercher les dernières nouvelles et refait l'analyse.
                        Sans base sur le serveur : null, et la revue à la demande (l'ancien chemin) reprend la main. */
                     const VEILLE_DOSSIER_PATH = '/finance/cfo_veille_dossier.php';
-                    const DOSSIER_VISIBLES = 12;
-                    const dossierVue = ref({ filtre: 'projets', q: '', tout: false });
+                    const DOSSIER_MOIS = 6;   // au-delà, un projet sans nouvelle passe derrière un bouton
+                    const dossierVue = ref({ onglet: 'projets', filtre: 'projets', q: '', tout: false });
+                    const etapeDossier = (mi) => mi.etape === 'lecture' ? ['L’IA lit les nouveaux articles…', mi.dossier.etat.a_lire + ' à lire, 20 à la fois. Chacun n’est lu qu’une fois.']
+                        : (mi.etape === 'presse' ? ['Dernières nouvelles des journaux…', 'Le dossier se complète tout seul.'] : ['L’IA écrit l’analyse…', 'Vous pouvez déjà lire les projets.']);
+                    const ongletsDossier = (mi) => { const p = (mi.contexte && mi.contexte.presse) || {};
+                        return [{ cle: 'projets', icone: '🏗️', nom: 'Projets', n: mi.dossier.affaires.length }, { cle: 'analyse', icone: '📝', nom: 'Analyse', n: 0 },
+                                { cle: 'prix', icone: '💰', nom: 'Prix', n: (p.annonces || []).length }, { cle: 'sources', icone: '📰', nom: 'Sources', n: 0 }]; };
+                    /** La note de l'IA, découpée à ses titres : le verdict à part, une carte par rubrique, les sources repliées. Pendant une mise à jour, la note gardée reste à l'écran. */
+                    const _notesDecoupees = new Map();
+                    const noteDossier = (mi) => {
+                        const gardee = mi.dossier && mi.dossier.note && mi.dossier.note.html, brut = mi.html || gardee || '';
+                        if (_notesDecoupees.has(brut)) return _notesDecoupees.get(brut);
+                        const o = { verdict: '', rubriques: [], sources: '' };
+                        if (brut) {
+                            const doc = new DOMParser().parseFromString('<div id="racine">' + (mi.html || _lierSources(_sanitizeHtml(gardee), [])) + '</div>', 'text/html'), h0 = doc.querySelector('#racine h4');
+                            const racine = h0 ? h0.parentNode : doc.getElementById('racine'); let r = { titre: '', el: doc.createElement('div') }; const l = [r];
+                            [...racine.childNodes].forEach(x => { if (x.nodeName === 'H4') { r = { titre: x.textContent.trim(), el: doc.createElement('div') }; l.push(r); } else r.el.appendChild(x); });
+                            l.forEach(x => {
+                                const html = x.el.innerHTML.replace(/^(\s|:|<br>)+/, ''), texte = x.el.textContent.trim();
+                                if (!texte || (!x.titre && h0 && texte.length < 60)) return;   // « Source : Recherche Internet. » devant le premier titre
+                                if (/verdict/i.test(x.titre) && !o.verdict) o.verdict = html;
+                                else if (/^\W*sources?\b/i.test(x.titre)) o.sources = html;
+                                else o.rubriques.push({ titre: x.titre, html, large: !!x.el.querySelector('table') });
+                            });
+                        }
+                        if (_notesDecoupees.size > 20) _notesDecoupees.clear();
+                        _notesDecoupees.set(brut, o);
+                        return o;
+                    };
                     const _appelDossier = async (corps) => {
                         try {
                             const r = await fetch(VEILLE_DOSSIER_PATH, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(corps) });
@@ -18484,18 +18564,20 @@
                     const dateDossier = (s) => { const d = s ? new Date(s + 'T12:00:00') : null; return d && !isNaN(d) ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : 'sans date'; };
                     const texteDossier = (d) => {
                         const n = d.affaires.filter(a => !a.zone).length, m = d.etat.collecte_le ? Math.max(0, Math.round((Date.now() - new Date(d.etat.collecte_le)) / 60000)) : null;
-                        return (d.etat.articles || 0).toLocaleString('fr-FR') + ' article' + (d.etat.articles > 1 ? 's nomment' : ' nomme') + ' la commune · ' + n + ' projet' + (n > 1 ? 's' : '')
+                        return (d.etat.articles || 0).toLocaleString('fr-FR') + ' article' + (d.etat.articles > 1 ? 's nomment ' : ' nomme ') + (d.lieux[0] || 'la commune') + ' · ' + n + ' projet' + (n > 1 ? 's' : '')
                             + (m === null ? '' : ' · journaux lus il y a ' + (m < 60 ? m + ' min' : (m < 2880 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' jours')));
                     };
                     const alertesDossier = (d) => {
                         const e = d.etat, a = e.archives || {}, out = [];
-                        if (a.total > a.finis) out.push('⏳ Le serveur remonte les archives des journaux : ' + a.finis + ' sur ' + a.total + ' terminées. Le reste arrive tout seul.');
+                        const att = a.encours || [];
+                        if (a.total > a.finis) out.push(att.length && att.length <= 3 ? '⏳ Archives : ' + att.join(', ') + (att.length > 1 ? ' ne répondent pas encore.' : ' ne répond pas encore.') + ' Le serveur réessaie tout seul.'
+                            : '⏳ Le serveur remonte les archives des journaux : ' + a.finis + ' sur ' + a.total + ' terminées. Le reste arrive tout seul.');
                         if (e.a_lire > 0) out.push('🤖 ' + e.a_lire + ' article' + (e.a_lire > 1 ? 's' : '') + ' pas encore lu' + (e.a_lire > 1 ? 's' : '') + ' par l’IA' + (e.ia && e.ia.erreur ? ' (serveur : ' + e.ia.erreur + ')' : '') + '. Classement provisoire en attendant.');
                         if (e.collecte_le && Date.now() - new Date(e.collecte_le) > 2 * _MD_JOUR) out.push('⚠️ Les journaux n’ont pas été lus depuis plus de deux jours : la tâche automatique du serveur est peut-être arrêtée.');
                         return out;
                     };
                     const filtresDossier = (d) => [
-                        { cle: 'projets', nom: '🏗️ Projets', n: d.affaires.filter(a => !a.zone).length }, { cle: 'nouveau', nom: '🆕 Nouveau', n: d.affaires.filter(a => a.nouveau).length },
+                        { cle: 'projets', nom: 'Tous', n: d.affaires.filter(a => !a.zone).length }, { cle: 'nouveau', nom: '🆕 Nouveau', n: d.affaires.filter(a => a.nouveau).length },
                         { cle: 'zone', nom: '🗺️ Autour', n: d.affaires.filter(a => a.zone).length }, { cle: 'vie', nom: '📎 Vie locale', n: d.vie.length }].filter(f => f.n || f.cle === 'projets' || f.cle === 'nouveau');
                     const _mdNorm = (s) => _miNorm(s).replace(/[\u0610-\u061a\u064b-\u065f\u0670\u0640]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
                     const vueDossier = (d) => {
@@ -18503,11 +18585,14 @@
                         if (q) {   // chercher : dans tout le dossier, quel que soit le filtre ; tous les mots exigés
                             const mots = q.split(/\s+/).map(m => m.length >= 4 ? m.replace(/^ال(?=.{3})/, '').replace(/ه$/, '') : m), dans = (t) => { const x = _mdNorm(t); return mots.every(m => x.includes(m)); };
                             const txt = (x) => [x.titre, x.resume, x.extrait, x.source, x.stade].join(' ');
-                            return { projets: d.affaires.filter(a => dans([a.titre, a.resume, a.stade, ...a.articles.map(txt)].join(' '))), vie: d.vie.filter(x => dans(txt(x))), caches: 0 };
+                            return { projets: d.affaires.filter(a => dans([a.titre, a.resume, a.stade, ...a.articles.map(txt)].join(' '))), vie: d.vie.filter(x => dans(txt(x))), caches: 0, coupe: 0 };
                         }
-                        if (u.filtre === 'vie') return { projets: [], vie: d.vie, caches: 0 };
+                        if (u.filtre === 'vie') return { projets: [], vie: d.vie, caches: 0, coupe: 0 };
                         const l = d.affaires.filter(a => u.filtre === 'nouveau' ? a.nouveau : (u.filtre === 'zone' ? a.zone : !a.zone));
-                        return { projets: u.tout ? l : l.slice(0, DOSSIER_VISIBLES), vie: [], caches: u.tout ? 0 : Math.max(0, l.length - DOSSIER_VISIBLES) };
+                        //  ce qui bouge d'abord ; un projet dont personne ne parle depuis six mois passe derrière un bouton
+                        const limite = Date.now() - DOSSIER_MOIS * 30.4 * _MD_JOUR, vif = (a) => a.nouveau || (a.date && new Date(a.date).getTime() >= limite), vifs = l.filter(vif), vieux = l.filter(a => !vif(a));
+                        if (!vifs.length || !vieux.length) return { projets: l, vie: [], caches: 0, coupe: 0 };
+                        return { projets: u.tout ? [...vifs, ...vieux] : vifs, vie: [], caches: u.tout ? 0 : vieux.length, coupe: u.tout ? vifs.length : 0 };
                     };
 
                     const chargerMarketIntel = async (asset, actualiser = false) => {
@@ -34122,7 +34207,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         tnbCalculee, tpiCalculee, anneesDetention, prixAcquisitionRevalorise,
                         creditParams, creditRestantCalcule, moisEcoulesCredit, moisPayesEffectifs,
                         detteBancaire, globalDetteBancaire,
-                        marketIntel, toggleMarketIntel, chargerMarketIntel, rafraichirMarketIntel, texteNouveautes, texteBrave, dossierVue, dateDossier, texteDossier, alertesDossier, filtresDossier, vueDossier,
+                        marketIntel, toggleMarketIntel, chargerMarketIntel, rafraichirMarketIntel, texteNouveautes, texteBrave, dossierVue, dateDossier, texteDossier, alertesDossier, filtresDossier, vueDossier, etapeDossier, ongletsDossier, noteDossier,
                         calibrationVue, garderAnnonceCalib, calibSaisie, ajouterObservationCalib, retirerObservationCalib, validerCalibration, calibChart, CALIB_CATEGORIES,
                         veilleSources, ouvrirSourcesVeille, fermerSourcesVeille, nouvelleSourceVeille, modifierSourceVeille, annulerSourceVeille,
                         validerSourceVeille, basculerSourceVeille, supprimerSourceVeille, restaurerSourceVeille, reinitialiserSourcesVeille, testerSourceVeille, VS_PORTEES_WEB, cleSourceVeille,
