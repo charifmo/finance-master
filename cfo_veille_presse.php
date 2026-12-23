@@ -108,6 +108,10 @@ if ($garderB !== null) {   // v37.174 : au-delà du reste du mois, les requêtes
         return ($r['format'] ?? '') !== 'brave_json' || isset($clesRec[vc_cle_requete($r)]) || ++$vusB <= $garderB; }));
     foreach ($requetes as $i => $r) if (($r['format'] ?? '') === 'brave_json' && isset($clesRec[vc_cle_requete($r)])) $recentes[$i] = true;
 }
+//  v37.226 — la recherche dans le texte des journaux : déjà faite par la collecte il y a moins de 12 h, ou fermée par le site — pas renvoyée
+if (function_exists('vc_api_inutiles') && ($pdoA = vc_pdo())) {
+    try { vc_schema($pdoA); $recentes += vc_api_inutiles($pdoA, $requetes); } catch (Throwable $e) { error_log('veille : journaux déjà lus — ' . $e->getMessage()); }
+}
 $delai = max(2, min(20, (int)($cfg['delai_s'] ?? 8)));
 $budget = max(5, min(25, (int)($cfg['budget_s'] ?? 20)));
 $debut = microtime(true);
@@ -115,10 +119,10 @@ $debut = microtime(true);
 /* ── Avec curl, toutes en parallèle (le délai total est celui de la plus lente) ; sans curl, une à une ── */
 $aEnvoyer = array_diff_key($requetes, $recentes);
 $reponses = $aEnvoyer ? cfo_vp_telecharger(array_values($aEnvoyer), $delai, $budget) : [];
-$reponses = $recentes ? (function () use ($requetes, $aEnvoyer, $reponses) {   // v37.182 : réponses remises à leur place ; les récentes, « déjà lues »
+$reponses = $recentes ? (function () use ($requetes, $aEnvoyer, $reponses, $recentes) {   // v37.182 : réponses remises à leur place ; les récentes, « déjà lues »
     $out = []; $k = 0; $cles = array_keys($aEnvoyer);
     foreach ($requetes as $i => $_) $out[$i] = isset($aEnvoyer[$i]) ? ($reponses[array_search($i, $cles, true)] ?? ['corps' => '', 'http' => 0, 'erreur' => 'pas de réponse'])
-        : ['corps' => '', 'http' => 0, 'saute' => true, 'erreur' => 'déjà lue il y a moins de 24 h — ses articles viennent du corpus'];
+        : ['corps' => '', 'http' => 0, 'saute' => true, 'erreur' => is_string($recentes[$i] ?? null) ? $recentes[$i] : 'déjà lue il y a moins de 24 h — ses articles viennent du corpus'];
     return $out;
 })() : $reponses;
 
@@ -134,6 +138,7 @@ foreach ($requetes as $i => $r) {
     if (!empty($r['domaine'])) {
         $couverture[$r['domaine']]['nom'] = $r['media'] ?? $r['nom'];
         $couverture[$r['domaine']]['domaine'] = $r['domaine'];
+        $couverture[$r['domaine']]['portee'] = (string)((cfo_vp_media($cfg, (string)$r['domaine']) ?? [])['portee'] ?? '');   // v37.226
         $couverture[$r['domaine']]['canaux'][] = ['canal' => $r['canal'], 'nom' => cfo_vp_nom_canal($r)] + array_intersect_key($b, array_flip(['statut', 'n', 'mode', 'erreur']));
         $couverture[$r['domaine']]['_req'] = $r;
         if (!empty($r['groupe'])) $couverture[$r['domaine']]['groupe'] = $r['groupe'];
@@ -165,6 +170,22 @@ if ($t['lieux'] && function_exists('vc_revue')) {
             $collecte = $rv['etat'] + ['corpus' => count($rv['corpus'])];
         } catch (Throwable $e) { $collecte = ['erreur' => mb_substr($e->getMessage(), 0, 200)]; }
     } else $collecte = ['erreur' => (string)$raisonV];
+}
+//  v37.226 — « RIEN DE HESPRESS SUR LA OUAHA » : le titre dit « … قنطرة في مراكش », c'est le TEXTE qui nomme la commune. Les articles trouvés
+//  par la recherche d'un journal ou par le nom exact de la commune sont OUVERTS (16 au plus, 8 s au plus, sur le site des journaux réglés
+//  seulement) : la phrase qui la nomme devient leur extrait. Les textes déjà lus (collecte, revues précédentes) ne sont pas redemandés.
+$lecture = ['ouverts' => 0, 'deja_lus' => 0, 'nomment' => 0, 'refuses' => 0];
+if ($t['lieux']) {
+    $textes = []; $pdoT = function_exists('vc_textes') ? vc_pdo() : null;
+    try { if ($pdoT) { vc_schema($pdoT); $textes = vc_textes($pdoT, array_column($articles, 'url')); } } catch (Throwable $e) { $pdoT = null; $textes = []; }
+    $lecture['deja_lus'] = count(array_filter($textes, fn($x) => $x['statut'] === 'ok'));
+    $articles = cfo_vp_appliquer_corps($articles, array_filter($textes, fn($x) => $x['statut'] === 'ok'), $t['lieux']);
+    $aOuvrir = array_values(array_filter(cfo_vp_a_lire($articles, $t['lieux'], $cfg, 60), fn($u) => !isset($textes[$u]) || (function_exists('vc_texte_a_relire') && vc_texte_a_relire($textes[$u], time()))));
+    $lus = cfo_vp_ouvrir_articles(array_slice($aOuvrir, 0, max(0, (int)($cfg['max_articles_ouverts'] ?? 16))), $cfg, min(8, $delai), 8);
+    try { if ($pdoT && $lus) vc_ranger_textes($pdoT, $lus); } catch (Throwable $e) { error_log('veille : textes lus — ' . $e->getMessage()); }
+    $articles = cfo_vp_appliquer_corps($articles, array_filter($lus, fn($x) => $x['statut'] === 'ok'), $t['lieux']);
+    $lecture['ouverts'] = count(array_filter($lus, fn($x) => $x['statut'] === 'ok')); $lecture['refuses'] = count($lus) - $lecture['ouverts'];
+    $lecture['nomment'] = count(array_unique(array_column(array_filter($articles, fn($a) => !empty($a['cite'])), 'url')));
 }
 $retenus = cfo_vp_selection($articles, $t['lieux'], $t['sujets'], $cfg);
 //  v37.123 — « élargir les articles, puis les revérifier avec l'IA » : jusqu'à max_candidats (50), Marrakech sans sujet compris ;
@@ -224,6 +245,7 @@ vp_sortie([
     'collecte' => $collecte,
     'brave' => $braveInfo,
     'lus' => count($articles),
+    'lecture' => $lecture,   // v37.226 : articles ouverts, et combien nomment la commune dans leur texte
     'requetes' => $diag,
     'couverture' => array_values($couverture),
     'sources_ok' => count(array_filter($diag, fn($d) => in_array($d['statut'], ['ok', 'vide'], true))),

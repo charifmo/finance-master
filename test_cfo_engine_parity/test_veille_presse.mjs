@@ -109,6 +109,20 @@ const ACCUEIL_ALAAN = `<!DOCTYPE html><html lang="ar"><head><title>مراكش ا
 <article><h2><a href="https://marrakechalaan.com/2026/10/05/festival/">مهرجان مراكش الدولي للفيلم يكشف عن برنامجه الكامل</a></h2></article>
 <article><h2><a href="https://marrakechalaan.com/2026/10/04/oasis-eau/">واحة سيدي ابراهيم: انطلاق أشغال قنوات الماء في الدواوير</a></h2><time datetime="2026-10-04">4 أكتوبر</time></article>
 </body></html>`;
+// v37.226 — HESPRESS, comme sur l'écran de l'utilisateur : ses titres disent « Marrakech », c'est le TEXTE qui nomme la commune.
+//   · sa recherche dans le texte (API WordPress) rend l'article du pont et un tournoi de football de la commune ;
+//   · sa page de recherche est en cartes (lien vide, titre à côté) : une zone logistique (la commune n'est que dans le texte) et le festival (elle n'y est pas).
+const H_PONT = 'http://www.hespress.com/marrakech-pont-1854431.html', H_ZONE = 'http://www.hespress.com/marrakech-zone-1853000.html', H_FEST = 'http://www.hespress.com/marrakech-festival-1852000.html', H_FOOT = 'http://www.hespress.com/ouaha-foot-1851000.html';
+const API_HESPRESS = [
+    { link: H_PONT, title: { rendered: 'مليونَا درهم لدراسة قنطرة في مراكش' }, date_gmt: '2026-10-06T09:00:00', excerpt: { rendered: '' },
+      content: { rendered: '<p>أعلن عن نتائج طلب العروض.</p><p>وتهم الدراسة إنجاز قنطرة تربط الطريق المداري لمراكش بجماعة واحة سيدي إبراهيم فوق السكة الحديدية، بكلفة 2.175.000 درهم.</p>' } },
+    { link: H_FOOT, title: { rendered: 'دوري لكرة القدم يجمع شباب الدواوير' }, date_gmt: '2026-10-03T09:00:00', excerpt: { rendered: '' }, content: { rendered: '<p>احتضنت جماعة واحة سيدي إبراهيم دوري كرة القدم للأحياء.</p>' } }];
+const carteH = (u, t) => `<div class="overlay card"><a href="${u}" class="stretched-link" title="${t}"></a><div class="card-body"><h3 class="card-title">${t}</h3><small class="time">الإثنين 5 أكتوبر 2026 - 10:00</small></div></div>`;
+const PAGE_HESPRESS = '<!doctype html><html lang="ar"><head><title>هسبريس</title></head><body><h1>نتائج البحث</h1><div class="row">' + carteH(H_ZONE, 'إحداث منطقة لوجستيكية شمال مراكش') + carteH(H_FEST, 'مهرجان مراكش الدولي يكشف عن برنامجه') + '</div></body></html>';
+const articleH = (p) => '<!doctype html><html><head><meta property="article:published_time" content="2026-10-05T10:00:00+00:00"></head><body><article><div class="article-content">' + p.map(x => '<p>' + x + '</p>').join('') + '</div></article>'
+    + '<aside><p>اقرأ أيضا: واحة سيدي ابراهيم: قنطرة جديدة</p></aside></body></html>';
+const ARTICLES_H = { [new URL(H_ZONE).pathname]: articleH(['صادق المجلس على إحداث منطقة لوجستيكية جديدة.', 'وستقام المنطقة على مساحة 40 هكتارا بتراب جماعة واحة سيدي ابراهيم بمحاذاة الطريق الوطنية رقم 9.', ...Array(5).fill('ويرتقب أن تنطلق الأشغال خلال السنة المقبلة بعد استكمال المساطر الإدارية.')]),
+    [new URL(H_FEST).pathname]: articleH(Array(7).fill('يكشف المهرجان عن برنامجه الكامل لهذه السنة بحضور نجوم من العالم.')) };
 const recues = [];
 const braveRecues = [];
 const presse = http.createServer(async (req, res) => {
@@ -121,6 +135,15 @@ const presse = http.createServer(async (req, res) => {
         + '<h2 class="listingTit"><a href="https://www.mubawab.ma/fr/a/7000001/villa-x">Villa avec piscine</a></h2><span>Palmeraie</span></li></ul></body></html>');
     if (u.hostname === 'www.almarrakchia.net') return u.searchParams.has('feed') ? envoyer([ART.wp])               // jamais demandé
         : (u.searchParams.get('s') === null ? html(ACCUEIL_ALMARRAKCHIA) : html(u.searchParams.get('s').includes('واحة سيدي ابراهيم') ? PAGE_ALMARRAKCHIA : '<!DOCTYPE html><html><body><p>لا نتائج</p></body></html>'));
+    //  v37.226 : Hespress (texte, page de recherche, articles) ; les journaux ajoutés, sans résultat ; l'API des autres : fermée (une page HTML)
+    if (u.hostname === 'www.hespress.com') {
+        if (u.pathname.startsWith('/wp-json/')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(q === '' && (u.searchParams.get('search') || '').includes('واحة سيدي') ? API_HESPRESS : [])); }
+        return html(ARTICLES_H[u.pathname] || (q.includes('واحة سيدي') ? PAGE_HESPRESS : '<!DOCTYPE html><html><body><p>لا نتائج</p></body></html>'));
+    }
+    if (['fr.hespress.com', 'sabahmarrakech.com', 'marrakechpost.com', 'attasiaa.com'].includes(u.hostname)) {
+        if (u.pathname.startsWith('/wp-json/')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('[]'); }
+        return html('<!DOCTYPE html><html><body><p>لا نتائج</p></body></html>');
+    }
     if (u.hostname === 'marrakechalaan.com') return html(ACCUEIL_ALAAN);                                          // la recherche renvoie sur l'accueil
     if (u.hostname === 'www.kech24.com') return html(u.searchParams.get('s') === null ? ACCUEIL_KECH24 : PAGE_KECH24);
     if (u.hostname === 'marrakech7.com') { await attendre(3500); return html('<!DOCTYPE html><html><body></body></html>'); }   // trop lent : délai de 2 s
@@ -211,6 +234,8 @@ const src = JSON.parse(fs.readFileSync(path.join(RACINE, 'veille_sources.json'),
 src.delai_s = 2;
 src.moteurs = src.moteurs.map(m => ({ ...m, gabarit: m.role === 'site' ? `http://127.0.0.1:${pPresse}/bing?q={q}`
     : (m.role === 'web' ? `http://127.0.0.1:${pPresse}/web/${m.id}?q={q}` : (m.role === 'video' ? `http://127.0.0.1:${pPresse}/youtube?search_query={q}` : `http://127.0.0.1:${pPresse}/gnews?q={q}&hl=${m.langue}`)) }));
+// v37.226 : la recherche dans le texte — Hespress (simulé) seulement, les autres journaux nationaux ne sont pas appelés d'ici
+src.sources = src.sources.map(({ wp, ...s }) => s.domaine === 'hespress.com' ? { ...s, wp: ['http://www.hespress.com', 'http://fr.hespress.com'] } : s);
 // les sites en http:// (le proxy local les joue) ; Al Marrakchia garde un ancien réglage « &feed=rss2 », qui ne doit jamais partir
 src.sources = src.sources.map(s => s.flux ? { ...s, flux: s.flux.replace('https://', 'http://') + (s.domaine === 'almarrakchia.net' ? '&feed=rss2' : '') } : s);
 //  v37.175 : la liste des terrains de Mubawab, jouée par la presse simulée (une seule annonce, une villa : le circuit des annonces l'écarte)
@@ -222,7 +247,8 @@ fs.copyFileSync(chartJs, path.join(doc, 'chart.js'));
 if (CAPTURES) fs.writeFileSync(path.join(doc, 'tailwind.css'), tw);
 const port = await portLibre();
 // PHP passe par la presse simulée pour les sites en http:// (curl ET flux PHP lisent http_proxy) — 127.0.0.1 reste direct
-const ENV = { ...process.env, http_proxy: `http://127.0.0.1:${pPresse}`, no_proxy: '127.0.0.1,localhost', NO_PROXY: '127.0.0.1,localhost', FM_BRAVE_PAS_MS: '50', FM_DDG_PAS_MS: '80' };
+const ENV = { ...process.env, http_proxy: `http://127.0.0.1:${pPresse}`, no_proxy: '127.0.0.1,localhost', NO_PROXY: '127.0.0.1,localhost', FM_BRAVE_PAS_MS: '50', FM_DDG_PAS_MS: '80',
+    https_proxy: `http://127.0.0.1:${pPresse}`, HTTPS_PROXY: `http://127.0.0.1:${pPresse}` };   // v37.226 : une adresse https:// n'atteint jamais le vrai réseau
 delete ENV.HTTP_PROXY;
 const srv = spawn(php, ['-S', '127.0.0.1:' + port, '-t', doc], { stdio: 'ignore', env: ENV });
 await attendrePort(port);
@@ -291,18 +317,25 @@ try {
     v('Marrakech Alaan, renvoyé sur son accueil : seul l\'article qui nomme le lieu est gardé', titres.includes('واحة سيدي ابراهيم: انطلاق أشغال قنوات الماء في الدواوير') && !titres.some(t => t.includes('مهرجان')));
     v('Al Marrakchia SANS RSS : sa page WordPress est lue (le titre dans l\'en-tête de l\'article)', diag.some(x => x.source === 'Al Marrakchia' && x.canal === 'recherche' && x.mode === 'page' && x.n === 1),
       JSON.stringify(diag.filter(x => x.source === 'Al Marrakchia')));
+    //  v37.226 — « SUR HESPRESS, PLUSIEURS MISES À JOUR SUR LA OUAHA, ET RIEN ICI »
+    const hes = (u) => (r.d?.articles || []).find(a => a.url === u);
+    v('v37.226 — l\'article d\'Hespress sur le pont (titre : « … قنطرة في مراكش ») est retenu, avec la phrase qui nomme la commune et le montant',
+      !!hes(H_PONT)?.cite && hes(H_PONT).extrait.includes('واحة سيدي إبراهيم') && hes(H_PONT).extrait.includes('2.175.000') && hes(H_PONT).date === '2026-10-06' && hes(H_PONT).source === 'Hespress', JSON.stringify(hes(H_PONT) || titres));
+    v('  → la zone logistique, trouvée sur sa page de recherche : l\'article est OUVERT, la commune est dans son texte (40 hectares, RN9)', !!hes(H_ZONE)?.cite && hes(H_ZONE).extrait.includes('40 هكتارا'), JSON.stringify(hes(H_ZONE) || titres));
+    v('  → le festival, ouvert aussi, ne parle pas de la commune : écarté', !hes(H_FEST) && !(r.d?.candidats || []).some(a => a.url === H_FEST && a.nomme));
+    v('  → le bilan de lecture : articles ouverts, et combien nomment la commune', r.d?.lecture?.ouverts === 2 && r.d.lecture.nomment === 3 && recues.some(x => x.chemin === new URL(H_ZONE).pathname), JSON.stringify(r.d?.lecture));
     v('Kech24 par Bing : l\'article que Google n\'a pas, lien du journal extrait de l\'enrobage', (r.d?.articles || []).some(a => a.titre === 'واحة سيدي ابراهيم: مشروع تجزئة سكنية جديدة يثير الجدل'
       && a.url === 'https://www.kech24.com/2026/07/10/tajzi2a/' && a.source === 'Kech24'), JSON.stringify(titres));
     v('Kech24 par sa page d\'accueil : le titre de une qui nomme le lieu, pas le football', titres.includes('واحة سيدي ابراهيم: انطلاق أشغال تثنية الطريق الوطنية رقم 9') && !titres.some(t => t.includes('الكوكب')));
     v('l\'accueil d\'Al Marrakchia (rien sur le lieu) n\'ajoute rien', !titres.some(t => t.includes('أسوار المدينة')));
-    v('la source trop lente est DITE, en clair (Marrakech 7 : pas de réponse en 2 s — ses deux recherches et son accueil)', diag.filter(x => x.source === 'Marrakech 7' && x.statut === 'erreur' && x.erreur === 'pas de réponse en 2 s').length === 3,
+    v('la source trop lente est DITE, en clair (Marrakech 7 : pas de réponse en 2 s — ses deux recherches, celle dans le texte et son accueil)', diag.filter(x => x.source === 'Marrakech 7' && x.statut === 'erreur' && x.erreur === 'pas de réponse en 2 s').length === 4,
       JSON.stringify(diag.filter(x => x.source === 'Marrakech 7')));
-    v('sources injoignables comptées : 3 (deux recherches et accueil de Marrakech 7)', r.d?.sources_ko === 3, String(r.d?.sources_ko));
+    v('sources injoignables comptées : 4 (trois recherches et accueil de Marrakech 7) — un journal qui ferme sa recherche dans le texte n\'est pas une panne', r.d?.sources_ko === 4 && diag.filter(x => x.statut === 'ferme').length === 3, String(r.d?.sources_ko));
     v('curl présent : mode parallèle, rien à installer', r.d?.reseau?.mode_reseau === 'parallele' && r.d.reseau.commande === '', JSON.stringify(r.d?.reseau));
     const cv = Object.fromEntries((r.d?.couverture || []).map(c => [c.domaine, c]));
     const porte = (d, canal) => (cv[d]?.canaux || []).find(x => x.canal === canal) || {};
-    v('bilan par média local : les quatre, chacun par ses quatre portes', ['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.com']
-      .every(d => (cv[d]?.canaux || []).map(x => x.canal).join() === 'moteur,recherche,recherche,bing,accueil'), JSON.stringify(r.d?.couverture));
+    v('bilan par média local : les quatre, chacun par ses cinq portes (v37.226 : la recherche dans le texte)', ['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.com']
+      .every(d => (cv[d]?.canaux || []).map(x => x.canal).join() === 'moteur,recherche,recherche,api,bing,accueil'), JSON.stringify(r.d?.couverture));
     v('  → Kech24 : Google 1, page de recherche 2, Bing 1, accueil 2 titres — 5 retenus', porte('kech24.com', 'moteur').n === 1 && porte('kech24.com', 'recherche').n === 2
       && porte('kech24.com', 'recherche').mode === 'page' && porte('kech24.com', 'bing').n === 1 && porte('kech24.com', 'accueil').n === 2 && cv['kech24.com']?.retenus === 5, JSON.stringify(cv['kech24.com']));
     v('  → Marrakech 7 : rien retenu, la cause est dite', cv['marrakech7.com']?.retenus === 0 && porte('marrakech7.com', 'recherche').erreur === 'pas de réponse en 2 s'
@@ -319,7 +352,7 @@ try {
     recues.length = 0;
     const inj = await revue({ action: 'revue', lieux: ['http://169.254.169.254/latest/meta-data'], sujets: [] });
     v('une URL envoyée comme lieu n\'est qu\'un texte : seule la presse configurée est appelée',
-      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg', '/youtube', '/mubawab'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com'].includes(x.hote))
+      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg', '/youtube', '/mubawab'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com', 'www.hespress.com', 'fr.hespress.com', 'sabahmarrakech.com', 'marrakechpost.com', 'attasiaa.com'].includes(x.hote))
       && !/[:/]/.test(inj.d.termes.lieux[0]), JSON.stringify(inj.d?.termes));
   });
 
@@ -351,6 +384,7 @@ try {
       }
       if (modeTri && q.startsWith('TÂCHE — filtre de pertinence')) {
           const notes = q.split('\n').filter(l => /^\[\d+\] /.test(l)).map(l => { const n = Number(l.match(/^\[(\d+)\]/)[1]);
+              if (l.includes('دوري')) return { n, p: 1, r: 'sport, sans effet sur le terrain' };   // v37.226 : la commune, mais rien pour la valeur
               const p = /Ouahat|واحة/.test(l) ? 3 : (/LGV|contournement|المداري/i.test(l) ? 2 : 0);
               return { n, p, r: p === 3 ? 'nomme le lieu' : (p === 2 ? 'projet de la zone' : 'hors sujet') }; });
           return route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ html: '<p>' + JSON.stringify({ notes }) + '</p>' }) });
@@ -420,10 +454,25 @@ try {
       !!note && note.h4.length >= 8 && note.cols.includes('Stade') && note.cols.includes('Fiabilité') && note.defile === 'auto', JSON.stringify(note));
     const bandeau = (await bandeauDe('Terrain Nord')).replace(/\s+/g, ' ');
     v('la carte dit ce qui a été lu : N articles, médias, sources injoignables',
-      new RegExp(lignes.length + ' actualités? retenues? avant la réponse — ').test(bandeau) && /Al Marrakchia/.test(bandeau) && /Kech24/.test(bandeau) && /3 sources injoignables/.test(bandeau)
+      new RegExp(lignes.length + ' actualités? retenues? avant la réponse — ').test(bandeau) && /Al Marrakchia/.test(bandeau) && /Kech24/.test(bandeau) && /4 sources injoignables/.test(bandeau)
       && !/mode lent/.test(bandeau), bandeau);
     v('la question nomme les médias locaux restés muets, et comment les cibler',
       qN.includes('Médias locaux sans article retenu ici : Marrakech 7 (marrakech7.com)') && qN.includes('« site:marrakech7.com Ouahat Sidi Brahim »'), (qN.match(/Médias locaux.*/) || [''])[0]);
+    //  v37.226 — la question, l'écran : la commune nommée dans le TEXTE de l'article
+    const lP = lignes.find(l => l.includes('قنطرة في مراكش')) || '';
+    v('v37.226 — la question donne à l\'agent l\'article du pont AVEC la phrase qui nomme la commune et le montant ; Hespress n\'est pas cité parmi les « médias locaux muets »',
+      /^\[\d+\] Hespress/.test(lP) && /nomme le lieu/.test(lP) && lP.includes('واحة سيدي إبراهيم') && lP.includes('2.175.000') && !/Médias locaux sans article retenu ici : [^\n]*(Hespress|Mubawab)/.test(qN), lP);
+    const passages = await page.$$eval('tr [data-mi-passage]', els => els.map(e => e.textContent));
+    v('  → à l\'écran, sous le titre : la phrase de l\'article (pont, zone logistique)', passages.some(p => p.includes('2.175.000')) && passages.some(p => p.includes('40 هكتارا')), JSON.stringify(passages));
+    v('  → « 3 articles où le texte nomme la commune · 2 ouverts à l’instant »', /3 articles où le texte nomme la commune · 2 ouverts à l’instant/.test(bandeau), bandeau.slice(0, 900));
+    //  le bloc était coupé à droite sur PC : une longue ligne élargissait le tableau (mesuré avec les vraies classes, donc seulement avec CAPTURES)
+    if (CAPTURES) for (const [w, h] of [[1400, 900], [1280, 800], [1024, 768]]) {
+        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200);
+        const larg = await page.evaluate(() => { const b = document.querySelector('tr [data-mi-contexte]').closest('.cfo-bloc-visible'), c = b.closest('.cfo-largeur-visible'), x = b.getBoundingClientRect(), y = c.getBoundingClientRect();
+            return { bloc: [Math.round(x.left), Math.round(x.right)], vu: [Math.round(y.left), Math.round(y.right)], deborde: [...b.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > x.right + 1 && !e.closest('.mi-note table') && !e.closest('[data-calib-graphe]')).length }; });
+        v('  → ' + w + ' px : le bloc tient dans la largeur visible du tableau', larg.bloc[0] >= larg.vu[0] && larg.bloc[1] <= larg.vu[1] && larg.deborde === 0, JSON.stringify(larg));
+    }
+    if (CAPTURES) await page.setViewportSize({ width: 1400, height: 900 });
     v('la question porte les articles lus sur la page de Kech24 (sans RSS)', lignes.some(l => l.includes('Kech24 ·') && l.includes('الوكالة الحضرية تفتح شريط')));
     //  v37.124 — « ça doit être cliquable pour que j'accède à la source ! »
     const liens = await page.$$eval('tr .cfo-html a[data-source-lien]', els => els.map(a => ({ t: a.textContent, href: a.getAttribute('href'), cible: a.target, rel: a.rel })));
@@ -436,7 +485,7 @@ try {
       liens.some(l => l.t === '🔗 almarrakchia.net' && l.href === 'https://news.google.com/rss/articles/A1') && !liens.some(l => l.t === '🔗 news.google.com'), JSON.stringify(liens));
     const medias = await page.$$eval('tr [data-mi-media]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     v('la carte détaille chaque média local, porte par porte (Google, page de recherche, Bing, accueil)',
-      medias.length === 10 && medias.some(m => /^Mubawab \(liste des terrains\) — .*liste des terrains du site \(lue directement\) : 1/.test(m)) && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
+      medias.length === 14 && medias.some(m => /^Hespress — \d+ retenus .*recherche dans le texte des articles : 2 articles qui nomment le lieu/.test(m)) && medias.some(m => /^Mubawab \(liste des terrains\) — .*liste des terrains du site \(lue directement\) : 1/.test(m)) && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · recherche dans le texte des articles : non proposée par ce site · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
       && medias.some(m => /Marrakech 7 — 0 retenu .*page de recherche du site : échec \(pas de réponse en 2 s\).*page d'accueil : échec \(pas de réponse en 2 s\)/.test(m)), JSON.stringify(medias));
     v('v37.111 : la carte détaille aussi les familles — réseaux sociaux (2 signaux : le post trouvé par DuckDuckGo et la vidéo YouTube), forums, annonces',
       medias.some(m => /^Réseaux sociaux \(facebook\.com, instagram\.com, youtube\.com\) — 2 retenus · Bing \(web\) : aucun article · DuckDuckGo : 1 article$/.test(m))
@@ -646,6 +695,17 @@ try {
     }
     v('aucune erreur JavaScript (serveur sans curl)', erreurs2.length === 0, erreurs2.join(' | '));
   });
+  await partie('J', async () => {
+    console.log('  ── J. v37.226 : la commande de contrôle à lancer sur le serveur — chaque journal, dans le texte de ses articles');
+    fs.copyFileSync(path.join(RACINE, 'cfo_veille_collecte.php'), path.join(F, 'cfo_veille_collecte.php'));
+    const s = await new Promise((ok) => { let o = ''; const c = spawn(php, [path.join(F, 'cfo_veille_collecte.php'), 'journaux', 'واحة سيدي ابراهيم'], { env: { ...ENV, FM_VEILLE_DSN: 'sqlite:' + path.join(doc, 'journaux.sqlite') } });
+        c.stdout.on('data', d => { o += d; }); c.stderr.on('data', d => { o += d; }); c.on('close', code => ok({ code, o })); });
+    v('J. « journaux » : pour chaque journal, le code HTTP, les articles trouvés, combien nomment le lieu',
+      s.code === 0 && /hespress\.com\n   Google Actualités/.test(s.o) && /recherche dans le texte des articles +HTTP 200 · 2 article\(s\), 2 nomment le lieu/.test(s.o) && /non proposée par ce site/.test(s.o) && /marrakech7\.com[\s\S]*HTTP {3}\d|HTTP 200/.test(s.o), s.o.slice(0, 1500));
+    v('  → puis les articles eux-mêmes, avec la phrase qui nomme la commune (le pont, la zone logistique ouverte), sans avertissement PHP',
+      /Articles qui nomment le lieu : \d+/.test(s.o) && s.o.includes('مليونَا درهم لدراسة قنطرة في مراكش') && s.o.includes('2.175.000') && s.o.includes('40 هكتارا') && !/Warning|Notice|Deprecated|Fatal/.test(s.o), s.o.slice(-1800));
+    if (process.env.VOIR) console.log(s.o);
+  });
   await partie('T', async () => {
     console.log('  ── T. v37.123 : les articles élargis, revérifiés par l\'IA avant le résultat final');
     modeTri = true; questions.length = 0;
@@ -667,6 +727,26 @@ try {
     v('  → v37.138 : la carte dit « Sélectionnés pour leur pertinence : N actualités candidates → M retenues pour CE bien, K écartées » (plus « vérifiés par l’IA »)',
       bt.some(t => new RegExp('Sélectionnés pour leur pertinence : ' + cands.length + ' actualités candidates → ' + final.length + ' retenues pour CE bien').test(t)) && !bt.some(t => /Vérifiés par l’IA/.test(t)), JSON.stringify(bt));
     v('  → chaque article de la liste montre ses étoiles et la raison de l\'IA', await page.$$eval('tr [data-mi-article] [data-mi-pertinence]', els => els.length > 0 && els.every(e => /★★/.test(e.textContent))));
+    //  v37.226 — ce qui parle de la commune sans toucher la valeur : une liste à part, avec la raison (avant : jeté sans un mot)
+    const lignePont = cands.find(l => l.includes('قنطرة في مراكش')) || '';
+    v('v37.226 — le tri reçoit la phrase de l\'article et la marque « LE TEXTE NOMME LE LIEU » ; consigne : juger sur le passage, pas sur le titre',
+      lignePont.includes('LE TEXTE NOMME LE LIEU') && lignePont.includes('2.175.000') && /juge sur ce PASSAGE, pas sur le titre/.test(qT) && final.some(l => l.includes('قنطرة في مراكش')), lignePont);
+    const autres = await page.$$eval('tr [data-mi-autres]', els => els.map(e => ({ s: e.querySelector('summary').textContent.trim(), l: [...e.querySelectorAll('[data-mi-autre]')].map(x => x.textContent.replace(/\s+/g, ' ').trim()) })));
+    v('  → le tournoi de football de la commune : écarté de l\'analyse, montré sous « Aussi sur la commune, sans effet direct sur la valeur (1) » avec la raison',
+      autres.length === 1 && /sans effet direct sur la valeur \(1\)/.test(autres[0].s) && /دوري لكرة القدم.*sport, sans effet sur le terrain/.test(autres[0].l[0]) && !final.some(l => l.includes('دوري')), JSON.stringify(autres));
+    if (CAPTURES) { await page.setViewportSize({ width: 1400, height: 2600 }); await page.waitForTimeout(300);
+        const b = await page.evaluate(() => { const r = document.querySelector('tr [data-mi-articles]').closest('.cfo-bloc-visible').getBoundingClientRect(); return { x: r.x, y: Math.max(0, r.y), width: r.width, height: Math.min(2500, r.height) }; });
+        await page.screenshot({ path: path.join(CAPTURES, 'articles_et_autres.png'), clip: b }); await page.setViewportSize({ width: 1400, height: 900 }); }
+    //  au téléphone : le même bloc, en plein écran
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
+    const tel = await page.evaluate(async (ST) => { const S = eval(ST); S.ouvrirIntelMobile(S.masterAssets.find(x => x.id === 'ma_5')); await new Promise(r => setTimeout(r, 300));
+        const b = document.querySelector('[data-intel-mobile]'); if (!b) return null; const lar = b.clientWidth;
+        return { passages: b.querySelectorAll('[data-mi-passage]').length, autres: b.querySelectorAll('[data-mi-autre]').length, lecture: !!b.querySelector('[data-mi-lecture]'),
+            deborde: [...b.querySelectorAll('[data-mi-article], [data-mi-passage], [data-mi-autre], [data-mi-lecture], [data-mi-media]')].filter(e => e.getBoundingClientRect().right > lar + 1).length }; }, ST);
+    v('  → au téléphone aussi : phrases, « Aussi sur la commune » et bilan de lecture, rien qui dépasse', !!tel && tel.passages >= 2 && tel.autres === 1 && tel.lecture && (!CAPTURES || tel.deborde === 0), JSON.stringify(tel));
+    if (CAPTURES) { await page.evaluate(() => document.querySelector('[data-intel-mobile] [data-mi-articles]').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200); await page.screenshot({ path: path.join(CAPTURES, 'telephone_articles.png') });
+        await page.evaluate(() => { document.querySelector('[data-intel-mobile]').scrollTop = 0; }); await page.waitForTimeout(200); await page.screenshot({ path: path.join(CAPTURES, 'telephone_haut.png') }); }
+    await page.evaluate((ST) => eval(ST).fermerIntelMobile(), ST).catch(() => {}); await page.setViewportSize({ width: 1400, height: 900 }); await page.waitForTimeout(150);
     //  l'IA muette : le tri habituel, et c'est dit
     //  v37.168 — « Sélection par pertinence indisponible (Failed to fetch) » : une session NEUVE par tri (plus d'historique qui enfle), une coupure retentée
     coupuresTri = 1; sessionsTri.length = 0; questions.length = 0;

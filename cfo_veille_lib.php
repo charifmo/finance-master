@@ -60,7 +60,7 @@ function cfo_vp_memoire_maj(array $anciens, array $nouveaux, ?int $maintenant = 
     foreach ($nouveaux as $a) {
         if (!is_array($a) || empty($a['url']) || empty($a['titre'])) continue;
         $u = (string)$a['url'];
-        $garde = array_intersect_key($a, array_flip(['titre', 'extrait', 'url', 'source', 'domaine', 'portee', 'ts', 'date', 'specifique', 'langue']));
+        $garde = array_intersect_key($a, array_flip(['titre', 'extrait', 'url', 'source', 'domaine', 'portee', 'ts', 'date', 'specifique', 'langue', 'cite']));
         $par[$u] = $garde + ['vu_le' => $maintenant, 'trouve_le' => (int)($par[$u]['trouve_le'] ?? $maintenant)];
         $par[$u]['vu_le'] = $maintenant;
     }
@@ -74,7 +74,7 @@ function cfo_vp_memoire_articles(array $memoire): array {
         if (!is_array($a) || empty($a['url']) || empty($a['titre'])) continue;
         $out[] = ['titre' => (string)$a['titre'], 'extrait' => (string)($a['extrait'] ?? ''), 'url' => (string)$a['url'], 'source' => (string)($a['source'] ?? ''), 'domaine' => (string)($a['domaine'] ?? ''),
                   'portee' => (string)($a['portee'] ?? 'autre'), 'ts' => isset($a['ts']) ? (int)$a['ts'] : null, 'date' => $a['date'] ?? null, 'specifique' => !empty($a['specifique']),
-                  'langue' => (string)($a['langue'] ?? 'fr'), 'memoire' => gmdate('Y-m-d', (int)($a['trouve_le'] ?? time()))];
+                  'langue' => (string)($a['langue'] ?? 'fr'), 'memoire' => gmdate('Y-m-d', (int)($a['trouve_le'] ?? time()))] + (!empty($a['cite']) ? ['cite' => true] : []);
     }
     return $out;
 }
@@ -89,7 +89,7 @@ function cfo_vp_variantes(string $sujet): array {
     foreach (CFO_VP_SYNONYMES as $k => $l) if (cfo_vp_norm($k) === $n) $v = array_merge($v, $l);
     return array_values(array_unique($v));
 }
-const CFO_VP_MAX_REQUETES = 72;   // v37.166 : + le lieu seul (toute la presse), le lieu par Brave (web, actualités)   // v37.125 : + une requête par grand projet (récente)   // v37.42 : quatre portes par média local ; v37.111 : + réseaux sociaux, forums, annonces
+const CFO_VP_MAX_REQUETES = 140;   // v37.226 : + la recherche des journaux DANS LE TEXTE de leurs articles (Hespress d'abord)   // v37.166 : + le lieu seul (toute la presse), le lieu par Brave (web, actualités)   // v37.125 : + une requête par grand projet (récente)   // v37.42 : quatre portes par média local ; v37.111 : + réseaux sociaux, forums, annonces
 //  v37.111 — au-delà de la presse : pages et groupes publics (Facebook, Instagram, YouTube…), forums, portails d'annonces.
 //  Ils n'ont ni Google Actualités ni page d'accueil lisible : ils sont cherchés par les moteurs du WEB (rôle « web »),
 //  restreints à leur site — ou à une page / un groupe précis (« chemin » : facebook.com/groups/123).
@@ -195,7 +195,7 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
         return ['type' => 'moteur', 'canal' => 'moteur', 'nom' => $moteurs[$lg]['nom'], 'libelle' => $libelle, 'q' => $q, 'langue' => $lg,
                 'specifique' => $specifique, 'url' => cfo_vp_url($moteurs[$lg]['gabarit'], $q)] + $plus;
     };
-    $strict = []; $theme = []; $pages = []; $second = []; $accueil = []; $zone = [];
+    $strict = []; $theme = []; $pages = []; $second = []; $accueil = []; $zone = []; $directs = []; $apis = [];
     //  v37.160 — « AMÉLIORE LA RECHERCHE EN AJOUTANT D'AUTRES SOURCES, COMME YOUTUBE » : YouTube n'était interrogé qu'à travers Bing et
     //  DuckDuckGo (« site:youtube.com … ») qui n'en rendent presque rien. Maintenant, la recherche de YouTube elle-même, triée par date,
     //  pour chaque lieu (le premier en français, le premier en arabe et son autre orthographe, le second) — 4 au plus.
@@ -228,6 +228,30 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
         foreach (array_slice($ortho($l), 0, 2) as $k => $lx)
             $pages[] = ['type' => 'page', 'canal' => 'recherche', 'nom' => $s['nom'], 'libelle' => 'recherche du site' . ($k ? ' (autre orthographe)' : ''), 'q' => $lx, 'langue' => $lg,
                         'specifique' => true, 'url' => cfo_vp_url(cfo_vp_sans_flux($s['flux']), $lx)] + $media($s);
+    }
+    //  v37.226 — « LA RECHERCHE EST FAIBLE : HESPRESS A PUBLIÉ PLUSIEURS ARTICLES SUR LA OUAHA, RIEN ICI ». Hespress n'était jamais ouvert :
+    //  il était mêlé à 9 autres sites dans UNE requête Google. Et le titre ne nomme presque jamais la commune (« مليونا درهم لدراسة قنطرة
+    //  في مراكش ») : c'est le TEXTE qui la nomme. Chaque journal WordPress est maintenant interrogé sur le texte entier de ses articles
+    //  (« /wp-json/wp/v2/posts?search= ») ; un grand média marqué « directe » a en plus sa requête Google à lui et sa page de recherche.
+    $lieuxTous = array_values(array_unique(array_merge($tousLieux, $lieux)));
+    foreach ($sources as $s) {
+        if (!in_array($s['portee'] ?? '', ['locale', 'nationale'], true)) continue;
+        $directe = !empty($s['directe']); $nat = ($s['portee'] ?? '') === 'nationale';
+        $freq = $media($s) + ($nat && !$directe ? ['frequence' => 'quotidienne'] : []);
+        if ($directe && $tousLieux) $directs[] = $moteur(isset($moteurs['ar']) ? 'ar' : 'fr', 'site:' . $s['domaine'] . ' ' . cfo_vp_ou($tousLieux), true, 'site:' . $s['domaine'], $media($s));
+        foreach (cfo_vp_bases_wp($s) as $b) {
+            $l = ($parLangue[$b['langue']] ?: ($nat ? [] : $parLangue[$b['langue'] === 'ar' ? 'fr' : 'ar']))[0] ?? null;
+            if ($l === null) continue;
+            $phrase = '"' . cfo_vp_phrase_site($l, $ortho($l)) . '"';
+            $api = ['type' => 'page', 'canal' => 'api', 'format' => 'wp_json', 'nom' => $s['nom'], 'libelle' => 'recherche dans le texte des articles', 'q' => $phrase, 'langue' => $b['langue'],
+                    'specifique' => true, 'url' => $b['base'] . '/wp-json/wp/v2/posts?search=' . rawurlencode($phrase) . '&per_page=20&_fields=link,title,date_gmt,excerpt,content',
+                    'secours' => $b['base'] . '/?s=' . rawurlencode($l), 'lieux' => $lieuxTous] + $freq;
+            if (!$directe) { $apis[] = $api; continue; }
+            $directs[] = $api;
+            foreach (array_slice($ortho($l), 0, $b['langue'] === 'ar' ? 2 : 1) as $k => $lx)
+                $directs[] = ['type' => 'page', 'canal' => 'recherche', 'nom' => $s['nom'], 'libelle' => 'recherche du site' . ($k ? ' (autre orthographe)' : ''), 'q' => $lx, 'langue' => $b['langue'],
+                              'specifique' => true, 'url' => $b['base'] . '/?s=' . rawurlencode($lx)] + $media($s);
+        }
     }
     foreach (['fr', 'ar'] as $lg) foreach (array_slice($parLangue[$lg], 0, 2) as $i => $l) {
         $g = cfo_vp_ou($ortho($l));   // v37.139 : « (ابراهيم OR إبراهيم) » pour un lieu arabe à deux orthographes
@@ -293,6 +317,12 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
         foreach (['web' => (string)$m['gabarit'], 'actualités' => str_replace('/web/search', '/news/search', (string)$m['gabarit'])] as $k => $gab)
             $braveLieu[] = ['type' => 'moteur', 'canal' => 'brave_lieu' . ($k === 'web' ? '' : '_actu'), 'nom' => 'Brave Search', 'libelle' => 'lieu (Brave ' . $k . ')', 'q' => $q,
                             'langue' => '*', 'specifique' => true, 'url' => cfo_vp_url($gab, $q), 'format' => 'brave_json'];
+        //  v37.226 : un grand média « directe » (Hespress) aussi par Brave, restreint à son site — si le site refuse le serveur, Brave a l'extrait
+        foreach ($sources as $s) if (!empty($s['directe'])) {
+            $qs = 'site:' . $s['domaine'] . ' ' . $q;
+            $braveLieu[] = ['type' => 'moteur', 'canal' => 'brave_site', 'nom' => 'Brave Search', 'libelle' => 'site:' . $s['domaine'], 'q' => $qs, 'langue' => '*', 'specifique' => true,
+                            'url' => cfo_vp_url((string)$m['gabarit'], $qs), 'format' => 'brave_json'] + $media($s);
+        }
     }
     if ($suj['fr']) $zone[] = $moteur('fr', 'Marrakech ' . cfo_vp_ou($suj['fr']) . ($sitesLocaux ? ' ' . $sitesLocaux : ''), false, 'zone (Marrakech)');
     //  v37.121 — LES CATALYSEURS DE LA ZONE, DANS TOUTE LA PRESSE : la zone n'était cherchée que dans la presse marrakchie ;
@@ -342,7 +372,7 @@ function cfo_vp_requetes(array $cfg, array $lieux, array $sujets): array {
             'libelle' => 'zone · grands projets (Bing)', 'q' => $q, 'langue' => 'fr', 'specifique' => false, 'url' => cfo_vp_url($m['gabarit'], $q)];
     }
     if ($suj['ar']) $zone[] = $moteur('ar', 'مراكش ' . cfo_vp_ou($suj['ar']), false, 'zone (مراكش)');
-    return array_slice(array_values(array_filter(array_merge($strict, $theme, $braveLieu, $vid, $portails, $projets, $catal, $webGroupes, $pages, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
+    return array_slice(array_values(array_filter(array_merge($strict, $theme, $directs, $braveLieu, $vid, $portails, $projets, $catal, $webGroupes, $pages, $apis, $second, $webPages, $accueil, $zone))), 0, CFO_VP_MAX_REQUETES);
 }
 
 /** v37.42 : l'adresse de recherche d'un site, sans demande de flux (« &feed=rss2 », « /feed/ », « format=rss ») — on lit la PAGE. */
@@ -350,6 +380,81 @@ function cfo_vp_sans_flux(string $gabarit): string {
     $g = (string)preg_replace('/([?&])(?:feed=[^&#]*|format=(?:rss2?|atom|xml)|output=rss)(?:&|(?=#)|$)/i', '$1', $gabarit);
     $g = (string)preg_replace('#/feed(?:/(?:rss2?|atom|rdf))?/?(?=$|[?\#])#i', '/', $g);
     return rtrim($g, '?&');
+}
+
+/**
+ * v37.226 — les adresses WordPress d'un média, où l'on peut chercher DANS LE TEXTE des articles : [['base' => 'https://www.hespress.com',
+ * 'langue' => 'ar'], …]. « wp » dans veille_sources.json (une adresse ou plusieurs : Hespress en arabe et en français), sinon déduite de
+ * sa page de recherche quand c'est celle de WordPress (« /?s={q} »). Toujours sur le site du média lui-même.
+ */
+function cfo_vp_bases_wp(array $s): array {
+    $lgS = ($s['langue'] ?? 'fr') === 'ar' ? 'ar' : 'fr';
+    $brutes = is_array($s['wp'] ?? null) ? $s['wp'] : (!empty($s['wp']) ? [$s['wp']] : []);
+    if (!$brutes && !empty($s['flux']) && preg_match('#^(https?://[^/?\#]+)/\?s=\{q\}$#i', cfo_vp_sans_flux((string)$s['flux']), $m)) $brutes = [$m[1]];
+    $out = []; $dom = strtolower((string)($s['domaine'] ?? ''));
+    foreach ($brutes as $b) {
+        $h = strtolower((string)parse_url((string)$b, PHP_URL_HOST)); $sch = strtolower((string)parse_url((string)$b, PHP_URL_SCHEME));
+        if ($h === '' || !in_array($sch, ['http', 'https'], true) || ($h !== $dom && !str_ends_with($h, '.' . $dom))) continue;
+        $out[] = ['base' => $sch . '://' . $h, 'langue' => str_starts_with($h, 'fr.') ? 'fr' : (str_starts_with($h, 'ar.') ? 'ar' : $lgS)];
+    }
+    return $out;
+}
+
+/**
+ * v37.226 — les mots à chercher dans le texte d'un journal : le début commun aux graphies du lieu (« واحة سيدي » vaut pour « ابراهيم » ET
+ * « إبراهيم » ; « Ouahat Sidi » pour « Brahim » et « Ibrahim ») — une seule requête. Au moins deux mots communs, sinon le lieu tel quel ;
+ * chaque article est relu ensuite : il n'est gardé que si son texte nomme vraiment le lieu.
+ */
+function cfo_vp_phrase_site(string $l, array $graphies): string {
+    $mots = preg_split('/\s+/u', trim($l)) ?: []; $n = count($mots);
+    foreach ($graphies as $g) {
+        $k = 0;
+        foreach (preg_split('/\s+/u', trim((string)$g)) ?: [] as $i => $w) { if (!isset($mots[$i]) || $mots[$i] !== $w) break; $k++; }
+        if ($k >= 2) $n = min($n, $k);
+    }
+    return implode(' ', array_slice($mots, 0, $n));
+}
+
+/** v37.226 — un lieu et ses graphies, normalisés (« Wahat Sidi Brahim » compte pour « Ouahat Sidi Brahim »). */
+function cfo_vp_lieu_normes(string $l): array {
+    return array_values(array_unique(array_filter(array_map('cfo_vp_norm', array_merge([$l], cfo_vp_arabe($l) ? cfo_vp_orthographes_ar($l) : cfo_vp_orthographes_fr($l))))));
+}
+/** v37.226 — ce texte nomme-t-il l'un des lieux ? */
+function cfo_vp_nomme(string $texte, array $lieux): bool {
+    $t = cfo_vp_norm($texte);
+    foreach ($lieux as $l) foreach (cfo_vp_lieu_normes((string)$l) as $n) if (mb_strpos($t, $n) !== false) return true;
+    return false;
+}
+
+/**
+ * v37.226 — LE PASSAGE QUI NOMME LE LIEU : la phrase d'un article où la commune apparaît (celle qui parle d'un chantier ou d'un montant
+ * de préférence), suivie de la suivante s'il reste de la place. null si le texte ne nomme aucun lieu.
+ */
+function cfo_vp_passage(string $texte, array $lieux, int $max = 420): ?string {
+    $texte = trim((string)preg_replace('/\s+/u', ' ', $texte));
+    if ($texte === '' || !cfo_vp_nomme($texte, $lieux)) return null;
+    $ph = preg_split('/(?<=[.!?؟…])\s+/u', $texte) ?: [$texte];
+    $mieux = null; $pm = -1;
+    foreach ($ph as $i => $p) {
+        if (!cfo_vp_nomme($p, $lieux)) continue;
+        $n = cfo_vp_norm($p); $pt = 0;
+        foreach (['route', 'pont', 'projet', 'travaux', 'dirhams', 'expropriation', 'amenagement', 'lgv', 'km', 'hectare', 'قنطره', 'طريق', 'مشروع', 'اشغال', 'درهم', 'نزع الملكيه', 'التهيئه', 'السكه', 'كيلومتر', 'هكتار', 'دراسه', 'تجزئه'] as $m)
+            if (mb_strpos($n, $m) !== false) $pt++;
+        if ($pt > $pm) { $pm = $pt; $mieux = $i; }
+    }
+    if ($mieux === null) {   // le nom est coupé entre deux « phrases » (abréviation, point) : le texte autour
+        $ph = [$texte]; $mieux = 0;
+    }
+    $x = $ph[$mieux];
+    if (mb_strlen($x) > $max) {   // une phrase très longue : la fenêtre autour du nom
+        $mots = preg_split('/\s+/u', $x) ?: []; $k = 0;
+        for ($i = 0; $i < count($mots); $i++) if (cfo_vp_nomme(implode(' ', array_slice($mots, $i, 6)), $lieux)) { $k = $i; break; }
+        $deb = $k; $lg = 0; while ($deb > 0 && $lg + mb_strlen($mots[$deb - 1]) + 1 < $max * 0.45) { $deb--; $lg += mb_strlen($mots[$deb]) + 1; }
+        $out = ''; for ($i = $deb; $i < count($mots) && mb_strlen($out) + mb_strlen($mots[$i]) + 1 <= $max - 2; $i++) $out .= ($out === '' ? '' : ' ') . $mots[$i];
+        return ($deb > 0 ? '…' : '') . $out . ($i < count($mots) ? '…' : '');
+    }
+    for ($i = $mieux + 1; $i < count($ph) && mb_strlen($x) + mb_strlen($ph[$i]) + 1 <= $max; $i++) $x .= ' ' . $ph[$i];
+    return $x;
 }
 
 /** v37.42 : la page d'accueil d'un média — l'hôte de sa recherche s'il en a une, sinon https://domaine/. */
@@ -462,7 +567,8 @@ function cfo_vp_lien_moteur(string $lien): string {
 function cfo_vp_selection(array $articles, array $lieux, array $sujets, array $cfg, ?int $maintenant = null): array {
     $maintenant = $maintenant ?? time();
     $fenetre = (int)($cfg['fenetre_jours'] ?? 730) * 86400;
-    $L = array_values(array_filter(array_map('cfo_vp_norm', $lieux)));
+    $L = array_values(array_filter(array_map('cfo_vp_lieu_normes', $lieux)));   // v37.226 : chaque lieu dans toutes ses graphies
+    $articles = cfo_vp_fusionner_doublons($articles, $lieux);
     //  v37.121 : un sujet est reconnu par lui-même OU l'un de ses synonymes (« Grand Stade » ← « Mondial 2030 », « stades »)
     $S = array_values(array_filter(array_map(fn($s) => array_values(array_filter(array_map('cfo_vp_norm', cfo_vp_variantes($s)))),
         array_merge($sujets, cfo_vp_grands_projets($cfg, 'fr'), cfo_vp_grands_projets($cfg, 'ar')))));
@@ -473,7 +579,7 @@ function cfo_vp_selection(array $articles, array $lieux, array $sujets, array $c
         if (in_array($a['portee'] ?? '', CFO_VP_HORS_ACTUALITES, true)) continue;
         if ($a['ts'] !== null && $maintenant - $a['ts'] > $fenetre) continue;
         $txt = cfo_vp_norm($a['titre'] . ' ' . $a['extrait']);
-        $nl = count(array_filter($L, fn($l) => mb_strpos($txt, $l) !== false));
+        $nl = count(array_filter($L, fn($g) => (bool)array_filter($g, fn($l) => mb_strpos($txt, $l) !== false)));
         $ns = count(array_filter($S, fn($vs) => (bool)array_filter($vs, fn($s) => mb_strpos($txt, $s) !== false)));
         $zone = mb_strpos($txt, 'marrakech') !== false || mb_strpos($txt, cfo_vp_norm('مراكش')) !== false;
         //  v37.123 : « large » (les candidats que l'IA vérifie ensuite) — un article de Marrakech sans sujet reconnu passe aussi
@@ -486,7 +592,11 @@ function cfo_vp_selection(array $articles, array $lieux, array $sujets, array $c
         //  / +1 (1 an), sans date −1 (les dates écrites dans les pages sont maintenant lues : au-delà de la fenêtre, écarté) ; le bonus
         //  « presse locale » ne vaut que pour un article qui nomme le lieu (sinon Le360 perdait face aux échos locaux du même sujet)
         $a['score'] = 5 * $nl + $ns + ($a['portee'] === 'locale' && ($nl || $a['specifique']) ? 2 : 0)
-                    + ($age === null ? -1 : ($age <= 90 ? 2 : ($age <= 365 ? 1 : 0)));
+                    + ($age === null ? -1 : ($age <= 90 ? 2 : ($age <= 365 ? 1 : 0)))
+                    //  v37.226 : trouvé en cherchant le nom exact de la commune, mais ni le titre ni l'extrait ne la montrent (Google n'a pas d'extrait) :
+                    //  il parle d'elle dans son texte — il ne finit plus derrière les généralités
+                    + ($a['specifique'] && !$nl ? 3 : 0);
+        $a['nomme'] = $nl > 0;
         //  v37.121 : un article qui ne nomme pas le lieu mais parle d'un catalyseur de la zone (Grand Stade, LGV…) — dit « zone »
         $a['zone'] = !$nl && !$a['specifique'];
         $garde[] = $a;
@@ -522,9 +632,32 @@ function cfo_vp_selection(array $articles, array $lieux, array $sujets, array $c
     $rang = []; foreach ($garde as $i => $a) $rang[$a['url']] = $i;
     $echoU = []; foreach ($echos as $a) $echoU[$a['url']] = true;
     usort($pris, fn($x, $y) => [isset($echoU[$x['url']]) ? 1 : 0, $y['score'], $y['ts'] ?? 0] <=> [isset($echoU[$y['url']]) ? 1 : 0, $x['score'], $x['ts'] ?? 0]);
-    return array_map(function ($a) { unset($a['ts'], $a['specifique']); return $a; }, $pris);
+    return array_map(function ($a) { $a['exact'] = !empty($a['specifique']); unset($a['ts'], $a['specifique'], $a['a_verifier']); return $a; }, $pris);
 }
 
+
+/**
+ * v37.226 — LE MÊME ARTICLE PAR DEUX PORTES (Google sans extrait ; le journal avec le passage qui nomme la commune) : le premier vu gagnait
+ * et le passage était perdu. Une seule ligne, la plus riche — elle nomme le lieu, son lien est celui du journal —, avec ce que l'autre
+ * apporte (la date, « trouvé par le nom exact »). La place dans la liste reste celle du premier.
+ */
+function cfo_vp_fusionner_doublons(array $articles, array $lieux): array {
+    $par = []; $out = [];
+    $rang = fn(array $a) => [cfo_vp_nomme(($a['titre'] ?? '') . ' ' . ($a['extrait'] ?? ''), $lieux) ? 1 : 0, !empty($a['cite']) ? 1 : 0,
+                             str_contains((string)($a['domaine'] ?? '') . (string)parse_url((string)($a['url'] ?? ''), PHP_URL_HOST), 'google.') ? 0 : 1];
+    foreach ($articles as $a) {
+        $cle = in_array($a['portee'] ?? '', CFO_VP_HORS_ACTUALITES, true) ? '' : mb_substr(cfo_vp_norm((string)$a['titre']), 0, 70);
+        if ($cle === '' || !isset($par[$cle])) { if ($cle !== '') $par[$cle] = count($out); $out[] = $a; continue; }
+        $k = $par[$cle]; $b = $out[$k];
+        $g = $rang($a) > $rang($b) ? $a : $b; $p = $g === $a ? $b : $a;
+        if (($g['ts'] ?? null) === null && ($p['ts'] ?? null) !== null) { $g['ts'] = $p['ts']; $g['date'] = $p['date'] ?? null; }
+        if (($g['extrait'] ?? '') === '') $g['extrait'] = $p['extrait'] ?? '';
+        $g['specifique'] = !empty($g['specifique']) || !empty($p['specifique']);
+        if (isset($p['memoire']) && !isset($g['memoire'])) $g['memoire'] = $p['memoire'];
+        $out[$k] = $g;
+    }
+    return $out;
+}
 
 /**
  * v37.169 — LES NOUVEAUX D'ABORD : parmi les $max candidats que l'IA note, la moitié au plus est réservée aux articles vus pour la
@@ -839,7 +972,7 @@ function cfo_vp_lire_html(string $html, array $req, array $cfg, string $urlPage)
 
     $propre = fn($t) => trim((string)preg_replace('/\s+/u', ' ', (string)$t));
     $items = []; $vus = [];
-    $prendre = function ($a, $bloc, bool $dansArticle) use (&$items, &$vus, $xp, $req, $cfg, $urlPage, $pageDeResultats, $propre) {
+    $prendre = function ($a, $bloc, bool $dansArticle) use (&$items, &$vus, $xp, $req, $cfg, $urlPage, $pageDeResultats, $propre, $accueil) {
         $titre = $propre($a->textContent);
         //  v37.136 — un lien qui englobe toute la carte (« 4 ديسمبر 2024بالفيديو.. titre…résumé… ») : le titre est SON intertitre,
         //  sinon son premier bloc qui n'est pas une date ; le résumé, son paragraphe ; la date, celle écrite dedans
@@ -867,7 +1000,8 @@ function cfo_vp_lire_html(string $html, array $req, array $cfg, string $urlPage)
         if ($ts === null) { $d = cfo_vp_date_texte($carte) ?? ($bloc && mb_strlen($bloc->textContent) < 600 ? cfo_vp_date_texte($propre($bloc->textContent)) : null); if ($d) $ts = $d[0]; }
         $items[] = array_merge($it, ['ts' => $ts, 'date' => $ts ? gmdate('Y-m-d', $ts) : null,
                                      'extrait' => mb_strlen($extrait) > 280 ? rtrim(mb_substr($extrait, 0, 277)) . '…' : $extrait,
-                                     'specifique' => $dansArticle && $pageDeResultats]);
+                                     'specifique' => $dansArticle && $pageDeResultats]
+                             + ($accueil || ($dansArticle && $pageDeResultats) ? [] : ['a_verifier' => true]));   // v37.226 : rendu par la recherche du site — son texte sera ouvert
     };
     foreach ($xp->query('//article') as $art) {
         $a = $xp->query('.//h1//a[@href]|.//h2//a[@href]|.//h3//a[@href]|.//h4//a[@href]', $art)->item(0);
@@ -885,8 +1019,32 @@ function cfo_vp_lire_html(string $html, array $req, array $cfg, string $urlPage)
                                       . ' or contains(@id,"ticker") or contains(@id,"breaking") or contains(@id,"latest")]//a[@href]') as $a) {
         if (mb_strlen($propre($a->textContent)) >= 25 && cfo_vp_lien_article($a->getAttribute('href'))) $prendre($a, null, false);
     }
+    //  v37.226 — LES CARTES (Hespress et beaucoup de thèmes) : le lien couvre la carte mais il est VIDE (son titre est dans « title »), et
+    //  l'intertitre est à côté, sans lien. On part de l'intertitre et on remonte jusqu'au bloc qui porte le lien de l'article.
+    if (!$items || $accueil) foreach ($xp->query('//h1[not(.//a) and not(ancestor::a)]|//h2[not(.//a) and not(ancestor::a)]|//h3[not(.//a) and not(ancestor::a)]|//h4[not(.//a) and not(ancestor::a)]') as $h) {
+        $t = $propre($h->textContent);
+        if (mb_strlen($t) < 15) continue;
+        $b = $h; $lien = null;
+        for ($k = 0; $k < 4 && !$lien && $b->parentNode instanceof DOMElement && $b->parentNode->nodeName !== 'body'; $k++) {
+            $b = $b->parentNode;
+            if ($xp->query('.//h1|.//h2|.//h3|.//h4', $b)->length > 1) break;   // plusieurs titres : ce n'est plus UNE carte
+            foreach ($xp->query('.//a[@href]', $b) as $x) if (cfo_vp_lien_article($x->getAttribute('href'))) { $lien = $x; break; }
+        }
+        if (!$lien) continue;
+        $it = cfo_vp_article_page($lien->getAttribute('href'), $t, $req, $cfg, $urlPage);
+        if ($it === null || isset($vus[$it['url']])) continue;
+        $vus[$it['url']] = true;
+        $tm = $xp->query('.//time', $b)->item(0);
+        $ts = $tm ? (strtotime($tm->getAttribute('datetime') ?: $propre($tm->textContent)) ?: null) : null;
+        if ($ts === null) { $d = cfo_vp_date_texte($propre($b->textContent)); if ($d) $ts = $d[0]; }
+        $ex = ''; foreach ($xp->query('.//p', $b) as $p) { $x = $propre($p->textContent); if (mb_strlen($x) >= 30 && $x !== $t) { $ex = $x; break; } }
+        $items[] = array_merge($it, ['ts' => $ts, 'date' => $ts ? gmdate('Y-m-d', $ts) : null, 'extrait' => mb_strlen($ex) > 280 ? rtrim(mb_substr($ex, 0, 277)) . '…' : $ex]
+                             + ($accueil ? [] : ['a_verifier' => true]));
+    }
     // v37.42 : ni <article>, ni titres h1-h4 (thèmes maison) — les liens qui ont l'allure d'un article
     if (!$items) foreach ($xp->query('//a[@href]') as $a) {
+        if ($propre($a->textContent) === '' && mb_strlen($propre($a->getAttribute('title'))) >= 15 && cfo_vp_lien_article($a->getAttribute('href')))
+            $a->appendChild($doc->createTextNode($propre($a->getAttribute('title'))));   // v37.226 : lien vide, titre dans « title »
         if (mb_strlen($propre($a->textContent)) >= 25 && cfo_vp_lien_article($a->getAttribute('href')))
             $prendre($a, $a->parentNode instanceof DOMElement ? $a->parentNode : null, false);
     }
@@ -964,9 +1122,148 @@ function cfo_vp_lire_html_brut(string $html, array $req, array $cfg, string $url
         $titre = html_entity_decode(strip_tags($a[3]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $it = cfo_vp_article_page($href, $titre, $req, $cfg, $urlPage);
         if ($it === null || isset($vus[$it['url']])) continue;
-        $vus[$it['url']] = true; $items[] = $it;
+        $vus[$it['url']] = true; $items[] = $it + (($req['canal'] ?? '') === 'accueil' ? [] : ['a_verifier' => true]);
     }
     return array_slice($items, 0, ($req['canal'] ?? '') === 'accueil' ? 40 : 20);
+}
+
+/* ══ v37.226 — LE TEXTE DES ARTICLES ════════════════════════════════════════ */
+
+/**
+ * La réponse de WordPress (« /wp-json/wp/v2/posts ») : des articles ENTIERS. Chacun est relu ici ; ne restent que ceux dont le titre ou le
+ * texte nomme un lieu du bien, avec le passage exact pour extrait (« cite »). null : ce n'est pas une liste d'articles (API fermée).
+ */
+function cfo_vp_lire_wp_json(string $corps, array $req, array $cfg): ?array {
+    $j = json_decode($corps, true);
+    if (!is_array($j) || !array_is_list($j)) return null;
+    $lieux = (array)($req['lieux'] ?? []); $dom = strtolower((string)($req['domaine'] ?? '')); $out = [];
+    $media = cfo_vp_media($cfg, $dom) ?? [];
+    foreach ($j as $x) {
+        if (!is_array($x) || !isset($x['link'], $x['title'])) return null;
+        $url = (string)$x['link']; $hote = (string)preg_replace('/^www\./', '', strtolower((string)parse_url($url, PHP_URL_HOST)));
+        if (!preg_match('#^https?://#i', $url) || $dom === '' || ($hote !== $dom && !str_ends_with($hote, '.' . $dom))) continue;
+        $rendu = fn($c) => cfo_vp_texte_html((string)(is_array($c) ? ($c['rendered'] ?? '') : $c));
+        $titre = $rendu($x['title']);
+        if ($titre === '') continue;
+        $texte = $rendu($x['content'] ?? ''); $ex = $rendu($x['excerpt'] ?? '');
+        $pas = cfo_vp_passage($texte !== '' ? $texte : $ex, $lieux);
+        if ($pas === null && !cfo_vp_nomme($titre . ' ' . $ex, $lieux)) continue;   // « واحة سيدي … » d'une autre commune
+        $d = (string)($x['date_gmt'] ?? ($x['date'] ?? '')); $ts = $d !== '' ? (strtotime($d . (preg_match('/Z$|[+-]\d\d:?\d\d$/', $d) ? '' : 'Z')) ?: null) : null;
+        $out[] = ['titre' => mb_substr($titre, 0, 300), 'url' => $url, 'source' => $media['nom'] ?? ($req['nom'] ?? $dom), 'domaine' => $hote, 'portee' => $media['portee'] ?? 'autre',
+                  'ts' => $ts, 'date' => $ts ? gmdate('Y-m-d', $ts) : null, 'extrait' => $pas ?? (mb_strlen($ex) > 280 ? rtrim(mb_substr($ex, 0, 277)) . '…' : $ex),
+                  'specifique' => true, 'langue' => $req['langue'] ?? 'fr'] + ($pas !== null ? ['cite' => true] : []);
+    }
+    return $out;
+}
+
+/**
+ * La page d'un article → ['texte' => …, 'ts' => …]. Le texte : « articleBody » (données JSON-LD) s'il y est, sinon les paragraphes de
+ * l'article (menus, encadrés « à lire aussi » et colonnes retirés). '' si rien de lisible (page anti-robot, vidéo seule).
+ */
+function cfo_vp_corps_article(string $html): array {
+    $ts = null; $texte = '';
+    $marche = function ($n) use (&$marche, &$texte, &$ts): void {
+        if (!is_array($n)) return;
+        if (isset($n['articleBody']) && is_string($n['articleBody']) && mb_strlen($n['articleBody']) > mb_strlen($texte)) $texte = cfo_vp_texte_html($n['articleBody']);
+        if ($ts === null && isset($n['datePublished']) && is_string($n['datePublished'])) $ts = strtotime($n['datePublished']) ?: null;
+        foreach ($n as $v) if (is_array($v)) $marche($v);
+    };
+    if (preg_match_all('#<script\b[^>]*application/ld\+json[^>]*>(.*?)</script>#is', $html, $m)) foreach ($m[1] as $b) $marche(json_decode(trim($b), true));
+    if ($ts === null && preg_match('#<meta\b[^>]*article:published_time[^>]*>#i', $html, $mm) && preg_match('#content\s*=\s*["\']([^"\']+)#i', $mm[0], $c)) $ts = strtotime($c[1]) ?: null;
+    if (mb_strlen($texte) < 200) {
+        $lus = [];
+        if (class_exists('DOMDocument')) {
+            $doc = new DOMDocument(); $prec = libxml_use_internal_errors(true);
+            $ok = $doc->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+            libxml_clear_errors(); libxml_use_internal_errors($prec);
+            if ($ok) {
+                $xp = new DOMXPath($doc);
+                foreach (iterator_to_array($xp->query('//script|//style|//noscript|//nav|//form|//iframe|//aside|//header[not(ancestor::article)]|//footer|//*[contains(@class,"related") or contains(@class,"sidebar") or contains(@class,"comment")'
+                    . ' or contains(@class,"popular") or contains(@class,"trending") or contains(@class,"widget") or contains(@class,"menu")]')) as $n) if ($n->parentNode) $n->parentNode->removeChild($n);
+                $corps = null; $taille = 199;
+                foreach ($xp->query('//*[@itemprop="articleBody"]|//article|//*[contains(@class,"article-content") or contains(@class,"entry-content") or contains(@class,"post-content") or contains(@class,"single-content")]') as $c) {
+                    $l = 0; foreach ($xp->query('.//p', $c) as $p) $l += mb_strlen(trim($p->textContent));
+                    if ($l > $taille) { $taille = $l; $corps = $c; }
+                }
+                foreach ($xp->query('.//p', $corps ?? $doc->documentElement) as $p) $lus[] = trim((string)preg_replace('/\s+/u', ' ', $p->textContent));
+                if (!$lus && $corps === null) foreach ($xp->query('//article') as $c) { $lus[] = trim((string)preg_replace('/\s+/u', ' ', $c->textContent)); break; }
+                if ($ts === null) { $t = $xp->query('//article//time[@datetime]|//time[@datetime]')->item(0); if ($t) $ts = strtotime($t->getAttribute('datetime')) ?: null; }
+            }
+        } elseif (preg_match_all('#<p\b[^>]*>(.*?)</p>#is', (string)preg_replace('#<(script|style|noscript|nav|form|aside|footer)\b.*?</\1\s*>#is', ' ', $html), $mp)) $lus = array_map('cfo_vp_texte_html', $mp[1]);
+        $t2 = implode(' ', array_filter($lus, fn($x) => mb_strlen($x) >= 20));
+        if (mb_strlen($t2) > mb_strlen($texte)) $texte = $t2;
+    }
+    return ['texte' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', $texte)), 0, 15000), 'ts' => $ts];
+}
+
+/** v37.226 — l'adresse d'un article peut-elle être ouverte ? http(s), sans port ni identifiants, sur le site d'un journal des sources réglées. */
+function cfo_vp_ouvrable(string $url, array $cfg): bool {
+    $p = parse_url($url);
+    if (!is_array($p) || !in_array(strtolower((string)($p['scheme'] ?? '')), ['http', 'https'], true) || isset($p['port']) || isset($p['user']) || empty($p['host'])) return false;
+    $m = cfo_vp_media($cfg, (string)$p['host']);
+    return $m !== null && in_array($m['portee'] ?? '', ['locale', 'nationale'], true) && cfo_vp_lien_article($url);
+}
+
+/**
+ * v37.226 — LES ARTICLES À OUVRIR : trouvés en cherchant la commune mais sans qu'on voie où elle est nommée (d'abord), puis ceux qui la
+ * nomment sans aucun extrait. Les plus récents d'abord, $max au plus ; jamais un lien Google (il ne mène pas au journal) ni un site inconnu.
+ */
+function cfo_vp_a_lire(array $articles, array $lieux, array $cfg, int $max = 16, ?int $maintenant = null): array {
+    $now = $maintenant ?? time(); $fen = (int)($cfg['fenetre_jours'] ?? 730) * 86400; $c = []; $vus = [];
+    foreach ($articles as $a) {
+        $u = (string)($a['url'] ?? '');
+        if (!empty($a['cite']) || isset($vus[$u]) || !in_array($a['portee'] ?? '', ['locale', 'nationale'], true) || !cfo_vp_ouvrable($u, $cfg)) continue;
+        if (($a['ts'] ?? null) !== null && $now - $a['ts'] > $fen) continue;
+        if (cfo_vp_nomme((string)($a['extrait'] ?? ''), $lieux)) continue;   // la phrase est déjà là
+        $nomme = cfo_vp_nomme((string)($a['titre'] ?? ''), $lieux);
+        if ($nomme ? mb_strlen((string)($a['extrait'] ?? '')) >= 80 : (empty($a['specifique']) && empty($a['a_verifier']))) continue;
+        $vus[$u] = true; $c[] = [$nomme ? 1 : 0, -(int)($a['ts'] ?? ($now - 200 * 86400)), $u];
+    }
+    sort($c);
+    return array_slice(array_column($c, 2), 0, max(0, $max));
+}
+
+/**
+ * v37.226 — OUVRIR DES ARTICLES (adresses déjà vérifiées par cfo_vp_ouvrable) → [url => ['statut' => ok|vide|bloque|erreur, 'texte', 'ts', 'erreur']].
+ * En parallèle avec curl ; sans curl, une à une dans $budget secondes.
+ */
+function cfo_vp_ouvrir_articles(array $urls, array $cfg, int $delai = 8, int $budget = 8, ?callable $telecharger = null): array {
+    $urls = array_values(array_filter(array_unique($urls), fn($u) => cfo_vp_ouvrable((string)$u, $cfg)));
+    if (!$urls) return [];
+    $reps = ($telecharger ?? 'cfo_vp_telecharger')(array_map(fn($u) => ['type' => 'page', 'url' => $u], $urls), $delai, $budget);
+    $out = [];
+    foreach ($urls as $i => $u) {
+        $x = $reps[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => 'pas de réponse']; $http = (int)($x['http'] ?? 0);
+        if (!empty($x['saute'])) continue;   // pas demandé : à refaire
+        if ($http < 200 || $http >= 300) { $out[$u] = ['statut' => in_array($http, [401, 403, 429], true) ? 'bloque' : 'erreur', 'texte' => '', 'ts' => null, 'erreur' => (string)($x['erreur'] ?? '') ?: cfo_vp_http_texte($http)]; continue; }
+        $c = cfo_vp_corps_article((string)$x['corps']);
+        $out[$u] = ['statut' => mb_strlen($c['texte']) >= 80 ? 'ok' : 'vide', 'texte' => $c['texte'], 'ts' => $c['ts'], 'erreur' => ''];
+    }
+    return $out;
+}
+
+/**
+ * v37.226 — les textes lus ([url => ['texte', 'ts']]) reportés sur les articles : le passage qui nomme la commune devient l'extrait
+ * (« cite »). Un article lu en entier qui ne la nomme NULLE PART n'est plus « trouvé par le lieu ».
+ */
+function cfo_vp_appliquer_corps(array $articles, array $textes, array $lieux): array {
+    foreach ($articles as &$a) {
+        if (!empty($a['cite'])) continue;
+        //  l'extrait nomme déjà la commune et le titre non (article revenu du corpus, extrait d'un moteur) : c'est la phrase cherchée
+        if (in_array($a['portee'] ?? '', ['locale', 'nationale'], true) && cfo_vp_nomme((string)($a['extrait'] ?? ''), $lieux) && !cfo_vp_nomme((string)($a['titre'] ?? ''), $lieux)) {
+            $a['cite'] = true; $a['specifique'] = true; unset($a['a_verifier']); continue;
+        }
+        $c = $textes[(string)($a['url'] ?? '')] ?? null;
+        if ($c === null) continue;
+        $txt = (string)($c['texte'] ?? '');
+        if (($a['ts'] ?? null) === null && !empty($c['ts'])) { $a['ts'] = (int)$c['ts']; $a['date'] = gmdate('Y-m-d', (int)$c['ts']); }
+        $pas = cfo_vp_passage($txt, $lieux);
+        if ($pas !== null) { $a['extrait'] = $pas; $a['cite'] = true; $a['specifique'] = true; }
+        elseif (mb_strlen($txt) >= 300 && !cfo_vp_nomme($a['titre'] . ' ' . ($a['extrait'] ?? ''), $lieux)) $a['specifique'] = false;
+        unset($a['a_verifier']);
+    }
+    unset($a);
+    return $articles;
 }
 
 /**
@@ -978,6 +1275,7 @@ function cfo_vp_lire_reponse(string $corps, array $req, array $cfg): array {
     if (($req['format'] ?? '') === 'youtube_html') { $d = cfo_vp_lire_youtube($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
     if (($req['format'] ?? '') === 'html_ddg') { $d = cfo_vp_lire_ddg($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
     if (($req['format'] ?? '') === 'brave_json') { $d = cfo_vp_lire_brave($corps, $req, $cfg); return ['mode' => $d === null ? null : 'moteur', 'articles' => $d]; }
+    if (($req['format'] ?? '') === 'wp_json') { $d = cfo_vp_lire_wp_json($corps, $req, $cfg); return ['mode' => $d === null ? null : 'texte', 'articles' => $d]; }   // v37.226
     if (($req['format'] ?? '') === 'portail') { $d = cfo_vp_lire_portail($corps, $req, $cfg); return ['mode' => $d === null ? null : 'page', 'articles' => $d]; }
     if (($req['type'] ?? '') === 'page') {
         if (cfo_vp_est_flux($corps)) return ['mode' => null, 'articles' => null, 'raison' => 'flux'];
@@ -1458,7 +1756,7 @@ function cfo_vp_est_flux(string $corps): bool {
 
 /** Le nom d'une porte, pour l'écran : le moteur, ou la page du journal. */
 function cfo_vp_nom_canal(array $r): string {
-    $n = ['recherche' => 'page de recherche du site', 'accueil' => "page d'accueil", 'portail' => 'liste des terrains du site (lue directement)'][$r['canal'] ?? ''] ?? (string)($r['nom'] ?? '');
+    $n = ['api' => 'recherche dans le texte des articles', 'recherche' => 'page de recherche du site', 'accueil' => "page d'accueil", 'portail' => 'liste des terrains du site (lue directement)'][$r['canal'] ?? ''] ?? (string)($r['nom'] ?? '');
     if (!empty($r['axe'])) return $n . ' (terrains de l’axe)';   // v37.169
     return str_contains((string)($r['libelle'] ?? ''), 'autre orthographe') ? $n . ' (autre orthographe)' : $n;   // v37.139
 }
@@ -1495,10 +1793,14 @@ function cfo_vp_http_texte(int $http): string {
 function cfo_vp_bilan(array $r, array $x, array $cfg): array {
     if (!empty($x['saute'])) return ['statut' => 'saute', 'erreur' => (string)($x['erreur'] ?? '') ?: 'non interrogée', 'articles' => []];
     $http = (int)($x['http'] ?? 0);
+    //  v37.226 — un journal qui ferme sa recherche dans le texte (401, 403, 404) n'est pas « injoignable » : il est lu par ses autres portes
+    if (($r['format'] ?? '') === 'wp_json' && $http >= 300 && $http < 500 && $http !== 429)
+        return ['statut' => 'ferme', 'erreur' => "fermée par le site (HTTP $http)", 'articles' => []];
     if ($http < 200 || $http >= 300) return ['statut' => 'erreur', 'erreur' => (string)($x['erreur'] ?? '') ?: cfo_vp_http_texte($http), 'articles' => []];
     //  v37.183 — DuckDuckGo répond par sa page anti-robot en HTTP 202 (un « succès ») : c'est un blocage, dit comme tel
     if ($http === 202 && ($r['format'] ?? '') === 'html_ddg') return ['statut' => 'erreur', 'erreur' => 'DuckDuckGo bloque le serveur (page anti-robot, HTTP 202)', 'articles' => []];
     $lu = cfo_vp_lire_reponse((string)($x['corps'] ?? ''), $r, $cfg);
+    if ($lu['articles'] === null && ($r['format'] ?? '') === 'wp_json') return ['statut' => 'ferme', 'erreur' => 'non proposée par ce site', 'articles' => []];
     if ($lu['articles'] === null) {
         $e = ($r['type'] ?? '') !== 'page' ? 'réponse du moteur illisible (page de consentement ou de blocage ?)'
            : (($lu['raison'] ?? '') === 'flux' ? "le site a renvoyé un flux au lieu de sa page" : 'page illisible (pas du HTML)');
@@ -1605,6 +1907,7 @@ function cfo_vp_fusion(array $defauts, ?array $perso): array {
         if (isset($vus[cfo_vp_cle($s)])) continue;
         $vus[cfo_vp_cle($s)] = true;
         $d = $parDef[cfo_vp_cle($s)] ?? null;
+        foreach (['wp', 'directe'] as $k) if (isset($d[$k])) $s[$k] = $d[$k];   // v37.226 : réglages techniques (non modifiables à l'écran) : ceux de la liste d'origine
         $s['origine'] = $d === null ? 'ajoutee' : (cfo_vp_meme_source($s, $d) ? 'origine' : 'modifiee');
         $out[] = $s;
     }
@@ -1649,5 +1952,10 @@ function cfo_vp_requetes_test(array $cfg, array $s): array {
                                       'specifique' => true, 'url' => cfo_vp_url(cfo_vp_sans_flux($s['flux']), $mot)] + $media;
     $req[] = ['type' => 'page', 'canal' => 'accueil', 'nom' => $s['nom'], 'libelle' => 'test', 'q' => '', 'langue' => $lg,
               'specifique' => false, 'url' => cfo_vp_accueil($s)] + $media;
+    foreach (cfo_vp_bases_wp($s) as $b) {   // v37.226 : sa recherche dans le texte des articles
+        $w = $b['langue'] === 'ar' ? 'مراكش' : 'Marrakech';
+        $req[] = ['type' => 'page', 'canal' => 'api', 'format' => 'wp_json', 'nom' => $s['nom'], 'libelle' => 'test', 'q' => $w, 'langue' => $b['langue'], 'specifique' => true, 'lieux' => [$w],
+                  'url' => $b['base'] . '/wp-json/wp/v2/posts?search=' . rawurlencode($w) . '&per_page=5&_fields=link,title,date_gmt,excerpt,content'] + $media;
+    }
     return $req;
 }

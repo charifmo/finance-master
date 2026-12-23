@@ -226,6 +226,8 @@ function cfo_vp_entetes(array $r): array {
     if (($r['format'] ?? '') === 'youtube_html')
         return ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36',
                 'Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language: fr,ar;q=0.9,en;q=0.5', 'Cookie: CONSENT=YES+cb; SOCS=CAI'];
+    if (($r['format'] ?? '') === 'wp_json')   // v37.226
+        return ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 FinanceMaster-Veille/1.0', 'Accept: application/json', 'Accept-Language: ar,fr;q=0.9'];
     return ($r['type'] ?? '') === 'page'
         ? ['User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 FinanceMaster-Veille/1.0',
            'Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language: ar,fr;q=0.9,en;q=0.5']

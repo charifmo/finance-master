@@ -131,6 +131,8 @@ function vc_schema(PDO $pdo): void {
         "CREATE TABLE IF NOT EXISTS veille_domaines (domaine TEXT PRIMARY KEY, statut TEXT NOT NULL DEFAULT 'propose', vu INTEGER NOT NULL DEFAULT 0,
             premier BIGINT NOT NULL, dernier BIGINT NOT NULL, exemple TEXT)",
         "CREATE TABLE IF NOT EXISTS veille_budget (mois TEXT PRIMARY KEY, appels INTEGER NOT NULL DEFAULT 0)",
+        //  v37.226 : le texte des articles ouverts (une fois chacun), pour retrouver la phrase qui nomme la commune
+        "CREATE TABLE IF NOT EXISTS veille_corps (url TEXT PRIMARY KEY, lu_le BIGINT NOT NULL, statut TEXT NOT NULL, texte TEXT, ts BIGINT)",
     ] as $sql) $pdo->exec($sql);
     if (function_exists('vd_schema')) vd_schema($pdo);   // v37.142 : les sources proposées (migration idempotente)
 }
@@ -216,6 +218,8 @@ function vc_stocker(PDO $pdo, int $requeteId, array $articles, array $cfg, ?int 
                          VALUES (:u, :d, :t, :e, :s, :p, :l, :ts, :sp, :n, :n)
                          ON CONFLICT (url) DO UPDATE SET dernier = excluded.dernier, ts = COALESCE(veille_articles.ts, excluded.ts),
                                                          extrait = COALESCE(veille_articles.extrait, excluded.extrait)');
+    //  v37.226 : le passage qui nomme la commune remplace un extrait qui ne la nommait pas
+    $cite = $pdo->prepare('UPDATE veille_articles SET extrait = ?, specifique = 1 WHERE url = ?');
     $sel = $pdo->prepare('SELECT id FROM veille_articles WHERE url = ?');
     $hit = $pdo->prepare('INSERT INTO veille_hits (article_id, requete_id, premier, dernier) VALUES (?, ?, ?, ?)
                           ON CONFLICT (article_id, requete_id) DO UPDATE SET dernier = excluded.dernier');
@@ -229,6 +233,7 @@ function vc_stocker(PDO $pdo, int $requeteId, array $articles, array $cfg, ?int 
         $up->execute([':u' => $url, ':d' => $d, ':t' => mb_substr($titre, 0, 500), ':e' => ($a['extrait'] ?? '') !== '' ? mb_substr((string)$a['extrait'], 0, 400) : null,
                       ':s' => (string)($a['source'] ?? $d), ':p' => (string)($a['portee'] ?? 'autre'), ':l' => (string)($a['langue'] ?? 'fr'),
                       ':ts' => isset($a['ts']) && $a['ts'] ? (int)$a['ts'] : null, ':sp' => !empty($a['specifique']) ? 1 : 0, ':n' => $now]);
+        if (!empty($a['cite']) && ($a['extrait'] ?? '') !== '') $cite->execute([mb_substr((string)$a['extrait'], 0, 450), $url]);
         $sel->execute([$url]); $aid = (int)$sel->fetchColumn();
         $hit->execute([$aid, $requeteId, $now, $now]);
         if (!vc_domaine_connu($d, $connus)) $dom->execute([$d, $now, $now, $url]);
@@ -329,6 +334,12 @@ function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
         foreach ($web as $i => $j) {
             $x = $reps[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => 'pas de réponse'];
             $http = (int)($x['http'] ?? 0);
+            //  v37.226 — la recherche dans le texte est fermée par ce journal : sa page de recherche ordinaire est lue à la place
+            if (($j['r']['format'] ?? '') === 'wp_json' && !empty($j['r']['secours']) && $http !== 0 && $http !== 429 && cfo_vp_bilan($j['r'], $x, $cfg)['statut'] === 'ferme') {
+                $rs = ['format' => '', 'canal' => 'recherche', 'url' => (string)$j['r']['secours'], 'q' => (string)($j['r']['lieux'][0] ?? '')] + $j['r'];
+                foreach ((array)($j['r']['lieux'] ?? []) as $l) if (str_ends_with($rs['url'], rawurlencode((string)$l))) $rs['q'] = (string)$l;
+                $x = $telecharger([$rs], $delai, $delai + 5)[0] ?? $x; $http = (int)($x['http'] ?? 0); $j['r'] = $rs;
+            }
             if ($http === 429 && ($j['r']['format'] ?? '') === 'brave_json') { $pdo->prepare("UPDATE veille_jobs SET statut = 'attente', debut = NULL WHERE id = ?")->execute([(int)$j['id']]);
                 $bilan['statuts']['debit'] = ($bilan['statuts']['debit'] ?? 0) + 1; continue; }   // v37.174 : Brave trop vite → au passage suivant
             if ($http === 403 || $http === 429) { $finir($j, 'bloque', 0, 'HTTP ' . $http . ' : pause 24 h (aucun contournement)'); continue; }
@@ -361,6 +372,71 @@ function vc_collecter(PDO $pdo, array $cfg, array $o = []): array {
         $finir($j, $arts ? 'ok' : 'vide', $n, '');
     }
     return $bilan;
+}
+
+/** v37.226 — les textes déjà lus : [url => ['texte', 'ts', 'statut', 'lu_le']]. */
+function vc_textes(PDO $pdo, array $urls): array {
+    $urls = array_values(array_unique(array_filter(array_map('strval', $urls)))); $out = [];
+    foreach (array_chunk($urls, 200) as $paquet) {
+        $s = $pdo->prepare('SELECT url, lu_le, statut, texte, ts FROM veille_corps WHERE url IN (' . implode(',', array_fill(0, count($paquet), '?')) . ')');
+        $s->execute($paquet);
+        foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $l) $out[(string)$l['url']] = ['texte' => (string)($l['texte'] ?? ''), 'ts' => $l['ts'] !== null ? (int)$l['ts'] : null, 'statut' => (string)$l['statut'], 'lu_le' => (int)$l['lu_le']];
+    }
+    return $out;
+}
+/** v37.226 — range les textes lus (cfo_vp_ouvrir_articles). */
+function vc_ranger_textes(PDO $pdo, array $lus, ?int $maintenant = null): void {
+    $s = $pdo->prepare('INSERT INTO veille_corps (url, lu_le, statut, texte, ts) VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT (url) DO UPDATE SET lu_le = excluded.lu_le, statut = excluded.statut, texte = excluded.texte, ts = excluded.ts');
+    foreach ($lus as $u => $l) $s->execute([(string)$u, $maintenant ?? time(), (string)$l['statut'], $l['texte'] !== '' ? $l['texte'] : null, $l['ts']]);
+}
+/** v37.226 — un texte est-il à (re)lire ? Jamais lu, ou un échec de plus de 3 jours. */
+function vc_texte_a_relire(?array $t, int $now): bool { return $t === null || ($t['statut'] !== 'ok' && $now - $t['lu_le'] > 3 * 86400); }
+
+/**
+ * v37.226 — la collecte OUVRE les articles trouvés par la recherche d'un journal ou par le nom exact de la commune, quand rien ne montre où
+ * elle est nommée : $max par passage, les plus récents d'abord, une seule fois chacun. → ['ouverts' => n, 'nomment' => n]
+ */
+function vc_ouvrir_articles(PDO $pdo, array $cfg, int $max = 6, array $o = []): array {
+    $now = $o['maintenant'] ?? time(); $bilan = ['ouverts' => 0, 'nomment' => 0];
+    $pdo->prepare('DELETE FROM veille_corps WHERE lu_le < ?')->execute([$now - 400 * 86400]);
+    $s = $pdo->prepare("SELECT DISTINCT a.url, a.titre, a.extrait, a.portee, a.ts, a.premier, b.lieux FROM veille_articles a
+                        JOIN veille_hits h ON h.article_id = a.id JOIN veille_requetes r ON r.id = h.requete_id JOIN veille_requete_biens rb ON rb.requete_id = r.id
+                        JOIN veille_biens b ON b.bien = rb.bien LEFT JOIN veille_corps c ON c.url = a.url
+                        WHERE a.portee IN ('locale', 'nationale') AND r.req LIKE '%\"specifique\":true%' AND a.premier >= ? AND (a.ts IS NULL OR a.ts >= ?)
+                          AND (c.url IS NULL OR (c.statut <> 'ok' AND c.lu_le < ?)) AND b.vu_le >= ?
+                        ORDER BY a.premier DESC LIMIT 400");
+    $s->execute([$now - 60 * 86400, $now - (int)($cfg['fenetre_jours'] ?? 730) * 86400, $now - 3 * 86400, $now - VC_JOURS_ACTIF * 86400]);
+    $arts = []; $lieux = [];
+    foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $l) {
+        $lx = json_decode((string)$l['lieux'], true) ?: [];
+        $arts[] = ['url' => (string)$l['url'], 'titre' => (string)$l['titre'], 'extrait' => (string)($l['extrait'] ?? ''), 'portee' => (string)$l['portee'], 'ts' => $l['ts'] !== null ? (int)$l['ts'] : null, 'specifique' => true];
+        $lieux[(string)$l['url']] = array_values(array_unique(array_merge($lieux[(string)$l['url']] ?? [], $lx)));
+    }
+    if (!$arts) return $bilan;
+    $tous = array_values(array_unique(array_merge(...array_values($lieux))));
+    $urls = cfo_vp_a_lire($arts, $tous, $cfg, $max, $now);
+    if (!$urls || !function_exists('cfo_vp_ouvrir_articles')) return $bilan;
+    $lus = cfo_vp_ouvrir_articles($urls, $cfg, 12, 20, $o['telecharger'] ?? null);
+    vc_ranger_textes($pdo, $lus, $now);
+    foreach ($lus as $u => $l) { $bilan['ouverts']++; if ($l['texte'] !== '' && cfo_vp_nomme($l['texte'], $lieux[$u] ?? $tous)) $bilan['nomment']++; }
+    return $bilan;
+}
+
+/**
+ * v37.226 — la recherche dans le texte des journaux nationaux est faite une fois par jour par la collecte : une revue lancée moins de 12 h
+ * après ne la refait pas (ses articles sont au corpus) ; un site qui l'a toujours fermée n'est plus sollicité. → [indice => raison]
+ */
+function vc_api_inutiles(PDO $pdo, array $requetes, ?int $maintenant = null): array {
+    $now = $maintenant ?? time(); $out = [];
+    $s = $pdo->prepare('SELECT derniere, dernier_statut, n_ok, n_err FROM veille_requetes WHERE cle = ?');
+    foreach ($requetes as $i => $r) if (is_array($r) && ($r['format'] ?? '') === 'wp_json') {
+        $s->execute([vc_cle_requete($r)]); $l = $s->fetch(PDO::FETCH_ASSOC);
+        if (!$l) continue;
+        if (($r['frequence'] ?? '') === 'quotidienne' && in_array($l['dernier_statut'], ['ok', 'vide'], true) && $now - (int)$l['derniere'] < 12 * 3600) $out[$i] = 'déjà lue par la collecte il y a moins de 12 h — ses articles viennent du corpus';
+        elseif ((int)$l['n_ok'] === 0 && (int)$l['n_err'] >= 3) $out[$i] = 'recherche dans le texte fermée par ce site (3 essais) — lu par ses autres portes';
+    }
+    return $out;
 }
 
 /** Le corpus d'un bien : les articles trouvés par SES requêtes, au format de la revue (marqués « memoire » = 1re vue). */
