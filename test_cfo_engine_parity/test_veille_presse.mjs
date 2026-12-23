@@ -76,6 +76,7 @@ const ART = {
     lgv:    { titre: 'Marrakech : le chantier de la LGV démarre près de la Palmeraie - Le360', lien: 'https://news.google.com/rss/articles/L1', date: 'Fri, 25 Sep 2026 08:00:00 GMT', src: ['Le360', 'https://le360.ma'] },
     agadir: { titre: 'Prix des villas à Agadir : la flambée continue - Le Matin', lien: 'https://news.google.com/rss/articles/G1', date: 'Fri, 25 Sep 2026 08:00:00 GMT', src: ['Le Matin', 'https://lematin.ma'] },
     vieux:  { titre: 'Marrakech : le SDAU de 2021 en débat - Le Matin', lien: 'https://news.google.com/rss/articles/V1', date: 'Mon, 01 Feb 2021 08:00:00 GMT', src: ['Le Matin', 'https://lematin.ma'] },
+    exact:  { titre: 'مراكش: توسيع شبكة الكهرباء بالجماعات الشمالية - هسبريس', lien: 'https://news.google.com/rss/articles/H7', date: 'Thu, 01 Oct 2026 08:00:00 GMT', src: ['هسبريس', 'https://www.hespress.com'] },
     kechG:  { titre: 'واحة سيدي ابراهيم: ساكنة الدواوير تطالب بالربط بالماء الصالح للشرب - كش 24', lien: 'https://news.google.com/rss/articles/K1', date: 'Sat, 26 Sep 2026 08:00:00 GMT', src: ['كش 24', 'https://www.kech24.com'] },
     wp:     { titre: 'واحة سيدي ابراهيم: تعاونية فلاحية تطالب بتصميم التهيئة', lien: 'https://www.almarrakchia.net/2026/09/01/coop', date: 'Tue, 01 Sep 2026 09:00:00 +0100', desc: '<p>طالبت تعاونية فلاحية بتسريع تصميم التهيئة&#8230;</p>' },
 };
@@ -140,7 +141,7 @@ const presse = http.createServer(async (req, res) => {
         if (u.pathname.startsWith('/wp-json/')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(q === '' && (u.searchParams.get('search') || '').includes('واحة سيدي') ? API_HESPRESS : [])); }
         return html(ARTICLES_H[u.pathname] || (q.includes('واحة سيدي') ? PAGE_HESPRESS : '<!DOCTYPE html><html><body><p>لا نتائج</p></body></html>'));
     }
-    if (['fr.hespress.com', 'sabahmarrakech.com', 'marrakechpost.com', 'attasiaa.com'].includes(u.hostname)) {
+    if (['fr.hespress.com', 'sabahmarrakech.com', 'marrakechpost.com', 'www.attasiaa.com', 'albahja24.ma', 'klamkom.com', 'www.marrakechalyaoum.com'].includes(u.hostname)) {
         if (u.pathname.startsWith('/wp-json/')) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('[]'); }
         return html('<!DOCTYPE html><html><body><p>لا نتائج</p></body></html>');
     }
@@ -176,6 +177,8 @@ const presse = http.createServer(async (req, res) => {
         // v37.41 : une requête STRICTE par média local
         if (q.startsWith('site:almarrakchia.net ') && q.includes('Ouahat Sidi Brahim')) return envoyer([ART.agence, ART.piege, ART.js]);
         if (q.startsWith('site:kech24.com ') && q.includes('واحة سيدي ابراهيم')) return envoyer([ART.kechG]);
+        //  v37.227 : un article d'Hespress que seul Google connaît (son lien ne mène pas au journal : il ne peut pas être ouvert)
+        if (q.startsWith('site:hespress.com ') && q.includes('واحة سيدي ابراهيم')) return envoyer([ART.exact]);
         if (q.startsWith('site:')) return envoyer([]);                                       // Marrakech Alaan, Marrakech 7 : absents de Google
         if (q.includes('Ouahat Sidi Brahim') && q.includes('RN9')) return envoyer([ART.desk, ART.agenceBis]);
         if (q.includes('واحة سيدي ابراهيم') && q.includes('site:hespress.com')) return envoyer([ART.arabe]);
@@ -352,7 +355,7 @@ try {
     recues.length = 0;
     const inj = await revue({ action: 'revue', lieux: ['http://169.254.169.254/latest/meta-data'], sujets: [] });
     v('une URL envoyée comme lieu n\'est qu\'un texte : seule la presse configurée est appelée',
-      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg', '/youtube', '/mubawab'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com', 'www.hespress.com', 'fr.hespress.com', 'sabahmarrakech.com', 'marrakechpost.com', 'attasiaa.com'].includes(x.hote))
+      inj.code === 200 && recues.length > 0 && recues.every(x => x.hote === '127.0.0.1' ? ['/gnews', '/bing', '/web/bing_web', '/web/ddg', '/youtube', '/mubawab'].includes(x.chemin) : ['www.almarrakchia.net', 'marrakechalaan.com', 'www.kech24.com', 'marrakech7.com', 'www.hespress.com', 'fr.hespress.com', 'sabahmarrakech.com', 'marrakechpost.com', 'www.attasiaa.com', 'albahja24.ma', 'klamkom.com', 'www.marrakechalyaoum.com'].includes(x.hote))
       && !/[:/]/.test(inj.d.termes.lieux[0]), JSON.stringify(inj.d?.termes));
   });
 
@@ -385,6 +388,7 @@ try {
       if (modeTri && q.startsWith('TÂCHE — filtre de pertinence')) {
           const notes = q.split('\n').filter(l => /^\[\d+\] /.test(l)).map(l => { const n = Number(l.match(/^\[(\d+)\]/)[1]);
               if (l.includes('دوري')) return { n, p: 1, r: 'sport, sans effet sur le terrain' };   // v37.226 : la commune, mais rien pour la valeur
+              if (l.includes('الكهرباء')) return { n, p: 1, r: 'réseau électrique, effet non établi' };   // v37.227
               const p = /Ouahat|واحة/.test(l) ? 3 : (/LGV|contournement|المداري/i.test(l) ? 2 : 0);
               return { n, p, r: p === 3 ? 'nomme le lieu' : (p === 2 ? 'projet de la zone' : 'hors sujet') }; });
           return route.fulfill({ status: 200, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ html: '<p>' + JSON.stringify({ notes }) + '</p>' }) });
@@ -485,7 +489,7 @@ try {
       liens.some(l => l.t === '🔗 almarrakchia.net' && l.href === 'https://news.google.com/rss/articles/A1') && !liens.some(l => l.t === '🔗 news.google.com'), JSON.stringify(liens));
     const medias = await page.$$eval('tr [data-mi-media]', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     v('la carte détaille chaque média local, porte par porte (Google, page de recherche, Bing, accueil)',
-      medias.length === 14 && medias.some(m => /^Hespress — \d+ retenus .*recherche dans le texte des articles : 2 articles qui nomment le lieu/.test(m)) && medias.some(m => /^Mubawab \(liste des terrains\) — .*liste des terrains du site \(lue directement\) : 1/.test(m)) && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · recherche dans le texte des articles : non proposée par ce site · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
+      medias.length === 17 && medias.some(m => /^Hespress — \d+ retenus .*recherche dans le texte des articles : 2 articles qui nomment le lieu/.test(m)) && medias.some(m => /^Mubawab \(liste des terrains\) — .*liste des terrains du site \(lue directement\) : 1/.test(m)) && medias.some(m => /^YouTube — 1 retenu · YouTube : 1 article · YouTube : aucun article/.test(m)) && medias.some(m => /^Commune Ouahat Sidi Brahim \(page Facebook officielle\) — /.test(m)) && medias.some(m => /Kech24 — 5 retenus · Google Actualités \(AR\) : 1 article · page de recherche du site : 2 résultats \(page lue, sans RSS\) · page de recherche du site \(autre orthographe\) : 2 résultats \(page lue, sans RSS\) · recherche dans le texte des articles : non proposée par ce site · Bing Actualités : 1 article · page d'accueil : 2 titres lus à la une/.test(m))
       && medias.some(m => /Marrakech 7 — 0 retenu .*page de recherche du site : échec \(pas de réponse en 2 s\).*page d'accueil : échec \(pas de réponse en 2 s\)/.test(m)), JSON.stringify(medias));
     v('v37.111 : la carte détaille aussi les familles — réseaux sociaux (2 signaux : le post trouvé par DuckDuckGo et la vidéo YouTube), forums, annonces',
       medias.some(m => /^Réseaux sociaux \(facebook\.com, instagram\.com, youtube\.com\) — 2 retenus · Bing \(web\) : aucun article · DuckDuckGo : 1 article$/.test(m))
@@ -732,8 +736,8 @@ try {
     v('v37.226 — le tri reçoit la phrase de l\'article et la marque « LE TEXTE NOMME LE LIEU » ; consigne : juger sur le passage, pas sur le titre',
       lignePont.includes('LE TEXTE NOMME LE LIEU') && lignePont.includes('2.175.000') && /juge sur ce PASSAGE, pas sur le titre/.test(qT) && final.some(l => l.includes('قنطرة في مراكش')), lignePont);
     const autres = await page.$$eval('tr [data-mi-autres]', els => els.map(e => ({ s: e.querySelector('summary').textContent.trim(), l: [...e.querySelectorAll('[data-mi-autre]')].map(x => x.textContent.replace(/\s+/g, ' ').trim()) })));
-    v('  → le tournoi de football de la commune : écarté de l\'analyse, montré sous « Aussi sur la commune, sans effet direct sur la valeur (1) » avec la raison',
-      autres.length === 1 && /sans effet direct sur la valeur \(1\)/.test(autres[0].s) && /دوري لكرة القدم.*sport, sans effet sur le terrain/.test(autres[0].l[0]) && !final.some(l => l.includes('دوري')), JSON.stringify(autres));
+    v('  → le tournoi de football de la commune : écarté de l\'analyse, montré sous « Aussi sur la commune » avec la raison ; v37.227 : l\'article que seul Google connaît (trouvé par le nom exact, impossible à ouvrir) y est aussi',
+      autres.length === 1 && /même nouvelle ailleurs, ou sans effet direct sur la valeur \(2\)/.test(autres[0].s) && autres[0].l.some(x => /دوري لكرة القدم.*sport, sans effet sur le terrain/.test(x)) && autres[0].l.some(x => /الكهرباء.*effet non établi/.test(x)) && !final.some(l => l.includes('دوري')), JSON.stringify(autres));
     if (CAPTURES) { await page.setViewportSize({ width: 1400, height: 2600 }); await page.waitForTimeout(300);
         const b = await page.evaluate(() => { const r = document.querySelector('tr [data-mi-articles]').closest('.cfo-bloc-visible').getBoundingClientRect(); return { x: r.x, y: Math.max(0, r.y), width: r.width, height: Math.min(2500, r.height) }; });
         await page.screenshot({ path: path.join(CAPTURES, 'articles_et_autres.png'), clip: b }); await page.setViewportSize({ width: 1400, height: 900 }); }
@@ -743,7 +747,7 @@ try {
         const b = document.querySelector('[data-intel-mobile]'); if (!b) return null; const lar = b.clientWidth;
         return { passages: b.querySelectorAll('[data-mi-passage]').length, autres: b.querySelectorAll('[data-mi-autre]').length, lecture: !!b.querySelector('[data-mi-lecture]'),
             deborde: [...b.querySelectorAll('[data-mi-article], [data-mi-passage], [data-mi-autre], [data-mi-lecture], [data-mi-media]')].filter(e => e.getBoundingClientRect().right > lar + 1).length }; }, ST);
-    v('  → au téléphone aussi : phrases, « Aussi sur la commune » et bilan de lecture, rien qui dépasse', !!tel && tel.passages >= 2 && tel.autres === 1 && tel.lecture && (!CAPTURES || tel.deborde === 0), JSON.stringify(tel));
+    v('  → au téléphone aussi : phrases, « Aussi sur la commune » et bilan de lecture, rien qui dépasse', !!tel && tel.passages >= 2 && tel.autres === 2 && tel.lecture && (!CAPTURES || tel.deborde === 0), JSON.stringify(tel));
     if (CAPTURES) { await page.evaluate(() => document.querySelector('[data-intel-mobile] [data-mi-articles]').scrollIntoView({ block: 'start' })); await page.waitForTimeout(200); await page.screenshot({ path: path.join(CAPTURES, 'telephone_articles.png') });
         await page.evaluate(() => { document.querySelector('[data-intel-mobile]').scrollTop = 0; }); await page.waitForTimeout(200); await page.screenshot({ path: path.join(CAPTURES, 'telephone_haut.png') }); }
     await page.evaluate((ST) => eval(ST).fermerIntelMobile(), ST).catch(() => {}); await page.setViewportSize({ width: 1400, height: 900 }); await page.waitForTimeout(150);

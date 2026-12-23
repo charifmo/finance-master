@@ -43,7 +43,8 @@ $R = cfo_vp_requetes($cfg, $lieux, $sujets);
 $qs = array_column($R, 'q');
 //  v37.226 : trois journaux de Marrakech de plus — la liste vient du fichier, pas d'une copie ici
 $locs = array_column(array_filter($cfg['sources'], fn($s) => $s['portee'] === 'locale'), 'domaine'); $nLoc = count($locs);
-v('v37.226 — sept journaux de Marrakech (Sabah Marrakech, Marrakech Post et Attasiaa ajoutés)', $nLoc === 7 && !array_diff(['sabahmarrakech.com', 'marrakechpost.com', 'attasiaa.com'], $locs), $j($locs));
+v('v37.227 — dix journaux de Marrakech (Albahja24, Klamkom et Marrakech Alyaoum ajoutés), les requêtes toujours sous le plafond', $nLoc === 10 && !array_diff(['sabahmarrakech.com', 'marrakechpost.com', 'attasiaa.com', 'albahja24.ma', 'klamkom.com', 'marrakechalyaoum.com'], $locs)
+  && count($R) < CFO_VP_MAX_REQUETES, $j([$locs, count($R)]));
 $locales = '(' . implode(' OR ', array_map(fn($d) => 'site:' . $d, $locs)) . ')';
 // v37.41 : une requête STRICTE par média local, avec les lieux des deux langues
 //  v37.139 : le lieu arabe dans ses DEUX orthographes (« ابراهيم » / « إبراهيم »)
@@ -111,7 +112,7 @@ $cfg8 = $cfg;
 //  v37.111 : plafond porté à 48 (réseaux sociaux, forums, annonces) — 12 médias locaux pour le dépasser
 foreach (range(1, 8) as $k) $cfg8['sources'][] = ['nom' => "Local $k", 'domaine' => "local$k.ma", 'portee' => 'locale', 'langue' => 'ar', 'flux' => "https://local$k.ma/?s={q}"];
 $R8 = cfo_vp_requetes($cfg8, $lieux, $sujets);
-v('15 médias locaux : plafonné à ' . CFO_VP_MAX_REQUETES . ', la presse nationale, les réseaux sociaux et toutes les requêtes Google site: restent',
+v('18 médias locaux : plafonné à ' . CFO_VP_MAX_REQUETES . ', la presse nationale, les réseaux sociaux et toutes les requêtes Google site: restent',
   count($R8) === CFO_VP_MAX_REQUETES && (bool)array_filter($R8, fn($r) => $r['libelle'] === 'presse nationale') && (bool)array_filter($R8, fn($r) => ($r['groupe'] ?? '') === 'reseau')
   && count(array_filter($R8, fn($r) => $r['canal'] === 'moteur' && str_starts_with($r['libelle'], 'site:') && $r['domaine'] !== 'hespress.com')) === $nLoc + 8, (string)count($R8));
 
@@ -717,6 +718,24 @@ v('  → un très long paragraphe : la fenêtre autour du nom, 420 caractères a
 v('  → un texte qui ne nomme pas le lieu : aucun passage', cfo_vp_passage('Marrakech prépare le Mondial 2030.', $lieux) === null);
 $cfgP = cfo_vp_fusion($cfg['sources'], ['sources' => [['nom' => 'Hespress', 'domaine' => 'hespress.com', 'portee' => 'nationale', 'langue' => 'ar']], 'defauts_connus' => array_column($cfg['sources'], 'domaine')]);
 v('une liste de médias déjà enregistrée depuis l\'écran profite aussi des portes d\'Hespress', count(cfo_vp_bases_wp($cfgP['sources'][0])) === 2 && !empty($cfgP['sources'][0]['directe']) && $cfgP['sources'][0]['origine'] === 'origine', $j($cfgP['sources'][0]));
+
+/* ── v37.227 — DE VRAIS TITRES de décembre 2026 sur la commune (l'article envoyé par l'utilisateur, et la même nouvelle ailleurs) ── */
+echo "  ── v37.227 : de vrais titres sur la commune\n";
+$lien = fn(string $base, string $slug, string $fin) => $base . rawurlencode($slug) . $fin;
+$vrais = [
+    'hespress' => ['مليونَا درهم لدراسة قنطرة في مراكش', $lien('https://www.hespress.com/', 'مليونا-درهم-لدراسة-قنطرة-في-مراكش', '-1854431.html'), 'Hespress', 'hespress.com', 'nationale'],
+    'marrakchia' => ['واحة سيدي إبراهيم.. قنطرة جديدة لتعزيز الربط الطرقي ومواكبة مشروع القطار فائق السرعة', $lien('https://www.almarrakchia.net/', 'واحة-سيدي-إبراهيم-قنطرة-جديدة-لتعزيز-ا', '/'), 'Al Marrakchia', 'almarrakchia.net', 'locale'],
+    'attasiaa' => ['قنطرة جديدة لربط الطريق المداري شمال مراكش', $lien('https://www.attasiaa.com/', 'قنطرة-جديدة-لربط-الطريق-المداري-شمال-م', '/'), 'Attasiaa', 'attasiaa.com', 'locale'],
+    'stade' => ['محيط ملعب مراكش.. 10 طرق وقنطرتان وطريق مدارية في انتظار الإنجاز لفك الاختناق المروري', $lien('https://www.almarrakchia.net/', 'محيط-ملعب-مراكش-10-طرق-وقنطرتان-وطريق-مد', '/'), 'Al Marrakchia', 'almarrakchia.net', 'locale']];
+$artV = array_map(fn($x) => ['titre' => $x[0], 'extrait' => '', 'url' => $x[1], 'source' => $x[2], 'domaine' => $x[3], 'portee' => $x[4], 'ts' => $now - 11 * 86400, 'date' => null, 'specifique' => true, 'langue' => 'ar'], array_values($vrais));
+v('les quatre liens (adresses en arabe, coupées par WordPress) sont reconnus comme des articles à ouvrir', count(cfo_vp_a_lire($artV, $lieux, $cfg, 16, $now)) === 4, $j(cfo_vp_a_lire($artV, $lieux, $cfg, 16, $now)));
+$sV = array_column(cfo_vp_selection($artV, $lieux, $sujets, $cfg, $now), null, 'url');
+v('  → sans pouvoir les ouvrir (journal fermé), les quatre restent sélectionnés : celui d\'Al Marrakchia nomme la commune, les trois autres sont marqués « trouvé par le nom exact »',
+  count($sV) === 4 && $sV[$vrais['marrakchia'][1]]['nomme'] && $sV[$vrais['hespress'][1]]['exact'] && $sV[$vrais['attasiaa'][1]]['exact'] && $sV[$vrais['stade'][1]]['exact'], $j($sV));
+$sT = array_column(cfo_vp_selection(cfo_vp_appliquer_corps($artV, [$vrais['hespress'][1] => ['texte' => 'تروم الصفقة إنجاز الدراسات التقنية وتتبع أشغال بناء قنطرة فوق مسار السكة الحديدية. وتربط القنطرة الطريق المداري لمراكش الكبرى بجماعة واحة سيدي إبراهيم.', 'ts' => null]], $lieux), $lieux, $sujets, $cfg, $now), null, 'url');
+v('  → une fois ouvert, l\'article d\'Hespress montre la phrase qui nomme la commune', !empty($sT[$vrais['hespress'][1]]['cite']) && str_contains($sT[$vrais['hespress'][1]]['extrait'], 'واحة سيدي إبراهيم'), $j($sT));
+v('« واحة سيدي براهيم » (sans alif) est reconnu ; « سيدي ابراهيم » seul ou « واحة سيدي يحيى » ne le sont pas ; aucune requête de plus',
+  cfo_vp_nomme('جماعة واحة سيدي براهيم', $lieux) && !cfo_vp_nomme('حي سيدي ابراهيم', $lieux) && !cfo_vp_nomme('واحة سيدي يحيى', $lieux) && !array_filter($R, fn($r) => str_contains($r['q'], 'سيدي براهيم')));
 
 echo "  " . str_repeat('─', 86) . "\n";
 echo $ko === 0 ? "  ✅ TOUT PASSE — $n contrôles\n" : "  ❌ $ko contrôle(s) en échec sur $n\n";
