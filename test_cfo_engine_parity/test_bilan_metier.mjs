@@ -47,6 +47,7 @@ const tw = fs.readFileSync(path.join(tmp, 'out.css'), 'utf8');
 
 const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
 const now = new Date(), Y = now.getFullYear();
+let AN = Y;   // l'année du cycle, lue dans l'appli
 const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
 fx.donneesAnnuelles = { [Y]: JSON.parse(JSON.stringify(base)), [Y + 1]: JSON.parse(JSON.stringify(base)) };
 Object.values(fx.donneesAnnuelles).forEach((d, i) => (d.depensesIrregulieres || []).forEach(x => { x.annee = Y + i; }));
@@ -89,7 +90,8 @@ const norm = (s) => String(s || '').replace(/[\s  ]+/g, ' ').trim();
 
 try {
     const { page, erreurs } = await ouvrir(1280, 720);
-    await aller(page, 'previsionnel', 'dashboard', 'st.isSidebarCollapsed = false; st.anneeAffichage = ' + Y);
+    await aller(page, 'previsionnel', 'dashboard', 'st.isSidebarCollapsed = false; st.anneeAffichage = st.moisBudgetaire.an');   // v37.224 : l'année du cycle (dès la paie de décembre : la suivante)
+    AN = await page.evaluate((ST) => eval(ST).anneeAffichage, ST);
 
     /* ══ A. LE BILAN ══════════════════════════════════════════════════════ */
     const section = async (nom, f) => { try { await f(); } catch (e) { v(nom + ' : section complète sans exception', false, String(e && e.message || e).split('\n')[0].slice(0, 200)); } };
@@ -98,8 +100,8 @@ try {
     const texte = norm(await page.textContent('[data-bilan]'));
     v('l\'ancien tableau de bord est parti : ni « KPIs », ni anneaux, ni « Audit détaillé »',
       !/Tableau de bord & KPIs|Graphiques de Répartition|Audit détaillé|Où va votre argent|Reste à vivre moyen|Patrimoine Net/.test(texte), texte.slice(0, 200));
-    v(`  → « Bilan ${Y} » : verdict, quatre signaux, trajectoire, postes, mois par mois`,
-      texte.startsWith('Bilan ' + Y) && await page.isVisible('[data-bilan-verdict]') && (await page.$$('[data-signal]')).length === 4
+    v(`  → « Bilan ${AN} » : verdict, quatre signaux, trajectoire, postes, mois par mois`,
+      texte.startsWith('Bilan ' + AN) && await page.isVisible('[data-bilan-verdict]') && (await page.$$('[data-signal]')).length === 4
       && await page.isVisible('[data-bilan-trajectoire]') && await page.isVisible('[data-bilan-postes]') && await page.isVisible('[data-bilan-mois]'));
 
     const B = await page.evaluate((ST) => {
@@ -114,7 +116,7 @@ try {
         const points = [...document.querySelectorAll('[data-bilan-point]')].map(e => e.dataset.niveau);
         return { A: JSON.parse(JSON.stringify(A)), ecartsMois, signaux, postesDom, points,
                  margeMoy: resp.reduce((s, r) => s + r.marge, 0) / 12, margeMeteo: st.respirationGlobale.marge,
-                 te: st.tauxEndettement, credits: st.totalCreditsMensuels, moisActuel: st.soldesInitiaux.moisActuel,
+                 te: st.tauxEndettement, credits: st.totalCreditsMensuels, moisActuel: st.moisBudgetaire.mois,
                  liq: st.patrimoineLiquide, dep: st.depensesMensuellesBase, obj: st.parametres.objectifFondsSecuriteMois,
                  verdict: JSON.parse(JSON.stringify(st.bilanVerdict)), marge: document.querySelector('[data-bilan-marge]').textContent.trim(),
                  total: document.querySelector('[data-bilan-total]').textContent.trim() };
@@ -165,7 +167,7 @@ try {
                  bas: document.querySelector('[data-bilan-point-bas]').textContent.trim(), canv: [...document.querySelectorAll('[data-bilan] canvas')].map(c => c.width * c.height) }; }, ST);
     v('12 mois, à partir du cycle en cours', T.t.points.length === 12 && T.t.points[0].cycle === T.mb.m + '-' + T.mb.a, JSON.stringify(T.t.points.map(p => p.cycle)));
     v('  → fin du 1er mois, compte courant = « Fin de cycle » de la Météo', T.t.points[0].courant === Math.round(T.meteo), JSON.stringify([T.t.points[0].courant, T.meteo]));
-    const dec = T.t.points.find(p => p.cycle === '12-' + Y);
+    const dec = T.t.points.find(p => p.cycle === '12-' + T.mb.a);
     v('  → fin décembre, tous comptes = « Patrimoine global projeté » du bandeau', !!dec && Math.abs(dec.total - Math.round(T.global)) <= 1, JSON.stringify([dec, T.global]));
     v('  → le point bas est le plus bas du courant, daté et affiché',
       T.t.pointBas.montant <= Math.min(...T.t.points.map(p => p.courant)) && !!T.t.pointBas.date && norm(T.bas) === norm(MAD(T.t.pointBas.montant)), JSON.stringify(T.t.pointBas));
@@ -189,7 +191,7 @@ try {
     v('une dépense ponctuelle de 24 000 DH dans deux mois : la trajectoire du courant baisse d\'autant',
       S1.avant.traj - S1.apres.traj === 24000, JSON.stringify(S1));
     v('  → « Dépenses ponctuelles » : + 2 000 DH par mois, la ligne « Toiture » au détail ; ce mois-là : − 24 000',
-      a2 !== Y || (S1.apres.pp - S1.avant.pp === 2000 && S1.apres.ligne && S1.avant.mois - S1.apres.mois === 24000), JSON.stringify(S1));
+      a2 !== AN || (S1.apres.pp - S1.avant.pp === 2000 && S1.apres.ligne && S1.avant.mois - S1.apres.mois === 24000), JSON.stringify(S1));
     const S2 = await page.evaluate(async (ST) => { const st = eval(ST); const r = st.donneesAnnuelles[st.anneeAffichage].revenus;
         Object.values(r).forEach(x => { x.base = x.base * 4; }); st.forceUpdateCalculations(); await new Promise(r => setTimeout(r, 400));
         const s = Object.fromEntries(st.bilanSignaux.map(x => [x.cle, x.niveau])), titre = st.bilanVerdict.titre, pts = st.bilanVerdict.points.map(p => p.texte), niv = st.bilanVerdict.points.map(p => p.niveau);

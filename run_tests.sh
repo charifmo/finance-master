@@ -212,6 +212,7 @@ suite "Le serveur refuse un état vide · backup et restauration par l'interface
 suite "Voyage : budget calculé, calendrier, historique sans perte, sauvegardes"  node test_cfo_engine_parity/test_voyage_absence.mjs
 suite "Voyage : son écran, suspension par ligne ; frise lisible, à payer / payé"  node test_cfo_engine_parity/test_voyage_ecran.mjs
 suite "Le confort de chaque écran : lisible, touchable, rien ne dépasse (PC et téléphone)"  node test_cfo_engine_parity/test_confort_ecrans.mjs
+suite "Le passage d'année : du 27 décembre au 26 janvier, la bonne année partout"  node test_cfo_engine_parity/test_passage_annee.mjs
 
 #  v37.109 — DEUX SUITES PAR CŒUR (8 au plus) par défaut : une suite « navigateur » attend beaucoup (Chromium, minuteries de
 #  l'appli) et laisse ses cœurs libres pendant ce temps — mesuré : ≈ 290 s à 4, ≈ 230 s à 8 sur 4 cœurs. JOBS=… pour choisir.
