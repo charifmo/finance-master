@@ -249,6 +249,27 @@ try {
         await pc.evaluate(() => document.querySelector('[data-controle-groupe] button').click()); await pc.clock.runFor(200); const c = await lire();
         v('H. un groupe s’ouvre d’un appui sur ses lignes', c.lignes > 0, JSON.stringify(c.lignes));
     });
+    //  v37.223 : une ligne du budget se lit d'un coup d'œil — nom, montant, résumé ; les réglages s'ouvrent d'un appui
+    for (const [ou, js] of [['Budget structurel', "s.appMode='previsionnel';s.ouvrirEcranPC('parametres')"], ['Réglages', "s.activeMobileTab='parametres'"]]) await section('L ' + ou, async () => {
+        await agir(tel, js); await tel.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); await tel.clock.runFor(300);
+        const lire = () => tel.evaluate(() => { const L = [...document.querySelectorAll('[data-ligne-budget]')].filter(e => e.offsetParent !== null);
+            return { n: L.length, max: Math.max(...L.map(e => Math.round(e.getBoundingClientRect().height))), listes: L.reduce((s, e) => s + e.querySelectorAll('select[data-compte-ligne], [data-supprimer-ligne], [data-periodicite]').length, 0),
+                bout: L.filter(e => { const a = e.querySelector('[data-nom]').getBoundingClientRect(), b = e.querySelector('input[type="number"]').getBoundingClientRect(); return b.left < a.left + 40 || Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) > 12; }).length }; });
+        const a = await lire();
+        v(`L. téléphone, ${ou} : ${a.n} lignes fermées, moins de 112 px chacune, le montant en face du nom, aucun réglage à l’écran`, a.n >= 15 && a.max < 112 && a.listes === 0 && a.bout === 0, JSON.stringify(a));
+        const cle = await tel.evaluate(ST => { const s = eval(ST), f = s.donneesAnnuelles[2026].chargesFixes, k = Object.keys(f)[0]; f[k].jourPrevu = 4; f[k].periodicite = { tous: 3, depart: 3 }; return k; }, ST); await tel.clock.runFor(300);
+        const b = await tel.evaluate(async (cle) => { const B = [...document.querySelectorAll('[data-regler]')].find(e => e.offsetParent !== null && e.dataset.cle === 'chargesFixes:' + cle), L = B.closest('[data-ligne-budget]'), resume = B.querySelector('.fm-regler-resume').textContent; B.click(); await new Promise(r => Vue.nextTick(r));
+            const r = { resume, ouvert: B.getAttribute('aria-expanded'), compte: !!L.querySelector('select[data-compte-ligne]'), rythme: !!L.querySelector('[data-periodicite]'), renommer: !!L.querySelector('[data-renommer-ligne]'), supprimer: !!L.querySelector('[data-supprimer-ligne]'),
+                jour: [...L.querySelectorAll('input[type="number"]')].some(e => e.max === '31' && e.value === '4'), sous: Math.round(B.getBoundingClientRect().top - L.querySelector('[data-nom]').getBoundingClientRect().bottom) }; L.querySelector('[data-renommer-ligne]').click(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => Vue.nextTick(r)); r.saisie = !!L.querySelector('[data-nom-edition]'); return r; }, cle).catch(e => ({ e: String(e).slice(0, 200) }));
+        await tel.clock.runFor(200);
+        v(`L. téléphone, ${ou} : le résumé dit le jour et le rythme, « Régler » ouvre compte, jour, rythme, renommer, supprimer`, /le 4/.test(b.resume) && /trimestre/.test(b.resume) && b.ouvert === 'true' && b.compte && b.rythme && b.renommer && b.supprimer && b.jour && b.sous < 24, JSON.stringify(b));
+        await tel.evaluate((cle) => { const B = [...document.querySelectorAll('[data-regler]')].find(e => e.offsetParent !== null && e.dataset.cle === 'chargesFixes:' + cle); if (B.getAttribute('aria-expanded') === 'true') B.click(); document.activeElement && document.activeElement.blur(); }, cle); await tel.clock.runFor(200);
+    });
+    await section('L PC', async () => {
+        await agir(pc, "s.appMode='previsionnel';s.activeTab='parametres'");
+        const r = await pc.evaluate(() => [...document.querySelectorAll('[data-ligne-budget]')].filter(e => e.offsetParent !== null && !e.querySelector('.shadow-inner')).map(e => Math.round(e.getBoundingClientRect().height)));
+        v('L. PC : une ligne du budget (compte, jour, rythme, montant) tient en moins de 100 px', r.length >= 10 && Math.max(...r) < 100, JSON.stringify(r));
+    });
     v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
 } finally {
     await browser.close(); srv.close();
