@@ -54,6 +54,7 @@ const maintenant = new Date();
 const Y = maintenant.getFullYear();
 const MOIS_CIVIL = maintenant.getMonth() + 1;
 const MOIS_BUDGET = MOIS_CIVIL === 12 ? 1 : MOIS_CIVIL + 1;
+const AN_BUDGET = MOIS_CIVIL === 12 ? Y + 1 : Y;   // v37.224 : en décembre, le cycle en cours est le budget de JANVIER — les lignes du décor vont dans SON année
 const jourDePaie = Math.max(1, maintenant.getDate() - 1);   // paie déjà passée → cycle du mois suivant
 
 const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
@@ -62,7 +63,7 @@ fx.soldesInitiaux.moisActuel = MOIS_CIVIL;
 fx.soldesInitiaux.anneeActuelle = Y;
 fx.soldesInitiaux.jourDePaie = jourDePaie;
 
-const dA = fx.donneesAnnuelles[Y];
+const dA = fx.donneesAnnuelles[AN_BUDGET];
 const exc = (m) => [{ id: 1, moisDebut: m, moisFin: m, nouvelleValeur: 0 }];
 //  Une paire par famille : l'un suspendu sur le mois CIVIL (ne doit rien faire),
 //  l'autre sur le mois BUDGÉTAIRE (doit passer à zéro).
@@ -144,7 +145,7 @@ try {
             //    doit peser 11 mois, pas 12.
             surplus: st.surplusBudgetaireAnnuel(Y),
         };
-    }, { Y });
+    }, { Y: AN_BUDGET });
 
     v(`le cycle est identifié comme le budget du mois ${MOIS_BUDGET}`,
       lire.moisBudgetaire === MOIS_BUDGET, JSON.stringify({ attendu: MOIS_BUDGET, obtenu: lire.moisBudgetaire, cycle: lire.cycle }));
@@ -193,7 +194,7 @@ try {
         const apres = st.surplusBudgetaireAnnuel(Y);
         d.revenus.appartBudget.exceptions = sauv;
         return { avant, apres, delta: Math.round(apres - avant) };
-    }, Y);
+    }, AN_BUDGET);
     v('surplus annuel : un revenu suspendu UN mois pèse onze mois, pas douze',
       surplusRef.delta === 4000, JSON.stringify(surplusRef));
 

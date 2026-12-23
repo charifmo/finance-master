@@ -30,6 +30,7 @@ if (!pw || !vueJs || !chartJs || !chromium) {
     process.exit(0);
 }
 const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
+if (!fx.donneesAnnuelles[2027]) fx.donneesAnnuelles[2027] = JSON.parse(JSON.stringify(fx.donneesAnnuelles[2026]));   // v37.224 : le cycle de janvier vit dans 2027
 const page0 = html
     .replace('<script src="https://unpkg.com/vue@3/dist/vue.global.js"', '<script src="/vue.js"')
     .replace('<script src="https://cdn.jsdelivr.net/npm/chart.js"', '<script src="/chart.js"')
@@ -95,7 +96,7 @@ try {
       D1.base === 123 && /↪️ Rétabli : Revenus 2026/.test(D1.toast) && D2.solde === solde0 && /↩️ Annulé : Comptes/.test(D2.toast), JSON.stringify([D1, D2]));
     //  E. v37.221 — UN APPUI, UN GESTE : ce que l'appli change toute seule (total recalculé, budget du voyage, nom recopié, IA) n'est pas un pas
     const E = await page.evaluate(async (ST) => {
-        const s = () => eval(ST), dors = (ms) => new Promise(r => setTimeout(r, ms)), D = () => s().donneesAnnuelles[2026], out = {};
+        const s = () => eval(ST), dors = (ms) => new Promise(r => setTimeout(r, ms)), D = () => s().donneesAnnuelles[s().moisBudgetaire.an], out = {};   // v37.224 : l'année du cycle, celle du voyage
         while (s().canRedo) { s().redo(); await dors(60); }
         await dors(1700);
         const cv = () => Object.values(D().chargesVariables)[0];

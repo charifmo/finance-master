@@ -73,7 +73,7 @@ fx.soldesInitiaux.salaireRecu = false;
 /*  Deux revenus qui encadrent la paie : l'un le jour même de la paie (il
     ouvre le cycle), l'autre le 1er du mois (il tombe DANS le cycle, mais
     bien après). Leurs libellés sont choisis pour ne heurter aucun filtre. */
-const dA = fx.donneesAnnuelles[Y];
+const dA = fx.donneesAnnuelles[AN_BUDGET];   // v37.224 : l'année du cycle (en décembre : la suivante)
 dA.revenus = {
     paie:  { label: 'SALAIRE MENSUEL', base: 30000, jourPrevu: jourDePaie, destinationCompte: 'courant' },
     loyer: { label: 'LOYER RECU',      base: 4000,  jourPrevu: 1,          destinationCompte: 'courant' },

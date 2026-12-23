@@ -205,7 +205,7 @@ try {
         await page.click('[data-am-filtre="tous"]'); await page.waitForTimeout(150);
         //  v37.198 — plusieurs livraisons : rangées par semaine (Suivi et petit calendrier), « Voir les N autres »
         await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy;
-            for (let k = 1; k <= 6; k++) { const d = new Date(); d.setDate(d.getDate() + k * 2); vm.st.paye[String(k)] = { v: 1000, d: '2026-12-01', l: d.toISOString().slice(0, 10) }; }
+            for (let k = 1; k <= 6; k++) { const d = new Date(); d.setDate(d.getDate() + [0, 0, 4, 6, 8, 10, 16][k]);   /* v37.224 : aujourd'hui … dans 16 jours — les trois groupes existent quel que soit le jour de la semaine */ vm.st.paye[String(k)] = { v: 1000, d: '2026-12-01', l: d.toISOString().slice(0, 10) }; }
             vm.calJour = null; vm.calTout = false; vm.calMois = null; await Vue.nextTick(); });
         const c1 = await page.evaluate(() => ({ n: document.querySelectorAll('[data-am-cal-ligne]').length, plus: (document.querySelector('[data-am-cal-plus]') || {}).textContent || '',
             groupes: [...document.querySelectorAll('[data-am-cal-groupe]')].map(e => e.dataset.amCalGroupe) }));

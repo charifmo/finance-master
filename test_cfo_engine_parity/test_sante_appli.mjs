@@ -572,7 +572,7 @@ z.close()`, src, zip]);
         v('  → réponse mise en forme (gras, retours à la ligne, **…** compris), corps ≥ 16 px, interligne ≥ 1,6', /<b>Bilan<\/b>/.test(rendu.html) && /<b>important<\/b>/.test(rendu.html) && rendu.taille >= 16 && rendu.ligne / rendu.taille >= 1.6, rendu);
         v('  → et NETTOYÉE : aucun script exécuté, lien « javascript: » neutralisé, lien https ouvert à part', !/<script/i.test(rendu.html) && await pq.evaluate(() => window.pirate === undefined) && !/javascript:/i.test(rendu.html) && /href="https:\/\/example\.org\/etude" target="_blank" rel="noopener noreferrer"/.test(rendu.html), rendu.html);
         v('  → bouton « Copier » sous la réponse ; bulle de l’utilisateur à droite, réponse en colonne de lecture bornée', await pq.isVisible('[data-cmo-copier]')
-          && (!MISE_EN_PAGE || ((await pq.$eval('[data-cmo-msg-user]', e => getComputedStyle(e).justifyContent)) === 'flex-end' && (await pq.$eval('[data-cmo-msg-agent]', e => e.getBoundingClientRect().width)) <= 800)));
+          && (!MISE_EN_PAGE || ((await pq.$eval('[data-cmo-msg-user]', e => { const b = e.lastElementChild.getBoundingClientRect(), r = e.getBoundingClientRect(); return Math.abs(r.right - b.right) < 2 && b.left - r.left > 40; })) && (await pq.$eval('[data-cmo-msg-agent]', e => e.getBoundingClientRect().width)) <= 800)));
         mode = 'panne';
         await pq.fill(champ, 'Question qui échoue'); await pq.click('[data-cmo-envoyer]');
         await pq.waitForSelector('[data-cmo-renvoyer]', { timeout: 5000 });

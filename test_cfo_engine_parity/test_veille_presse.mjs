@@ -279,7 +279,8 @@ try {
     v('la zone : « Marrakech + LGV » gardé, « villas à Agadir » écarté, 2021 écarté', titres.some(t => t.includes('LGV')) && !titres.some(t => t.includes('Agadir')) && !titres.some(t => t.includes('2021')));
     v('un lien javascript: ne passe pas', !(r.d?.articles || []).some(a => !/^https?:\/\//.test(a.url)));
     const a0 = r.d?.articles?.[0] || {};
-    v('en tête : la presse locale qui nomme le bien', a0.source === 'Al Marrakchia' && a0.portee === 'locale' && a0.date, JSON.stringify(a0));
+    //  v37.224 : la fraîcheur compte dans le classement — avec les semaines, l'article de Kech24 (8 oct.) passe devant celui d'Al Marrakchia. Les deux répondent à la règle.
+    v('en tête : la presse locale qui nomme le bien', ['Al Marrakchia', 'Kech24'].includes(a0.source) && a0.portee === 'locale' && a0.date && /واحة سيدي [اإ]براهيم|Ouahat Sidi Brahim/.test(a0.titre || ''), JSON.stringify(a0));
     const diag = r.d?.requetes || [];
     v('Kech24 par Google (site:kech24.com) : son article remonte', titres.includes('واحة سيدي ابراهيم: ساكنة الدواوير تطالب بالربط بالماء الصالح للشرب'), JSON.stringify(titres));
     v('Kech24 SANS RSS : sa page de résultats est lue (mode « page »)', diag.some(x => x.source === 'Kech24' && x.libelle === 'recherche du site' && x.statut === 'ok' && x.mode === 'page' && x.n === 2),
