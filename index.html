@@ -3437,7 +3437,7 @@
                                 <div v-else-if="sandboxForm.type === 'capex'" class="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
                                     <!-- TYPE 2 : CAPEX / DÉPENSE LOURDE -->
                                     <div class="col-span-2">
-                                        <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 block mb-1">Nom de la dépense</label>
+                                        <label class="text-[9px] font-black uppercase tracking-widest text-gray-500 block mb-1">Nom de la dépense ou de l’entrée</label>
                                         <input v-model="sandboxForm.nom" type="text" placeholder="Ex : ravalement façade, 3 mois de vacance"
                                             class="w-full bg-gray-50 border-2 border-gray-200 rounded-lg px-2 py-1.5 text-xs font-bold text-gray-800 outline-none focus:border-amber-500"/>
                                     </div>
@@ -6686,7 +6686,7 @@
                                         {{ cid === l.actuelle || cid === l.sure ? '✓ ' : '' }}{{ getCategorieLabel(cid) }}<span v-if="cid === l.actuelle && l.source === 'ia'" class="opacity-70"> · IA</span><span v-else-if="cid === l.actuelle && l.source === 'défaut'" class="opacity-70"> · par défaut</span><span v-else-if="cid === l.sure" class="opacity-70"> · sûr</span>
                                     </button>
                                     <choix-categorie data-ranger-autre action placeholder="autre…" :groupes="categoriesPourRanger" @choisi="id => rangerTransaction(l.id, id)" classe-bouton="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-1 rounded-full border border-amber-200 bg-white/70 text-gray-700 outline-none"></choix-categorie>
-                                    <button v-if="!l.sure && l.source !== 'ia' && !iaCategorisation.enCours[l.id]" type="button" data-ia-une @click="demanderCategorieIA(l.id)" class="text-[10px] font-bold text-violet-700 px-2 py-1 rounded-full border border-violet-300 bg-white hover:bg-violet-50">🤖 relancer l'IA</button>
+                                    <button v-if="!l.sure && l.source !== 'ia' && !iaCategorisation.enCours[l.id]" type="button" data-ia-une @click="demanderCategorieIA(l.id, true)" class="text-[10px] font-bold text-violet-700 px-2 py-1 rounded-full border border-violet-300 bg-white hover:bg-violet-50">🤖 relancer l'IA</button>
                                     <span v-if="iaCategorisation.messages[l.id]" data-ia-message class="text-[10px] font-semibold text-amber-900 w-full">{{ iaCategorisation.messages[l.id] }}</span>
                                 </div>
                             </li>
@@ -7032,7 +7032,10 @@
                 <!-- ─── Onglet CONTRÔLE ─── -->
                 <div v-if="activeTab === 'controle'" class="max-w-6xl mx-auto space-y-4 md:space-y-6">
                     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b pb-4">
-                        <h2 class="text-xl md:text-2xl font-bold text-gray-800">🔍 Contrôle Budget vs Réel</h2>
+                        <div>
+                            <h2 class="text-xl md:text-2xl font-bold text-gray-800">🔍 Contrôle Budget vs Réel</h2>
+                            <p class="text-xs text-gray-600 mt-1" data-controle-periode>Cycle {{ controlePeriode }} — le réalisé réunit le journal et ce que vous cochez payé, sans compter deux fois.</p>
+                        </div>
                         <div class="flex items-center gap-2">
                             <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">Mois :</span>
                             <select v-model.number="moisControle" class="px-3 py-2 rounded-lg border-2 border-gray-200 font-bold text-sm outline-none focus:border-emerald-500">
@@ -7051,8 +7054,8 @@
                             <p class="text-sm md:text-2xl font-black text-emerald-900 tabular-nums whitespace-nowrap">{{ formatMAD(controleTotaux.realise) }}</p>
                         </div>
                         <div :class="controleTotaux.ecart >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-300'" class="border-2 rounded-2xl p-2.5 md:p-5">
-                            <p :class="controleTotaux.ecart >= 0 ? 'text-emerald-700' : 'text-red-700'" class="text-[10px] font-black md:uppercase md:tracking-widest mb-1 md:mb-2">📊 Écart</p>
-                            <p :class="controleTotaux.ecart >= 0 ? 'text-emerald-900' : 'text-red-900'" class="text-sm md:text-2xl font-black tabular-nums whitespace-nowrap">{{ controleTotaux.ecart >= 0 ? '+' : '' }}{{ formatMAD(controleTotaux.ecart) }}</p>
+                            <p :class="controleTotaux.ecart >= 0 ? 'text-emerald-700' : 'text-red-700'" class="text-[10px] font-black md:uppercase md:tracking-widest mb-1 md:mb-2">{{ controleTotaux.ecart >= 0 ? '📊 Reste' : '📊 Dépassé' }}</p>
+                            <p :class="controleTotaux.ecart >= 0 ? 'text-emerald-900' : 'text-red-900'" class="text-sm md:text-2xl font-black tabular-nums whitespace-nowrap">{{ formatMAD(Math.abs(controleTotaux.ecart)) }}</p>
                         </div>
                     </div>
 
@@ -7060,40 +7063,37 @@
                         <div class="px-4 md:px-6 py-3 md:py-4 border-b border-gray-100 bg-slate-50">
                             <h3 class="font-black uppercase tracking-widest text-gray-700 text-xs md:text-sm">📊 Par catégorie — {{ nomDuMois(moisControle) }} {{ anneeAffichage }}</h3>
                         </div>
-                        <div v-if="controleBudgetVsReel.length === 0" class="p-8 md:p-12 text-center text-gray-400 italic text-sm">
+                        <div v-if="!controleGroupes.length" class="p-8 md:p-12 text-center text-gray-500 italic text-sm">
                             Aucune donnée à afficher pour ce mois.
                         </div>
-                        <div v-else class="overflow-x-auto">
-                            <table class="w-full text-sm md:min-w-[640px]" data-controle-table>
-                                <thead class="bg-gray-50">
-                                    <tr>
-                                        <th class="p-2 md:p-3 text-left font-black text-[10px] uppercase tracking-widest text-gray-500">Catégorie</th>
-                                        <th class="p-2 md:p-3 text-right font-black text-[10px] uppercase tracking-widest text-blue-600">Prévu</th>
-                                        <th class="p-2 md:p-3 text-right font-black text-[10px] uppercase tracking-widest text-emerald-600">Réalisé</th>
-                                        <th class="p-2 md:p-3 text-right font-black text-[10px] uppercase tracking-widest text-gray-500">Écart</th>
-                                        <th class="hidden md:table-cell p-2 md:p-3 text-center font-black text-[10px] uppercase tracking-widest text-gray-500 w-56 md:w-72">Progression</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="b in controleBudgetVsReel" :key="b.categorieId" class="border-b border-gray-100 hover:bg-gray-50/60">
-                                        <td class="p-2 md:p-3 font-bold text-gray-800 text-[11px] md:text-xs">{{ b.label }}
-                                            <div class="md:hidden mt-1 h-1.5 bg-gray-100 rounded-full overflow-hidden" :title="b.pct + ' %'"><div class="h-full rounded-full" :class="b.pct > 100 ? 'bg-red-500' : (b.pct > 80 ? 'bg-orange-400' : 'bg-emerald-500')" :style="{ width: Math.min(100, b.pct) + '%' }"></div></div></td>
-                                        <td class="p-2 md:p-3 text-right font-black text-blue-700 tabular-nums whitespace-nowrap text-[11px] md:text-sm">{{ formatMAD(b.budget) }}</td>
-                                        <td class="p-2 md:p-3 text-right font-black text-emerald-700 tabular-nums whitespace-nowrap text-[11px] md:text-sm">{{ formatMAD(b.realise) }}</td>
-                                        <td class="p-2 md:p-3 text-right font-black tabular-nums whitespace-nowrap text-[11px] md:text-sm" :class="b.ecart >= 0 ? 'text-emerald-600' : 'text-red-600'">{{ b.ecart >= 0 ? '+' : '' }}{{ formatMAD(b.ecart) }}</td>
-                                        <td class="hidden md:table-cell p-2 md:p-3">
-                                            <div class="flex items-center gap-2">
-                                                <div class="flex-1 h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                                                    <div :class="b.pct > 100 ? 'bg-red-500' : (b.pct > 80 ? 'bg-orange-400' : 'bg-emerald-500')"
-                                                         class="h-full rounded-full transition-all"
-                                                         :style="{ width: Math.min(100, b.pct) + '%' }"></div>
-                                                </div>
-                                                <span class="text-[10px] font-black w-10 md:w-12 text-right" :class="b.pct > 100 ? 'text-red-600' : 'text-gray-600'">{{ b.pct }}%</span>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                        <div v-else data-controle-table>
+                            <div class="hidden md:grid grid-cols-[1fr_7rem_7rem_7rem_14rem] gap-3 px-6 py-2.5 bg-gray-50 text-[10px] font-black uppercase tracking-widest text-gray-500">
+                                <span>Catégorie</span><span class="text-right text-blue-700">Prévu</span><span class="text-right text-emerald-700">Réalisé</span><span class="text-right">Reste</span><span class="text-center">Consommé</span>
+                            </div>
+                            <div v-for="g in controleGroupes" :key="g.cle" class="border-t border-gray-100" data-controle-groupe :data-cle="g.cle">
+                                <button type="button" @click="uiBasculer('controle.groupe.' + g.cle, false)" :aria-expanded="uiOuvert('controle.groupe.' + g.cle, false)"
+                                        class="w-full text-left px-4 md:px-6 py-3 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_7rem_7rem_7rem_14rem] gap-x-3 gap-y-1.5 items-center hover:bg-gray-50">
+                                    <span class="font-black text-sm text-gray-900 min-w-0"><span class="inline-block w-4 text-gray-500">{{ uiOuvert('controle.groupe.' + g.cle, false) ? '▾' : '▸' }}</span>{{ g.nom }} <span class="text-[11px] font-semibold text-gray-500 whitespace-nowrap">{{ g.lignes.length }} ligne{{ g.lignes.length > 1 ? 's' : '' }}</span></span>
+                                    <span class="hidden md:block text-right font-black text-sm text-blue-700 tabular-nums whitespace-nowrap">{{ formatMAD(g.budget) }}</span>
+                                    <span class="hidden md:block text-right font-black text-sm text-emerald-700 tabular-nums whitespace-nowrap">{{ formatMAD(g.realise) }}</span>
+                                    <span class="text-right font-black text-sm tabular-nums whitespace-nowrap" :class="g.ecart >= 0 ? 'text-gray-800' : 'text-red-700'"><span class="md:hidden text-[11px] font-semibold text-gray-600">{{ g.ecart >= 0 ? 'reste ' : 'dépassé de ' }}</span><span class="md:hidden">{{ formatMAD(Math.abs(g.ecart)) }}</span><span class="hidden md:inline">{{ formatMAD(g.ecart) }}</span></span>
+                                    <span class="col-span-2 md:col-span-1 flex items-center gap-2">
+                                        <span class="flex-1 h-2.5 bg-gray-100 rounded-full overflow-hidden"><span class="block h-full rounded-full" :class="g.pct > 100 ? 'bg-red-500' : (g.pct > 80 ? 'bg-orange-400' : 'bg-emerald-500')" :style="{ width: Math.min(100, g.pct) + '%' }"></span></span>
+                                        <span class="hidden md:inline text-[11px] font-black w-16 text-right" :class="g.pct > 100 ? 'text-red-700' : 'text-gray-600'">{{ g.budget > 0 ? g.pct + ' %' : 'non prévu' }}</span>
+                                        <span class="md:hidden text-[11px] font-bold tabular-nums whitespace-nowrap text-gray-700">{{ formatMAD(g.realise) }}<template v-if="g.budget > 0"> sur {{ formatMAD(g.budget) }}</template><template v-else> non prévus</template></span>
+                                    </span>
+                                </button>
+                                <div v-if="uiOuvert('controle.groupe.' + g.cle, false)" class="pb-2 bg-gray-50/60">
+                                    <div v-for="b in g.lignes" :key="b.categorieId" data-controle-ligne class="px-4 md:px-6 py-1.5 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_7rem_7rem_7rem_14rem] gap-x-3 items-baseline text-xs">
+                                        <span class="pl-4 font-semibold text-gray-800 min-w-0">{{ b.label }}</span>
+                                        <span class="hidden md:block text-right font-bold text-blue-700 tabular-nums whitespace-nowrap">{{ b.budget > 0 ? formatMAD(b.budget) : '—' }}</span>
+                                        <span class="hidden md:block text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">{{ formatMAD(b.realise) }}</span>
+                                        <span class="hidden md:block text-right font-bold tabular-nums whitespace-nowrap" :class="b.ecart >= 0 ? 'text-gray-700' : 'text-red-700'">{{ formatMAD(b.ecart) }}</span>
+                                        <span class="hidden md:block text-right text-[11px] font-bold" :class="b.pct > 100 ? 'text-red-700' : 'text-gray-600'">{{ b.budget > 0 ? b.pct + ' %' : 'non prévu' }}</span>
+                                        <span class="md:hidden text-right font-bold tabular-nums whitespace-nowrap" :class="b.ecart >= 0 ? 'text-gray-700' : 'text-red-700'">{{ formatMAD(b.realise) }}<span v-if="b.budget > 0" class="font-semibold text-gray-600"> / {{ formatMAD(b.budget) }}</span></span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -7234,7 +7234,7 @@
                 <div v-if="activeTab === 'syntheseReel'" class="max-w-5xl mx-auto space-y-4 md:space-y-6" data-synthese>
                     <div class="border-b pb-4">
                         <h2 class="text-xl md:text-2xl font-bold text-gray-800">📈 Synthèse Réelle — {{ anneeAffichage }}</h2>
-                        <p class="text-xs text-gray-500 mt-1">Le budget prévu face au réalisé, mois par mois — les mêmes chiffres que 🔍 Contrôle Budget vs Réel. Cliquez un mois pour son détail par catégorie.</p>
+                        <p class="text-xs text-gray-500 mt-1">Le budget prévu face au réalisé, mois par mois — les mêmes chiffres que 🔍 Contrôle Budget vs Réel. Un mois = un cycle de paie. Cliquez un mois pour son détail par catégorie.</p>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
                         <div class="bg-blue-50 border-2 border-blue-200 rounded-2xl p-4 md:p-5">
@@ -11662,6 +11662,8 @@
             "🔤 LISIBLE : plus aucun texte sous 10 pixels, les gris pâles et les blancs transparents sont foncés ou éclaircis selon le fond, les boutons du téléphone ont la taille d'un doigt.",
             "🧾 BUDGET STRUCTUREL : le nom et le montant sur la même ligne, le compte, le jour et le rythme dessous. Le Calendrier dit « Août 2026 » et « + Dépense » au lieu de « Mois 8 - Août » et « Ajouter un choc », et n'ouvre que ce mois et le suivant : deux fois plus court.",
             "💻 SUR PC : le bandeau sombre tient sur une ligne, la Météo n'a plus de grand trou à gauche.",
+            "↩ UN APPUI, UN GESTE : l'appli notait ses propres calculs comme des pas (total de la catégorie, budget du voyage, nom recopié, opération rangée par l'IA). Changer un seul montant pendant un voyage faisait 9 pas : il fallait 9 fois ↩, et les premiers ne changeaient rien à l'écran. Maintenant c'est un seul pas, et un seul ↩ remet le montant et tout ce qui en découle.",
+            "🔍 CONTRÔLE BUDGET VS RÉEL ne lisait que le journal : ce que vous cochez « payé » et ce que vous tapez dans les semaines comptait pour zéro. Il compte maintenant les deux, sans compter deux fois ; un « mois » est votre cycle de paie, comme partout ; l'épargne n'est plus oubliée. À l'écran, une ligne par catégorie (prévu, réalisé, reste), qui s'ouvre sur ses sous-catégories. La Synthèse suit.",
             "🐛 LA MÉTÉO SE TROMPAIT À L'OUVERTURE : tant que rien n'avait été modifié, elle oubliait la vie courante (« −671 DH par mois » au lieu de « −6 593 »). Le bon chiffre est là dès le départ.",
             "🐛 LES LISTES « Payé par » et « Verser sur » s'affichaient parfois vides, et vos objectifs d'épargne n'y apparaissaient jamais : corrigé partout.",
             "🐛 En décembre, « Reste à vivre moyen 2026 » n'était plus une moyenne : il ne restait qu'un mois. Il s'appelle alors « Restera fin décembre 2026 ». Les montants coupés (« 8 340 DH DH ») et le tableau Stress test sur téléphone tiennent dans leur carte.",
@@ -14754,9 +14756,12 @@
                             iaCategorisation.messages[txId] = motif + ' : rangée par défaut dans « ' + String(getCategorieLabel(id) || '').trim() + ' », à vérifier.';
                         }
                         calculationTick.value++;
-                        handleDataChange();
+                        _apresIA(txId);
                     };
-                    const demanderCategorieIA = (txId) => {
+                    const _iaVoulues = new Set();   // v37.221 : « relancer l'IA » touché à la main — sa réponse est un pas qu'on peut annuler
+                    const _apresIA = (txId) => { if (_iaVoulues.delete(txId)) handleDataChange(); else changementAuto(); };
+                    const demanderCategorieIA = (txId, voulu = false) => {
+                        if (voulu === true) _iaVoulues.add(txId);
                         if (iaCategorisation.enCours[txId]) return _iaFile;
                         iaCategorisation.enCours[txId] = true;
                         _iaTentees.add(txId);   // v37.52 : une fois par session, le balayage n'y revient pas
@@ -14789,7 +14794,7 @@
                             if (conf === 'haute' && u.source !== 'banque') delete u.aVerifier; else u.aVerifier = true;
                             if (conf === 'haute') retenirVariante(u.libelle, r.id, 'ia');   // v37.76 : la prochaine fois, sans l'IA   // v37.53 : la banque, en suspens
                             calculationTick.value++;
-                            handleDataChange();
+                            _apresIA(txId);
                         } catch (e) {
                             _poserParDefaut(txId, 'IA injoignable (' + (e && e.message || e) + ')');
                         } finally {
@@ -15568,63 +15573,82 @@
                     const moisControle = ref(new Date().getMonth() + 1);
 
                     //  v37.44 : le calcul d'UN mois, partagé par le Contrôle et la Synthèse de l'année
+                    /*  v37.222 — « RÉALISÉ 2 506 » ALORS QUE 11 510 DH ÉTAIENT COCHÉS PAYÉS. Le Contrôle ne lisait que le journal. Il lit
+                        maintenant ce que lisent le Pilotage et la Météo, sans compter deux fois : pour chaque catégorie, le plus grand
+                        entre les opérations du journal et ce qui est coché payé ou tapé dans les semaines. Et un « mois » est le CYCLE
+                        de paie, comme partout (une dépense du 28 novembre est sur le cycle de décembre). L'épargne était lue dans un
+                        champ qui n'existe pas : elle manquait au prévu. */
                     const _lignesControle = (a, m) => {
                         const d = donneesAnnuelles.value[a];
                         if (!d) return [];
-
-                        const rows = {}; // categorieId -> { categorieId, label, type, budget, realise }
-                        const add = (catId, label, type, montant) => {
-                            const id = catId || 'cat_misc';
-                            if (!rows[id]) rows[id] = { categorieId: id, label: getCategorieLabel(id) || label || '(Sans cat.)', type, budget: 0, realise: 0 };
-                            rows[id].budget += Number(montant) || 0;
+                        const cle = _cleCycle(m, a), rows = {};   // categorieId -> { categorieId, label, type, groupe, budget, journal, pointe }
+                        const ligne = (id, label, type, groupe) => rows[id] || (rows[id] = { categorieId: id, label: getCategorieLabel(id) || label || '(Sans cat.)', type, groupe, budget: 0, journal: 0, pointe: 0 });
+                        const add = (catId, label, type, montant, pointe = 0, groupe = type) => {
+                            const r = ligne(catId || 'sans:' + (label || type), label, type, groupe);
+                            r.budget += Number(montant) || 0;
+                            r.pointe += Math.max(0, Number(pointe) || 0);
                         };
+                        const regle = (item, due) => Math.abs(Number(getPaidAmount(item, due, cle)) || 0);
+                        //  ce qui est tapé pour ce cycle : au cycle, et dans chacune de ses semaines
+                        const tape = {};
+                        const noter = (o) => Object.entries(o || {}).forEach(([k, v]) => { tape[k] = (tape[k] || 0) + Math.max(0, Number(v) || 0); });
+                        noter((d.consoRealiseeT0 || {})[m + '-' + a]);
+                        const groupeDe = {};   // catégorie variable (mère) -> son groupe : un ticket rangé sur la mère reste avec elle
+                        morceauxDuCycle(m, a).forEach(x => noter(_valeursSemaine(_ymd(x.debut))));
 
-                        // Charges fixes : dueFixe (gère exceptions)
-                        Object.values(d.chargesFixes || {}).forEach(f => {
-                            if (!f) return;
-                            add(f.categorieId, f.label, 'charge_fixe', getDueFixe(f, a));
-                        });
+                        Object.values(d.chargesFixes || {}).forEach(f => { if (f) { const du = getDueFixe(f, a, m); add(f.categorieId, f.label, 'charge_fixe', du, regle(f, du)); } });
 
-                        // Charges variables : par détail si présents, sinon valeur globale
-                        Object.values(d.chargesVariables || {}).forEach(cv => {
+                        //  Charges variables : par détail si présents (une exception du mois remplace la catégorie entière), sinon la valeur globale
+                        Object.entries(d.chargesVariables || {}).forEach(([key, cv]) => {
                             if (!cv) return;
-                            //  v37.29 : une ligne « / sem » × les semaines réelles du cycle contrôlé
-                            //  (ses sous-lignes aussi : elles étaient comptées comme mensuelles).
-                            const kSem = cv.periode === 'semaine' ? semainesDuCycle(m, a) : 1;
-                            if (Array.isArray(cv.details) && cv.details.length) {
-                                cv.details.forEach(det => add(det.categorieId || cv.categorieId, det.nom, 'charge_variable_detail', dueDetailDuCycle(det, cv, m, a)));
+                            if (cv.categorieId) groupeDe[cv.categorieId] = 'v:' + key;
+                            const lignes = (cv.details || []).filter(Boolean).map(det => { const du = dueDetailDuCycle(det, cv, m, a); return { det, du, fait: Math.max(regle(det, du), tape[cleDetailT0(key, det)] || 0) }; });
+                            if (lignes.length && exceptionDuMois(cv, m) === null) {
+                                lignes.forEach(l => add(l.det.categorieId || cv.categorieId, l.det.nom, 'charge_variable_detail', l.du, l.fait, 'v:' + key));
+                                if (tape[key] > 0) add(cv.categorieId, cv.label, 'charge_variable', 0, tape[key], 'v:' + key);
                             } else {
-                                add(cv.categorieId, cv.label, 'charge_variable', Number(cv.valeur || 0) * kSem);
+                                const du = coutVariableDuCycle(cv, m, a);
+                                add(cv.categorieId, cv.label, 'charge_variable', du, Math.max(regle(cv, du), tape[key] || 0) + lignes.reduce((t, l) => t + l.fait, 0), 'v:' + key);
                             }
                         });
 
-                        // Épargne
-                        (d.epargne || []).forEach(ep => {
-                            if (!ep) return;
-                            add(ep.categorieId, ep.nom, 'epargne', ep.montant);
-                        });
+                        (d.epargne || []).forEach(ep => { if (ep) { const du = valeurEffective(ep, ep.valeur, m); add(ep.categorieId, ep.nom, 'epargne', du, regle(ep, du)); } });
 
-                        // Dépenses irrégulières prévues sur ce mois
-                        (d.depensesIrregulieres || []).filter(x => Number(x.mois) === m).forEach(dep => {
-                            add(dep.categorieId || 'cat_irr_depense_exceptionnelle', dep.nom, 'irreguliere', dep.montant);
-                        });
+                        //  Dépenses exceptionnelles de ce cycle (les entrées, saisies en négatif, ne sont pas des dépenses)
+                        getDepensesCycle(m, a).filter(x => x && Number(x.montant) > 0)
+                            .forEach(x => add(x.categorieId || 'cat_irr_depense_exceptionnelle', x.nom, 'irreguliere', x.montant, regle(x, Number(x.montant))));
 
-                        // Réalisé : transactionsReelles du mois
-                        (d.transactionsReelles || []).filter(t => Number(t.mois) === m).forEach(t => {
-                            const id = t.categorieId || 'cat_misc';
-                            if (!rows[id]) rows[id] = { categorieId: id, label: getCategorieLabel(id) || '(Hors budget)', type: 'autre', budget: 0, realise: 0 };
-                            rows[id].realise += Number(t.montant) || 0;
-                        });
+                        //  Le journal : les opérations datées dans ce cycle, quel que soit le seau annuel qui les porte
+                        Object.values(donneesAnnuelles.value || {}).forEach(an => (an && Array.isArray(an.transactionsReelles) ? an.transactionsReelles : []).forEach(t => {
+                            if (!t || _cleCycleDeDate(t.date || t.datetime) !== cle) return;
+                            ligne(t.categorieId || 'cat_misc', '(Hors budget)', 'autre', groupeDe[t.categorieId] || 'autre').journal += Number(t.montant) || 0;
+                        }));
 
                         return Object.values(rows)
+                            .map(r => { const realise = Math.round(Math.max(r.journal, r.pointe) * 100) / 100;
+                                return { categorieId: r.categorieId, label: r.label, type: r.type, groupe: r.groupe, budget: r.budget, realise, ecart: r.budget - realise,
+                                         pct: r.budget > 0 ? Math.round((realise / r.budget) * 100) : (realise > 0 ? 999 : 0) }; })
                             .filter(r => r.budget > 0 || r.realise > 0)
-                            .map(r => {
-                                const ecart = r.budget - r.realise;
-                                const pct = r.budget > 0 ? Math.round((r.realise / r.budget) * 100) : (r.realise > 0 ? 999 : 0);
-                                return { ...r, ecart, pct };
-                            })
-                            .sort((a, b) => b.budget - a.budget);
+                            .sort((x, y) => y.budget - x.budget);
                     };
+                    /*  v37.222 — LE CONTRÔLE PAR GROUPE. Vingt-huit lignes à plat, « Alimentation » dépassée de 999 % pendant que ses
+                        sous-lignes étaient à 0 % : un ticket rangé sur « Alimentation » consomme le budget de l'Alimentation. Un
+                        groupe = une catégorie de la Météo (ou Charges fixes, Épargne, Exceptionnel) ; on l'ouvre pour voir ses lignes. */
+                    const controleGroupes = computed(() => {
+                        const G = {}, cvs = ((donneesAnnuelles.value[anneeAffichage.value] || {}).chargesVariables) || {};
+                        const NOMS = { charge_fixe: '🏢 Charges fixes', epargne: '💎 Épargne', irreguliere: '⚡ Exceptionnel', autre: '❔ Hors budget' };
+                        _lignesControle(anneeAffichage.value, moisControle.value).forEach(l => {
+                            const cv = l.groupe.slice(0, 2) === 'v:' ? cvs[l.groupe.slice(2)] || {} : null;
+                            const g = G[l.groupe] || (G[l.groupe] = { cle: l.groupe, nom: cv ? (getCategorieLabel(cv.categorieId) || cv.label || 'Variable') : NOMS[l.groupe] || l.groupe, mere: cv ? cv.categorieId : null, budget: 0, realise: 0, lignes: [] });
+                            g.budget += l.budget; g.realise += l.realise;
+                            g.lignes.push(g.mere && l.categorieId === g.mere && l.budget <= 0 ? { ...l, label: 'sans précision' } : l);
+                        });
+                        const rang = (g) => g.cle === 'charge_fixe' ? 0 : g.cle === 'epargne' ? 2 : g.cle === 'irreguliere' ? 3 : g.cle === 'autre' ? 4 : 1;
+                        return Object.values(G).map(g => ({ ...g, ecart: g.budget - g.realise, pct: g.budget > 0 ? Math.round(g.realise / g.budget * 100) : (g.realise > 0 ? 999 : 0) }))
+                            .sort((x, y) => rang(x) - rang(y) || y.budget - x.budget);
+                    });
+                    //  Les dates du cycle affiché : « du 27 nov. au 26 déc. »
+                    const controlePeriode = computed(() => { const b = _bornesCycle(moisControle.value, anneeAffichage.value), l = (x) => x.getDate() + ' ' + _MOIS_COURTS[x.getMonth()]; return 'du ' + l(b.debut) + ' au ' + l(b.fin); });
                     //  v37.221 : les opérations hors budget sur UNE ligne (il y en avait une par catégorie inconnue, toutes au même nom)
                     const controleBudgetVsReel = computed(() => {
                         const L = _lignesControle(anneeAffichage.value, moisControle.value), hors = L.filter(r => r.label === '(Hors budget)');
@@ -15638,8 +15662,8 @@
                     //  montés pour mémoire ; les cumuls ne comptent que les mois écoulés et le mois en cours.
                     const syntheseAnnee = computed(() => {
                         calculationTick.value;
-                        const a = Number(anneeAffichage.value), auj = new Date();
-                        const courant = a === auj.getFullYear() ? auj.getMonth() + 1 : (a < auj.getFullYear() ? 13 : 0);
+                        const a = Number(anneeAffichage.value);
+                        const mbS = moisBudgetaire.value, courant = a === mbS.an ? mbS.mois : (a < mbS.an ? 13 : 0);   // v37.222 : le cycle en cours
                         const mois = Array.from({ length: 12 }, (_, i) => {
                             const m = i + 1, l = _lignesControle(a, m);
                             const budget = l.reduce((s, x) => s + x.budget, 0), realise = l.reduce((s, x) => s + x.realise, 0);
@@ -15663,6 +15687,7 @@
 
                     // Initialise saisieCompteDefaut au 1er compte dispo (après que comptes soit prêt)
                     onMounted(() => {
+                        if (moisBudgetaire.value.an === Number(anneeAffichage.value)) moisControle.value = moisBudgetaire.value.mois;   // v37.222 : le cycle en cours
                         if (!saisieCompteDefaut.value && Array.isArray(comptes.value) && comptes.value.length) {
                             saisieCompteDefaut.value = comptes.value[0].id;
                         }
@@ -20613,8 +20638,23 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         handleDataChange();
                         if (libelle && (_history.value.length > avant || _history.value.length === UNDO_MAX + 1)) { const m = _historyMeta.value[_historyIdx.value]; if (m) m.lib = libelle; }
                     };
+                    /*  v37.221 — « UNDO NE MARCHE PAS BIEN » : UN APPUI, UN GESTE. L'appli notait ses propres changements comme des pas : le
+                        total d'une catégorie recalculé après chaque ligne, le budget du voyage, le nom recopié dans les catégories, l'IA qui
+                        range une opération. ↩ annulait d'abord ceux-là, et rien ne bougeait à l'écran. Un changement automatique n'est plus un
+                        pas : il rejoint celui où l'on est (_photoAuto) ; ce qui se déduit d'une saisie est posé AVANT la photo. */
+                    let _photoAuto = false;
+                    const _poserValeursDeduites = () => {
+                        const d = donneesAnnuelles.value[anneeAffichage.value];
+                        Object.values((d && d.chargesVariables) || {}).forEach(cv => {
+                            //  v37.30 : l'équivalent dans l'unité de la catégorie (= la somme si toutes les lignes ont son rythme)
+                            if (cv && cv.details && cv.details.length > 0) { const eq = valeurEquivalente(cv, anneeAffichage.value); if (cv.valeur !== eq) cv.valeur = eq; }
+                        });
+                    };
+                    //  le seul champ qui diffère entre deux états (ou null) : pour ne faire qu'un pas d'une saisie qui continue
+                    const _champSeul = (a, b) => { const d = _diffEtats(a, b); return d && d.length === 1 && d[0].type === 'modif' ? d[0].chemin.join('/') : null; };
                     const _saveSnapshot = () => {
                         if (_isHistoryOp || _pasGroupe || _importInProgress.value) return;
+                        try { _poserValeursDeduites(); } catch (_) {}
                         let snap;
                         try { snap = _snapshotEtat(); } catch (_) { return; }
                         // v37.9 : une seule action déclenchait DEUX enregistrements
@@ -20628,6 +20668,13 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         //  Plus rien ne se perd : les pas annulés restent dans la liste, et l'état où l'on est revenu y est ajouté
                         //  (« ↩️ Retour à l'état de 19:10:44 ») avant la nouvelle modification — un appui sur n'importe quelle ligne y revient.
                         _aligneMeta();
+                        if (_photoAuto && _historyIdx.value >= 0) {
+                            const k = _historyIdx.value, m = toRaw(_historyMeta.value)[k];
+                            if (k >= 1 && m) { libelleEtape(k); if (m.champ === undefined) m.champ = _champSeul(_history.value[k - 1], _history.value[k]); }   // le nom du geste, avant d'y joindre l'automatique
+                            _history.value[k] = snap;
+                            _memoriserPileUndo();
+                            return;
+                        }
                         if (_historyIdx.value < _history.value.length - 1) {
                             const ici = _history.value[_historyIdx.value], h = heureEtape(_historyIdx.value);
                             _history.value.push(ici);
@@ -20638,10 +20685,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const maintenant = Date.now(), i = _historyIdx.value;
                         //  v37.218 : la même saisie qui continue (même champ, moins de 1,5 s) → on met à jour le pas du haut
                         if (i >= 1 && _dernierPas && maintenant - _dernierPas < UNDO_REGROUPER_MS) {
-                            const d1 = _diffEtats(_history.value[i - 1], _history.value[i]), d2 = _diffEtats(_history.value[i], snap);
-                            if (d1 && d2 && d1.length === 1 && d2.length === 1 && d1[0].type === 'modif' && d2[0].type === 'modif' && d1[0].chemin.join('/') === d2[0].chemin.join('/')) {
+                            const m0 = toRaw(_historyMeta.value)[i] || {}, c1 = m0.champ !== undefined ? m0.champ : _champSeul(_history.value[i - 1], _history.value[i]);
+                            if (c1 && c1 === _champSeul(_history.value[i], snap)) {
                                 if (_history.value[i - 1] === snap) { _history.value.pop(); _historyMeta.value.pop(); _historyIdx.value = i - 1; }   // revenu à la valeur d'avant
-                                else { _history.value[i] = snap; _historyMeta.value[i] = { t: maintenant, lib: null }; }
+                                else { _history.value[i] = snap; _historyMeta.value[i] = { t: maintenant, lib: null, champ: c1 }; }
                                 _dernierPas = maintenant;
                                 _memoriserPileUndo();
                                 return;
@@ -20694,6 +20741,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             new Set([...Object.keys(x), ...Object.keys(y)]).forEach(k => marche(x[k], y[k], chemin.concat(k)));
                         };
                         marche(a, b, []);
+                        //  v37.221 : le total d'une catégorie qui suit ses lignes n'est pas un changement de plus
+                        for (let i = out.length - 1; i >= 0; i--) { const c = out[i].chemin;
+                            if (c[2] === 'chargesVariables' && c.length === 5 && c[4] === 'valeur' && out.some(o => o !== out[i] && o.chemin[1] === c[1] && o.chemin[3] === c[3] && o.chemin[4] === 'details')) out.splice(i, 1); }
                         out.forEach(d => { d.racineA = a; d.racineB = b; });
                         return out;
                     };
@@ -20875,12 +20925,14 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         _direUndo('↪️ Rétabli : ' + libelleEtape(_historyIdx.value));
                     };
 
+                    //  v37.221 : un changement fait par l'appli toute seule (IA, budget du voyage…) — enregistré, mais pas un pas d'historique
+                    const changementAuto = () => { _photoAuto = true; try { handleDataChange(); } finally { _photoAuto = false; } };
                     const handleDataChange = () => {
-                        _saveSnapshot();
-                        _numeroModif++;   // v37.103
-                        // v22.00 P1 : propage les renommages d'items vers le registre catégories
+                        // v22.00 P1 : propage les renommages d'items vers le registre catégories — v37.221 : avant la photo (un renommage = un pas)
                         // (syncCategoriesLabels est défini plus bas — guard d'existence pour l'init bootstrap)
                         if (typeof syncCategoriesLabels === 'function') { try { syncCategoriesLabels(); } catch(e) {} }
+                        _saveSnapshot();
+                        _numeroModif++;   // v37.103
                         try { _rangerExceptionnellesPlusTard(); } catch (e) {}   // v37.103
                         forceUpdateCalculations();
                         serverSyncStatus.value = 'modified';
@@ -21480,7 +21532,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const b = rangerDepensesExceptionnelles();
                             if (b.lignes || b.registre || b.transactions) {
                                 if (b.transactions) addLog('🏷️ ' + b.transactions + ' opération(s) suivent leur dépense exceptionnelle.', 'success');
-                                handleDataChange();
+                                changementAuto();
                             }
                         }, 1000);
                     };
@@ -21765,6 +21817,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             migrateCategoriesV22();
                             migrateStudioContratV354(); // v35.4 : paramètres contractuels du Studio
                             migrateTrackerV3712();      // v37.12 : pointages rattachés à leur cycle
+                            try { _poserValeursDeduites(); } catch (_) {}   // v37.221 : dès l'ouverture, pas à la première modification
                             forceUpdateCalculations();
                             // v17.8 : reset du flag après que Vue a flushed ses watchers asynchrones
                             setTimeout(() => {
@@ -21794,14 +21847,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
 
                     watch(donneesAnnuelles, (newVal) => {
                         if (_importInProgress.value) return; // v17.8 : ignore les mutations déclenchées par l'import initial (évite le "Modifié" fantôme au chargement)
-                        if(newVal[anneeAffichage.value] && newVal[anneeAffichage.value].chargesVariables) {
-                            Object.keys(newVal[anneeAffichage.value].chargesVariables || {}).forEach(key => {
-                                const cv = newVal[anneeAffichage.value].chargesVariables[key];
-                                //  v37.30 : l'équivalent dans l'unité de la catégorie (= la somme si
-                                //  toutes les lignes ont son rythme ; sinon, rythmes mêlés convertis).
-                                if (cv?.details?.length > 0) { const eq = valeurEquivalente(cv, anneeAffichage.value); if (cv.valeur !== eq) cv.valeur = eq; }
-                            });
-                        }
+                        try { _poserValeursDeduites(); } catch (_) {}   // aussi pendant un Annuler, où la photo est suspendue
                         handleDataChange();
                     }, { deep: true });
 
@@ -28711,7 +28757,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const _suivreBudgetVoyage = () => {
                         if (_isHistoryOp || Date.now() - _heureHistOp < 1500) return;   // un Annuler remet l'état tel quel : pas de recalcul par-dessus
                         if (_importInProgress.value) { setTimeout(_suivreBudgetVoyage, 500); return; }
-                        if (_majBudgetVoyageAuto()) { calculationTick.value++; handleDataChange(); }
+                        if (_majBudgetVoyageAuto()) { calculationTick.value++; changementAuto(); }
                     };
                     watch(voyageBudgetCalcule, () => _suivreBudgetVoyage());
                     const remettreBudgetVoyageAuto = () => {
@@ -30520,7 +30566,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         p.ameublement = nouveau;
                         if (p.ameublementLigneId) { const l = ajusterLigneAmeublement(); if (l && !auto) addLog('✅ Studio : « ' + l.nom + ' » ajustée au reste à payer, ' + formatMAD(l.montant) + '.', 'success'); }
                         else if (!auto) proposerLigneAmeublement();
-                        handleDataChange();
+                        if (auto) changementAuto(); else handleDataChange();   // v37.221 : relu tout seul depuis l'appli Studio
                         return true;
                     };
                     let _logAutoStudio = 0;
@@ -33429,7 +33475,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         dateSaisieModifiee, compteSaisieModifie, ouvrirAjusterSaisie, _parseSaisieRapide,
                         showSaisieDetails, saisieDateLabel,
                         // v22.00 P4 : contrôle budget vs réalisé
-                        moisControle, controleBudgetVsReel, controleTotaux, syntheseAnnee, ouvrirControleMois,
+                        moisControle, controleBudgetVsReel, controleTotaux, controlePeriode, controleGroupes, syntheseAnnee, ouvrirControleMois,
                         cibleFondsSecurite, depensesMensuellesBase,
                         configAssurances, assurNewAssureur, assurNewBenef, assurNewType, addAssuranceAssureur, removeAssuranceAssureur, addAssuranceBeneficiaire, removeAssuranceBeneficiaire, addAssuranceType, removeAssuranceType,
                         assurancesTracker, assurancesStats, newAssurance, showAssuranceForm, editingAssuranceId, editAssurance, annulerEditionAssurance, ajouterAssurance, toggleAssuranceRembourse, supprimerAssurance, onAssuranceMontantInput, onAssuranceDateDepotChange, etatCreance,
@@ -33501,7 +33547,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         comptesSelectOptions,
                         detailsComptesFinal, soldesProjetesJournal, getCompteLabel, getCompteIcone, getNomCompte,
                         getVirementsMois, getVirementsCycle, resumesMois, ajouterVirementInterne, supprimerVirementInterne, joursDuMoisCal, fixerJourExact, jourApresPaie, jourDePaieCal, cycleSuivantNom, isEpLinked, getEpLinkedId,
-                        canUndo, canRedo, undoCount, redoCount, undo, redo, autoBackupToast,
+                        canUndo, canRedo, undoCount, redoCount, undo, redo, changementAuto, autoBackupToast,
                         undoToast, libUndo, libRedo, historiqueOuvert, historiqueListe, allerEtape,
                         // v37.12 — suivi d'exécution par cycle
                         cycleRealiseActif, cyclePilotage, montantPayeCycle, setMontantPayeCycle, valeurSaisie, saisirMontant, finSaisieMontant, dateReelleCycle,

@@ -41,10 +41,10 @@
     };
     //  La rangée d'icônes, en haut du menu sombre de chaque appli : toutes les applis, celle où l'on est entourée
     var rangee = function (L) {
-        var cur = courante(L);
+        var cur = courante(L), cote = L.length > 4 ? 28 : 34;   // v37.221 : cinq applis et plus tiennent encore sur une ligne
         return L.map(function (a) {
             var u = adresse(a), ici = cur && cur.id === a.id;
-            var style = 'display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;font-size:18px;line-height:1;text-decoration:none;'
+            var style = 'display:inline-flex;align-items:center;justify-content:center;width:' + cote + 'px;height:' + cote + 'px;border-radius:9px;font-size:' + (cote > 30 ? 18 : 15) + 'px;line-height:1;text-decoration:none;'
                 + (ici ? 'background:#334155;box-shadow:inset 0 0 0 2px #38bdf8' : (u ? 'background:rgba(51,65,85,.45);cursor:pointer' : 'background:transparent;opacity:.35;filter:grayscale(1)'));
             var titre = esc(a.nom) + (u ? (ici ? ' (ici)' : '') : ' — bientôt');
             return u ? '<a data-lanceur-appli="' + esc(a.id) + '"' + (ici ? ' data-lanceur-ici aria-current="page"' : '') + ' href="' + esc(u.href) + '" title="' + titre + '" aria-label="' + titre + '" style="' + style + '">' + esc(a.icone || '•') + '</a>'

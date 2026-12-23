@@ -9,6 +9,7 @@
  *     E. aucune liste déroulante vide, aucun champ sans nom
  *   Puis les gestes ajoutés ce jour-là :
  *     F. téléphone : l'en-tête collé est court, les boutons flottants s'effacent quand on descend et reviennent quand on remonte
+ *     H. « Contrôle Budget vs Réel » : ce qui est coché payé ou tapé compte, une seule fois ; le mois est le cycle de paie
  *     G. « D'un coup » : demande confirmation, « Non » ne touche à rien, « Oui » vide la liste, ↩ la remet
  */
 import fs from 'node:fs';
@@ -199,6 +200,27 @@ try {
         v(`G. ${ou} : « Oui » règle toute la liste, sans toucher aux paiements`, r3.avant === 0 && r3.restes === r0.restes && r3.demande === 0, JSON.stringify(r3));
         let pas = 0, r4 = r3; while (pas < 4 && r4.avant !== r0.avant) { await page.evaluate(ST => eval(ST).undo(), ST); await page.clock.runFor(900); await page.waitForTimeout(80); r4 = await lire(); pas++; }
         v(`G. ${ou} : ↩ remet la liste entière en UN appui`, r4.avant === r0.avant && pas === 1, JSON.stringify({ r4, pas }));
+    });
+    await section('H', async () => {
+        await agir(pc, "s.appMode='reel';s.activeTab='controle'");
+        //  un achat du 28 novembre sur « khdra » (dont deux semaines sont tapées) et un sur « fakya » (rien de tapé)
+        await pc.evaluate(async ST => { const s = eval(ST), d = s.donneesAnnuelles[2026], c = (n) => d.chargesVariables.alimentation.details.find(x => x.nom === n).categorieId;
+            [['khdra', 180], ['fakya', 135]].forEach(([n, m], i) => d.transactionsReelles.push({ id: 71000 + i, date: '2026-11-28', datetime: '2026-11-28T10:00', mois: 11, libelle: n + ' marché', montant: m, categorieId: c(n), categorieSource: 'vous', compteId: 1, source: 'manuel' }));
+            s.forceUpdateCalculations && s.forceUpdateCalculations(); await Vue.nextTick(); }, ST);
+        const lire = () => pc.evaluate(ST => { const s = eval(ST), L = s.controleBudgetVsReel, l = (n) => { const x = L.find(y => new RegExp('^(· )?' + n + '$').test(y.label)); return x ? [x.budget, x.realise] : null; };
+            return { mois: s.moisControle, periode: s.controlePeriode, khdra: l('khdra'), fakya: l('fakya'), total: s.controleTotaux.realise, prevu: s.controleTotaux.budget,
+                     groupes: s.controleGroupes.map(g => [g.cle, g.budget, g.realise]), ecran: [...document.querySelectorAll('[data-controle-groupe]')].length, lignes: document.querySelectorAll('[data-controle-ligne]').length }; }, ST);
+        const a = await lire(), somme = (i) => a.groupes.reduce((t, g) => t + g[i], 0);
+        v('H. le mois du Contrôle est le cycle de paie (27 nov. → 26 déc.) : un achat du 28 novembre est sur décembre', a.mois === 12 && a.periode === 'du 27 nov. au 26 déc.' && a.fakya && a.fakya[1] === 135, JSON.stringify(a));
+        v('H. semaines tapées (190 + 210) et ticket du journal (180) : le plus grand des deux, 400 — pas 580', a.khdra && a.khdra[1] === 400, JSON.stringify(a.khdra));
+        v('H. les groupes font exactement les totaux, et rien n’est ouvert au départ', Math.abs(somme(1) - a.prevu) < 1 && Math.abs(somme(2) - a.total) < 1 && a.ecran === a.groupes.length && a.lignes === 0, JSON.stringify(a.groupes));
+        //  cocher une charge fixe comme payée : elle entre dans le réalisé, sans opération au journal
+        const du = await pc.evaluate(async ST => { const s = eval(ST), d = s.donneesAnnuelles[2026], f = Object.values(d.chargesFixes).find(x => x && Number(x.valeur) > 0 && !(x.trackerRealise || {})['2026-12']);
+            f.trackerRealise = Object.assign({}, f.trackerRealise, { '2026-12': { paye: true, montantPaye: 0 } }); s.forceUpdateCalculations && s.forceUpdateCalculations(); await Vue.nextTick(); return Number(f.valeur); }, ST);
+        const b = await lire();
+        v('H. une charge cochée « payée » compte dans le Réalisé', du > 0 && Math.abs(b.total - a.total - du) < 1, JSON.stringify({ du, avant: a.total, apres: b.total }));
+        await pc.evaluate(() => document.querySelector('[data-controle-groupe] button').click()); await pc.clock.runFor(200); const c = await lire();
+        v('H. un groupe s’ouvre d’un appui sur ses lignes', c.lignes > 0, JSON.stringify(c.lignes));
     });
     v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
 } finally {
