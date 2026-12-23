@@ -106,7 +106,8 @@ const DATE_FIN = finCycle.getDate() + ' ' + MOIS_LONGS[finCycle.getMonth()];
 const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
 const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
 fx.donneesAnnuelles = {};
-for (const an of [AN_BUDGET, AN_BUDGET + 1]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
+//  v37.224 : cycle de janvier → le cycle passé (décembre) vit dans l'année d'avant, qui doit exister aussi
+for (const an of [...(MOIS_BUDGET === 1 ? [AN_BUDGET - 1] : []), AN_BUDGET, AN_BUDGET + 1]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
 Object.assign(fx.soldesInitiaux, {
     moisActuel: MOIS_BUDGET, anneeActuelle: AN_BUDGET, jourDePaie,
     compteChargesFixes: 'cpt_2', compteChargesVariables: 'courant', assurances_tracker: [],

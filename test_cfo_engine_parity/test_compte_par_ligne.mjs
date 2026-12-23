@@ -190,10 +190,10 @@ try {
         v('  → « + Ajouter une charge fixe » : la ligne naît en 2026 ET 2027, son nom tapé aussitôt, sans faux compte « courant »',
           !!cle && e3.every(x => x && x[0] === 'Assurance local' && x[1] === 0 && x[2] === false && /^cat_cf_/.test(x[3])), JSON.stringify([cle, e3]));
         //  Le montant tapé rejoint 2027 (encore à 0), sans écraser un montant déjà saisi
-        const champ = page.locator(`[data-ligne="chargesFixes:${cle}"]`).locator('xpath=ancestor::div[contains(@class,"justify-between")][1]//input[@type="number"]').first();
+        const champ = page.locator(`[data-ligne="chargesFixes:${cle}"]`).locator('xpath=ancestor::div[@data-ligne-budget][1]//input[@type="number"]').first();
         await champ.fill('450'); await champ.press('Tab'); await page.waitForTimeout(200);
         await ev(`st.donneesAnnuelles[2027].chargesFixes.loyer.valeur = 3500;`);
-        const loyer = page.locator('[data-ligne="chargesFixes:loyer"]').locator('xpath=ancestor::div[contains(@class,"justify-between")][1]//input[@type="number"]').first();
+        const loyer = page.locator('[data-ligne="chargesFixes:loyer"]').locator('xpath=ancestor::div[@data-ligne-budget][1]//input[@type="number"]').first();
         await loyer.fill('3100'); await loyer.press('Tab'); await page.waitForTimeout(200);
         const e4 = await ev(`return [st.donneesAnnuelles[2027].chargesFixes[arg].valeur, st.donneesAnnuelles[2027].chargesFixes.loyer.valeur];`, cle);
         v('  → montant 450 : repris en 2027 (qui était à 0) ; Loyer 3 100 : 2027 garde ses 3 500', e4[0] === 450 && e4[1] === 3500, JSON.stringify(e4));
@@ -205,7 +205,7 @@ try {
           JSON.stringify(e5.c) === '["courant","courant"]' && e5.f.courant === 300 + 450 && e5.def === '🏦 Assafa · par défaut', JSON.stringify(e5));
         //  Supprimer : dans les options de la ligne, confirmé, 2026 et 2027
         v('  → Scinder / Supprimer n\'encombrent plus la ligne (cachés tant que ses options sont fermées)', !(await page.$(`[data-supprimer-ligne]`)), '');
-        await page.click(`[data-ligne="chargesFixes:${cle}"] >> xpath=ancestor::div[contains(@class,"justify-between")][1]//button[contains(., "Montant variable")]`); await page.waitForTimeout(200);
+        await page.click(`[data-ligne="chargesFixes:${cle}"] >> xpath=ancestor::div[@data-ligne-budget][1]//button[contains(., "Montant variable")]`); await page.waitForTimeout(200);
         await page.click('[data-supprimer-ligne]'); await page.waitForTimeout(250);
         const e6 = await ev(`return [2026, 2027].map(a => arg in st.donneesAnnuelles[a].chargesFixes);`, cle);
         v('  → « 🗑 Supprimer » (options ouvertes, confirmé) : la ligne quitte 2026 et 2027', JSON.stringify(e6) === '[false,false]', JSON.stringify(e6));
@@ -223,6 +223,10 @@ try {
         //  Mobile : même puce, dans l'encart « ← Prélevé sur »
         await page.setViewportSize({ width: 400, height: 900 }); await page.waitForTimeout(300);
         await ev(`st.activeMobileTab = 'parametres';`); await page.waitForTimeout(400);
+        //  v37.223 : une ligne fermée se résume (nom, montant, compte) ; « Régler ▾ » ouvre ses réglages
+        const ferme = await ev(`return [[...document.querySelectorAll('select[data-compte-ligne]')].filter(s => s.offsetParent).map(s => s.dataset.ligne), (document.querySelector('[data-regler][data-cle="chargesVariables:voiture"] .fm-regler-resume') || {}).textContent];`);
+        await ev(`document.querySelectorAll('[data-regler][aria-expanded="false"]').forEach(b => b.click());`); await page.waitForTimeout(300);
+        v('  → mobile : fermée, la ligne « Voiture » dit déjà son compte (Assafa Bank), sans liste à l’écran (seule la ligne qu’on vient d’ajouter est ouverte)', !ferme[0].includes('chargesVariables:voiture') && ferme[0].length <= 1 && /Assafa Bank/.test(ferme[1] || ''), JSON.stringify(ferme));
         const mob = await ev(`return [...document.querySelectorAll('select[data-compte-ligne]')].filter(s => s.offsetParent).map(s => s.dataset.ligne + '=' + s.value);`);
         v('  → mobile : chaque charge a son choix de compte (« Syndic magasin = courant », « Voiture = cpt_2 »)',
           mob.includes('chargesFixes:syndicMag=courant') && mob.includes('chargesVariables:voiture=cpt_2'), JSON.stringify(mob));

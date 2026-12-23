@@ -211,6 +211,7 @@ try {
         v('  → le journal le dit ; montant et jour inchangés', D.log.length === 1 && /^🔄 2 virement/.test(D.log[0]) && D.v[0].montant === 6500 && D.v[0].jourPrevu === 20, JSON.stringify(D.log));
         const S = await page.evaluate(async (ST) => { const st = eval(ST); st.anneeAffichage = 2026; st.appMode = 'previsionnel'; st.activeTab = 'irregulieres';
             await new Promise(r => setTimeout(r, 800));
+            st.moisOuverts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; await new Promise(r => setTimeout(r, 300));   // v37.225 : seuls le mois en cours et le suivant sont ouverts d'office
             const sels = [...document.querySelectorAll('select[title="Compte destination"]')].filter(s => s.offsetParent !== null);
             return sels.map(s => s.options[s.selectedIndex] ? s.options[s.selectedIndex].textContent.trim() : ''); }, ST);
         v('  → le calendrier affiche « 💳 Courant » dans la case « vers » (plus de case vide)', S.length >= 1 && S.includes('💳 Courant') && !S.includes(''), JSON.stringify(S));

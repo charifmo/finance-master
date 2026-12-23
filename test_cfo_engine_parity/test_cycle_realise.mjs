@@ -51,6 +51,12 @@ fx.soldesInitiaux.moisActuel = new Date().getMonth() + 1;
 fx.soldesInitiaux.anneeActuelle = Y;
 // Un état hérité de l'ancien modèle : à plat, sans tracker. C'est lui que la
 // migration doit rattacher au cycle en cours.
+//  v37.225 : « syndic » et « nounou » viennent des valeurs d'office de l'appli, qui n'existent que pour 2026 — on les pose pour les années suivantes
+for (const an of [Y, Y + 1]) if (an !== 2026) {
+    const F = fx.donneesAnnuelles[an].chargesFixes, deja = an === Y;
+    F.syndic = F.syndic || { label: 'Syndic', valeur: 400, paye: deja, montantPaye: deja ? 400 : 0, exceptions: [] };
+    F.nounou = F.nounou || { label: 'Nounou', valeur: 1500, paye: false, montantPaye: 0, exceptions: [] };
+}
 fx.donneesAnnuelles[Y].chargesFixes.loyer.paye = true;
 fx.donneesAnnuelles[Y].chargesFixes.loyer.montantPaye = 5000;
 

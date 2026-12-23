@@ -249,6 +249,43 @@ try {
         await pc.evaluate(() => document.querySelector('[data-controle-groupe] button').click()); await pc.clock.runFor(200); const c = await lire();
         v('H. un groupe s’ouvre d’un appui sur ses lignes', c.lignes > 0, JSON.stringify(c.lignes));
     });
+    //  v37.223 : une ligne du budget se lit d'un coup d'œil — nom, montant, résumé ; les réglages s'ouvrent d'un appui
+    for (const [ou, js] of [['Budget structurel', "s.appMode='previsionnel';s.ouvrirEcranPC('parametres')"], ['Réglages', "s.activeMobileTab='parametres'"]]) await section('L ' + ou, async () => {
+        await agir(tel, js); await tel.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; })); await tel.clock.runFor(300);
+        const lire = () => tel.evaluate(() => { const L = [...document.querySelectorAll('[data-ligne-budget]')].filter(e => e.offsetParent !== null);
+            return { n: L.length, max: Math.max(...L.map(e => Math.round(e.getBoundingClientRect().height))), listes: L.reduce((s, e) => s + e.querySelectorAll('select[data-compte-ligne], [data-supprimer-ligne], [data-periodicite]').length, 0),
+                bout: L.filter(e => { const a = e.querySelector('[data-nom]').getBoundingClientRect(), b = e.querySelector('input[type="number"]').getBoundingClientRect(); return b.left < a.left + 40 || Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) > 12; }).length }; });
+        const a = await lire();
+        v(`L. téléphone, ${ou} : ${a.n} lignes fermées, moins de 112 px chacune, le montant en face du nom, aucun réglage à l’écran`, a.n >= 15 && a.max < 112 && a.listes === 0 && a.bout === 0, JSON.stringify(a));
+        const cle = await tel.evaluate(ST => { const s = eval(ST), f = s.donneesAnnuelles[2026].chargesFixes, k = Object.keys(f)[0]; f[k].jourPrevu = 4; f[k].periodicite = { tous: 3, depart: 3 }; return k; }, ST); await tel.clock.runFor(300);
+        const b = await tel.evaluate(async (cle) => { const B = [...document.querySelectorAll('[data-regler]')].find(e => e.offsetParent !== null && e.dataset.cle === 'chargesFixes:' + cle), L = B.closest('[data-ligne-budget]'), resume = B.querySelector('.fm-regler-resume').textContent; B.click(); await new Promise(r => Vue.nextTick(r));
+            const r = { resume, ouvert: B.getAttribute('aria-expanded'), compte: !!L.querySelector('select[data-compte-ligne]'), rythme: !!L.querySelector('[data-periodicite]'), renommer: !!L.querySelector('[data-renommer-ligne]'), supprimer: !!L.querySelector('[data-supprimer-ligne]'),
+                jour: [...L.querySelectorAll('input[type="number"]')].some(e => e.max === '31' && e.value === '4'), sous: Math.round(B.getBoundingClientRect().top - L.querySelector('[data-nom]').getBoundingClientRect().bottom) }; L.querySelector('[data-renommer-ligne]').click(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => Vue.nextTick(r)); r.saisie = !!L.querySelector('[data-nom-edition]'); return r; }, cle).catch(e => ({ e: String(e).slice(0, 200) }));
+        await tel.clock.runFor(200);
+        v(`L. téléphone, ${ou} : le résumé dit le jour et le rythme, « Régler » ouvre compte, jour, rythme, renommer, supprimer`, /le 4/.test(b.resume) && /trimestre/.test(b.resume) && b.ouvert === 'true' && b.compte && b.rythme && b.renommer && b.supprimer && b.jour && b.sous < 24, JSON.stringify(b));
+        await tel.evaluate((cle) => { const B = [...document.querySelectorAll('[data-regler]')].find(e => e.offsetParent !== null && e.dataset.cle === 'chargesFixes:' + cle); if (B.getAttribute('aria-expanded') === 'true') B.click(); document.activeElement && document.activeElement.blur(); }, cle); await tel.clock.runFor(200);
+    });
+    //  v37.224 : « lignes sans jour » mène droit aux lignes à régler
+    for (const [ou, page] of [['PC', pc], ['téléphone', tel]]) await section('J ' + ou, async () => {
+        await agir(page, "s.appMode='reel';s.activeTab='pilotage'");
+        const avant = await page.evaluate(() => { const b = document.querySelector('[data-regler-jours]'); if (b) b.click(); return !!b; }); await page.clock.runFor(600); await page.waitForTimeout(80); await page.clock.runFor(300);
+        const r = await page.evaluate(ST => { const s = eval(ST), e = document.querySelector('[data-cfo-collapse="param-charges-fixes"]'), h = e && e.getBoundingClientRect(); return { mode: s.appMode, vu: !!h && h.top < innerHeight && h.bottom > 0 && e.offsetParent !== null, haut: h && Math.round(h.top), dit: [...(e || document).querySelectorAll('.fm-regler-resume')].some(x => /sans jour/.test(x.textContent)) }; }, ST);
+        v(`J. ${ou} : « Choisir leur jour → » ouvre le Budget structurel sur les charges fixes`, avant && r.mode === 'previsionnel' && r.vu && (ou === 'PC' || r.dit), JSON.stringify({ avant, r }));
+    });
+    await section('L PC', async () => {
+        await agir(pc, "s.appMode='previsionnel';s.activeTab='parametres'");
+        const r = await pc.evaluate(() => [...document.querySelectorAll('[data-ligne-budget]')].filter(e => e.offsetParent !== null && !e.querySelector('.shadow-inner')).map(e => Math.round(e.getBoundingClientRect().height)));
+        v('L. PC : une ligne du budget (compte, jour, rythme, montant) tient en moins de 100 px', r.length >= 10 && Math.max(...r) < 100, JSON.stringify(r));
+    });
+    //  v37.224 : Studio (Budget et Atelier) — police locale, rien demandé à Google, bandeau lisible en clair et en sombre
+    {
+        const lire = (f) => fs.readFileSync(path.join(RACINE, 'studio', f), 'utf8'), P = ['index.html', 'atelier.html'].map(lire);
+        v('S. Studio : la police vient de l’appli, aucune demande à Google', P.every(x => !/fonts\.googleapis|Outfit/.test(x) && /assets\/polices\/inter\.woff2/.test(x)));
+        const lum = (h) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+        const ct = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+        const fonds = P.flatMap(x => [...x.matchAll(/--h[12]:(#[0-9a-f]{6})/g)].map(m => m[1])), faibles = fonds.flatMap(f => ['#ffffff', '#bbf7d0', '#fee2e2', '#fde68a'].map(c => [c, f, +ct(c, f).toFixed(1)])).filter(x => x[2] < 4.5);
+        v('S. Studio : blanc, vert, rouge et jaune se lisent sur le bandeau, en clair comme en sombre', fonds.length === 12 && !faibles.length, JSON.stringify([fonds.length, faibles]));
+    }
     v('  → aucune erreur JavaScript', erreurs.length === 0, erreurs[0] || '');
 } finally {
     await browser.close(); srv.close();
