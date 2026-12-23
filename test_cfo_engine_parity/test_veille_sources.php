@@ -92,7 +92,7 @@ v('le média en pause n\'est plus interrogé', !str_contains($tout, 'hespress'))
 v('le média retiré non plus', !str_contains($tout, 'kech24'));
 $t = cfo_vp_requetes_test($cfg, ['nom' => 'Al Marrakchia', 'domaine' => 'almarrakchia.net', 'portee' => 'locale', 'langue' => 'ar', 'flux' => 'https://www.almarrakchia.net/?s={q}&feed=rss2']);
 // v37.42 : toutes les portes du média — aucune n'est un flux RSS du journal
-v('tester un média arabe : Google (AR) puis Bing sur son site, sa page de recherche, sa page d\'accueil', array_column($t, 'canal') === ['moteur', 'bing', 'recherche', 'accueil']
+v('tester un média arabe : Google (AR) puis Bing sur son site, sa page de recherche, sa page d\'accueil, sa recherche dans le texte', array_column($t, 'canal') === ['moteur', 'bing', 'recherche', 'accueil', 'api']
   && $t[0]['q'] === 'site:almarrakchia.net مراكش' && str_contains($t[0]['url'], 'hl=ar') && $t[1]['q'] === 'site:almarrakchia.net مراكش', $j($t));
 v('  → sa recherche est demandée comme une PAGE (l\'ancien « &feed=rss2 » retiré)', $t[2]['type'] === 'page' && $t[2]['url'] === 'https://www.almarrakchia.net/?s=' . rawurlencode('مراكش'), $t[2]['url']);
 v('  → sa page d\'accueil, sur l\'hôte de sa recherche', $t[3]['type'] === 'page' && $t[3]['url'] === 'https://www.almarrakchia.net/', $t[3]['url']);

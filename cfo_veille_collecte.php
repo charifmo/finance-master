@@ -10,6 +10,8 @@ declare(strict_types=1);
  *  php cfo_veille_collecte.php chercher <mots…> le corpus contient-il cet article ? (tous les mots exigés)
  *  php cfo_veille_collecte.php propositions    v37.142 : les sources proposées (score, raisons), jamais activées d'office
  *  php cfo_veille_collecte.php sonde [mots…]    v37.174 : chaque moteur et portail interrogé une fois DEPUIS LE SERVEUR — qui répond, qui bloque
+ *  php cfo_veille_collecte.php journaux [lieu]  v37.226 : chaque journal interrogé DANS LE TEXTE de ses articles, depuis le serveur — qui répond,
+ *                                              combien d'articles nomment la commune, et la phrase qui la nomme
  *
  *  Cron (toutes les 10 minutes, jamais deux à la fois) :
  *    *\/10 * * * * flock -n /tmp/fm-veille.lock php /var/www/finance/cfo_veille_collecte.php >> /var/log/fm-veille.log 2>&1
@@ -179,6 +181,36 @@ if ($cmd === 'sonde') {
     }
     exit(0);
 }
+//  v37.226 — « journaux » : la recherche dans le texte des articles et la page de recherche de chaque journal, une fois, depuis le serveur
+if ($cmd === 'journaux') {
+    $lieu = trim(implode(' ', array_slice($argv, 2)));
+    //  un bout du nom suffit (« Ouahat ») : tous les noms du bien, en arabe aussi, sont repris
+    $biens = array_map(fn($x) => json_decode((string)$x, true) ?: [], $pdo->query('SELECT lieux FROM veille_biens ORDER BY vu_le DESC')->fetchAll(PDO::FETCH_COLUMN));
+    $lieux = array_values(array_filter($biens, fn($b) => $lieu === '' || array_filter($b, fn($x) => mb_stripos((string)$x, $lieu) !== false)))[0] ?? [$lieu !== '' ? $lieu : 'Ouahat Sidi Brahim', ...($lieu === '' ? ['واحة سيدي ابراهيم'] : [])];
+    echo 'Lieux cherchés : ' . implode(' · ', $lieux) . "\n";
+    $reqs = array_values(array_filter(cfo_vp_requetes($cfg, $lieux, []), fn($r) => in_array($r['canal'], ['api', 'recherche'], true) || ($r['canal'] === 'moteur' && !empty($r['domaine']))));
+    //  un journal sans page de recherche réglée : sa page ordinaire est essayée aussi (celle qui sert quand le texte est fermé)
+    foreach ($reqs as $r) if ($r['canal'] === 'api' && !array_filter($reqs, fn($x) => $x['url'] === $r['secours']))
+        $reqs[] = ['format' => '', 'canal' => 'recherche', 'url' => $r['secours'], 'libelle' => 'recherche du site', 'q' => (string)($lieux[0] ?? '')] + $r;
+    $reps = cfo_vp_telecharger($reqs, 15, 40); $arts = []; $par = [];
+    foreach ($reqs as $i => $r) {
+        $x = $reps[$i] ?? ['http' => 0, 'corps' => '', 'erreur' => '?']; $b = cfo_vp_bilan($r, $x, $cfg);
+        $nom = count(array_filter($b['articles'], fn($a) => cfo_vp_nomme($a['titre'] . ' ' . $a['extrait'], $lieux)));
+        $par[$r['domaine']][] = sprintf('   %-44s HTTP %3d · %s', cfo_vp_nom_canal($r) . ($r['langue'] === 'fr' && $r['canal'] !== 'moteur' ? ' (fr)' : ''), (int)$x['http'],
+            in_array($b['statut'], ['ok', 'vide'], true) ? count($b['articles']) . ' article(s), ' . $nom . ' nomment le lieu' : ($b['statut'] === 'ferme' ? '' : $b['statut'] . ' — ') . ($b['erreur'] ?? ''));
+        foreach ($b['articles'] as $a) $arts[] = $a;
+    }
+    foreach ($par as $d => $l) echo $d . "\n" . implode("\n", $l) . "\n";
+    $aOuvrir = cfo_vp_a_lire($arts, $lieux, $cfg, 20);
+    $lus = cfo_vp_ouvrir_articles($aOuvrir, $cfg, 12, 20); vc_ranger_textes($pdo, $lus);
+    $arts = cfo_vp_appliquer_corps($arts, array_filter($lus, fn($l) => $l['statut'] === 'ok'), $lieux);
+    echo "\nArticles ouverts : " . count($aOuvrir) . ' · lus : ' . count(array_filter($lus, fn($l) => $l['statut'] === 'ok')) . ' · refusés ou illisibles : ' . count(array_filter($lus, fn($l) => $l['statut'] !== 'ok')) . "\n";
+    $arts = array_values(array_filter(cfo_vp_fusionner_doublons($arts, $lieux), fn($a) => cfo_vp_nomme($a['titre'] . ' ' . $a['extrait'], $lieux)));
+    usort($arts, fn($a, $b) => ($b['ts'] ?? 0) <=> ($a['ts'] ?? 0));
+    echo 'Articles qui nomment le lieu : ' . count($arts) . "\n";
+    foreach (array_slice($arts, 0, 25) as $a) echo ' · ' . ($a['date'] ?? 'sans date') . ' · ' . $a['source'] . ' · « ' . $a['titre'] . " »\n      " . mb_substr((string)$a['extrait'], 0, 220) . "\n";
+    exit(0);
+}
 //  v37.138 — « chercher » : le corpus collecté contient-il cet article ? (ex. php cfo_veille_collecte.php chercher "plan de mobilité" ledesk)
 if ($cmd === 'chercher') {
     $mots = array_values(array_filter(array_slice($argv, 2), fn($m) => trim($m) !== ''));
@@ -207,6 +239,10 @@ if (($cmd === 'tout' || $cmd === 'collecter') && function_exists('pcntl_alarm') 
 if ($cmd === 'tout') $planifiees = vc_planifier($pdo, vc_brave_disponible($pdo, $brave));   // v37.175 : Brave planifié seulement s'il peut servir aujourd'hui
 if ($cmd === 'tout' || $cmd === 'collecter') {
     $b = vc_collecter($pdo, $cfg, ['lot' => max(1, min(50, (int)($argv[2] ?? VC_LOT))), 'brave' => $brave]);
+    //  v37.226 — les articles trouvés par la commune sont ouverts, 6 par passage : la phrase qui la nomme est gardée pour la prochaine revue
+    $vo = '';
+    try { $o = vc_ouvrir_articles($pdo, $cfg); if ($o['ouverts']) $vo = " · articles ouverts {$o['ouverts']} ({$o['nomment']} nomment le lieu)"; }
+    catch (Throwable $e) { $vo = ' · articles ouverts : erreur ' . mb_substr($e->getMessage(), 0, 120); }
     //  v37.138 : l'origine — sans terminal (TERM absent), c'est le cron ; sinon un lancement à la main
     $origine = getenv('TERM') ? 'manuel' : 'cron';
     //  v37.142 — les sources proposées : occurrences, agrégation, propositions (jamais d'activation d'office)
@@ -216,8 +252,8 @@ if ($cmd === 'tout' || $cmd === 'collecter') {
         catch (Throwable $e) { $vd = ' · sources proposées : erreur ' . mb_substr($e->getMessage(), 0, 120); }
     }
     echo "[$horo] ($origine) planifiées $planifiees · tâches {$b['taches']} · articles {$b['articles']} · Brave {$b['brave_appels']} · "
-       . json_encode($b['statuts'], JSON_UNESCAPED_UNICODE) . $vd . "\n";
+       . json_encode($b['statuts'], JSON_UNESCAPED_UNICODE) . $vo . $vd . "\n";
     exit(0);
 }
-fwrite(STDERR, "commande inconnue : $cmd (tout | collecter [n] | etat | chercher <mots…> | propositions | sonde [mots…])\n");
+fwrite(STDERR, "commande inconnue : $cmd (tout | collecter [n] | etat | chercher <mots…> | propositions | sonde [mots…] | journaux [lieu])\n");
 exit(2);

@@ -41,7 +41,10 @@ $lieux = ['Ouahat Sidi Brahim', 'Oulad Belaagid', 'واحة سيدي ابراه�
 $sujets = ['RN9', 'SDAU', "plan d'aménagement", 'Grand Stade', 'الطريق الوطنية رقم 9', 'المخطط المديري', 'تصميم التهيئة'];
 $R = cfo_vp_requetes($cfg, $lieux, $sujets);
 $qs = array_column($R, 'q');
-$locales = '(site:almarrakchia.net OR site:marrakechalaan.com OR site:kech24.com OR site:marrakech7.com)';
+//  v37.226 : trois journaux de Marrakech de plus — la liste vient du fichier, pas d'une copie ici
+$locs = array_column(array_filter($cfg['sources'], fn($s) => $s['portee'] === 'locale'), 'domaine'); $nLoc = count($locs);
+v('v37.226 — sept journaux de Marrakech (Sabah Marrakech, Marrakech Post et Attasiaa ajoutés)', $nLoc === 7 && !array_diff(['sabahmarrakech.com', 'marrakechpost.com', 'attasiaa.com'], $locs), $j($locs));
+$locales = '(' . implode(' OR ', array_map(fn($d) => 'site:' . $d, $locs)) . ')';
 // v37.41 : une requête STRICTE par média local, avec les lieux des deux langues
 //  v37.139 : le lieu arabe dans ses DEUX orthographes (« ابراهيم » / « إبراهيم »)
 //  v37.166 : le lieu français aussi dans ses autres graphies (« Wahat Sidi Brahim », « Ouahat Sidi Ibrahim »)
@@ -53,16 +56,17 @@ foreach (['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.co
 v('plus de OR groupé des sites locaux pour un lieu (les petits médias y étaient noyés)', !in_array('"Ouahat Sidi Brahim" ' . $locales, $qs, true) && !in_array('("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم") ' . $locales, $qs, true));
 v('le lieu avec les sujets fonciers (RN9, SDAU, plan d\'aménagement…)', in_array($FR . ' (RN9 OR SDAU OR "plan d\'aménagement" OR "Grand Stade")', $qs, true));
 v('v37.166 — le lieu SEUL, dans toute la presse (FR dans ses graphies, AR dans ses orthographes), juste avant « lieu + sujets »',
-  in_array($FR, $qs, true) && in_array('("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم")', $qs, true) && $R[4]['libelle'] === 'lieu seul (toute la presse)', $j(array_slice($qs, 4, 3)));
+  in_array($FR, $qs, true) && in_array('("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم")', $qs, true) && $R[$nLoc]['libelle'] === 'lieu seul (toute la presse)', $j(array_slice($qs, $nLoc, 3)));
 v('la presse nationale (Le Desk, Médias24, Hespress…)', (bool)array_filter($qs, fn($q) => str_starts_with($q, $FR . ' (site:ledesk.ma OR site:medias24.com')));
 v('le lieu en ARABE, sur Google Actualités en arabe', (bool)array_filter($R, fn($r) => str_starts_with($r['q'], '("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم")') && str_contains($r['url'], 'hl=ar')));
 v('les sujets en arabe vont avec le lieu en arabe', in_array('("واحة سيدي ابراهيم" OR "واحة سيدي إبراهيم") ("الطريق الوطنية رقم 9" OR "المخطط المديري" OR "تصميم التهيئة")', $qs, true));
 v('la recherche des sites locaux reçoit le lieu dans LEUR langue (arabe), lue comme une PAGE',
-  count(array_filter($R, fn($r) => $r['canal'] === 'recherche' && $r['type'] === 'page' && $r['q'] === 'واحة سيدي ابراهيم')) === 4
-  && count(array_filter($R, fn($r) => $r['canal'] === 'recherche' && $r['type'] === 'page' && $r['q'] === 'واحة سيدي إبراهيم')) === 4, $j(array_values(array_filter($R, fn($r) => $r['canal'] === 'recherche'))));
+  count(array_filter($R, fn($r) => in_array($r['domaine'] ?? '', $locs, true) && $r['canal'] === 'recherche' && $r['type'] === 'page' && $r['q'] === 'واحة سيدي ابراهيم')) === $nLoc
+  && count(array_filter($R, fn($r) => in_array($r['domaine'] ?? '', $locs, true) && $r['canal'] === 'recherche' && $r['type'] === 'page' && $r['q'] === 'واحة سيدي إبراهيم')) === $nLoc, $j(array_values(array_filter($R, fn($r) => $r['canal'] === 'recherche'))));
 v('la zone : Marrakech + sujets, presse locale', in_array('Marrakech (RN9 OR SDAU OR "plan d\'aménagement" OR "Grand Stade") ' . $locales, $qs, true));
 v('au plus ' . CFO_VP_MAX_REQUETES . ' requêtes', count($R) <= CFO_VP_MAX_REQUETES && count($R) >= 10, (string)count($R));
-$gabarits = array_merge(array_column($cfg['moteurs'], 'gabarit'), array_map('cfo_vp_sans_flux', array_filter(array_column($cfg['sources'], 'flux'))), array_map(fn($p) => $p['url'] . '{q}', $cfg['portails'] ?? []));
+$gabarits = array_merge(array_column($cfg['moteurs'], 'gabarit'), array_map('cfo_vp_sans_flux', array_filter(array_column($cfg['sources'], 'flux'))), array_map(fn($p) => $p['url'] . '{q}', $cfg['portails'] ?? []),
+    ...array_map(fn($s) => array_merge(...array_map(fn($b) => [$b['base'] . '/?s={q}', $b['base'] . '/wp-json/wp/v2/posts?search={q}'], cfo_vp_bases_wp($s)) ?: [[]]), array_values($cfg['sources'])));   // v37.226 : « wp »
 $prefixes = array_map(fn($g) => substr($g, 0, strpos($g, '{q}')), $gabarits);
 $accueils = array_map('cfo_vp_accueil', $cfg['sources']);
 v('chaque URL vient de veille_sources.json (gabarit, ou accueil d\'un média)', !array_filter($R, fn($r) => $r['canal'] === 'accueil'
@@ -75,9 +79,9 @@ v('les requêtes « lieu » exigent le lieu exact (spécifiques) ; la zone et le
 $portes = [];
 foreach ($R as $r) if (!empty($r['domaine'])) $portes[$r['domaine']][] = $r['canal'];
 foreach (['almarrakchia.net', 'marrakechalaan.com', 'kech24.com', 'marrakech7.com'] as $dom)
-    v("$dom : Google (site:), sa page de recherche (dans les deux orthographes du lieu), Bing (site:), sa page d'accueil", ($portes[$dom] ?? []) === ['moteur', 'recherche', 'recherche', 'bing', 'accueil'], $j($portes[$dom] ?? null));
+    v("$dom : Google (site:), sa page de recherche (dans les deux orthographes du lieu), sa recherche dans le texte, Bing (site:), sa page d'accueil", ($portes[$dom] ?? []) === ['moteur', 'recherche', 'recherche', 'api', 'bing', 'accueil'], $j($portes[$dom] ?? null));
 $bing = array_values(array_filter($R, fn($r) => $r['canal'] === 'bing'));
-v('Bing Actualités : même requête stricte, sur son gabarit RSS de RÉSULTATS', count($bing) === 4 && $bing[2]['q'] === $strict('kech24.com')
+v('Bing Actualités : même requête stricte, sur son gabarit RSS de RÉSULTATS', count($bing) === $nLoc && $bing[2]['q'] === $strict('kech24.com')
   && str_starts_with($bing[2]['url'], 'https://www.bing.com/news/search?q=site%3Akech24.com%20') && $bing[2]['type'] === 'moteur' && $bing[2]['specifique'], $j($bing[2] ?? null));
 $acc = array_values(array_filter($R, fn($r) => $r['canal'] === 'accueil'));
 v("page d'accueil : l'hôte de sa recherche (www.kech24.com), lue comme une page, sans terme", ($acc[2]['url'] ?? '') === 'https://www.kech24.com/' && $acc[2]['type'] === 'page' && $acc[2]['q'] === '', $j($acc[2] ?? null));
@@ -92,7 +96,7 @@ foreach ([['https://x.ma/?s={q}&feed=rss2', 'https://x.ma/?s={q}'], ['https://x.
     v("sans flux : $avant → $apres", cfo_vp_sans_flux($avant) === $apres, cfo_vp_sans_flux($avant));
 $ordre = array_column($R, 'canal');
 v('ordre d\'importance : Google site: d\'abord, puis lieu/presse nationale, pages de recherche, Bing, accueils, zone en dernier',
-  array_slice($ordre, 0, 4) === ['moteur', 'moteur', 'moteur', 'moteur'] && $R[5]['libelle'] === 'lieu + urbanisme' && max(array_keys($ordre, 'recherche')) < min(array_keys($ordre, 'bing'))
+  array_slice($ordre, 0, $nLoc) === array_fill(0, $nLoc, 'moteur') && $R[$nLoc + 1]['libelle'] === 'lieu + urbanisme' && max(array_keys($ordre, 'recherche')) < min(array_keys($ordre, 'bing'))
   && max(array_keys($ordre, 'bing')) < min(array_keys($ordre, 'accueil')) && str_starts_with(end($R)['libelle'], 'zone'), $j(array_column($R, 'libelle')));
 //  v37.166 — Brave (le moteur qui répond) aussi pour le lieu : recherche web ET actualités, toutes graphies ; et les graphies françaises
 $cfgBr = $cfg; $cfgBr['moteurs'][] = ['id' => 'brave_web', 'nom' => 'Brave Search', 'langue' => '*', 'role' => 'web', 'format' => 'brave_json', 'gabarit' => 'https://api.search.brave.com/res/v1/web/search?count=20&q={q}'];   // = cfo_vp_moteur_brave() (cfo_veille_serveur.php)
@@ -107,9 +111,9 @@ $cfg8 = $cfg;
 //  v37.111 : plafond porté à 48 (réseaux sociaux, forums, annonces) — 12 médias locaux pour le dépasser
 foreach (range(1, 8) as $k) $cfg8['sources'][] = ['nom' => "Local $k", 'domaine' => "local$k.ma", 'portee' => 'locale', 'langue' => 'ar', 'flux' => "https://local$k.ma/?s={q}"];
 $R8 = cfo_vp_requetes($cfg8, $lieux, $sujets);
-v('12 médias locaux : plafonné à ' . CFO_VP_MAX_REQUETES . ', la presse nationale, les réseaux sociaux et toutes les requêtes Google site: restent',
+v('15 médias locaux : plafonné à ' . CFO_VP_MAX_REQUETES . ', la presse nationale, les réseaux sociaux et toutes les requêtes Google site: restent',
   count($R8) === CFO_VP_MAX_REQUETES && (bool)array_filter($R8, fn($r) => $r['libelle'] === 'presse nationale') && (bool)array_filter($R8, fn($r) => ($r['groupe'] ?? '') === 'reseau')
-  && count(array_filter($R8, fn($r) => $r['canal'] === 'moteur' && str_starts_with($r['libelle'], 'site:'))) === 12, (string)count($R8));
+  && count(array_filter($R8, fn($r) => $r['canal'] === 'moteur' && str_starts_with($r['libelle'], 'site:') && $r['domaine'] !== 'hespress.com')) === $nLoc + 8, (string)count($R8));
 
 /* ── 3. Les flux ───────────────────────────────────────────────────────── */
 $gnews = <<<XML
@@ -593,7 +597,7 @@ v('zone : « Marrakech + catalyseurs » dans TOUTE la presse (sans site:), synon
 v('  → les sujets du lieu (SDAU, plan d\'aménagement, RN9) n\'y sont pas : ils sont cherchés AVEC le lieu', $czfr && !preg_match('/SDAU|aménagement|RN9/u', $czfr['q']), $czfr['q'] ?? '');
 v('  → aussi par Bing (canal à part) et en arabe (« مراكش » + مونديال 2030…) ; juste après les requêtes du lieu',
   count(array_filter($cz, fn($r) => $r['canal'] === 'bing_zone')) === 1 && (bool)array_filter($cz, fn($r) => $r['langue'] === 'ar' && str_starts_with($r['q'], 'مراكش') && str_contains($r['q'], 'مونديال 2030'))
-  && array_search($cz[0], $RZ, true) < min(array_keys(array_column($RZ, 'canal'), 'recherche')), $j(array_column($RZ, 'libelle')));
+  && array_search($cz[0], $RZ, true) < min(array_keys(array_map(fn($r) => ($r['domaine'] ?? '') === 'hespress.com' ? '' : $r['canal'], $RZ), 'recherche')), $j(array_column($RZ, 'libelle')));
 //  le tri : 20 articles qui nomment le lieu, et l'article de Le360 qui n'en parle pas mais touche le Grand Stade
 $lieuArt = array_map(fn($i) => ['titre' => "Ouahat Sidi Brahim : nouvelle info $i", 'extrait' => '', 'url' => "https://almarrakchia.net/a$i", 'source' => 'Al Marrakchia', 'domaine' => 'almarrakchia.net',
     'portee' => 'locale', 'ts' => $now - $i * 86400, 'date' => null, 'specifique' => true, 'langue' => 'fr'], range(1, 20));
@@ -635,7 +639,7 @@ v('une requête PAR grand projet, sur les 6 derniers mois : « "Grand Stade" Mar
   in_array('"Grand Stade" Marrakech when:180d', $qp, true) && in_array('"Mondial 2030" Marrakech when:180d', $qp, true) && in_array('"plan de mobilité" Marrakech when:180d', $qp, true)
   && (bool)array_filter($qp, fn($q) => str_contains($q, 'مراكش when:180d')) && !array_filter($proj, fn($r) => $r['specifique']) && !preg_grep('/SDAU|aménagement|RN9/u', $qp), $j($qp));
 v('  → juste après les requêtes du lieu (avant les moteurs du web, les pages des journaux et les accueils)',
-  array_search($proj[0], $RZ, true) < min(array_keys(array_column($RZ, 'canal'), 'recherche')) && array_search($proj[0], $RZ, true) > array_search('lieu + urbanisme', array_column($RZ, 'libelle')), $j(array_column($RZ, 'libelle')));
+  array_search($proj[0], $RZ, true) < min(array_keys(array_map(fn($r) => ($r['domaine'] ?? '') === 'hespress.com' ? '' : $r['canal'], $RZ), 'recherche')) && array_search($proj[0], $RZ, true) > array_search('lieu + urbanisme', array_column($RZ, 'libelle')), $j(array_column($RZ, 'libelle')));
 //  la mémoire : un article trouvé une fois revient ; 180 jours ; 200 au plus ; marqué « déjà trouvé le »
 $m1 = cfo_vp_memoire_maj([], [$le360 + ['zone' => true], $ledesk], $now);
 $m2 = cfo_vp_memoire_maj($m1, [$generique], $now + 86400);
@@ -651,6 +655,68 @@ v('  → 180 jours sans être revu : oublié ; 200 articles au plus (les plus r�
 //  v37.183 — la page anti-robot de DuckDuckGo arrive en HTTP 202 : un blocage, dit comme tel (plus « réponse illisible »)
 $b202 = cfo_vp_bilan($reqD, ['http' => 202, 'corps' => '<html><body>anomaly</body></html>'], $cfgG);
 v('DuckDuckGo en HTTP 202 (page anti-robot) : « DuckDuckGo bloque le serveur », pas « réponse illisible »', $b202['statut'] === 'erreur' && str_contains($b202['erreur'], 'DuckDuckGo bloque le serveur'), $j($b202));
+
+/* ── v37.226 — « SUR HESPRESS, PLUSIEURS ARTICLES SUR LA OUAHA, ET RIEN ICI » ─────────────────────────────────────────────────────── */
+echo "  ── v37.226 : Hespress en direct, et la commune cherchée dans le TEXTE des articles\n";
+$H = array_values(array_filter($R, fn($r) => ($r['domaine'] ?? '') === 'hespress.com'));
+v('Hespress a ses portes à lui : sa requête Google, la recherche dans le texte (arabe et français), sa page de recherche (deux orthographes, et en français)',
+  array_column($H, 'canal') === ['moteur', 'api', 'recherche', 'recherche', 'api', 'recherche'] && str_starts_with($H[0]['q'], 'site:hespress.com (')
+  && str_starts_with($H[1]['url'], 'https://www.hespress.com/wp-json/wp/v2/posts?search=') && str_starts_with($H[4]['url'], 'https://fr.hespress.com/wp-json/') && $H[4]['q'] === '"Ouahat Sidi"', $j(array_map(fn($h) => [$h['canal'], $h['q'], $h['url']], $H)));
+v('  → une seule recherche pour les deux orthographes arabes : « واحة سيدي » (le début commun), le texte est relu ensuite', $H[1]['q'] === '"واحة سيدي"', $H[1]['q']);
+v('  → juste après les requêtes du lieu, avant YouTube, les annonces et la zone', array_search($H[0], $R, true) < array_search('youtube', array_column($R, 'canal'), true));
+v('chaque journal WordPress des sources est interrogé dans le texte ; les nationaux une fois par jour par la collecte, Hespress toutes les 3 h',
+  count(array_filter($R, fn($r) => $r['canal'] === 'api')) >= $nLoc + 15 && !array_filter($R, fn($r) => $r['canal'] === 'api' && !in_array($r['domaine'], [...$locs, 'hespress.com'], true) && ($r['frequence'] ?? '') !== 'quotidienne') && empty($H[1]['frequence']));
+v('phrase commune : « Al Ouidane » reste entier ; « أولاد حسون » (graphies qui diffèrent au début) aussi', cfo_vp_phrase_site('Al Ouidane', ['Al Ouidane']) === 'Al Ouidane' && cfo_vp_phrase_site('أولاد حسون', ['أولاد حسون', 'اولاد حسون']) === 'أولاد حسون');
+v('une adresse « wp » hors du site du média est refusée', cfo_vp_bases_wp(['domaine' => 'hespress.com', 'langue' => 'ar', 'wp' => ['https://evil.ma', 'https://127.0.0.1', 'https://hespress.com.evil.ma', 'https://ar.hespress.com']]) === [['base' => 'https://ar.hespress.com', 'langue' => 'ar']]);
+//  l'article du pont : son titre dit « Marrakech », son texte dit la commune
+$TITRE = 'مليونَا درهم لدراسة قنطرة في مراكش'; $URLH = 'https://www.hespress.com/' . rawurlencode('مليونا-درهم-لدراسة-قنطرة-في-مراكش') . '-1854431.html';
+$TEXTE = '<p>أعلنت الجهات المختصة عن نتائج طلب العروض المتعلق بالدراسات التقنية.</p><p>وتهم الدراسة إنجاز قنطرة تربط الطريق المداري لمراكش بجماعة واحة سيدي إبراهيم فوق السكة الحديدية ومسار القطار فائق السرعة، بكلفة 2.175.000 درهم.</p><p>وستشرع الشركة في العمل قريبا.</p>';
+$apiH = $H[1]; $dj = 86400; $dH = gmdate('Y-m-d\TH:i:s', $now - 10 * $dj);
+$b = cfo_vp_bilan($apiH, ['http' => 200, 'corps' => json_encode([
+    ['link' => $URLH, 'title' => ['rendered' => $TITRE], 'date_gmt' => $dH, 'excerpt' => ['rendered' => '<p>أعلنت الجهات المختصة…</p>'], 'content' => ['rendered' => $TEXTE]],
+    ['link' => 'https://www.hespress.com/' . rawurlencode('واحة-سيدي-يحيى-بوجدة') . '-1854000.html', 'title' => ['rendered' => 'واحة سيدي يحيى بوجدة تستعيد رونقها'], 'date_gmt' => $dH, 'excerpt' => ['rendered' => ''], 'content' => ['rendered' => '<p>تشهد واحة سيدي يحيى أشغال تهيئة.</p>']],
+    ['link' => 'https://evil.ma/x-1.html', 'title' => ['rendered' => 'واحة سيدي ابراهيم'], 'date_gmt' => $dH, 'excerpt' => ['rendered' => ''], 'content' => ['rendered' => '']]])], $cfg);
+$aH = $b['articles'][0] ?? [];
+v('l\'article du pont est trouvé, daté, avec pour extrait LA PHRASE qui nomme la commune (pont, rocade, LGV, 2 175 000 DH)',
+  $b['statut'] === 'ok' && count($b['articles']) === 1 && $aH['titre'] === $TITRE && !empty($aH['cite']) && str_contains($aH['extrait'], 'واحة سيدي إبراهيم') && str_contains($aH['extrait'], '2.175.000') && $aH['date'] === gmdate('Y-m-d', $now - 10 * $dj), $j($b));
+v('  → « واحة سيدي يحيى » (Oujda) et un lien hors du site sont écartés', !array_filter($b['articles'], fn($a) => str_contains($a['titre'], 'يحيى') || str_contains($a['url'], 'evil')));
+$f1 = cfo_vp_bilan($apiH, ['http' => 401, 'corps' => '{"code":"rest_forbidden"}'], $cfg); $f2 = cfo_vp_bilan($apiH, ['http' => 200, 'corps' => '<!doctype html><html></html>'], $cfg);
+v('  → un journal qui ferme cette recherche : dit « fermée par le site », jamais « injoignable » ni inventé', $f1['statut'] === 'ferme' && $f2['statut'] === 'ferme' && $f1['articles'] === [] && str_contains($f1['erreur'], 'fermée par le site'), $j([$f1, $f2]));
+//  le même article vu d'abord par Google (sans extrait, lien Google) : une seule ligne, celle qui montre la commune
+$gH = ['titre' => 'مليونا درهم لدراسة قنطرة في مراكش', 'extrait' => '', 'url' => 'https://news.google.com/rss/articles/H9', 'source' => 'Hespress', 'domaine' => 'news.google.com', 'portee' => 'nationale', 'ts' => $now - 10 * $dj, 'date' => null, 'specifique' => true, 'langue' => 'ar'];
+$sH = cfo_vp_selection([$gH, $aH], $lieux, $sujets, $cfg, $now);
+v('vu par deux portes : une seule ligne, avec le passage et le lien du journal (avant : celle de Google, sans rien)', count($sH) === 1 && $sH[0]['url'] === $URLH && !empty($sH[0]['cite']) && $sH[0]['nomme'] && $sH[0]['score'] >= 7, $j($sH));
+$gen = fn($i) => ['titre' => "Marrakech : le Grand Stade, épisode numéro $i du chantier " . str_repeat(chr(96 + $i), 5), 'extrait' => '', 'url' => "https://ledesk.ma/g$i", 'source' => 'Le Desk', 'domaine' => 'ledesk.ma', 'portee' => 'nationale', 'ts' => $now - $dj, 'date' => null, 'specifique' => false, 'langue' => 'fr'];
+$sG = cfo_vp_selection([...array_map($gen, range(1, 6)), $gH], $lieux, $sujets, $cfg, $now);
+v('trouvé par le nom exact mais sans extrait (Google seul) : il passe devant les généralités de Marrakech, marqué « exact »', $sG[0]['url'] === $gH['url'] && $sG[0]['exact'] && !$sG[0]['nomme'], $j(array_map(fn($a) => [$a['titre'], $a['score']], $sG)));
+
+//  la page de recherche en CARTES (lien vide qui couvre la carte, titre à côté) : lue, puis l'article est ouvert
+$carte = fn($u, $t, $d) => '<div class="col-12"><div class="overlay card"><a href="' . $u . '" class="stretched-link" title="' . $t . '"></a><div class="card-body"><h3 class="card-title">' . $t . '</h3><small class="text-muted time">' . $d . '</small></div></div></div>';
+$pageC = '<!doctype html><html><head><title>هسبريس</title></head><body><h1>نتائج البحث</h1><div class="row">' . $carte($URLH, $TITRE, 'الأحد ' . gmdate('j', $now - 10 * $dj) . ' ' . [1 => 'يناير', 'فبراير', 'مارس', 'أبريل', 'ماي', 'يونيو', 'يوليوز', 'غشت', 'شتنبر', 'أكتوبر', 'نونبر', 'دجنبر'][(int)gmdate('n', $now - 10 * $dj)] . ' ' . gmdate('Y', $now - 10 * $dj) . ' - 10:00')
+    . $carte('https://www.hespress.com/autre-article-1850000.html', 'مهرجان مراكش الدولي للفيلم يكشف عن برنامجه', '') . '</div></body></html>';
+$bC = cfo_vp_bilan($H[2], ['http' => 200, 'corps' => $pageC], $cfg);
+v('une page de résultats en cartes (lien vide, titre à côté) est lue : titres, liens, date écrite', $bC['statut'] === 'ok' && count($bC['articles']) === 2 && $bC['articles'][0]['titre'] === $TITRE && $bC['articles'][0]['url'] === $URLH
+  && $bC['articles'][0]['date'] === gmdate('Y-m-d', $now - 10 * $dj) && !$bC['articles'][0]['specifique'] && !empty($bC['articles'][0]['a_verifier']), $j($bC));
+$aL = cfo_vp_a_lire([...$bC['articles'], $gH, ['titre' => 'x', 'extrait' => '', 'url' => 'https://inconnu.ma/article-12345.html', 'portee' => 'nationale', 'ts' => $now, 'specifique' => true, 'domaine' => 'inconnu.ma'],
+    ['titre' => 'x', 'extrait' => '', 'url' => 'http://169.254.169.254/article-12345.html', 'portee' => 'locale', 'ts' => $now, 'specifique' => true, 'domaine' => 'kech24.com'], ['titre' => 'x', 'extrait' => '', 'url' => 'https://www.kech24.com:8080/article-12345.html', 'portee' => 'locale', 'ts' => $now, 'specifique' => true, 'domaine' => 'kech24.com']], $lieux, $cfg, 16, $now);
+v('à ouvrir : les deux articles d\'Hespress ; jamais un lien Google, un site inconnu, une adresse interne ou un port', count($aL) === 2 && !array_filter($aL, fn($u) => !str_starts_with($u, 'https://www.hespress.com/')), $j($aL));
+$pageA = '<!doctype html><html><head><meta property="article:published_time" content="' . $dH . '+00:00"></head><body><nav><p>واحة سيدي ابراهيم : قائمة</p></nav><article><div class="article-content">' . $TEXTE . str_repeat('<p>فقرة إضافية حول المشاريع الطرقية بالمدينة الحمراء ومحيطها القريب.</p>', 5) . '</div></article><aside><p>واحة سيدي ابراهيم في عمود جانبي لا علاقة له بالمقال</p></aside></body></html>';
+$pageB = '<!doctype html><html><body><article><div class="article-content">' . str_repeat('<p>يكشف المهرجان عن برنامجه الكامل لهذه السنة بحضور نجوم من العالم.</p>', 8) . '</div></article><aside class="related"><p>اقرأ أيضا: واحة سيدي ابراهيم: قنطرة جديدة تربط الجماعة</p></aside></body></html>';
+$tel = fn(array $reqs) => array_map(fn($q) => ['http' => 200, 'erreur' => '', 'corps' => str_contains($q['url'], '1854431') ? $pageA : $pageB], $reqs);
+$lus = cfo_vp_ouvrir_articles($aL, $cfg, 8, 8, $tel);
+$app = cfo_vp_appliquer_corps($bC['articles'], $lus, $lieux);
+v('  → ouverts : la phrase qui nomme la commune devient l\'extrait ; le festival, qui ne la cite que dans « à lire aussi », n\'est pas « trouvé par le lieu »',
+  !empty($app[0]['cite']) && str_contains($app[0]['extrait'], 'واحة سيدي إبراهيم') && str_contains($app[0]['extrait'], 'قنطرة') && empty($app[1]['cite']) && !$app[1]['specifique'], $j($app));
+$sO = cfo_vp_selection($app, $lieux, $sujets, $cfg, $now);
+v('  → au tri : l\'article du pont est retenu, le festival non', array_column($sO, 'url') === [$URLH], $j($sO));
+$ld = cfo_vp_corps_article('<html><head><script type="application/ld+json">' . json_encode(['@graph' => [['@type' => 'NewsArticle', 'datePublished' => '2026-12-13T10:00:00+00:00', 'articleBody' => str_repeat('Le projet de pont vers Ouahat Sidi Brahim avance. ', 10)]]]) . '</script></head><body></body></html>');
+v('  → un article dont le texte est dans les données de la page (JSON-LD) est lu aussi, avec sa date', str_contains($ld['texte'], 'Ouahat Sidi Brahim') && gmdate('Y-m-d', $ld['ts']) === '2026-12-13', $j($ld));
+$long = str_repeat('mot ', 300) . 'le pont de Wahat Sidi Brahim coûte deux millions ' . str_repeat('suite ', 300);
+$pL = cfo_vp_passage($long, ['Ouahat Sidi Brahim']);
+v('  → un très long paragraphe : la fenêtre autour du nom, 420 caractères au plus ; l\'autre graphie (« Wahat ») compte', $pL !== null && mb_strlen($pL) <= 424 && str_contains($pL, 'Wahat Sidi Brahim') && str_contains($pL, 'deux millions'), $j([$pL, $pL ? mb_strlen($pL) : 0]));
+v('  → un texte qui ne nomme pas le lieu : aucun passage', cfo_vp_passage('Marrakech prépare le Mondial 2030.', $lieux) === null);
+$cfgP = cfo_vp_fusion($cfg['sources'], ['sources' => [['nom' => 'Hespress', 'domaine' => 'hespress.com', 'portee' => 'nationale', 'langue' => 'ar']], 'defauts_connus' => array_column($cfg['sources'], 'domaine')]);
+v('une liste de médias déjà enregistrée depuis l\'écran profite aussi des portes d\'Hespress', count(cfo_vp_bases_wp($cfgP['sources'][0])) === 2 && !empty($cfgP['sources'][0]['directe']) && $cfgP['sources'][0]['origine'] === 'origine', $j($cfgP['sources'][0]));
 
 echo "  " . str_repeat('─', 86) . "\n";
 echo $ko === 0 ? "  ✅ TOUT PASSE — $n contrôles\n" : "  ❌ $ko contrôle(s) en échec sur $n\n";

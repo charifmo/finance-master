@@ -99,7 +99,7 @@ function scenario(PDO $pdo, string $nom, array $cfg, array $lieux, array $sujets
     $J = $T0 + 10 * 86400;   // un jour neuf
     vc_revue($pdo, $lieux, $sujets, $R, [], $cfg, $J + 9 * 3600);   // le bien est revu (il reste collecté)
     //  (toutes les pages des biens collectés : Ouahat Sidi Brahim et Tamansourt)
-    $pages = (int)$pdo->query("SELECT COUNT(*) FROM veille_requetes WHERE req LIKE '%\"type\":\"page\"%'")->fetchColumn();
+    $pages = (int)$pdo->query("SELECT COUNT(*) FROM veille_requetes WHERE req LIKE '%\"type\":\"page\"%' AND req NOT LIKE '%\"frequence\":\"quotidienne\"%'")->fetchColumn();   // v37.226 : le texte des journaux nationaux, une fois par jour
     $p1 = vc_planifier($pdo, false, $J + 10 * 3600);                  // 10 h
     $p2 = vc_planifier($pdo, false, $J + 11 * 3600);                  // 11 h : même tranche de 3 h
     $p3 = vc_planifier($pdo, false, $J + 13 * 3600 + 1800);           // 13 h 30 : nouvelle tranche
@@ -310,12 +310,63 @@ try {
       $recus9 === 2 && $r9[0]['http'] === 200 && $r9[1]['http'] === 202 && !empty($r9[2]['saute']) && !empty($r9[3]['saute']) && str_contains($r9[3]['erreur'], 'DuckDuckGo'), $j([$recus9, $r9]));
 } catch (Throwable $e) { v('9. DuckDuckGo bloqué : sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
 
+/* ── 10. v37.226 : la collecte cherche DANS LE TEXTE des journaux, ouvre les articles une fois chacun, et garde la phrase qui nomme la commune ── */
+function textes(PDO $pdo, string $nom, array $cfg, int $T0, callable $j): void {
+    echo "\n  ▸ $nom — le texte des articles\n";
+    vc_schema($pdo);
+    $lieux = ['Ouahat Sidi Brahim', 'واحة سيدي ابراهيم'];
+    $R = array_values(array_filter(cfo_vp_requetes($cfg, $lieux, []), fn($r) => in_array($r['domaine'] ?? '', ['hespress.com', 'kech24.com'], true) && $r['canal'] === 'api' && $r['langue'] === 'ar'));
+    vc_revue($pdo, $lieux, [], $R, [], $cfg, $T0); vc_planifier($pdo, false, $T0 + 60);
+    $pont = 'https://www.hespress.com/marrakech-pont-1854431.html'; $zone = 'https://www.kech24.com/2026/11/09/zone-logistique-nord/'; $fest = 'https://www.kech24.com/2026/11/08/festival-du-film/';
+    $urls = []; $corps = ['pont' => '<p>إنجاز قنطرة تربط الطريق المداري بجماعة واحة سيدي إبراهيم بكلفة 2.175.000 درهم.</p>'];
+    $page = fn(array $l) => '<!doctype html><html><head><title>نتائج البحث عن واحة سيدي ابراهيم</title></head><body><h1>نتائج البحث عن: واحة سيدي ابراهيم</h1>' . implode('', array_map(fn($x) => '<article><h2><a href="' . $x[0] . '">' . $x[1] . '</a></h2><time datetime="2026-11-09T09:00:00+01:00">9 نونبر</time></article>', $l)) . '</body></html>';
+    $art = fn(string $p) => '<!doctype html><html><body><article><div class="entry-content"><p>' . $p . '</p>' . str_repeat('<p>ويرتقب أن تنطلق الأشغال خلال السنة المقبلة بعد استكمال المساطر.</p>', 6) . '</div></article></body></html>';
+    $faux = function (array $reqs) use (&$urls, $corps, $page, $art, $pont, $zone, $fest) {
+        return array_map(function ($r) use (&$urls, $corps, $page, $art, $pont, $zone, $fest) {
+            $u = $r['url']; $urls[] = $u; $ok = fn($c) => ['http' => 200, 'erreur' => '', 'corps' => $c];
+            if (str_starts_with($u, 'https://www.hespress.com/wp-json/')) return $ok(json_encode([['link' => $pont, 'title' => ['rendered' => 'مليونَا درهم لدراسة قنطرة في مراكش'], 'date_gmt' => '2026-11-08T09:00:00', 'excerpt' => ['rendered' => ''], 'content' => ['rendered' => $corps['pont']]]]));
+            if (str_contains($u, 'kech24.com/wp-json/')) return ['http' => 403, 'erreur' => '', 'corps' => ''];
+            if (str_contains($u, 'kech24.com/?s=')) return $ok($page([[$zone, 'إحداث منطقة لوجستيكية شمال مراكش'], [$fest, 'مهرجان مراكش الدولي للفيلم يكشف عن برنامجه']]));
+            if ($u === $zone) return $ok($art('وستقام المنطقة على 40 هكتارا بتراب جماعة واحة سيدي ابراهيم.'));
+            if ($u === $fest) return $ok($art('يكشف المهرجان عن برنامجه الكامل لهذه السنة.'));
+            return ['http' => 404, 'erreur' => '', 'corps' => ''];
+        }, $reqs); };
+    $b = vc_collecter($pdo, $cfg, ['lot' => 5, 'maintenant' => $T0 + 120, 'telecharger' => $faux]);
+    $l = $pdo->query("SELECT titre, extrait FROM veille_articles WHERE url = '$pont'")->fetch(PDO::FETCH_ASSOC);
+    v('10. la recherche dans le texte d\'Hespress : l\'article du pont est rangé avec la phrase qui nomme la commune', $l && str_contains((string)$l['extrait'], 'واحة سيدي إبراهيم') && str_contains((string)$l['extrait'], '2.175.000'), $j([$b, $l]));
+    v('  → Kech24 ferme sa recherche dans le texte (403) : sa page de recherche ordinaire est lue à la place, sans pause ni erreur',
+      count($R) === 2 && ($b['statuts']['ok'] ?? 0) === 2 && in_array($zone, $pdo->query('SELECT url FROM veille_articles')->fetchAll(PDO::FETCH_COLUMN), true) && !$pdo->query('SELECT COUNT(*) FROM veille_requetes WHERE pause_jusqu > 0')->fetchColumn(), $j([$b, $urls]));
+    $urls = []; $o = vc_ouvrir_articles($pdo, $cfg, 6, ['maintenant' => $T0 + 180, 'telecharger' => $faux]);
+    sort($urls); $att = [$zone, $fest]; sort($att);
+    v('  → la collecte ouvre les deux articles de Kech24 dont le titre ne dit rien (pas celui d\'Hespress, déjà lu) : 2 ouverts, 1 nomme la commune', $o === ['ouverts' => 2, 'nomment' => 1] && $urls === $att, $j([$o, $urls]));
+    $urls = []; $o2 = vc_ouvrir_articles($pdo, $cfg, 6, ['maintenant' => $T0 + 800, 'telecharger' => $faux]);
+    v('  → au passage suivant : aucun article rouvert (chacun est lu une fois)', $o2['ouverts'] === 0 && $urls === [], $j([$o2, $urls]));
+    $rv = vc_revue($pdo, $lieux, [], $R, [], $cfg, $T0 + 900);
+    $tx = vc_textes($pdo, array_column($rv['corpus'], 'url'));
+    $arts = cfo_vp_appliquer_corps($rv['corpus'], array_filter($tx, fn($x) => $x['statut'] === 'ok'), $lieux);
+    $sel = array_column(cfo_vp_selection($arts, $lieux, [], $cfg, $T0 + 900), null, 'url');
+    v('  → la revue suivante, sans rien rouvrir : le pont et la zone logistique, chacun avec sa phrase ; pas le festival', isset($sel[$pont], $sel[$zone]) && !isset($sel[$fest]) && !empty($sel[$pont]['cite']) && !empty($sel[$zone]['cite'])
+      && str_contains($sel[$zone]['extrait'], '40 هكتارا'), $j($sel));
+    v('  → un texte refusé est redemandé 3 jours plus tard, pas avant', !vc_texte_a_relire(['statut' => 'erreur', 'lu_le' => $T0], $T0 + 86400) && vc_texte_a_relire(['statut' => 'erreur', 'lu_le' => $T0], $T0 + 4 * 86400) && !vc_texte_a_relire(['statut' => 'ok', 'lu_le' => 0], $T0));
+    $nat = ['format' => 'wp_json', 'frequence' => 'quotidienne', 'type' => 'page', 'canal' => 'api', 'url' => 'https://ledesk.ma/wp-json/wp/v2/posts?search=x', 'q' => 'x', 'langue' => 'fr'];
+    $ferme = ['format' => 'wp_json', 'type' => 'page', 'canal' => 'api', 'url' => 'https://goud.ma/wp-json/wp/v2/posts?search=x', 'q' => 'x', 'langue' => 'ar'];
+    vc_memoriser($pdo, vc_cle_bien($lieux), $lieux, [], [$nat, $ferme], $T0);
+    $pdo->prepare("UPDATE veille_requetes SET derniere = ?, dernier_statut = 'ok', n_ok = 1 WHERE cle = ?")->execute([$T0, vc_cle_requete($nat)]);
+    $pdo->prepare("UPDATE veille_requetes SET derniere = ?, dernier_statut = 'erreur', n_err = 3, n_ok = 0 WHERE cle = ?")->execute([$T0, vc_cle_requete($ferme)]);
+    v('  → une revue ne redemande pas un journal national déjà lu il y a moins de 12 h, ni un journal qui a fermé cette recherche 3 fois ; 13 h après, si',
+      array_keys(vc_api_inutiles($pdo, [$nat, $ferme, ['format' => 'rss']], $T0 + 3600)) === [0, 1] && array_keys(vc_api_inutiles($pdo, [$nat, $ferme], $T0 + 13 * 3600)) === [1]);
+}
+try { $p10 = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); textes($p10, 'SQLite en mémoire', $cfg, $T0, $j); }
+catch (Throwable $e) { v('10. texte des articles : sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
+
 $dsn = getenv('FM_TEST_PG_DSN');
 if ($dsn) {
     try {
         $pg = new PDO($dsn, getenv('FM_TEST_PG_USER') ?: null, getenv('FM_TEST_PG_PASS') ?: null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        foreach (['veille_biens', 'veille_requetes', 'veille_requete_biens', 'veille_jobs', 'veille_articles', 'veille_hits', 'veille_domaines', 'veille_budget'] as $t) $pg->exec("DROP TABLE IF EXISTS $t");
+        $vider = function () use ($pg) { foreach (['veille_biens', 'veille_requetes', 'veille_requete_biens', 'veille_jobs', 'veille_articles', 'veille_hits', 'veille_domaines', 'veille_budget', 'veille_corps'] as $t) $pg->exec("DROP TABLE IF EXISTS $t"); };
+        $vider();
         scenario($pg, 'PostgreSQL (' . $pg->query('SHOW server_version')->fetchColumn() . ')', $cfg, $lieux, $sujets, $R, $T0, $rss, $LE360, $j);
+        $vider(); textes($pg, 'PostgreSQL', $cfg, $T0, $j);
     } catch (Throwable $e) { v('PostgreSQL : exécution sans exception', false, $e->getMessage() . ' @' . $e->getLine()); }
 }
 

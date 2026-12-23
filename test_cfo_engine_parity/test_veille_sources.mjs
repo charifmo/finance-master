@@ -136,7 +136,7 @@ fs.writeFileSync(path.join(F, 'finance_data.json'), JSON.stringify(fx));
 const SRC = JSON.parse(fs.readFileSync(path.join(RACINE, 'veille_sources.json'), 'utf8'));
 const ecrireSources = (sources) => fs.writeFileSync(path.join(F, 'veille_sources.json'), JSON.stringify({ ...SRC, delai_s: 2,
     moteurs: SRC.moteurs.map(m => ({ ...m, gabarit: m.role === 'site' ? `http://127.0.0.1:${pPresse}/bing?q={q}` : `http://127.0.0.1:${pPresse}/gnews?q={q}&hl=${m.langue}` })),
-    sources: sources.map(({ flux, ...s }) => s) }));
+    sources: sources.map(({ flux, wp, ...s }) => s) }));   // v37.226 : ni la recherche dans le texte (https), ici
 ecrireSources(SRC.sources);
 const NB = SRC.sources.length;
 const DBCFG = `<?php return ['host' => '127.0.0.1', 'port' => '${pgPort}', 'dbname' => 'finance', 'user' => 'postgres', 'password' => ''];`;
@@ -285,8 +285,8 @@ try {
     await page.waitForFunction(() => { const t = document.querySelector('[data-domaine="marrakechtoday.ma"] [data-vs-test]'); return t && !/Test en cours/.test(t.textContent); }, null, { timeout: 15000 });
     const test = (await page.textContent('[data-domaine="marrakechtoday.ma"] [data-vs-test]')).replace(/\s+/g, ' ');
     v('tester : Google Actualités sur ce site — 2 articles, le dernier cité', /✅ Google Actualités \(FR\) : 2 articles — dernier : « Tamansourt : un nouveau lotissement autorisé » \(2026-10-05\)/.test(test), test);
-    v('  → chaque porte est dite en clair, dans l\'ordre (jamais « HTTP 0 »)', (await page.$$eval('[data-domaine="marrakechtoday.ma"] [data-vs-canal]', els => els.map(e => e.dataset.vsCanal))).join() === 'moteur,bing,recherche,accueil'
-      && !/HTTP 0/.test(test), test);
+    v('  → chaque porte est dite en clair, dans l\'ordre (jamais « HTTP 0 »)', (await page.$$eval('[data-domaine="marrakechtoday.ma"] [data-vs-canal]', els => els.map(e => e.dataset.vsCanal))).join() === 'moteur,bing,recherche,accueil,api'
+      && !/HTTP 0/.test(test) && /⚪ Recherche dans le texte des articles : non proposée par ce site/.test(test) && !/❌/.test(test), test);   // v37.226 : une porte que le site n'a pas n'est pas une panne
     v('  → Bing Actualités restreint au site : 1 article, daté',
       /✅ Bing Actualités : 1 article — dernier : « Tamansourt : la commune lance la révision du plan d'aménagement » \(2026-09-30\)/.test(test), test);
     v('  → site SANS RSS : sa page de recherche est lue en HTML — 2 articles, le menu et la barre latérale écartés',
