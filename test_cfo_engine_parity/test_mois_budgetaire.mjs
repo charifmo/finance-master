@@ -46,24 +46,33 @@ if (!pw || !vueJs || !chartJs || !chromium) {
     process.exit(0);
 }
 
-/* Le jeu de données est construit AUTOUR de la date du jour : le jour de paie
-   est posé à hier, pour que le cycle en cours soit « hier → mois suivant » et
-   que mois civil de début ≠ mois budgétaire. C'est le cas du ticket. */
+/* Le jeu de données est construit AUTOUR d'une date FIGÉE (fixture ET horloge de la page, page.clock.setFixedTime) :
+   le jour de paie est posé à hier, pour que le cycle en cours soit « hier → mois suivant » et que mois civil de
+   début ≠ mois budgétaire. C'est le cas du ticket.
+   Avant, la suite partait de la vraie date du jour et tombait certains jours : en décembre, le cycle finance
+   JANVIER de l'année suivante alors que les exceptions étaient posées sur l'année en cours (2/12/2026 : 7 ❌) ;
+   le 1ᵉʳ du mois, « hier » donnait une paie le 1ᵉʳ (cycle = mois calendaire).
+   DATE_FIGEE=AAAA-MM-JJ rejoue la suite à une autre date. */
 const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
-const maintenant = new Date();
-const Y = maintenant.getFullYear();
-const MOIS_CIVIL = maintenant.getMonth() + 1;
+const DATE_FIGEE = process.env.DATE_FIGEE || '2026-11-12';
+const maintenant = (([a, m, j]) => new Date(a, m - 1, j, 10, 0, 0))(DATE_FIGEE.split('-').map(Number));
+const T = maintenant.getDate(), MC = maintenant.getMonth() + 1, YC = maintenant.getFullYear();
+//  paie la veille (≥ 2 : une paie le 1ᵉʳ = cycle calendaire) ; le 1ᵉʳ du mois → paie le 28 du mois précédent
+const jourDePaie = T >= 3 ? T - 1 : (T === 2 ? 2 : 28);
+//  mois CIVIL du début du cycle (celui de la dernière paie) et mois BUDGÉTAIRE financé (le suivant), années comprises
+const [MOIS_CIVIL, AN_CIVIL] = T >= jourDePaie ? [MC, YC] : (MC === 1 ? [12, YC - 1] : [MC - 1, YC]);
 const MOIS_BUDGET = MOIS_CIVIL === 12 ? 1 : MOIS_CIVIL + 1;
-const AN_BUDGET = MOIS_CIVIL === 12 ? Y + 1 : Y;   // v37.224 : en décembre, le cycle en cours est le budget de JANVIER — les lignes du décor vont dans SON année
-const jourDePaie = Math.max(1, maintenant.getDate() - 1);   // paie déjà passée → cycle du mois suivant
+const Y = MOIS_CIVIL === 12 ? AN_CIVIL + 1 : AN_CIVIL;    // année du mois budgétaire : celle dont on lit les données
 
 const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
-fx.donneesAnnuelles = { [Y]: JSON.parse(JSON.stringify(base)), [Y + 1]: JSON.parse(JSON.stringify(base)) };
-fx.soldesInitiaux.moisActuel = MOIS_CIVIL;
-fx.soldesInitiaux.anneeActuelle = Y;
+fx.donneesAnnuelles = {};
+for (const an of [Y - 1, Y, Y + 1]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
+fx.soldesInitiaux.moisActuel = MC;
+fx.soldesInitiaux.anneeActuelle = YC;
 fx.soldesInitiaux.jourDePaie = jourDePaie;
 
-const dA = fx.donneesAnnuelles[AN_BUDGET];
+//  les paires sont posées dans les données de l'année du mois budgétaire (celles que le cycle lit)
+const dA = fx.donneesAnnuelles[Y];
 const exc = (m) => [{ id: 1, moisDebut: m, moisFin: m, nouvelleValeur: 0 }];
 //  Une paire par famille : l'un suspendu sur le mois CIVIL (ne doit rien faire),
 //  l'autre sur le mois BUDGÉTAIRE (doit passer à zéro).
@@ -100,6 +109,7 @@ const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--n
 
 try {
     const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+    await page.clock.setFixedTime(maintenant);
     const erreurs = []; page.on('pageerror', e => erreurs.push(String(e)));
     page.on('dialog', d => d.accept());
     await page.goto(`http://127.0.0.1:${port}/finance/`, { waitUntil: 'load' });
@@ -145,12 +155,12 @@ try {
             //    doit peser 11 mois, pas 12.
             surplus: st.surplusBudgetaireAnnuel(Y),
         };
-    }, { Y: AN_BUDGET });
+    }, { Y });
 
     v(`le cycle est identifié comme le budget du mois ${MOIS_BUDGET}`,
       lire.moisBudgetaire === MOIS_BUDGET, JSON.stringify({ attendu: MOIS_BUDGET, obtenu: lire.moisBudgetaire, cycle: lire.cycle }));
 
-    console.log(`  ── mois civil de début : ${MOIS_CIVIL} · mois budgétaire : ${MOIS_BUDGET} · cycle : ${lire.cycle}`);
+    console.log(`  ── aujourd'hui : ${DATE_FIGEE} · paie le ${jourDePaie} · mois civil de début : ${MOIS_CIVIL} · mois budgétaire : ${MOIS_BUDGET} · cycle : ${lire.cycle}`);
 
     /* ── Les getters centraux (déjà justes avant ce chantier) ─────────── */
     v('exception sur le mois CIVIL → le revenu reste dû', lire.revCivil === 4000, String(lire.revCivil));
@@ -194,7 +204,7 @@ try {
         const apres = st.surplusBudgetaireAnnuel(Y);
         d.revenus.appartBudget.exceptions = sauv;
         return { avant, apres, delta: Math.round(apres - avant) };
-    }, AN_BUDGET);
+    }, Y);
     v('surplus annuel : un revenu suspendu UN mois pèse onze mois, pas douze',
       surplusRef.delta === 4000, JSON.stringify(surplusRef));
 

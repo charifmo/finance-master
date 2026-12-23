@@ -53,33 +53,40 @@ if (!pw || !vueJs || !chartJs || !chromium) {
 
 /* ── Le décor : paie hier, donc cycle « hier → le mois prochain » ──────── */
 const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
-//  Le 1er du mois, « paie hier » est impossible (jour de paie ≥ 2) : l'horloge est fixée au 15 du mois
-//  courant, dans la page comme ici — le décor ne dépend plus du jour où la suite tourne.
-const _auj = new Date();
-const maintenant = new Date(_auj.getFullYear(), _auj.getMonth(), 15, 12, 0, 0);
-const Y = maintenant.getFullYear();
-const MOIS_CIVIL = maintenant.getMonth() + 1;
+//  « Maintenant » est FIGÉ, dans la page (page.clock.setFixedTime) comme ici — le décor ne dépend plus du jour où la
+//  suite tourne. Avant : le 15 du mois RÉEL ; en décembre, le cycle finance janvier de l'année suivante mais les
+//  revenus n'étaient posés que sur l'année en cours (2/12/2026 : salaire absent du cycle, 3 ❌).
+//  DATE_FIGEE=AAAA-MM-JJ rejoue la suite à une autre date.
+const DATE_FIGEE = process.env.DATE_FIGEE || '2026-11-15';
+const maintenant = (([a, m, j]) => new Date(a, m - 1, j, 12, 0, 0))(DATE_FIGEE.split('-').map(Number));
+const T = maintenant.getDate(), MC = maintenant.getMonth() + 1, YC = maintenant.getFullYear();
+//  paie la veille (≥ 2 : sinon le cycle = le mois civil) ; le 2 → paie le jour même ; le 1ᵉʳ → le 28 du mois précédent
+const jourDePaie = T >= 3 ? T - 1 : (T === 2 ? 2 : 28);
+const datePaie = T >= jourDePaie ? new Date(YC, MC - 1, jourDePaie) : new Date(YC, MC - 2, jourDePaie);   // la dernière paie
+const MOIS_CIVIL = datePaie.getMonth() + 1, Y = datePaie.getFullYear();   // le mois civil où le cycle s'ouvre
 const MOIS_BUDGET = MOIS_CIVIL === 12 ? 1 : MOIS_CIVIL + 1;
 const AN_BUDGET = MOIS_CIVIL === 12 ? Y + 1 : Y;
-const jourDePaie = Math.max(2, maintenant.getDate() - 1);   // ≥ 2 : sinon le cycle = le mois civil
 
 const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
-fx.donneesAnnuelles = { [Y]: JSON.parse(JSON.stringify(base)), [Y + 1]: JSON.parse(JSON.stringify(base)) };
-fx.soldesInitiaux.moisActuel = MOIS_CIVIL;
-fx.soldesInitiaux.anneeActuelle = Y;
+fx.donneesAnnuelles = {};
+for (const an of [Y - 1, Y, Y + 1, Y + 2]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
+fx.soldesInitiaux.moisActuel = MC;
+fx.soldesInitiaux.anneeActuelle = YC;
 fx.soldesInitiaux.jourDePaie = jourDePaie;
 fx.soldesInitiaux.salaireRecu = false;
 
 /*  Deux revenus qui encadrent la paie : l'un le jour même de la paie (il
     ouvre le cycle), l'autre le 1er du mois (il tombe DANS le cycle, mais
     bien après). Leurs libellés sont choisis pour ne heurter aucun filtre. */
-const dA = fx.donneesAnnuelles[AN_BUDGET];   // v37.224 : l'année du cycle (en décembre : la suivante)
-dA.revenus = {
-    paie:  { label: 'SALAIRE MENSUEL', base: 30000, jourPrevu: jourDePaie, destinationCompte: 'courant' },
-    loyer: { label: 'LOYER RECU',      base: 4000,  jourPrevu: 1,          destinationCompte: 'courant' },
-};
-dA.epargne = [];
-dA.depensesIrregulieres = [];
+//  Posés sur CHAQUE année : un cycle à cheval sur deux années (paie de décembre → budget de janvier) lit l'une et l'autre.
+for (const dA of Object.values(fx.donneesAnnuelles)) {
+    dA.revenus = {
+        paie:  { label: 'SALAIRE MENSUEL', base: 30000, jourPrevu: jourDePaie, destinationCompte: 'courant' },
+        loyer: { label: 'LOYER RECU',      base: 4000,  jourPrevu: 1,          destinationCompte: 'courant' },
+    };
+    dA.epargne = [];
+    dA.depensesIrregulieres = [];
+}
 
 /*  LA CRÉANCE DU TICKET : datée d'AUJOURD'HUI, donc APRÈS la paie d'hier.
     Elle appartient au cycle en cours — celui du mois budgétaire. v37.43 : elle
@@ -218,7 +225,8 @@ try {
     /*  v37.43 : une créance EN ATTENTE datée de la VEILLE de la paie (cycle
         précédent, refermé) n'a pas été encaissée : elle reste attendue, « en
         retard », dans le cycle en cours — jamais perdue. */
-    const veille = await page.evaluate((jdp) => {
+    const veillePaie = iso(new Date(datePaie.getFullYear(), datePaie.getMonth(), datePaie.getDate() - 1));
+    const veille = await page.evaluate((veillePaie) => {
         const st = document.querySelector('#app').__vue_app__._instance.setupState;
         const lignes = () => st.journalHybridePourReleve.entries.filter(e => (e.libelle || '').includes('REMB ASSURANCE'));
         const compter = () => lignes().length;
@@ -226,12 +234,11 @@ try {
         const sauv = cr.dateRemboursement;
         //  La veille de la PAIE (et non d'aujourd'hui) : ce jour-là appartient
         //  encore au cycle précédent, déjà refermé.
-        const d = new Date(sauv); d.setDate(jdp - 1);
-        cr.dateRemboursement = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        cr.dateRemboursement = veillePaie;                      // calculée côté Node : fin de mois et d'année comprises
         const n = compter(), libelle = (lignes()[0] || {}).libelle || '', jour = (lignes()[0] || {}).jourPrevu;
         cr.dateRemboursement = sauv;                             // remise en état
         return { veille: n, libelle, jour, aujourdhui: new Date().getDate(), retour: compter() };
-    }, jourDePaie);
+    }, veillePaie);
 
     v('une créance en attente datée AVANT la paie reste attendue : en retard, dans le cycle en cours',
       veille.veille === 1 && /en retard \(attendue le \d\d\/\d\d\/\d{4}\)/.test(veille.libelle) && veille.jour === veille.aujourdhui, JSON.stringify(veille));

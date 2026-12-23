@@ -65,8 +65,8 @@ const twCss = essai(() => {
 //    fixes → Assafa · variables et épargne → Courant · cadeau → CIH
 //  v37.xxx : « maintenant » est FIGÉ (fixture ET horloge de la page, page.clock.setFixedTime) — la suite dépendait du jour
 //  du lancement et tombait certains jours (ex. lundi 30/11/2026 : morceau écoulé sans ticket compté à son prévu).
-//  RAYONS_X_DATE=AAAA-MM-JJ permet de rejouer la suite à une autre date (balayage des jours de semaine et des paies).
-const DATE_FIGEE = process.env.RAYONS_X_DATE || '2026-11-11';
+//  RAYONS_X_DATE=AAAA-MM-JJ (ou DATE_FIGEE, commun aux suites figées) rejoue la suite à une autre date (balayage des jours de semaine et des paies).
+const DATE_FIGEE = process.env.RAYONS_X_DATE || process.env.DATE_FIGEE || '2026-11-11';
 const maintenant = (([a, m, j]) => new Date(a, m - 1, j, 10, 0, 0))(DATE_FIGEE.split('-').map(Number));
 const T = maintenant.getDate();
 //  La paie tombe la veille (les tickets d'aujourd'hui sont au lendemain de la paie), sinon le jour même — mais
@@ -176,6 +176,14 @@ const ouvrir = async (opts) => {
     return { page, erreurs };
 };
 const sansEsp = (t) => String(t || '').replace(/\s/g, '');
+//  Survol « comme une personne » : la tuile est d'abord amenée à l'écran, puis survolée. page.hover défile lui-même quand la
+//  tuile dépasse du bas de l'écran — et un défilement FERME le panneau (voulu) : selon le jour, la mise en page plaçait
+//  le Sanctuaire juste sous le bord (1/1/2027 : panneau fermé aussitôt ouvert).
+const survoler = async (page, sel) => {
+    await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'center' }), sel);
+    await page.waitForTimeout(150);
+    await page.hover(sel);
+};
 const panneau = (page) => page.evaluate(() => {
     const p = document.querySelector('[data-rayonx]');
     if (!p) return null;
@@ -266,7 +274,7 @@ try {
     v('la barre du Sanctuaire reprend les couleurs des comptes, dans l\'ordre', JSON.stringify(visages.barre) === JSON.stringify(pc.map(c => c.couleur)), JSON.stringify(visages.barre));
 
     /* ── F. Le panneau au bureau ──────────────────────────────────────── */
-    await page.hover('[data-pulse-cat][data-cat="alimentation"]');
+    await survoler(page, '[data-pulse-cat][data-cat="alimentation"]');
     await page.waitForTimeout(250);
     const p1 = await panneau(page);
     v('survol d\'une catégorie → panneau Rayons X', !!p1 && p1.type === 'cat', JSON.stringify(p1));
@@ -342,13 +350,13 @@ try {
       ajuste.budget === Math.round(1200 * NS) && JSON.stringify(ajuste.prevu) === '[600,360,240]' && ajuste.ajuste === true, JSON.stringify(ajuste));
     // Un compte du Sanctuaire (v37.77 : la souris quitte d'abord la zone — après « +2 », elle pouvait déjà être sur ce compte : pas d'entrée)
     await page.mouse.move(5, 5); await page.waitForTimeout(300);
-    await page.hover('[data-sanct-compte][data-compte="cpt_2"]');
+    await survoler(page, '[data-sanct-compte][data-compte="cpt_2"]');
     await page.waitForTimeout(250);
     const p3 = await panneau(page);
     v('survol d\'un compte du Sanctuaire → ses prélèvements (LOYER 6 000)',
       !!p3 && p3.type === 'compte' && p3.lignes.length === 1 && /LOYER/.test(p3.lignes[0].libelle) && p3.lignes[0].montant === '6000DH' && p3.total === '6000DH', JSON.stringify(p3));
     await page.mouse.move(5, 5); await page.waitForTimeout(300);
-    await page.hover('[data-pulse-hors]');
+    await survoler(page, '[data-pulse-hors]');
     await page.waitForTimeout(250);
     const p4 = await panneau(page);
     v('« hors budget conso » s\'audite aussi', !!p4 && p4.type === 'hors' && p4.lignes.length === 1, JSON.stringify(p4));
@@ -363,7 +371,7 @@ try {
         return 777001;
     }, ST);
     const lien = await page.evaluate(() => document.querySelector('[data-pulse-hors]')?.textContent.replace(/\s+/g, ' ').trim());
-    await page.hover('[data-pulse-hors]'); await page.waitForTimeout(250);
+    await survoler(page, '[data-pulse-hors]'); await page.waitForTimeout(250);
     const grp = await page.evaluate(() => [...document.querySelectorAll('[data-rx-hors-groupe]')].map(g => ({ cle: g.dataset.cle, nc: g.dataset.noncat, titre: g.querySelector('p')?.textContent.replace(/\s+/g, ' ').trim(), n: g.querySelectorAll('[data-rx-hors-op]').length, trier: !!g.querySelector('[data-rx-trier]') })));
     v('v37.129 : le lien dit « dépensés hors de ces catégories … dont 173 DH non catégorisés » ; le panneau : « ⚠️ Non catégorisé · 2 » EN TÊTE (catégories disparues), puis les autres sous leur nom',
       /dépensés hors de ces catégories/.test(lien) && /dont 173\s?DH non catégorisés/.test(lien) && grp.length >= 2 && grp[0].cle === '__aucune' && grp[0].nc === '1' && grp[0].n === 2 && grp[0].trier

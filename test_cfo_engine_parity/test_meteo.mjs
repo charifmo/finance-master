@@ -61,7 +61,10 @@ const twCss = essai(() => {
 });
 
 /* ── B. Le décor : paie hier, un budget lisible à la main ────────────── */
-const maintenant = new Date();
+//  « Maintenant » est FIGÉ : fixture ET horloge de la page (page.clock.setFixedTime). Avant, la suite partait de la
+//  vraie date et tombait certains jours (2/12/2026 : 3 ❌). DATE_FIGEE=AAAA-MM-JJ la rejoue à une autre date.
+const DATE_FIGEE = process.env.DATE_FIGEE || '2026-11-12';
+const maintenant = (([a, m, j]) => new Date(a, m - 1, j, 10, 0, 0))(DATE_FIGEE.split('-').map(Number));
 const T = maintenant.getDate();
 const jourDePaie = Math.min(28, Math.max(2, T - 1));
 const Y = maintenant.getFullYear(), MC = maintenant.getMonth() + 1;
@@ -71,7 +74,7 @@ const AN_BUDGET = (T >= jourDePaie && MC === 12) ? Y + 1 : Y;
 const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
 const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
 fx.donneesAnnuelles = {};
-for (const an of [AN_BUDGET, AN_BUDGET + 1]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
+for (const an of [AN_BUDGET - 1, AN_BUDGET, AN_BUDGET + 1]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
 Object.assign(fx.soldesInitiaux, { moisActuel: MOIS_BUDGET, anneeActuelle: AN_BUDGET, jourDePaie,
     compteChargesFixes: 'courant', compteChargesVariables: 'courant', assurances_tracker: [] });
 fx.comptes = [{ id: 1, label: 'Compte Courant', type: 'courant', solde: 3000, icone: '💳' }];
@@ -120,6 +123,7 @@ const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--n
 const ST = 'document.querySelector("#app").__vue_app__._instance.setupState';
 const ouvrir = async (opts, mode = 'reel', onglet = 'pilotage') => {
     const page = await browser.newPage(opts);
+    await page.clock.setFixedTime(maintenant);
     const erreurs = []; page.on('pageerror', e => erreurs.push(String(e)));
     page.on('dialog', d => d.accept());
     await page.goto(`http://127.0.0.1:${port}/finance/`, { waitUntil: 'load' });

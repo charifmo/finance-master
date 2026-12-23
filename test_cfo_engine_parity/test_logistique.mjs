@@ -55,7 +55,10 @@ const twCss = essai(() => {
 });
 
 /* ── Le décor : deux comptes réels qui vivent différemment ──────────────── */
-const maintenant = new Date();
+//  « Maintenant » est FIGÉ : fixture ET horloge de la page (page.clock.setFixedTime). Avant, la suite partait de la
+//  vraie date et tombait certains jours (2/12/2026 : 3 ❌). DATE_FIGEE=AAAA-MM-JJ la rejoue à une autre date.
+const DATE_FIGEE = process.env.DATE_FIGEE || '2026-11-12';
+const maintenant = (([a, m, j]) => new Date(a, m - 1, j, 10, 0, 0))(DATE_FIGEE.split('-').map(Number));
 const T = maintenant.getDate();
 const jourDePaie = Math.min(28, Math.max(2, T - 1));
 const Y = maintenant.getFullYear(), MC = maintenant.getMonth() + 1;
@@ -64,7 +67,7 @@ const AB = (T >= jourDePaie && MC === 12) ? Y + 1 : Y;
 const fx = JSON.parse(fs.readFileSync(path.join(ICI, 'fixture.json'), 'utf8'));
 const base = fx.donneesAnnuelles[Object.keys(fx.donneesAnnuelles)[0]];
 fx.donneesAnnuelles = {};
-for (const an of [AB, AB + 1]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
+for (const an of [AB - 1, AB, AB + 1]) fx.donneesAnnuelles[an] = JSON.parse(JSON.stringify(base));
 //  Les charges fixes sortent d'ASSAFA, qui ne reçoit qu'un petit loyer : il
 //  s'épuise. Le courant reçoit le salaire et paie le reste.
 Object.assign(fx.soldesInitiaux, { moisActuel: MB, anneeActuelle: AB, jourDePaie,
@@ -112,12 +115,15 @@ const browser = await pw.chromium.launch({ executablePath: chromium, args: ['--n
 const ST = 'document.querySelector("#app").__vue_app__._instance.setupState';
 const ouvrir = async (opts) => {
     const page = await browser.newPage(opts);
+    await page.clock.setFixedTime(maintenant);
     const erreurs = []; page.on('pageerror', e => erreurs.push(String(e)));
     page.on('dialog', d => d.accept());
     await page.goto(`http://127.0.0.1:${port}/finance/`, { waitUntil: 'load' });
     await page.waitForFunction(() => { const a = document.querySelector('#app'); return a && a.__vue_app__ && a.__vue_app__._instance && a.__vue_app__._instance.setupState.moisBudgetaire; }, null, { timeout: 30000 });
     await page.waitForTimeout(600);
-    await page.evaluate(async (ST) => { const st = eval(ST); st.appMode = 'reel'; await new Promise(r => setTimeout(r, 250)); st.activeTab = 'pilotage'; }, ST);
+    //  Le pilotage (la file « À traiter ») n'est affiché que sur l'année du cycle en cours : en décembre après la paie,
+    //  le cycle finance janvier de l'année suivante et l'application propose « Revenir à <année> » — on y revient.
+    await page.evaluate(async (ST) => { const st = eval(ST); st.anneeAffichage = st.moisBudgetaire.an; st.appMode = 'reel'; await new Promise(r => setTimeout(r, 250)); st.activeTab = 'pilotage'; }, ST);
     await page.waitForTimeout(600);
     return { page, erreurs };
 };
