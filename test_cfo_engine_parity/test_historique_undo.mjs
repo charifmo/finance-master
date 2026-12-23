@@ -93,6 +93,35 @@ try {
     const D2 = await page.evaluate((ST) => ({ solde: eval(ST).comptes[0].solde, toast: (document.querySelector('[data-undo-toast]') || {}).textContent || '' }), ST);
     v('D. Rétablir remet 123 (« ↪️ Rétabli : Revenus… ») ; Annuler retire le solde (« ↩️ Annulé : Comptes… »)',
       D1.base === 123 && /↪️ Rétabli : Revenus 2026/.test(D1.toast) && D2.solde === solde0 && /↩️ Annulé : Comptes/.test(D2.toast), JSON.stringify([D1, D2]));
+    //  E. v37.221 — UN APPUI, UN GESTE : ce que l'appli change toute seule (total recalculé, budget du voyage, nom recopié, IA) n'est pas un pas
+    const E = await page.evaluate(async (ST) => {
+        const s = () => eval(ST), dors = (ms) => new Promise(r => setTimeout(r, ms)), D = () => s().donneesAnnuelles[2026], out = {};
+        while (s().canRedo) { s().redo(); await dors(60); }
+        await dors(1700);
+        const cv = () => Object.values(D().chargesVariables)[0];
+        //  un voyage pendant ce cycle, budget calculé : modifier une ligne du budget fait aussi bouger le montant du voyage
+        cv().details = [{ id: 501, nom: 'marché', montant: 200, periode: 'semaine', categorieId: cv().categorieId }, { id: 502, nom: 'souk', montant: 100, periode: 'semaine', categorieId: cv().categorieId }];
+        s().handleDataChange(); await dors(400);
+        const b = s().moisBudgetaire, deb = new Date(b.an, b.mois - 1, 3), iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        s().setVoyage('voyageDestination', 'Agadir'); s().setVoyage('voyageDebut', iso(deb)); s().setVoyage('voyageFin', iso(new Date(b.an, b.mois - 1, 14))); await dors(1900);
+        const ligneV = () => Object.values(s().donneesAnnuelles).flatMap(d => d.depensesIrregulieres || []).find(x => x.voyage);
+        const n0 = s().undoCount; out.voyage0 = ligneV() && ligneV().montant;
+        for (const x of [2, 25, 250]) { cv().details[0].montant = x; s().handleDataChange(); await dors(120); }
+        await dors(300);
+        out.pas = s().undoCount - n0; out.lib = s().libUndo; out.voyage1 = ligneV() && ligneV().montant; out.total1 = cv().valeur;
+        s().undo(); await dors(300);
+        out.retour = cv().details[0].montant; out.voyage2 = ligneV() && ligneV().montant;
+        await dors(1700);
+        //  un renommage (le nom est recopié dans les catégories)
+        s().redo(); await dors(1700); const n1 = s().undoCount, f = () => Object.values(D().chargesFixes)[0], nom0 = f().label;
+        f().label = nom0 + ' bis'; s().handleDataChange(); await dors(300); out.pasNom = s().undoCount - n1;
+        //  un changement automatique qui arrive plus tard ne prend pas la place du geste
+        await dors(1700); D().depensesIrregulieres[0].note = 'posée par l’appli'; s().changementAuto(); await dors(200);
+        out.pasAuto = s().undoCount - n1; s().undo(); await dors(300); out.nom = f().label === nom0;
+        return out; }, ST);
+    v('E. modifier un montant pendant un voyage = UN pas (le total et le budget du voyage suivent)', E.pas === 1 && /marché/.test(E.lib) && /200 DH → 250 DH/.test(E.lib) && E.voyage0 !== E.voyage1, JSON.stringify(E));
+    v('  → un seul ↩ remet le montant ET le budget du voyage', E.retour === 200 && E.voyage2 === E.voyage0, JSON.stringify(E));
+    v('  → renommer = un pas ; un changement automatique arrivé après n\'en fait pas un, et ↩ annule bien le renommage', E.pasNom === 1 && E.pasAuto === 1 && E.nom, JSON.stringify(E));
     const larg = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     v('aucun défilement horizontal, aucune erreur JavaScript', larg && !erreurs.length, erreurs[0] || '');
 } finally { await browser.close(); srv.close(); }

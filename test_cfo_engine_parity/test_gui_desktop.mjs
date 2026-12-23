@@ -125,7 +125,8 @@ const mesurer = () => {
         els.forEach((el, i) => {
             if (avec[i] === sans[i]) return;
             const bgs = fonds(el), pire = (c) => Math.min(...bgs.map(b => ratio(rgb(c), b)));
-            if (bgs.some(b => lum(b) < 0.5)) out.effet.push('foncé sur fond sombre : ' + sans[i] + ' → ' + avec[i] + ' ' + txt(el));
+            //  v37.221 : la feuille éclaircit aussi des gris sur fond sombre ; seul un texte rendu MOINS lisible y est une faute
+            if (bgs.some(b => lum(b) < 0.5) && pire(avec[i]) < pire(sans[i])) out.effet.push('foncé sur fond sombre : ' + sans[i] + ' → ' + avec[i] + ' ' + txt(el));
             else if (pire(avec[i]) < pire(sans[i]) - 0.01) out.effet.push('contraste baissé : ' + pire(sans[i]).toFixed(2) + ' → ' + pire(avec[i]).toFixed(2) + ' ' + txt(el));
         });
         out.recolores = els.filter((_, i) => avec[i] !== sans[i]).length;
@@ -231,8 +232,13 @@ try {
     await aller(page, 'previsionnel', 'settings');
     const fonds = await page.evaluate((ST) => { const st = eval(ST); return { cible: st.cibleFondsSecurite, dep: st.depensesMensuellesBase, mois: st.parametres.objectifFondsSecuriteMois,
         surplus: st.surplusMensuelBase, texte: document.querySelector('[data-fonds-cible]')?.textContent.replace(/\s+/g, ' ') || '', couv: document.querySelector('[data-fonds-couverture]')?.textContent.replace(/\s+/g, ' ') || '' }; }, ST);
+    //  v37.221 : le mois négatif est CONSTRUIT (une grosse dépense, retirée ensuite) — en décembre, celui du jeu d'essai était positif
+    Object.assign(fonds, await page.evaluate(async (ST) => { const st = eval(ST), a = st.anneeAffichage, L = st.donneesAnnuelles[a].depensesIrregulieres, m = st.moisBudgetaire.mois;
+        L.push({ id: 990001, mois: m, annee: a, nom: 'Gros imprévu', montant: 900000, paye: false, montantPaye: 0 }); st.forceUpdateCalculations && st.forceUpdateCalculations(); await Vue.nextTick();
+        const r = { surplus: st.surplusMensuelBase, cibleNegatif: st.cibleFondsSecurite };
+        L.splice(L.findIndex(x => x.id === 990001), 1); st.forceUpdateCalculations && st.forceUpdateCalculations(); await Vue.nextTick(); return r; }, ST));
     const fmt = (x) => Math.round(x).toLocaleString('fr-FR').replace(/\s/g, ' ');
-    v('fonds de sécurité : N mois × les dépenses mensuelles — jamais négatif', fonds.cible > 0 && fonds.cible === Math.round(fonds.dep * fonds.mois) && fonds.surplus < 0, JSON.stringify(fonds));
+    v('fonds de sécurité : N mois × les dépenses mensuelles — jamais négatif', fonds.cible > 0 && fonds.cible === Math.round(fonds.dep * fonds.mois) && fonds.surplus < 0 && fonds.cibleNegatif === fonds.cible, JSON.stringify(fonds));
     v('  → l\'écran dit le calcul et la couverture actuelle', fonds.texte.replace(/\s/g, ' ').includes(fonds.mois + ' mois × ') && /Liquidités aujourd'hui : .* — (\d+ % de l'objectif|objectif atteint)/.test(fonds.couv), fonds.texte + ' || ' + fonds.couv);
 
     await page.evaluate(async ({ ST, sauve }) => { const st = eval(ST);
@@ -246,7 +252,10 @@ try {
     v('patrimoine : pas de pastille de quote-part vide, « 35 » devient « 35 % »', qp.every(t => t !== '' && /%$/.test(t)) && qp.includes('35 %') && qp.length === 2 - vides, JSON.stringify({ qp, vides }));
 
     // deux dépenses réelles ce mois-ci (catégorie réelle de l'application), pour comparer Synthèse et Contrôle
-    await page.evaluate((ST) => { const st = eval(ST), m = new Date().getMonth() + 1, a = st.anneeAffichage, d = st.donneesAnnuelles[a];
+    //  Le mois en cours est celui du cycle (v37.221) : on regarde son année — en décembre après la paie, le cycle finance
+    //  janvier de l'année suivante, que l'application propose d'ouvrir (« Revenir à <année> »).
+    await page.evaluate((ST) => { const st = eval(ST); st.anneeAffichage = st.moisBudgetaire.an; }, ST);
+    await page.evaluate((ST) => { const st = eval(ST), m = st.moisBudgetaire.mois, a = st.anneeAffichage, d = st.donneesAnnuelles[a];
         const cv = Object.values(d.chargesVariables || {}).find(c => c && c.categorieId);
         const j = (x) => a + '-' + String(m).padStart(2, '0') + '-0' + x;
         d.transactionsReelles = [{ id: 9001, date: j(1), mois: m, libelle: 'MARJANE', montant: 640, categorieId: cv.categorieId, compteId: 1 },
@@ -256,17 +265,18 @@ try {
     const syn = await page.evaluate((ST) => {
         const st = eval(ST);
         const lignes = [...document.querySelectorAll('[data-synthese-mois]')].map(r => ({ m: +r.dataset.syntheseMois, etat: r.dataset.etat, t: r.textContent.replace(/\s+/g, ' ').trim() }));
-        const m = new Date().getMonth() + 1;
+        const m = st.moisBudgetaire.mois;   // v37.221 : un mois du Contrôle = un cycle de paie
         st.moisControle = m;
         const ctl = { ...st.controleTotaux };
         const ligne = st.syntheseAnnee.mois.find(x => x.m === m);
         const cumul = st.syntheseAnnee.mois.filter(x => x.m <= m).reduce((s, x) => s + x.budget, 0);
-        return { lignes, ctl, ligne, cumul, synCumul: st.syntheseAnnee.cumul, construction: !document.querySelector('[data-synthese]') || /En construction/.test(document.querySelector('[data-synthese]').textContent) };
+        const cv = Object.values(st.donneesAnnuelles[st.anneeAffichage].chargesVariables || {}).find(c => c && c.categorieId);
+        return { detail: st.controleGroupes.reduce((s, g) => s + g.realise, 0), marche: st.controleBudgetVsReel.find(x => x.categorieId === cv.categorieId) || null, lignes, ctl, ligne, cumul, synCumul: st.syntheseAnnee.cumul, construction: !document.querySelector('[data-synthese]') || /En construction/.test(document.querySelector('[data-synthese]').textContent) };
     }, ST);
     v('Synthèse Réelle : plus « en construction » — douze mois', !syn.construction && syn.lignes.length === 12, JSON.stringify(syn.lignes.length));
     v('  → le mois en cours : les MÊMES prévu et réalisé que le Contrôle Budget vs Réel', syn.ligne && Math.round(syn.ligne.budget) === Math.round(syn.ctl.budget) && Math.round(syn.ligne.realise) === Math.round(syn.ctl.realise)
-      && syn.ligne.realise === 1000 && syn.ligne.etat === 'courant', JSON.stringify({ ligne: syn.ligne, ctl: syn.ctl }));
-    v('  → cumuls : les mois écoulés et le mois en cours, pas les mois à venir', Math.round(syn.synCumul.budget) === Math.round(syn.cumul) && syn.synCumul.nb === now.getMonth() + 1, JSON.stringify(syn.synCumul));
+      && syn.ligne.realise === syn.detail && syn.marche && syn.marche.realise >= 1000 && syn.ligne.etat === 'courant', JSON.stringify({ ligne: syn.ligne, ctl: syn.ctl }));
+    v('  → cumuls : les mois écoulés et le mois en cours, pas les mois à venir', Math.round(syn.synCumul.budget) === Math.round(syn.cumul) && syn.synCumul.nb === syn.ligne.m, JSON.stringify(syn.synCumul));
     v('  → les mois à venir sont marqués « à venir », sans écart inventé', syn.lignes.filter(l => l.etat === 'avenir').every(l => /à venir/.test(l.t) && /—/.test(l.t)), JSON.stringify(syn.lignes.filter(l => l.etat === 'avenir').slice(0, 2)));
     if (CAPTURES) await page.screenshot({ path: path.join(CAPTURES, 'gui_synthese.png') });
     const mClic = Math.max(1, now.getMonth());   // le mois précédent (l'horloge figée de la page, pas celle de la machine)

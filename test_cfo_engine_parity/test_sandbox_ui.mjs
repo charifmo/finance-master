@@ -107,7 +107,7 @@ try {
     await agir(() => { document.querySelector('#app').__vue_app__._instance.setupState.sandboxForm.type = 'capex'; });
     await attendre();
     v('capex : les champs de l\'achat disparaissent', !(await visible("Prix d'achat total")));
-    v('  → et le choc a son propre formulaire', (await visible('Nom du choc')) && (await visible('Sens')));
+    v('  → et le choc a son propre formulaire', (await visible('Nom de la dépense ou de l’entrée')) && (await visible('Sens')));
 
     await agir(() => { document.querySelector('#app').__vue_app__._instance.setupState.sandboxForm.type = 'vente'; });
     await attendre();

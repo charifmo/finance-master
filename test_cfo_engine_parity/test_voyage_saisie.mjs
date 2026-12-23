@@ -277,11 +277,14 @@ try {
         await page.evaluate(async (ST) => { const st = eval(ST); st.donneesAnnuelles[2026].depensesIrregulieres.find(d => d.voyage).montant = 3000; st.calculationTick++; await Vue.nextTick(); }, ST);
         v('  → budget de 150 : « dépassé de 30 DH » (rouge) ; budget de 300 : au-dessus du rythme (150 prévus à ce jour, orange)',
           e2 === 'depasse' && /dépassé de 30 DH/.test(t2) && e3 === 'avance' && /au-dessus du rythme \(150 prévus à ce jour\)/.test(t3), JSON.stringify([e2, t2, e3, t3]));
-        //  un clic sur le titre : le bloc du voyage (Réalisé › Pilotage), ouvert
+        //  v37.220 : un clic sur le titre ouvre l'écran du voyage, par-dessus la page où l'on est (on ne la perd pas)
         await page.click('[data-ruban-voyage-titre]');
-        await page.waitForFunction(() => { const d = document.querySelector('details[data-voyage]'); return d && d.open; }, null, { timeout: 5000 });
-        const ou = await page.evaluate((ST) => [eval(ST).appMode, eval(ST).activeTab], ST);
-        v('  → un clic sur « ✈️ En voyage » ouvre le bloc du voyage (Réalisé › Pilotage)', ou[0] === 'reel' && ou[1] === 'pilotage', JSON.stringify(ou));
+        await page.waitForSelector('[data-voyage-fenetre] [data-voyage]', { state: 'visible', timeout: 5000 });
+        const ou = await page.evaluate((ST) => [eval(ST).appMode, eval(ST).activeTab, document.querySelector('[data-voyage-titre]').textContent.trim()], ST);
+        await page.click('[data-voyage-ok]');
+        const ferme = !(await page.$('[data-voyage-fenetre]'));
+        v('  → un clic sur « ✈️ En voyage » ouvre l’écran du voyage sans quitter la page ; « Terminé » le referme', ou[0] === 'previsionnel' && ou[1] === 'dashboard' && /^Voyage à /.test(ou[2]) && ferme, JSON.stringify([ou, ferme]));
+        await page.evaluate(async (ST) => { eval(ST).appMode = 'reel'; await Vue.nextTick(); }, ST);
         await page.evaluate(async (ST) => { const st = eval(ST); st.activeTab = 'saisie'; await Vue.nextTick(); }, ST);
         await page.waitForSelector(CHAMP, { state: 'visible', timeout: 10000 });
     });
@@ -305,12 +308,11 @@ try {
         const AG = 'cat_irr_l_voyage_agadir';
         await page.evaluate(({ ST }) => { const st = eval(ST); st.comptes.push({ id: 2, label: 'Compte Voyage', type: 'epargne', solde: 5000, icone: '✈️' }); st.activeTab = 'pilotage'; }, { ST });
         //  le compte du voyage se choisit là où on le déclare (Pilotage) : « payé par »
-        await page.waitForSelector('details[data-voyage]', { state: 'attached', timeout: 5000 });
-        await page.evaluate(() => { document.querySelector('details[data-voyage]').open = true; });
+        await page.click('[data-ouvrir-voyage]');
         await page.waitForSelector('[data-voyage-compte]', { state: 'visible', timeout: 5000 });
-        const fondVoyage = await page.getAttribute('details[data-voyage]', 'class');
-        v('  → en voyage, le bloc « Voyage · absence » a un fond OPAQUE (plus de voile transparent sur la page claire : DU, AU, VERS, PAYÉ PAR lisibles)',
-          /\bbg-sky-950\b/.test(fondVoyage) && !/bg-sky-950\//.test(fondVoyage), fondVoyage);
+        const fondVoyage = await page.getAttribute('[data-voyage]', 'class');
+        v('  → l’écran du voyage a un fond OPAQUE et clair (dates, destination, payé par lisibles)',
+          /\bbg-slate-50\b/.test(fondVoyage) && !/bg-slate-50\//.test(fondVoyage), fondVoyage);
         const avantCompte = await page.$eval('[data-voyage-compte]', e => e.value);
         await page.selectOption('[data-voyage-compte]', 'cpt_2');
         const ligneCompte = await page.evaluate(({ ST, AG }) => { const st = eval(ST); return [st.donneesAnnuelles[2026].depensesIrregulieres.find(d => d.categorieId === AG).sourceCompte, st.soldesInitiaux.voyageCompte]; }, { ST, AG });
@@ -325,7 +327,7 @@ try {
         const mobile = await page.evaluate(async ({ ST }) => { const st = eval(ST); st.isMobile = true; const ok = await st.allerLigneVoyageFlux(); const r = { ok, tab: st.activeMobileTab, el: !!document.querySelector('[data-dep-id][data-surligne]') }; st.isMobile = false; return r; }, { ST });
         v('  → « ⚡ Voir dans le Flux → » ouvre le Flux (Prévisionnel) sur la ligne du voyage, surlignée ; sur téléphone aussi (onglet Flux)',
           flux.mode === 'previsionnel' && flux.tab === 'irregulieres' && flux.surligne === flux.id && mobile.ok && mobile.tab === 'flux' && mobile.el, JSON.stringify([flux, mobile]));
-        await page.evaluate(async (ST) => { const st = eval(ST); st.appMode = 'reel'; st.activeTab = 'pilotage'; await Vue.nextTick(); document.querySelector('details[data-voyage]').open = true; }, ST);
+        await page.evaluate(async (ST) => { const st = eval(ST); st.appMode = 'reel'; st.activeTab = 'pilotage'; await Vue.nextTick(); st.ouvrirVoyage(); }, ST);
         await page.waitForSelector('[data-voyage-compte]', { state: 'visible', timeout: 5000 });
         //  la liaison RESTE : le voyage modifié ensuite (budget), puis l'appli rechargée depuis ce qu'elle enregistre
         await page.evaluate((ST) => eval(ST).setVoyage('voyageBudget', '3000'), ST);
@@ -335,7 +337,7 @@ try {
         const apresRecharge = await page.evaluate((ST) => [eval(ST).voyageCompteCle, eval(ST).soldesInitiaux.voyageCompte, document.querySelector('[data-voyage-compte]') && document.querySelector('[data-voyage-compte]').value], ST);
         v('  → la liaison reste : budget du voyage modifié ensuite, puis appli rechargée depuis ce qu’elle enregistre — toujours « Compte Voyage »',
           apresModif === 'cpt_2' && apresRecharge[0] === 'cpt_2' && apresRecharge[1] === 'cpt_2' && apresRecharge[2] === 'cpt_2', JSON.stringify([apresModif, apresRecharge]));
-        await page.evaluate(async (ST) => { const st = eval(ST); st.activeTab = 'saisie'; await Vue.nextTick(); st.saisieForm.datetime = ''; st.saisieForm.dateFixee = false; st.saisieVoyageCoche = false; }, ST);
+        await page.evaluate(async (ST) => { const st = eval(ST); st.voyageOuvert = false; st.activeTab = 'saisie'; await Vue.nextTick(); st.saisieForm.datetime = ''; st.saisieForm.dateFixee = false; st.saisieVoyageCoche = false; }, ST);
         await page.waitForSelector(CHAMP, { state: 'visible', timeout: 10000 });
         await page.evaluate((ST) => { eval(ST).saisieVoyageCoche = true; }, ST);
         await page.waitForFunction((ST) => String(eval(ST).saisieForm.compteId) === '2', ST, { timeout: 5000 }).catch(() => {});
@@ -585,9 +587,10 @@ try {
             st.setVoyage('voyageDebut', '2026-10-11'); st.setVoyage('voyageFin', '2026-10-16'); st.setVoyage('voyageDestination', 'Marrakech'); st.setVoyage('voyageBudget', '1000');
             st.calculationTick++; await Vue.nextTick();
             const eco = Math.round(st.economieVoyageBudget), pot1 = st.potentielEpargneDuMois(mb.an, mb.mois), b = st.voyageBilan;
-            st.appMode = 'reel'; st.activeTab = 'pilotage'; await Vue.nextTick(); await new Promise(res => setTimeout(res, 100));
+            st.appMode = 'reel'; st.activeTab = 'pilotage'; st.ouvrirVoyage(); await Vue.nextTick(); await new Promise(res => setTimeout(res, 100));
             const el = document.querySelector('[data-voyage-bilan]');
             const txt = el ? el.textContent.replace(/\s+/g, ' ') : '';
+            st.voyageOuvert = false;
             const potAn = st.potentielEpargneDuMois(mb.an, mb.mois + 1 > 12 ? 1 : mb.mois + 1);
             Object.assign(st.soldesInitiaux, { voyageDebut: '', voyageFin: '' }); st.calculationTick++; await Vue.nextTick();
             return { pot0, pot1, eco, sur0, b, txt, potRetour: st.potentielEpargneDuMois(mb.an, mb.mois) }; }, ST);
@@ -595,7 +598,7 @@ try {
           r.eco > 0 && r.pot1 - r.pot0 === r.eco && r.potRetour === r.pot0, JSON.stringify(r));
         v('  → la carte Voyage : bilan (économie, voyage 1 000, net, potentiel, épargne programmée) et combien mettre de côté',
           !!r.b && r.b.eco === r.eco && r.b.voyage === 1000 && r.b.net === r.eco - 1000 && r.b.potentiel === r.pot1 && r.b.aMettre === Math.max(0, r.pot1 - r.b.programme)
-          && /Bilan du voyage/.test(r.txt) && /(Tu peux mettre|prend déjà tout le potentiel)/.test(r.txt), JSON.stringify(r));
+          && /Bilan sur ce cycle/.test(r.txt) && /(Tu peux mettre|prend déjà tout le potentiel)/.test(r.txt), JSON.stringify(r));
         v('  → aucune erreur JavaScript (S)', erreurs.length === 0, erreurs[0] || '');
     });
 } catch (e) {

@@ -129,6 +129,58 @@ function ecrireFichier($dataFile, $texte) {
     return true;
 }
 
+// ════════════════════════════════════════════════════════════════════════════
+// v37.219 — « VÉRIFIE CE QUI A PRODUIT ÇA (l'état « {} ») ET QUE ÇA NE SE REPRODUISE PLUS »
+// ----------------------------------------------------------------------------
+//   Depuis la 37.216 l'appli refuse d'écrire quand ses données ne sont pas chargées. Mais save_data.php,
+//   lui, acceptait TOUT JSON valide : « {} », un état sans comptes, une seule année… d'où qu'il vienne
+//   (agent CFO / n8n qui écrit sans version, ancien onglet, script). Désormais le serveur lui-même refuse
+//   (422, rien n'est écrit) un état vide, sans comptes, sans années, ou qui fait disparaître l'essentiel
+//   de ce qui est enregistré. Et chaque écriture (acceptée ou refusée) est notée dans
+//   backups/journal_ecritures.log (heure, IP, navigateur/agent, taille, comptes, années) : la prochaine
+//   fois, on saura QUI a écrit.
+// ════════════════════════════════════════════════════════════════════════════
+function resumeEtat($d) {
+    if (!is_array($d)) return ['comptes' => 0, 'annees' => 0, 'vide' => true];
+    $c = isset($d['comptes']) && is_array($d['comptes']) ? count($d['comptes']) : 0;
+    $a = isset($d['donneesAnnuelles']) && is_array($d['donneesAnnuelles']) ? count($d['donneesAnnuelles']) : 0;
+    return ['comptes' => $c, 'annees' => $a, 'vide' => count($d) === 0];
+}
+/** null = on peut écrire ; sinon la raison du refus. */
+function gardeEcriture($courantTexte, $nouveau, $tailleNouveau) {
+    $n = resumeEtat($nouveau);
+    if (!is_array($nouveau) || $n['vide']) return 'état vide (« {} ») : refusé, rien n\'a été écrit';
+    if ($n['comptes'] === 0) return 'état sans aucun compte : refusé, rien n\'a été écrit';
+    if ($n['annees'] === 0) return 'état sans aucune année (donneesAnnuelles) : refusé, rien n\'a été écrit';
+    $c = resumeEtat(json_decode((string)$courantTexte, true));
+    if ($c['comptes'] > 0 && $c['annees'] > 0) {
+        if ($n['annees'] < $c['annees'] - 1) return 'l\'envoi ferait disparaître ' . ($c['annees'] - $n['annees']) . ' années sur ' . $c['annees'] . ' : refusé';
+        if ($n['comptes'] * 2 < $c['comptes']) return 'l\'envoi ferait disparaître plus de la moitié des comptes (' . $n['comptes'] . ' au lieu de ' . $c['comptes'] . ') : refusé';
+        if (strlen((string)$courantTexte) > 20000 && $tailleNouveau * 4 < strlen((string)$courantTexte)) return 'l\'envoi est 4 fois plus petit que l\'état enregistré (' . $tailleNouveau . ' octets au lieu de ' . strlen((string)$courantTexte) . ') : refusé';
+    }
+    return null;
+}
+function journalEcriture($dataFile, $verdict, $nouveau, $taille, $base) {
+    $dir = dirname($dataFile) . '/backups';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $r = resumeEtat($nouveau);
+    $ligne = json_encode([
+        'quand' => date('c'), 'verdict' => $verdict,
+        'ip' => $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ($_SERVER['REMOTE_ADDR'] ?? '?'),
+        'agent' => substr((string)($_SERVER['HTTP_USER_AGENT'] ?? '?'), 0, 160),
+        'octets' => $taille, 'comptes' => $r['comptes'], 'annees' => $r['annees'], 'avec_version' => $base !== '',
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+    $f = $dir . '/journal_ecritures.log';
+    if (is_file($f) && filesize($f) > 2000000) @rename($f, $f . '.1');
+    @file_put_contents($f, $ligne, FILE_APPEND | LOCK_EX);
+}
+function refus($dataFile, $raison, $decoded, $taille, $base) {
+    journalEcriture($dataFile, 'refusé : ' . $raison, $decoded, $taille, $base);
+    http_response_code(422);
+    echo json_encode(['status' => 'refuse', 'message' => 'Le serveur a refusé cet enregistrement — ' . $raison . '. Vos données enregistrées sont intactes.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 function conflit($versionCourante) {
     http_response_code(409);
     echo json_encode([
@@ -193,6 +245,7 @@ if ($mode === 'postgres') {
             $pdo->rollBack();
             conflit(versionDe($courant));
         }
+        if ($raison = gardeEcriture($courant, $decoded, strlen($raw))) { $pdo->rollBack(); refus($dataFile, $raison, $decoded, strlen($raw), $base); }
         $stmt = $pdo->prepare('
             INSERT INTO finance_state (id, data, updated_at)
             VALUES (1, :data::jsonb, now())
@@ -205,6 +258,7 @@ if ($mode === 'postgres') {
         $pdo->commit();
         // Miroir : le fichier suit la base (anciens onglets, sauvegardes, outils)
         $miroir = ecrireFichier($dataFile, $stocke);
+        journalEcriture($dataFile, 'écrit (postgres)', $decoded, strlen($raw), $base);
         echo json_encode([
             'status'  => 'ok',
             'mode'    => 'postgres',
@@ -230,7 +284,12 @@ if ($base !== '' && $base !== versionDe($courant)) {
     if ($verrou) { flock($verrou, LOCK_UN); fclose($verrou); }
     conflit(versionDe($courant));
 }
+if ($raison = gardeEcriture($courant === '{}' ? '' : $courant, $decoded, strlen($raw))) {
+    if ($verrou) { flock($verrou, LOCK_UN); fclose($verrou); }
+    refus($dataFile, $raison, $decoded, strlen($raw), $base);
+}
 $ok = ecrireFichier($dataFile, $raw);
+if ($ok) journalEcriture($dataFile, 'écrit (fichier)', $decoded, strlen($raw), $base);
 if ($verrou) { flock($verrou, LOCK_UN); fclose($verrou); }
 if (!$ok) {
     http_response_code(500);
