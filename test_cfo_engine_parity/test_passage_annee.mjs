@@ -69,7 +69,7 @@ const lire = (page) => page.evaluate(async (ST) => {
     const s = eval(ST); s.appMode = 'reel'; s.activeTab = 'pilotage'; await Vue.nextTick(); await Vue.nextTick();
     return { an: s.anneeAffichage, cycle: s.moisBudgetaire.mois + '/' + s.moisBudgetaire.an, taches: s.tachesATraiter.map(t => t.libelle).sort(), file: [...document.querySelectorAll('#pilotage-inbox [data-tache]')].length,
         fixes: s.resteAPayerFixes, parCompte: s.resteAPayerFixesParCompte, annexe: s.mecaniqueCompte('cpt_2').finCycle, courant: s.mecaniqueCompte('cpt_1').finCycle, credits: s.totalCreditsMensuels,
-        cree: !!document.querySelector('[data-creer-annee-cycle]') };
+        cree: !!document.querySelector('[data-creer-annee-cycle]'), manque: [...document.querySelectorAll('[data-annee-manquante]')].map(e => e.textContent.replace(/\s+/g, ' ')).join(' ') };
 }, ST);
 
 try {
@@ -88,9 +88,15 @@ try {
 
     //  E. 2027 n'existe pas encore : on le dit, et on la crée d'ici
     const e = await lire(pSans);
-    v('E. 2027 pas encore créée : l\'écran le dit et propose « Créer 2027 à partir de 2026 »', e.an === 2026 && e.cree, JSON.stringify(e));
+    v('E. 2027 pas encore créée : l\'écran le dit et propose « Créer 2027 à partir de 2026 »', e.an === 2026 && e.cree && /Le budget 2027 n'existe pas encore/.test(e.manque) && !b.manque, JSON.stringify(e));
+    const ePil = await pSans.evaluate(async (ST) => { const s = eval(ST); s.appMode = 'reel'; s.activeTab = 'pilotage'; await Vue.nextTick(); await Vue.nextTick(); await new Promise(r => setTimeout(r, 300));
+        const enc = [...document.querySelectorAll('[data-annee-manquante]')].find(e => e.offsetParent); const met = [...document.querySelectorAll('p, h3, span, div')].find(e => e.offsetParent && !e.children.length && e.textContent.trim() === s.meteoFinanciere.titre);
+        return { haut: enc ? Math.round(enc.getBoundingClientRect().bottom) : null, meteo: met ? Math.round(met.getBoundingClientRect().top) : null, raison: s.meteoFinanciere.raison }; }, ST);
+    v('  → Pilotage : l\'encadré est au-dessus de la Météo, qui ne parle plus d\'un budget « consommé »', ePil.haut !== null && ePil.meteo !== null && ePil.haut <= ePil.meteo && /2027 n’existe pas encore/.test(ePil.raison), JSON.stringify(ePil));
+    const eAuj = await pSans.evaluate(async (ST) => { const s = eval(ST); s.choisirModeAffichage('simple'); await Vue.nextTick(); await Vue.nextTick(); const r = !!document.querySelector('[data-aujourdhui] [data-annee-manquante] [data-creer-annee]'); s.choisirModeAffichage('expert'); await Vue.nextTick(); return r; }, ST);
+    v('  → l\'écran « Aujourd\'hui » le dit aussi, en haut', eAuj);
     await pSans.click('[data-creer-annee-cycle]'); await pSans.waitForTimeout(300); const e2 = await lire(pSans);
-    v('  → un appui : l\'année est créée et la liste revient', e2.an === 2027 && !e2.cree && e2.file > 0, JSON.stringify(e2));
+    v('  → un appui : l\'année est créée et la liste revient', e2.an === 2027 && !e2.manque && !e2.cree && e2.file > 0, JSON.stringify(e2));
 
     //  F. Téléphone : la checklist des Réglages coche dans l'année du cycle
     const f = await pTel.evaluate(async (ST) => {

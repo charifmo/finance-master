@@ -5982,6 +5982,13 @@
                         </div>
                     </div>
 
+                    <!-- v37.225 : l'année du cycle n'existe pas — le dire avant tout chiffre -->
+                    <div v-if="!donneesAnnuelles[moisBudgetaire.an]" data-annee-manquante class="rounded-2xl bg-white border-2 border-amber-300 shadow-sm p-4">
+                        <p class="text-[15px] font-black text-slate-900 leading-snug">Le budget {{ moisBudgetaire.an }} n'existe pas encore</p>
+                        <p class="text-[13px] font-semibold text-slate-600 mt-1 leading-snug">Le cycle en cours est celui de {{ nomDuMois(moisBudgetaire.mois) }} {{ moisBudgetaire.an }}. Tant que cette année n'est pas créée, rien n'y est prévu et les chiffres du cycle sont à 0.</p>
+                        <button type="button" data-creer-annee @click="ajouterAnnee" class="mt-3 w-full sm:w-auto px-4 min-h-[44px] rounded-xl bg-indigo-600 text-white text-sm font-black">Créer {{ moisBudgetaire.an }} à partir de {{ anneeAffichage }}</button>
+                    </div>
+
                     <!-- v37.220 : le voyage, en tête du Pilotage dès qu'il existe (à venir, en cours, ou tout juste fini) -->
                     <button v-if="!isCyclePasse && etatVoyage && (etatVoyage.statut !== 'passe' || modeVoyageActif)" type="button" data-voyage-carte :data-statut="etatVoyage.statut" @click="ouvrirVoyage()"
                             class="w-full text-left rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-700 text-white shadow-lg px-4 py-3 flex items-center gap-3 hover:brightness-110 transition">
@@ -7682,6 +7689,11 @@
         <div v-if="vueAujourdhui" data-aujourdhui class="fm-fond fixed inset-0 z-[70] overflow-y-auto overflow-x-hidden">
             <div class="mx-auto w-full max-w-xl lg:max-w-7xl pb-24 lg:pb-12 lg:px-8 lg:pt-6" v-if="chiffresDuJour">
                 <!-- LE BANDEAU -->
+                <div v-if="!donneesAnnuelles[moisBudgetaire.an]" data-annee-manquante class="m-4 lg:mx-0 rounded-2xl bg-white border-2 border-amber-300 shadow-sm p-4">
+                        <p class="text-[15px] font-black text-slate-900 leading-snug">Le budget {{ moisBudgetaire.an }} n'existe pas encore</p>
+                        <p class="text-[13px] font-semibold text-slate-600 mt-1 leading-snug">Le cycle en cours est celui de {{ nomDuMois(moisBudgetaire.mois) }} {{ moisBudgetaire.an }}. Tant que cette année n'est pas créée, rien n'y est prévu et les chiffres du cycle sont à 0.</p>
+                        <button type="button" data-creer-annee @click="ajouterAnnee" class="mt-3 w-full sm:w-auto px-4 min-h-[44px] rounded-xl bg-indigo-600 text-white text-sm font-black">Créer {{ moisBudgetaire.an }} à partir de {{ anneeAffichage }}</button>
+                    </div>
                 <section class="fm-heros px-4 pt-4 pb-14 sm:rounded-b-[2rem] rounded-b-[1.75rem] lg:rounded-[2rem] lg:px-9 lg:pt-6 lg:pb-14" data-auj-heros>
                     <header class="flex items-center gap-2">
                         <div class="flex-1 min-w-0">
@@ -11900,9 +11912,13 @@
             const app = createApp({
                 components: { 'ico': Ico, 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.224 Passage à 2027 juste, Studio réparé et redessiné";
+                    const CURRENT_VERSION = "37.225 L'année qui manque est annoncée";
                     window.__versionFinance = CURRENT_VERSION;   // le message d'erreur la cite
                     const CHANGELOG = [
+        { version: "37.225 L'année qui manque est annoncée", date: "2026-12-23", changes: [
+            "📆 SI LE BUDGET 2027 N'EST PAS CRÉÉ à la paie de décembre, la Météo disait « le budget est entièrement consommé » alors que rien n'était prévu. Un encadré le dit maintenant en haut d'Aujourd'hui et du Pilotage : « Le budget 2027 n'existe pas encore », avec un bouton qui le crée à partir de 2026. Si 2027 existe déjà chez vous, vous ne verrez rien.",
+            "🧪 Toute la suite de tests a été rejouée en simulant le 28 décembre et le 5 janvier, pour que l'année neuve ne réserve pas de surprise."
+        ]},
         { version: "37.224 Passage à 2027 juste, Studio réparé et redessiné", date: "2026-12-23", changes: [
             "📆 À LA PAIE DE DÉCEMBRE (le 27), le cycle devient celui de janvier 2027. L'appli, elle, serait restée sur 2026 jusqu'au 31 : « À traiter » remplacé par « actif que pour l'année en cours », et les charges fixes à payer lues dans le budget 2026. Maintenant l'année suit le cycle, et les chiffres sont les mêmes le 28 décembre et le 5 janvier.",
             "🌙 Appli laissée ouverte la nuit : au changement de jour, le cycle et les semaines avancent tout seuls (avant, il fallait recharger la page).",
@@ -24968,6 +24984,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         const vieux = (comptes.value || []).filter(c => c && (c.type === 'liquide' || !c.type)).map(c => (c.soldeBanque && c.soldeBanque.date) ? (Date.now() - new Date(c.soldeBanque.date).getTime()) / 864e5 : 999);
                         const age = vieux.length ? Math.max(...vieux) : 0;
                         if (age > 7) return { cle: 'importer', texte: age >= 999 ? 'Vos soldes n’ont jamais été lus sur vos relevés : importez une capture de chaque compte.' : 'Vos soldes datent de ' + Math.floor(age) + ' jours : importez vos captures pour rester juste.', bouton: '📸 Importer mes captures' };
+                        if (!(donneesAnnuelles.value || {})[an]) return null;   // v37.225 : l'encadré du haut dit déjà quoi faire
                         return { cle: 'saisir', texte: '✅ Rien d’urgent. Notez vos dépenses au fil de l’eau.', bouton: '✍️ Noter une dépense' };
                     });
                     const faireActionDuJour = () => {
@@ -28493,7 +28510,11 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             }
                         } else if (rav <= 0 || courant < coussinMin || R.marge < 0) {
                             etat = 'nuages'; icone = '⛅'; titre = 'Ciel voilé';
-                            if (rav <= 0)
+                            //  v37.225 : pas de budget du tout n'est pas un budget consommé
+                            const sansBudget = !isPilotageRetro.value && !(donneesAnnuelles.value || {})[moisBudgetaire.value.an];
+                            if (sansBudget)
+                                raison = 'Le budget ' + moisBudgetaire.value.an + ' n’existe pas encore : rien n’est prévu dans ce cycle.';
+                            else if (rav <= 0)
                                 raison = contrainteConso.value === 'budget'
                                     ? 'Le budget conso du cycle est entièrement consommé.'
                                     : 'Les charges à venir absorbent toute la trésorerie disponible.';
@@ -28501,7 +28522,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 raison = 'Coussin de fin de cycle mince : ' + formatMAD(courant) + ', moins de 5 % de vos revenus (' + formatMAD(coussinMin) + ').';
                             else
                                 raison = 'Le budget prévu dépense plus qu’il ne rentre : ' + formatMAD(R.marge) + ' par mois.';
-                            conseil = rav > 0
+                            conseil = sansBudget ? 'Créez-le avec le bouton en haut de la page : la météo se calculera aussitôt.' : rav > 0
                                 ? 'Restez dans le Reste à dépenser jusqu’à la paie du ' + prochainePaieLabel.value + '.'
                                 : 'Limitez les dépenses courantes jusqu’à la paie du ' + prochainePaieLabel.value + '.';
                         } else {
