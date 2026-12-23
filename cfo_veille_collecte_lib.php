@@ -31,7 +31,7 @@ require_once __DIR__ . '/cfo_veille_lib.php';
 const VC_LOT = 8;                 // requêtes par passage du cron (toutes les 10 min → ~1 100 / jour au plus)
 const VC_JOURS_ACTIF = 60;        // un bien non revu depuis 60 jours n'est plus collecté
 const VC_PAUSE_BLOCAGE = 86400;   // 403 / 429 : la requête attend 24 h
-const VC_MAX_CORPUS = 300;        // articles du corpus rendus à la revue d'un bien
+const VC_MAX_CORPUS = 1200;       // articles du corpus rendus à la revue d'un bien (v37.229 : 300 débordait — 328 nommaient déjà la commune)
 const VC_JOURS_BRAVE = 3;         // v37.182 : une requête Brave est rejouée par la collecte tous les 3 jours
 const VC_HEURES_PAGES = 3;        // v37.139 : les pages des journaux locaux, relues toutes les 3 heures
 //  v37.174 — « TRAVAILLE SUR LA RECHERCHE SÉRIEUSEMENT » : la collecte (cron) posait à Brave une jumelle de CHAQUE requête, chaque jour —
@@ -439,12 +439,12 @@ function vc_api_inutiles(PDO $pdo, array $requetes, ?int $maintenant = null): ar
     return $out;
 }
 
-/** Le corpus d'un bien : les articles trouvés par SES requêtes, au format de la revue (marqués « memoire » = 1re vue). */
-function vc_articles_bien(PDO $pdo, string $bien, ?int $maintenant = null, int $fenetreJours = 730): array {
+/** Le corpus d'un bien : les articles trouvés par SES requêtes, au format de la revue (marqués « memoire » = 1re vue). v37.229 : ceux de la commune d'abord, puis les plus récents. */
+function vc_articles_bien(PDO $pdo, string $bien, ?int $maintenant = null, int $fenetreJours = 730, int $max = VC_MAX_CORPUS): array {
     $now = $maintenant ?? time();
-    $s = $pdo->prepare('SELECT DISTINCT a.id, a.url, a.domaine, a.titre, a.extrait, a.source, a.portee, a.langue, a.ts, a.specifique, a.premier
+    $s = $pdo->prepare('SELECT DISTINCT a.id, a.url, a.domaine, a.titre, a.extrait, a.source, a.portee, a.langue, a.ts, a.specifique, a.premier, COALESCE(a.ts, a.premier) AS quand
                         FROM veille_articles a JOIN veille_hits h ON h.article_id = a.id JOIN veille_requete_biens rb ON rb.requete_id = h.requete_id
-                        WHERE rb.bien = ? AND a.dernier >= ? ORDER BY a.premier DESC LIMIT ' . VC_MAX_CORPUS);
+                        WHERE rb.bien = ? AND a.dernier >= ? ORDER BY a.specifique DESC, quand DESC, a.id DESC LIMIT ' . $max);
     $s->execute([$bien, $now - $fenetreJours * 86400]);
     $out = [];
     foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $a) {

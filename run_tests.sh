@@ -58,7 +58,7 @@ suite() {
 }
 
 echo "▸ Syntaxe PHP"
-[ "$PERIMETRE" = sante ] || for f in cfo_veille_collecte_lib.php cfo_veille_collecte.php cfo_veille_decouvertes.php cfo_veille_domaines.php cfo_relais.php cfo_intent_engine.php cfo_integrity.php cfo_rag_ids.php pending_commit.php tools_schema.php save_data.php get_ai_memory.php repair_finance_data.php cfo_memoire_lib.php cfo_memoire_garde.php cfo_veille_lib.php cfo_veille_presse.php cfo_veille_serveur.php cfo_veille_sources.php sante/sante_lib.php sante/sante_integrity.php sante/sante_intent_engine.php sante/sante_store.php sante/save_sante.php sante/sante_reparation.php sante/sante_api.php sante/sync_samsung.php sante/sante_hc.php sante/sante_jeton.php sante/sante_pont.php sante/sante_pont_commande.php sante/sante_off.php sante/sante_parcours.php sante/sante_cmo.php n8n/maj_workflow_sante.php sauvegarde.php sauvegardes.php; do
+[ "$PERIMETRE" = sante ] || for f in cfo_veille_dossier_lib.php cfo_veille_dossier.php cfo_veille_collecte_lib.php cfo_veille_collecte.php cfo_veille_decouvertes.php cfo_veille_domaines.php cfo_relais.php cfo_intent_engine.php cfo_integrity.php cfo_rag_ids.php pending_commit.php tools_schema.php save_data.php get_ai_memory.php repair_finance_data.php cfo_memoire_lib.php cfo_memoire_garde.php cfo_veille_lib.php cfo_veille_presse.php cfo_veille_serveur.php cfo_veille_sources.php sante/sante_lib.php sante/sante_integrity.php sante/sante_intent_engine.php sante/sante_store.php sante/save_sante.php sante/sante_reparation.php sante/sante_api.php sante/sync_samsung.php sante/sante_hc.php sante/sante_jeton.php sante/sante_pont.php sante/sante_pont_commande.php sante/sante_off.php sante/sante_parcours.php sante/sante_cmo.php n8n/maj_workflow_sante.php sauvegarde.php sauvegardes.php; do
     [ -f "$f" ] && php -l "$f" > /dev/null && echo "  ✅ $f"
 done
 
@@ -110,6 +110,8 @@ suite "Mémorisation garantie · Recherche Éclair ciblée"       node test_cfo_
 suite "Revue de presse locale : requêtes, flux, tri"          php test_cfo_engine_parity/test_veille_presse.php
 suite "Presse sans flux ni curl : pages, secours, réseau"   php test_cfo_engine_parity/test_veille_sans_flux.php
 suite "Veille : collecte continue (requêtes rejouées, corpus, Brave, pauses)"   php test_cfo_engine_parity/test_veille_collecte.php
+suite "Veille : le dossier permanent (archives, lecture unique, projets, visites)"   php test_cfo_engine_parity/test_veille_dossier.php
+suite "Veille : l'écran du dossier (aussitôt, projets, nouveautés, téléphone)"   node test_cfo_engine_parity/test_veille_dossier.mjs
 suite "Veille : sources proposées (normalisation PSL, score, statuts, plafonds, point d'entrée)"   php test_cfo_engine_parity/test_veille_decouvertes.php
 suite "La presse marrakchie lue avant la réponse"             node test_cfo_engine_parity/test_veille_presse.mjs
 suite "Médias de la veille : saisie, contrôles, superposition" php test_cfo_engine_parity/test_veille_sources.php

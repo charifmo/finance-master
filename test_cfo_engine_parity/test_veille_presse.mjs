@@ -704,7 +704,7 @@ try {
   });
   await partie('J', async () => {
     console.log('  ── J. v37.226 : la commande de contrôle à lancer sur le serveur — chaque journal, dans le texte de ses articles');
-    fs.copyFileSync(path.join(RACINE, 'cfo_veille_collecte.php'), path.join(F, 'cfo_veille_collecte.php'));
+    for (const f of ['cfo_veille_collecte.php', 'cfo_veille_dossier_lib.php']) if (fs.existsSync(path.join(RACINE, f))) fs.copyFileSync(path.join(RACINE, f), path.join(F, f));
     const s = await new Promise((ok) => { let o = ''; const c = spawn(php, [path.join(F, 'cfo_veille_collecte.php'), 'journaux', 'واحة سيدي ابراهيم'], { env: { ...ENV, FM_VEILLE_DSN: 'sqlite:' + path.join(doc, 'journaux.sqlite') } });
         c.stdout.on('data', d => { o += d; }); c.stderr.on('data', d => { o += d; }); c.on('close', code => ok({ code, o })); });
     v('J. « journaux » : pour chaque journal, le code HTTP, les articles trouvés, combien nomment le lieu',

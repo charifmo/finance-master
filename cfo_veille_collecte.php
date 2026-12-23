@@ -12,6 +12,8 @@ declare(strict_types=1);
  *  php cfo_veille_collecte.php sonde [mots…]    v37.174 : chaque moteur et portail interrogé une fois DEPUIS LE SERVEUR — qui répond, qui bloque
  *  php cfo_veille_collecte.php journaux [lieu]  v37.226 : chaque journal interrogé DANS LE TEXTE de ses articles, depuis le serveur — qui répond,
  *                                              combien d'articles nomment la commune, et la phrase qui la nomme
+ *  php cfo_veille_collecte.php dossier [lieu]   v37.229 : remplit le dossier du bien d'un coup (archives des journaux, lecture par l'IA) et l'affiche ;
+ *                                              le cron fait la même chose petit à petit
  *
  *  Cron (toutes les 10 minutes, jamais deux à la fois) :
  *    *\/10 * * * * flock -n /tmp/fm-veille.lock php /var/www/finance/cfo_veille_collecte.php >> /var/log/fm-veille.log 2>&1
@@ -25,6 +27,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit("ligne de commande seulement\n"); }
 require_once __DIR__ . '/cfo_veille_serveur.php';
 require_once __DIR__ . '/cfo_veille_collecte_lib.php';
+require_once __DIR__ . '/cfo_veille_dossier_lib.php';   // v37.229 : le dossier permanent
 
 $conf = cfo_vp_config();
 $cfg = $conf['cfg'] ?? null;
@@ -208,7 +211,41 @@ if ($cmd === 'journaux') {
     $arts = array_values(array_filter(cfo_vp_fusionner_doublons($arts, $lieux), fn($a) => cfo_vp_nomme($a['titre'] . ' ' . $a['extrait'], $lieux)));
     usort($arts, fn($a, $b) => ($b['ts'] ?? 0) <=> ($a['ts'] ?? 0));
     echo 'Articles qui nomment le lieu : ' . count($arts) . "\n";
+    //  v37.229 : ce que l'appli met en tête (les projets avant les coupures et les faits divers), puis la liste par date
+    echo "\nEn tête dans l'appli (avant la note de l'IA) :\n";
+    foreach (array_slice(cfo_vp_selection($arts, $lieux, [], $cfg), 0, 15) as $i => $a) echo sprintf('%3d. ', $i + 1) . ($a['date'] ?? 'sans date') . ' · ' . $a['source'] . ' · « ' . $a['titre'] . " »\n";
+    echo "\nLes plus récents :\n";
     foreach (array_slice($arts, 0, 25) as $a) echo ' · ' . ($a['date'] ?? 'sans date') . ' · ' . $a['source'] . ' · « ' . $a['titre'] . " »\n      " . mb_substr((string)$a['extrait'], 0, 220) . "\n";
+    exit(0);
+}
+//  v37.229 — « dossier » : tout ce que le cron ferait en quelques heures, à la suite et à l'écran. Sans danger à relancer : rien n'est lu deux fois.
+if ($cmd === 'dossier') {
+    vdo_schema($pdo);
+    $lieu = trim(implode(' ', array_slice($argv, 2))); $fin = time() + 480;
+    $b = array_values(array_filter(vdo_biens($pdo), fn($b) => $lieu === '' || array_filter($b['lieux'], fn($x) => mb_stripos((string)$x, $lieu) !== false)))[0] ?? null;
+    if (!$b) { fwrite(STDERR, "Aucun bien suivi" . ($lieu !== '' ? " pour « $lieu »" : '') . " : ouvrez d'abord son Intelligence marché dans l'appli, puis relancez.\n"); exit(1); }
+    vc_memoriser($pdo, $b['bien'], $b['lieux'], $b['sujets'], vdo_requetes_bien($cfg, $b['lieux'], $b['sujets']));
+    echo 'Dossier : ' . implode(' · ', $b['lieux']) . "\n\n1. Les archives des journaux\n"; $dit = [];
+    while (time() < $fin - 240) {
+        $a = vdo_archives($pdo, $cfg, ['bien' => $b['bien'], 'max' => 8]);
+        foreach ($a['journaux'] as $nom => $t) if (!str_starts_with($t, 'page ') && ($dit[$nom] ?? '') !== $t) { $dit[$nom] = $t; echo sprintf("   %-26s %s\n", $nom, $t); }
+        if (!$a['journaux']) break;
+    }
+    if (!$dit) echo "   déjà remontées\n"; elseif ($a['reste'] > 0) echo "   {$a['reste']} recherche(s) à finir : la suite se fait toute seule\n";
+    $o = vc_ouvrir_articles($pdo, $cfg, 20); $n = vdo_alimenter($pdo, $b['bien'], $b['lieux'], $b['sujets'], $cfg);
+    echo "\n2. Le dossier : +{$n['neufs']} article(s) · {$o['ouverts']} ouvert(s) pour y chercher la commune\n\n3. L'IA lit ce qu'elle n'a pas lu (" . vdo_reste($pdo, $b['bien']) . ")\n"; $ko = 0;
+    while (time() < $fin && $ko < 2) {
+        $i = vdo_passe_ia($pdo, $cfg, ['force' => true, 'biens' => [$b]]);
+        if ($i['erreur'] !== '') { $ko++; echo "   échec : {$i['erreur']}\n"; continue; }
+        if (!$i['notes']) break;
+        $ko = 0; echo "   {$i['notes']} lu(s), reste {$i['reste']}\n";
+    }
+    if ($ko) echo '   → ' . vdo_agent_url() . " : l'appli fera lire ces articles depuis l'écran en attendant.\n";
+    elseif (vdo_reste($pdo, $b['bien'])) echo "   la suite se fait toute seule, ou relancez cette commande\n";
+    $d = vdo_lire($pdo, $b['bien'], $b['lieux'], $cfg);
+    echo "\n4. Ce que l'appli affiche : {$d['etat']['articles']} articles nomment la commune · " . ($np = count($d['affaires'])) . ' projet' . ($np > 1 ? 's' : '') . "\n";
+    foreach (array_slice($d['affaires'], 0, 25) as $a) echo ' ' . str_pad(str_repeat('*', $a['note']), 3) . ' ' . ($a['date'] ?? 'sans date') . ' · ' . $a['titre'] . ($a['stade'] !== '' ? " [{$a['stade']}]" : '') . ' · ' . $a['n'] . ' article(s) : ' . implode(', ', array_slice($a['sources'], 0, 4)) . "\n"
+        . ($a['resume'] !== '' ? '       ' . $a['resume'] . "\n" : '');
     exit(0);
 }
 //  v37.138 — « chercher » : le corpus collecté contient-il cet article ? (ex. php cfo_veille_collecte.php chercher "plan de mobilité" ledesk)
@@ -243,6 +280,8 @@ if ($cmd === 'tout' || $cmd === 'collecter') {
     $vo = '';
     try { $o = vc_ouvrir_articles($pdo, $cfg); if ($o['ouverts']) $vo = " · articles ouverts {$o['ouverts']} ({$o['nomment']} nomment le lieu)"; }
     catch (Throwable $e) { $vo = ' · articles ouverts : erreur ' . mb_substr($e->getMessage(), 0, 120); }
+    //  v37.229 — le dossier permanent : une page d'archives chez quelques journaux, ce qui est neuf entre au dossier, un lot lu par l'IA
+    try { $vo .= ' · ' . vdo_passage($pdo, $cfg); } catch (Throwable $e) { $vo .= ' · dossier : erreur ' . mb_substr($e->getMessage(), 0, 160); }
     //  v37.138 : l'origine — sans terminal (TERM absent), c'est le cron ; sinon un lancement à la main
     $origine = getenv('TERM') ? 'manuel' : 'cron';
     //  v37.142 — les sources proposées : occurrences, agrégation, propositions (jamais d'activation d'office)
@@ -255,5 +294,5 @@ if ($cmd === 'tout' || $cmd === 'collecter') {
        . json_encode($b['statuts'], JSON_UNESCAPED_UNICODE) . $vo . $vd . "\n";
     exit(0);
 }
-fwrite(STDERR, "commande inconnue : $cmd (tout | collecter [n] | etat | chercher <mots…> | propositions | sonde [mots…] | journaux [lieu])\n");
+fwrite(STDERR, "commande inconnue : $cmd (tout | collecter [n] | etat | chercher <mots…> | propositions | sonde [mots…] | journaux [lieu] | dossier [lieu])\n");
 exit(2);
