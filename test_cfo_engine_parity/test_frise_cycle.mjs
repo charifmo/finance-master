@@ -231,7 +231,7 @@ try {
         await saisir('S2026-10-27', HRI, 1200);
         const A = await page.evaluate((ST) => eval(ST).friseCycle.alertes.slice(), ST);
         v('  → Hri à 1 200 : « 🔴 Hri (Courses) : 1200 DH sur une enveloppe de 1000 — dépassement de 200 DH »',
-          A.includes('🔴 Hri (Courses) : 1200 DH sur une enveloppe de 1000 — dépassement de 200 DH'), JSON.stringify(A));
+          A.some(a => sansEsp(a) === sansEsp('🔴 Hri (Courses) : 1 200 DH sur une enveloppe de 1 000 — dépassement de 200 DH'))   /* v37.221 : milliers séparés */, JSON.stringify(A));
         await saisir('S2026-10-27', HRI, 1000);
         //  v37.128 — AUDIT Réalisé ↔ frise : ce qui est coché / ajouté dans le Réalisé (sans semaine) ne disparaît plus de la frise
         const au = await page.evaluate(async (ST) => {
@@ -254,10 +254,10 @@ try {
             return r;
         }, ST);
         v('  → v37.128 audit : Marjane « + 2 000 » dans le Réalisé, 1 600 tapés dans les semaines : la frise le signale (🟣 400 DH cochés sans semaine)',
-          au.marjane && au.marjane.realise === 2000 && au.marjane.ecartRealise === 400 && au.alertes.some(a => /^🟣 Marjane : le Réalisé dit 2000 DH réglés, les semaines 1600 DH — 400 DH cochés dans le Réalisé sans semaine$/.test(a))
-          && au.dom.some(t => /Réalisé : 2000 DH réglés — dont 400 DH cochés sans semaine/.test(t)), JSON.stringify([au.marjane, au.alertes, au.dom]));
+          au.marjane && au.marjane.realise === 2000 && au.marjane.ecartRealise === 400 && au.alertes.some(a => sansEsp(a) === sansEsp('🟣 Marjane : le Réalisé dit 2 000 DH réglés, les semaines 1 600 DH — 400 DH cochés dans le Réalisé sans semaine'))
+          && au.dom.some(t => sansEsp(t).includes(sansEsp('Réalisé : 2 000 DH réglés — dont 400 DH cochés sans semaine'))), JSON.stringify([au.marjane, au.alertes, au.dom]));
         v('  → Hri « / cycle » à 1 200 dans le Réalisé (1 000 tapés) : la frise compte 1 200 et voit le dépassement',
-          au.hri && au.hri.engage === 1200 && au.hri.depasse && au.alertes.some(a => /Hri \(Courses\) : 1200 DH sur une enveloppe de 1000/.test(a)), JSON.stringify(au.hri));
+          au.hri && au.hri.engage === 1200 && au.hri.depasse && au.alertes.some(a => sansEsp(a).includes(sansEsp('Hri (Courses) : 1 200 DH sur une enveloppe de 1 000'))), JSON.stringify(au.hri));
         v('  → facture « Élec » cochée dans le Réalisé (aucune opération) : 0 → 300 dans la frise, comme le Réalisé', au.elecAvant === 0 && au.elecApres === 300 && au.realiseElec === 300, JSON.stringify([au.elecAvant, au.elecApres, au.realiseElec]));
         //  v37.130 — « résolu dans la Météo, pas dans la frise » : les cases par quinzaine, dans la frise aussi
         const lireQ = () => page.evaluate(() => [...document.querySelectorAll('[data-frise-ligne][data-poste="alimentation::2"] [data-frise-quinzaine]')]

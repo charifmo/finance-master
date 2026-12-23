@@ -165,6 +165,8 @@ try {
         v('  → aucune ligne du journal à l\'écran n\'a son montant sous un bouton', caches === 0, String(caches));
     });
     await section('D', async () => {
+        //  v37.221 : en descendant, 🧠 📑 s'effacent (ils cachaient les lignes) ; en remontant, ils reviennent
+        await page.evaluate(() => window.scrollTo(0, 0)); await attendre(400);
         await page.click('[data-flottant="cfo"]'); await attendre(400);
         const cfo = await page.evaluate((ST) => eval(ST).showCfoModal, ST);
         await page.evaluate((ST) => { eval(ST).showCfoModal = false; }, ST); await attendre();

@@ -124,9 +124,10 @@ try {
     /* ══ C. LA MÉMOIRE DES TIROIRS ══════════════════════════════════════ */
     const { page, erreurs } = await ouvrir(SC);
     const avant = await donnees(page);
-    //  Calendrier pluriannuel : on replie janvier (ouvert par défaut), on déplie février
+    //  Calendrier pluriannuel : on ouvre / ferme janvier et février (v37.221 : ouverts par défaut, le mois en cours et le suivant)
     await aller(page, 'previsionnel', 'irregulieres');
-    const enTete = (m) => page.locator('h3', { hasText: new RegExp('^Mois ' + m + ' - ') }).first();
+    const enTete = (m) => page.locator('h3', { hasText: new RegExp('^' + ['Janvier', 'Février'][m - 1] + ' \\d{4}') }).first();
+    const calAttendu = [1, 2].reduce((l, m) => l.includes(m) ? l.filter(x => x !== m) : [...l, m], await page.evaluate((ST) => [...eval(ST).moisOuverts], ST));
     await enTete(1).click(); await enTete(2).click(); await page.waitForTimeout(200);
     //  Budget Structurel : les lignes de calcul de COURSES, les périodes de LOYER
     await aller(page, 'previsionnel', 'parametres');
@@ -143,15 +144,15 @@ try {
     const apres = await donnees(page);
     const stocke = await page.evaluate(() => JSON.parse(localStorage.getItem('finance_ui_v1') || '{}'));
     v('C. ouvrir / fermer des tiroirs n\'écrit RIEN dans les données financières', avant === apres, 'données modifiées');
-    v('  → tout est dans le localStorage (finance_ui_v1)', JSON.stringify(stocke['calendrier.moisOuverts']) === JSON.stringify([4, 6, 7, 8, 9, 10, 12, 2])
+    v('  → tout est dans le localStorage (finance_ui_v1)', JSON.stringify(stocke['calendrier.moisOuverts']) === JSON.stringify(calAttendu)
       && stocke['budget.variables.alimentation.details'] === true && stocke['pilotage.tiroir.fixe'] === true && stocke['meteo.postes'] && stocke['meteo.postes'].alimentation === true,
       JSON.stringify(stocke));
     await recharger(page);
     await aller(page, 'previsionnel', 'irregulieres');
     const cal = await page.evaluate((ST) => [...eval(ST).moisOuverts], ST);
-    const visibles = await page.evaluate(() => [...document.querySelectorAll('h3')].filter(h => /^Mois \d+ - /.test(h.textContent.trim())).map(h => [Number(h.textContent.trim().split(' ')[1]), h.parentElement.nextElementSibling && getComputedStyle(h.parentElement.nextElementSibling).display !== 'none']));
-    v('  → après rechargement, le Calendrier : janvier replié, février déplié — comme laissés', !cal.includes(1) && cal.includes(2)
-      && visibles.find(x => x[0] === 1)[1] === false && visibles.find(x => x[0] === 2)[1] === true, JSON.stringify([cal, visibles.slice(0, 3)]));
+    const visibles = await page.evaluate(() => [...document.querySelectorAll('[data-mois-resume]')].map(x => { const c = x.parentElement.nextElementSibling; return [Number(x.dataset.mois), !!c && getComputedStyle(c).display !== 'none']; }));
+    v('  → après rechargement, le Calendrier : chaque mois ouvert ou fermé, comme laissé', JSON.stringify(cal) === JSON.stringify(calAttendu)
+      && visibles.length === 12 && visibles.every(([m, ouvert]) => ouvert === calAttendu.includes(m)), JSON.stringify([cal, calAttendu, visibles]));
     await aller(page, 'previsionnel', 'parametres');
     const bs1 = await bs();
     v('  → le Budget Structurel : les lignes de calcul et les périodes restent ouvertes', bs0.details === 1 && bs0.periodes === 1 && bs1.details === 1 && bs1.periodes === 1, JSON.stringify([bs0, bs1]));
