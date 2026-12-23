@@ -87,7 +87,7 @@ try {
         if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: E });
         if (muet) return r.fulfill({ status: 500, headers: E, body: '{}' });
         if (pause) await new Promise(x => setTimeout(x, pause));
-        if (q.startsWith('MISSION')) { missions.push(q); return r.fulfill({ status: 200, headers: E, body: JSON.stringify({ html: '<h4>🧭 Verdict — note ' + missions.length + '</h4><p>↑ hausse probable [1].</p><script>window.__pirate=1</script>' }) }); }
+        if (q.startsWith('MISSION')) { missions.push(q); return r.fulfill({ status: 200, headers: E, body: JSON.stringify({ html: '<p><small>Source : Recherche Internet.</small></p><h4>🧭 Verdict — Terrain</h4><p>↑ hausse probable [1], note ' + missions.length + '.</p><h4>🆕 Ce qui a changé</h4><ul><li>Un pont [1].</li></ul><h4>🏗️ Catalyseurs</h4><table><tr><th>Projet</th><th>Stade</th></tr><tr><td>Pont</td><td>à l\'étude</td></tr></table><h4>⚠️ Risques</h4><ul><li>Emprise.</li></ul><h4>Sources</h4><ul><li>[1] Hespress</li></ul><script>window.__pirate=1</script>' }) }); }
         taches.push(q);
         const notes = [...q.matchAll(/^\[(\d+)\] (.*)$/gm)].map(m => { const t = m[2], x = { n: +m[1], p: 1, s: '', a: '', r: 'Vie de la commune.' };
             if (/دراسة قنطرة/.test(t)) return { ...x, p: 3, s: "à l'étude", a: 'Pont sur la voie ferrée vers la rocade', r: /انطلاق/.test(t) ? "L'étude du pont a démarré." : 'Étude d’un pont : marché de 2 175 000 DH attribué.' };
@@ -110,7 +110,7 @@ try {
 
     console.log('  ── A. Première ouverture : chercher, lire, regrouper, analyser — une fois');
     const p1 = await ouvrirAppli(); await ouvrir(p1); await fini(p1); await p1.waitForTimeout(400); const e1 = await etat(p1);
-    v('rien au dossier : la revue est lancée une fois, ses articles entrent au dossier', revues === 1 && !!e1 && /articles nomment la commune/.test(e1.etat), e1 || {});
+    v('rien au dossier : la revue est lancée une fois, ses articles entrent au dossier', revues === 1 && !!e1 && /articles nomment Ouahat Sidi Brahim/.test(e1.etat), e1 || {});
     v('  → l\'IA les lit par lots (pas les coupures ni les accidents), puis écrit l\'analyse', taches.length >= 1 && taches.length <= 3 && missions.length === 1 && !e1.alertes.some(a => a.includes('🤖')), [taches.length, missions.length, e1.alertes]);
     v('  → deux projets en tête : les 10 routes et le pont, en français, avec leur stade', e1.projets.length === 2 && e1.projets.every(x => x.note === 3) && e1.projets.some(x => x.titre.startsWith('Pont sur') && x.stade === "à l'étude" && x.resume.includes('2 175 000') && /^https:\/\/hespress\.ma/.test(x.lien)), e1.projets);
     v('  → l\'analyse reçoit les PROJETS (stade, résumé, journaux), pas les coupures de courant', /^\[\d\] .*Pont sur la voie ferrée/m.test(missions[0]) && /2 175 000/.test(missions[0]) && !/انقطاع الكهرباء/.test(missions[0]) && /stade : /.test(missions[0]), missions[0].match(/^\[\d\].*$/gm));
@@ -122,7 +122,7 @@ try {
     const p2 = await ouvrirAppli(); revues = 0; taches = []; missions = [];
     const t0 = Date.now(); await ouvrir(p2); await p2.waitForSelector('tr [data-md-projet]', { timeout: 10000 }); const ms = Date.now() - t0; await fini(p2); await p2.waitForTimeout(300); const e2 = await etat(p2);
     v('le dossier s\'affiche aussitôt (< 2 s)', ms < 2000, String(ms)); console.log(`     (${ms} ms)`);
-    v('  → aucune recherche, aucune question à l\'IA ; l\'analyse gardée est affichée avec sa date', revues === 0 && taches.length === 0 && missions.length === 0 && (await p2.textContent('tr [data-mi-note]')).includes('note 1') && /analyse du/.test(await p2.evaluate(() => document.querySelector('tr [data-md]').closest('td').textContent)), [revues, taches.length, missions.length]);
+    v('  → aucune recherche, aucune question à l\'IA ; l\'analyse gardée est affichée avec sa date', revues === 0 && taches.length === 0 && missions.length === 0 && (await p2.textContent('tr [data-md-verdict]')).includes('hausse probable') && (await p2.textContent('tr [data-md-verdict]')).includes('note 1') && /analyse du/.test(await p2.evaluate(() => document.querySelector('tr [data-md]').closest('td').textContent)), [revues, taches.length, missions.length]);
     await p2.click('tr [data-md-filtre="vie"]'); const eV = await etat(p2);
     v('« Vie locale » : coupures et accidents, à part, marqués', eV.projets.length === 0 && eV.vie.length === e2.filtres.vie && eV.vie.some(x => x.startsWith('⚡')) && eV.vie.some(x => x.startsWith('🚨')), eV);
     await p2.fill('tr [data-md-chercher]', 'قنطره'); await p2.waitForTimeout(150); const eQ = await etat(p2);
@@ -141,16 +141,16 @@ try {
     const e3p = await etat(p3), pont = e3p.projets.find(x => x.titre.startsWith('Pont sur'));
     v('le dossier est montré avant la nouvelle analyse, sans relire les journaux', e3a.projets.length >= 2 && revues === 0, [e3a.projets, revues]);
     v('  → le nouvel article rejoint le pont : 2 articles, « Nouveau »', !!pont && pont.nouveau && pont.arts === 2 && e3p.filtres.nouveau >= 1 && !e3p.projets.find(x => x.titre.startsWith('10 routes')).nouveau, e3p.projets);
-    v('  → l\'analyse se refait toute seule', missions.length === 1 && (await p3.textContent('tr [data-mi-note]')).includes('note 1'), missions.length);
+    v('  → l\'analyse se refait toute seule', missions.length === 1 && (await p3.textContent('tr [data-md-verdict]')).includes('hausse probable'), missions.length);
     await p3.click('tr [data-md-filtre="nouveau"]'); v('  → « Nouveau » ne montre que lui', (await etat(p3)).projets.length === e3p.filtres.nouveau);
 
     console.log('  ── D. « Actualiser », l\'agent muet, la base absente');
     revues = 0; missions = []; await p3.evaluate(ST => { const S = eval(ST); return S.rafraichirMarketIntel(S.masterAssets[0]); }, ST);
     v('« Actualiser » relit les journaux et refait l\'analyse', revues === 1 && missions.length === 1, [revues, missions.length]);
     muet = true; await p3.evaluate(ST => { const S = eval(ST); return S.rafraichirMarketIntel(S.masterAssets[0]); }, ST); await p3.waitForTimeout(200); await p3.click('tr [data-md-filtre="projets"]'); const e4 = await etat(p3);
-    v('agent muet : l\'erreur est dite, le dossier reste à l\'écran', !!e4 && e4.projets.length >= 2 && (await p3.evaluate(ST => eval(ST).marketIntel.ma_5.error, ST)).length > 0, e4 || {}); muet = false;
+    v('agent muet : l\'erreur est dite, le dossier et le dernier verdict restent à l\'écran', !!e4 && e4.projets.length >= 2 && (await p3.textContent('tr [data-md-erreur]')).length > 10 && (await p3.textContent('tr [data-md-verdict]')).includes('hausse probable'), e4 || {}); muet = false;
     const p4 = await ouvrirAppli(); revues = 0; missions = []; await ouvrir(p4); await fini(p4);
-    v('  → à la réouverture, l\'analyse d\'avant est toujours là', (await p4.textContent('tr [data-mi-note]')).includes('Verdict') && revues === 0 && missions.length === 0); await p4.close();
+    v('  → à la réouverture, l\'analyse d\'avant est toujours là', (await p4.textContent('tr [data-md-verdict]')).includes('hausse probable') && revues === 0 && missions.length === 0); await p4.close();
     await ctx.route('**/cfo_veille_dossier.php', r => r.fulfill({ status: 200, headers: { 'Content-Type': 'application/json' }, body: '{"status":"ok","base":false,"raison":"PostgreSQL absent"}' }));
     const p5 = await ouvrirAppli(); revues = 0; missions = []; await ouvrir(p5); await fini(p5);
     v('sans base : la revue à la demande, comme avant', revues === 1 && missions.length === 1 && await etat(p5) === null && await p5.evaluate(() => !!document.querySelector('tr [data-mi-presse]')), [revues, missions.length]); await p5.close();
@@ -164,6 +164,21 @@ try {
             bas: [...d.querySelectorAll('button, input, summary')].filter(e => vis(e) && e.getBoundingClientRect().height < 32).map(e => e.outerHTML.slice(0, 80)) }; });
     v('le dossier au téléphone : les projets, rien qui dépasse, textes ≥ 11 px, boutons ≥ 32 px', tel.projets >= 2 && (!style || (tel.deborde === 0 && tel.petit === 0 && tel.bas.length === 0)), tel);
     v('  → aussitôt aussi, sans recherche ni IA', revues === 0 && missions.length === 0, [revues, missions.length]);
+    const onglets = async (p, R, noms) => { const r = {}; for (const o of noms) { await p.click(`${R} [data-md-onglet="${o}"]`); await p.waitForTimeout(250);
+        r[o] = await p.evaluate(([R, o]) => { const b = document.querySelector(R === 'tr' ? 'tr .cfo-bloc-visible' : R), vis = (e) => e.getClientRects().length > 0, L = b.getBoundingClientRect().right, n = (s) => [...b.querySelectorAll(s)].filter(vis).length, defile = (e) => { for (let x = e.parentElement; x && x !== b; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowX)) return true; return false; };
+            return { projets: n('[data-md-projet]'), note: n('[data-mi-note]'), rubriques: [...b.querySelectorAll('[data-md-rubrique] h4')].map(e => e.textContent), sources: n('[data-md-sources-note]'), calib: n('[data-calib]'), sp: n('[data-sp]'), verdict: n('[data-md-verdict]'), actif: b.querySelector('[aria-selected="true"]').dataset.mdOnglet,
+                deborde: [...b.querySelectorAll('*')].filter(e => vis(e) && !defile(e) && e.getBoundingClientRect().right > L + 1).length }; }, [R, o]); } return r; };
+    const seul = (r) => r.projets.projets > 0 && !r.projets.note && !r.projets.calib && !r.projets.sp && !r.analyse.projets && r.analyse.note === 1 && !r.analyse.calib && r.prix.calib === 1 && !r.prix.projets && !r.prix.sp && r.sources.sp === 1 && !r.sources.calib && Object.entries(r).every(([k, x]) => x.actif === k && x.verdict === 1);
+    const oT = await onglets(p6, '[data-intel-mobile]', ['projets', 'analyse', 'prix', 'sources']);
+    v('v37.230 — quatre onglets au téléphone : chacun montre sa partie et rien d\'autre, le verdict reste en haut, rien ne dépasse', seul(oT) && (!style || Object.values(oT).every(x => x.deborde === 0)), oT);
+    await p6.click('[data-intel-mobile] [data-md-onglet="projets"]');
+    const p7 = await ouvrirAppli({ width: 2285, height: 960 }); await p7.evaluate(ST => { const S = eval(ST); S.activeTab = 'wealth'; }, ST); await p7.waitForTimeout(200); const avantL = await p7.evaluate(() => document.querySelector('main, #app').getBoundingClientRect().width);
+    await ouvrir(p7); await fini(p7); await p7.waitForTimeout(300); const oL = await onglets(p7, 'tr', ['projets', 'analyse', 'prix', 'sources']);
+    v('  → sur un écran très large aussi (2285 px)', seul(oL) && (!style || Object.values(oL).every(x => x.deborde === 0)), oL);
+    v('  → l\'analyse est en cartes : une par rubrique, sans le verdict ni les sources (repliées à la fin)', oL.analyse.rubriques.length === 3 && /changé/.test(oL.analyse.rubriques[0]) && !oL.analyse.rubriques.some(x => /Verdict|Sources/.test(x)) && oL.analyse.sources === 1, oL.analyse);
+    if (style) { await p7.click('tr [data-md-onglet="projets"]'); const g = await p7.evaluate(() => { const b = document.querySelector('tr .cfo-bloc-visible').getBoundingClientRect(), c = [...document.querySelectorAll('tr [data-md-projet]')].map(e => e.getBoundingClientRect()); return { bloc: b.width, memeLigne: c.length > 1 && Math.abs(c[0].top - c[1].top) < 2 }; });
+        v('  → le bloc prend la largeur de l\'écran, les projets sont côte à côte', g.bloc > 1700 && g.memeLigne, [g, avantL]); }
+    await p7.close();
     if (CAPTURES) await p6.screenshot({ path: path.join(CAPTURES, 'dossier_tel.png') });
     v('aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
 } catch (e) { v('scène complète sans exception', false, String(e && e.stack || e)); }

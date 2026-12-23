@@ -242,6 +242,7 @@ if ($cmd === 'dossier') {
     }
     if ($ko) echo '   → ' . vdo_agent_url() . " : l'appli fera lire ces articles depuis l'écran en attendant.\n";
     elseif (vdo_reste($pdo, $b['bien'])) echo "   la suite se fait toute seule, ou relancez cette commande\n";
+    if (!$ko && time() < $fin) { $g = vdo_regrouper($pdo, $b); echo '   doublons : ' . ($g['erreur'] !== '' ? $g['erreur'] : ($g['reunis'] ? $g['reunis'] . ' projet(s) réunis avec un autre' : 'aucun')) . "\n"; }
     $d = vdo_lire($pdo, $b['bien'], $b['lieux'], $cfg);
     echo "\n4. Ce que l'appli affiche : {$d['etat']['articles']} articles nomment la commune · " . ($np = count($d['affaires'])) . ' projet' . ($np > 1 ? 's' : '') . "\n";
     foreach (array_slice($d['affaires'], 0, 25) as $a) echo ' ' . str_pad(str_repeat('*', $a['note']), 3) . ' ' . ($a['date'] ?? 'sans date') . ' · ' . $a['titre'] . ($a['stade'] !== '' ? " [{$a['stade']}]" : '') . ' · ' . $a['n'] . ' article(s) : ' . implode(', ', array_slice($a['sources'], 0, 4)) . "\n"
