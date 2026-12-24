@@ -9450,7 +9450,8 @@
                     </div>
                     <p data-am-reste-total :class="['text-4xl font-black tabular-nums leading-tight', aPayer.total ? 'text-rose-700' : 'text-emerald-700']">{{ aPayer.total ? fmt(aPayer.total) : 'Rien, tout est payé ✓' }}</p>
                     <div class="h-2 rounded-full bg-slate-100 overflow-hidden mt-2"><span class="block h-full rounded-full bg-emerald-600" :style="{ width: (calc.T.t ? Math.min(100, calc.T.ver / calc.T.t * 100) : 0) + '%' }"></span></div>
-                    <p data-am-budget class="mt-1.5 text-[12px] font-semibold text-slate-600">Déjà payé {{ fmt(calc.T.ver) }} sur {{ fmt(calc.T.t) }}<span v-if="calc.T.t > st.plafond" class="font-bold text-rose-700"> · {{ fmt(calc.T.t - st.plafond) }} au-dessus de ton plafond</span></p>
+                    <p data-am-budget class="mt-2 text-[13px] font-bold text-slate-700 tabular-nums">Prix de tout {{ fmt(calc.T.t) }} <span class="text-emerald-700">− déjà payé {{ fmt(calc.T.ver) }}</span></p>
+                    <p data-am-detail class="mt-0.5 text-[12px] font-semibold text-slate-600 tabular-nums">{{ bilan.achetes }} achetés ({{ fmt(calc.T.eng) }}) · {{ bilan.prevus }} à acheter ({{ fmt(calc.T.rest) }})<template v-if="calc.T.k"> · {{ calc.T.k }} sans prix</template><template v-if="bilan.exclus"> · {{ bilan.exclus }} exclus</template> · <span :class="calc.T.t > st.plafond ? 'text-rose-700 font-bold' : ''">plafond {{ fmt(st.plafond) }}, {{ calc.T.t > st.plafond ? fmt(calc.T.t - st.plafond) + ' au-dessus' : fmt(st.plafond - calc.T.t) + ' de marge' }}</span></p>
                 </section>
 
                 <div data-am-vues role="tablist" class="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-2xl">
@@ -9466,17 +9467,25 @@
                     </div>
                     <p v-if="!aPayer.groupes.length" class="p-6 text-center text-sm font-bold text-emerald-700">Tu n'as plus rien à payer 🎉</p>
                     <template v-for="g in aPayer.groupes" :key="'pg' + g.cle">
-                        <p :data-am-pay-groupe="g.cle" class="flex items-baseline justify-between gap-3 px-4 pt-4 pb-1.5 text-[13px] font-black text-slate-800"><span>{{ g.titre }}</span><span data-am-pay-total class="tabular-nums">{{ fmt(g.total) }}</span></p>
+                        <div :data-am-pay-groupe="g.cle" class="px-4 pt-4 pb-2 bg-slate-50 border-t border-slate-200">
+                            <p class="flex flex-wrap items-baseline justify-between gap-x-3"><span class="text-[14px] font-black text-slate-900">{{ g.titre }} <span class="font-bold text-slate-600">· {{ g.L.length }} article{{ g.L.length > 1 ? 's' : '' }}</span></span>
+                                <span class="text-[14px] font-black text-rose-700">{{ g.cle === 'achetes' ? 'il reste à verser' : 'à prévoir' }} <span data-am-pay-total class="tabular-nums">{{ fmt(g.total) }}</span></span></p>
+                            <p data-am-pay-explique class="text-[12px] font-semibold text-slate-600">{{ g.cle === 'achetes' ? 'Prix ' + fmt(g.prix) + ' − déjà payé ' + fmt(g.verse) + ' = reste ' + fmt(g.total) : 'Prix choisi, mais rien n\'est encore commandé ni payé' }}</p>
+                            <div class="hidden md:flex items-center gap-3 pt-2 text-[11px] font-black text-slate-500"><span class="flex-1 md:grid md:grid-cols-[minmax(0,1fr)_6rem_6rem_6.5rem] gap-3"><span>Article</span><span class="text-right">Prix</span><span class="text-right">Déjà payé</span><span class="text-right">Reste à payer</span></span><span class="w-[4.75rem]"></span></div>
+                        </div>
                         <div v-for="x in g.L" :key="'pl' + x.it.id" :data-am-pay="x.it.id" class="border-t border-slate-100">
                             <div class="flex items-center gap-3 px-4 py-2">
-                                <button type="button" :data-am-pay-ouvrir="x.it.id" :aria-expanded="paie.id === x.it.id" @click="ouvrirPaiement(x)" class="flex-1 min-w-0 min-h-[40px] flex items-center gap-3 text-left">
+                                <button type="button" :data-am-pay-ouvrir="x.it.id" :aria-expanded="paie.id === x.it.id" @click="ouvrirPaiement(x)" class="flex-1 min-w-0 min-h-[40px] flex md:grid md:grid-cols-[minmax(0,1fr)_6rem_6rem_6.5rem] items-center gap-3 text-left">
                                     <span class="flex-1 min-w-0">
                                         <span class="block text-[14px] font-bold text-slate-900 leading-snug">{{ x.it.name }}</span>
-                                        <span v-if="x.verse" class="block text-[12px] font-semibold text-slate-500">déjà payé {{ fmt(x.verse) }} sur {{ fmt(x.prix) }}</span>
+                                        <span data-am-pay-infos class="block text-[12px] font-semibold text-slate-600">{{ x.infos }}<span v-if="x.liv" :class="x.retard ? 'text-rose-700' : ''"> · {{ x.liv }}</span></span>
+                                        <span data-am-pay-calcul class="block md:hidden text-[12px] font-semibold text-slate-600 tabular-nums">prix {{ fmt(x.prix) }} · <span :class="x.verse ? 'text-emerald-700' : ''">{{ x.verse ? 'payé ' + fmt(x.verse) : 'rien payé' }}</span></span>
                                     </span>
-                                    <span data-am-pay-reste class="shrink-0 text-[15px] font-black tabular-nums text-rose-700 whitespace-nowrap">{{ fmt(x.reste) }}</span>
+                                    <span data-am-pay-prix class="hidden md:block text-right text-[13px] font-bold tabular-nums text-slate-800 whitespace-nowrap">{{ fmt(x.prix) }}</span>
+                                    <span data-am-pay-verse :class="['hidden md:block text-right text-[13px] font-bold tabular-nums whitespace-nowrap', x.verse ? 'text-emerald-700' : 'text-slate-500']">{{ x.verse ? fmt(x.verse) : '—' }}</span>
+                                    <span data-am-pay-reste class="shrink-0 text-right text-[15px] font-black tabular-nums text-rose-700 whitespace-nowrap">{{ fmt(x.reste) }}</span>
                                 </button>
-                                <button type="button" :data-am-pay-ok="x.it.id" @click="payer(x.it.id, x.reste)" :title="'Noter ' + fmt(x.reste) + ' comme payés'" class="shrink-0 min-h-[36px] px-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-[12px] font-black whitespace-nowrap">✓ Payé</button>
+                                <button type="button" :data-am-pay-ok="x.it.id" @click="payer(x.it.id, x.reste)" :title="'Noter ' + fmt(x.reste) + ' comme payés'" class="shrink-0 w-[4.75rem] min-h-[36px] rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-[12px] font-black whitespace-nowrap">✓ Payé</button>
                             </div>
                             <form v-if="paie.id === x.it.id" data-am-pay-partie @submit.prevent="payerPartie(x)" class="px-4 pb-3 flex flex-wrap items-center gap-2 bg-slate-50 pt-2">
                                 <label class="flex items-center gap-2 text-[13px] font-bold text-slate-700">J'ai payé seulement<input data-am-pay-montant v-model="paie.montant" type="text" inputmode="numeric" placeholder="ex. 500" class="w-24 rounded-lg ring-1 ring-slate-300 bg-white px-2 py-1.5 text-sm font-black tabular-nums outline-none focus:ring-indigo-500">DH</label>
@@ -9494,16 +9503,21 @@
                     <div data-am-pieces class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style="scrollbar-width:none">
                         <button v-for="c in chipsPieces" :key="'ap' + c.v" type="button" :data-am-piece="c.v" :aria-pressed="piece === c.v" @click="voirPiece(c.v)"
                                 :class="['shrink-0 text-left rounded-xl px-3 py-1.5 ring-1 transition-colors', piece === c.v ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-200 hover:ring-slate-400']">
-                            <span class="block text-[12px] font-black whitespace-nowrap">{{ c.nom }}<span v-if="c.k" :class="piece === c.v ? 'text-amber-300' : 'text-amber-700'"> · {{ c.k }} à choisir</span></span>
+                            <span class="block text-[12px] font-black whitespace-nowrap">{{ c.nom }}</span>
+                            <span data-am-piece-total :class="['block text-[11px] font-bold tabular-nums whitespace-nowrap', piece === c.v ? 'text-slate-300' : 'text-slate-600']">{{ fmt(c.t) }}<span v-if="c.reste" :class="piece === c.v ? 'text-rose-300' : 'text-rose-700'"> · reste {{ fmt(c.reste) }}</span><span v-if="c.k" :class="piece === c.v ? 'text-amber-300' : 'text-amber-700'"> · {{ c.k }} à choisir</span><span v-if="!c.reste && !c.k" :class="piece === c.v ? 'text-emerald-300' : 'text-emerald-700'"> ✓</span></span>
                         </button>
                     </div>
                     <div data-am-filtres class="flex gap-1.5 overflow-x-auto -mx-1 px-1" style="scrollbar-width:none">
                         <button v-for="f in FILTRES.filter(x => x[0] === 'tous' || compteFiltres[x[0]] || filtre === x[0])" :key="'af' + f[0]" type="button" :data-am-filtre="f[0]" :aria-pressed="filtre === f[0]" @click="voirFiltre(f[0])" :title="f[3]"
-                                :class="['shrink-0 whitespace-nowrap min-h-[32px] px-3 rounded-full text-[12px] font-bold ring-1', filtre === f[0] ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-700 ring-slate-200']">{{ f[1] }} {{ compteFiltres[f[0]] }}</button>
+                                :class="['shrink-0 whitespace-nowrap min-h-[32px] px-3 rounded-full text-[12px] font-bold ring-1', filtre === f[0] ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-700 ring-slate-200']">{{ f[1] }} {{ compteFiltres[f[0]] }}<span v-if="!['choisir', 'exclus'].includes(f[0])" :data-am-filtre-total="f[0]" class="tabular-nums"> · {{ fmt(totalFiltre[f[0]].t) }}</span></button>
                     </div>
-                    <p v-if="totalFiltre[filtre]" data-am-resume-filtre class="px-1 text-[13px] font-bold text-slate-700 tabular-nums">{{ totalFiltre[filtre].n }} article{{ totalFiltre[filtre].n > 1 ? 's' : '' }}{{ piece ? ' · ' + piece : '' }} ·
-                        <span v-if="filtre === 'choisir'" data-am-resume-total>entre {{ fmt(totalFiltre.choisir.lo) }} et {{ fmt(totalFiltre.choisir.hi) }}</span><span v-else data-am-resume-total>{{ fmt(totalFiltre[filtre].t) }}</span>
-                        <span v-if="totalFiltre[filtre].t - totalFiltre[filtre].ver > 0" data-am-resume-reste class="text-rose-700"> · reste {{ fmt(totalFiltre[filtre].t - totalFiltre[filtre].ver) }} à payer</span></p>
+                    <div v-if="totalFiltre[filtre]" data-am-resume-filtre class="px-1">
+                        <p class="text-[13px] font-bold text-slate-800 tabular-nums">{{ totalFiltre[filtre].n }} article{{ totalFiltre[filtre].n > 1 ? 's' : '' }}{{ piece ? ' · ' + piece : '' }} ·
+                            <span v-if="filtre === 'choisir'" data-am-resume-total>entre {{ fmt(totalFiltre.choisir.lo) }} et {{ fmt(totalFiltre.choisir.hi) }}</span><span v-else data-am-resume-total>prix {{ fmt(totalFiltre[filtre].t) }}</span>
+                            <span v-if="totalFiltre[filtre].ver" class="text-emerald-700"> · déjà payé {{ fmt(totalFiltre[filtre].ver) }}</span>
+                            <span v-if="totalFiltre[filtre].t - totalFiltre[filtre].ver > 0" data-am-resume-reste class="text-rose-700"> · reste {{ fmt(totalFiltre[filtre].t - totalFiltre[filtre].ver) }} à payer</span></p>
+                        <p v-if="filtre !== 'tous'" class="text-[12px] font-semibold text-slate-600">{{ filtreActif[3] }}</p>
+                    </div>
                     <div data-am-liste class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm divide-y divide-slate-100 overflow-hidden">
                         <p v-if="!lignes.length" class="p-5 text-center text-sm font-semibold text-slate-400">{{ filtre === 'choisir' ? 'Tout est choisi ici 🎉' : 'Aucun article ici.' }}</p>
                         <div v-for="l in lignes" :key="'ai' + l.it.id">
@@ -9515,8 +9529,8 @@
                                         <span v-if="l.protege" class="ml-1 align-middle text-[9px] font-black text-rose-600 ring-1 ring-rose-300 rounded-full px-1.5">à ne pas sacrifier</span>
                                         <span v-if="l.it.perso" class="ml-1 align-middle text-[9px] font-black text-indigo-600 ring-1 ring-indigo-300 rounded-full px-1.5">ajouté</span>
                                         <span v-if="l.it.modif" class="ml-1 align-middle text-[9px] font-black text-sky-700 ring-1 ring-sky-300 rounded-full px-1.5">mis à jour</span></span>
-                                    <span :class="['block text-[11px] font-semibold', l.ton === 'emerald' ? 'text-emerald-700' : l.ton === 'amber' ? 'text-amber-700' : 'text-slate-500']">{{ l.etat }}</span>
-                                    <span v-if="l.liv" :class="['block text-[11px] font-bold', l.retard ? 'text-rose-600' : 'text-slate-500']">{{ l.liv }}</span>
+                                    <span data-am-ligne-etat :class="['block text-[12px] font-semibold', l.ton === 'emerald' ? 'text-emerald-700' : l.ton === 'amber' ? 'text-amber-700' : 'text-slate-500']">{{ l.etat }}</span>
+                                    <span :class="['block text-[12px] font-semibold', l.retard ? 'text-rose-700' : 'text-slate-600']">{{ piece ? '' : l.it.room }}{{ !piece && l.liv ? ' · ' : '' }}{{ l.liv }}</span>
                                     <span v-if="l.offre" class="block text-[11px] font-semibold text-indigo-600">{{ l.offre }}</span>
                                 </span>
                                 <span class="shrink-0 text-right">
@@ -9618,14 +9632,15 @@
                     <section data-am-suivi class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm overflow-hidden">
                         <div v-if="calJour" class="flex items-center justify-between px-4 pt-3"><p class="text-[13px] font-black text-slate-800 first-letter:uppercase">{{ jourLong(calJour) }}</p><button type="button" data-am-cal-toutes @click="calJour = null" class="min-h-[32px] text-[12px] font-black text-indigo-700">Toutes ✕</button></div>
                         <p v-if="!livrerVus.length" class="p-6 text-center text-sm font-bold text-emerald-700">Tout est livré ✓</p>
+                        <p v-else data-am-liv-resume class="px-4 py-3 bg-slate-50 text-[13px] font-bold text-slate-800 tabular-nums">{{ resumeLivrer.n }} article{{ resumeLivrer.n > 1 ? 's' : '' }} à livrer<span v-if="resumeLivrer.retard" class="text-rose-700"> · {{ resumeLivrer.retard }} en retard</span> · prix {{ fmt(resumeLivrer.prix) }}<span v-if="resumeLivrer.verse" class="text-emerald-700"> · déjà payé {{ fmt(resumeLivrer.verse) }}</span><span v-if="resumeLivrer.reste" class="text-rose-700"> · reste {{ fmt(resumeLivrer.reste) }} à payer</span></p>
                         <template v-for="g in livrerVus" :key="'sg' + g.cle">
                             <p v-if="g.titre" :data-am-suivi-groupe="g.cle" :class="['px-4 pt-4 pb-1.5 text-[13px] font-black', g.cle === 'retard' ? 'text-rose-700' : 'text-slate-800']">{{ g.titre }} <span class="font-bold text-slate-500">{{ g.L.length }}</span></p>
                             <div v-for="x in g.L" :key="'al' + x.it.id" data-am-liv class="flex items-center gap-3 px-4 py-2 border-t border-slate-100">
                                 <button type="button" @click="allerVoir(x.it.id)" class="flex-1 min-w-0 min-h-[40px] text-left">
                                     <span :class="['block text-[14px] font-bold leading-snug', x.ok ? 'text-slate-500 line-through' : 'text-slate-900']">{{ x.it.name }}</span>
-                                    <span data-am-liv-jour :class="'block text-[12px] font-semibold first-letter:uppercase text-slate-600'">{{ x.d ? calRel(x, false) + ' · ' + dfr(x.d) : 'pas de date' }}{{ x.p.s ? ' · ' + x.p.s : '' }}</span>
+                                    <span data-am-liv-jour :class="'block text-[12px] font-semibold first-letter:uppercase text-slate-600'">{{ x.d ? calRel(x, false) + ' · ' + dfr(x.d) : 'pas de date' }} · {{ x.it.room }}{{ x.p.s ? ' · ' + x.p.s : '' }}</span>
                                 </button>
-                                <span data-am-liv-reste :class="['shrink-0 text-right text-[12px] font-bold tabular-nums whitespace-nowrap', x.reste ? 'text-rose-700' : 'text-emerald-700']">{{ x.reste ? 'reste ' + fmt(x.reste) : '✓ payé' }}</span>
+                                <span class="shrink-0 text-right whitespace-nowrap tabular-nums"><span data-am-liv-reste :class="['block text-[13px] font-black', x.reste ? 'text-rose-700' : 'text-emerald-700']">{{ x.reste ? 'reste ' + fmt(x.reste) : '✓ payé' }}</span><span v-if="x.prix" data-am-liv-prix class="block text-[12px] font-semibold text-slate-600">sur {{ fmt(x.prix) }}</span></span>
                                 <button type="button" :data-am-livre-id="x.it.id" @click="livre(x.it.id)" :class="['shrink-0 min-h-[36px] px-3 rounded-xl text-[12px] font-black whitespace-nowrap', x.ok ? 'bg-white ring-1 ring-slate-200 text-slate-600' : 'bg-emerald-700 hover:bg-emerald-600 text-white']">{{ x.ok ? 'Annuler' : '✓ Livré' }}</button>
                             </div>
                         </template>
@@ -9664,7 +9679,7 @@
                     <section data-am-pieces-tab class="bg-white rounded-2xl ring-1 ring-slate-200 shadow-sm p-4">
                         <h4 class="text-[13px] font-black text-slate-800 mb-1">Par pièce</h4>
                         <button v-for="x in parPiece" :key="'pp' + x.p" type="button" @click="voirPiece(x.p); voirVue('articles')" class="w-full min-h-[40px] flex items-center gap-3 py-1.5 border-t border-slate-100 text-left">
-                            <span class="flex-1 min-w-0 text-[13px] font-bold text-slate-800">{{ x.p }} <span class="font-semibold text-slate-500">· {{ x.n }} article{{ x.n > 1 ? 's' : '' }}{{ x.k ? ', ' + x.k + ' à choisir' : '' }}</span></span>
+                            <span class="flex-1 min-w-0 text-[13px] font-bold text-slate-800">{{ x.p }} <span class="font-semibold text-slate-500">· {{ x.n }} article{{ x.n > 1 ? 's' : '' }}{{ x.k ? ', ' + x.k + ' à choisir' : '' }}</span><span v-if="x.eng" data-am-pp-detail class="block text-[12px] font-semibold text-slate-600 tabular-nums">acheté {{ fmt(x.eng) }} · <span class="text-emerald-700">payé {{ fmt(x.ver) }}</span></span></span>
                             <span class="text-right"><span class="block text-[13px] font-black tabular-nums text-slate-900">{{ fmt(x.t) }}</span><span v-if="x.t - x.ver >= 1" class="block text-[11px] font-bold tabular-nums text-rose-700">reste {{ fmt(x.t - x.ver) }}</span></span>
                         </button>
                     </section>
@@ -10545,30 +10560,33 @@
                 //  v37.231 — la seule liste qui compte : chaque article qui n'est pas entièrement payé, avec ce qu'il reste. La somme des lignes = le total du haut.
                 aPayer() {
                     if (!this.calc) return { total: 0, n: 0, groupes: [] };
-                    const B = this.C.budget, G = [{ cle: 'achetes', titre: 'Déjà achetés', L: [] }, { cle: 'prevus', titre: 'Pas encore achetés', L: [] }];
+                    const B = this.C.budget, G = [{ cle: 'achetes', titre: 'Commandés, pas finis de payer', L: [] }, { cle: 'prevus', titre: 'Pas encore achetés', L: [] }];
                     this.calc.L.forEach(it => { const prix = B.engage(it), verse = B.verse(it); if (prix === null || Math.round(prix - verse) < 1) return;
-                        G[B.paye(it) !== null ? 0 : 1].L.push({ it, prix, verse, reste: Math.round(prix - verse) }); });
-                    G.forEach(g => { g.L.sort((a, b) => b.reste - a.reste); g.total = g.L.reduce((s, x) => s + x.reste, 0); });
+                        const p = this.st.paye[it.id] || {}, retard = B.enRetard(p);
+                        G[B.paye(it) !== null ? 0 : 1].L.push({ it, prix: Math.round(prix), verse: Math.round(verse), reste: Math.round(prix - verse), infos: it.room + (p.s ? ' · ' + p.s : ''), retard, liv: p.ok ? '✓ livré' : p.l ? (retard ? '🚚 en retard ' : '🚚 livraison ') + this.dfr(p.l).slice(0, 5) : '' }); });
+                    G.forEach(g => { g.L.sort((a, b) => b.reste - a.reste); g.total = g.L.reduce((s, x) => s + x.reste, 0); g.prix = g.L.reduce((s, x) => s + x.prix, 0); g.verse = g.L.reduce((s, x) => s + x.verse, 0); });
                     return { total: G[0].total + G[1].total, n: G[0].L.length + G[1].L.length, groupes: G.filter(g => g.L.length) };
                 },
+                bilan() { if (!this.calc) return {}; const B = this.C.budget, L = this.calc.L, off = it => !!(this.st.ch[it.id] && this.st.ch[it.id].k === 'off') && B.paye(it) === null;
+                    return { achetes: this.calc.T.ne, exclus: L.filter(off).length, prevus: L.filter(it => B.paye(it) === null && B.engage(it) !== null && !off(it)).length }; },
+                resumeLivrer() { const L = this.livrerVus.flatMap(g => g.L).filter(l => !l.ok), s = k => L.reduce((a, l) => a + l[k], 0); return { n: L.length, retard: L.filter(l => l.retard).length, prix: s('prix'), verse: s('verse'), reste: s('reste') }; },
                 //  tout ce qui est attendu, même sans date de livraison
                 aLivrer() {
                     if (!this.calc) return [];
-                    const B = this.C.budget, compl = l => Object.assign({}, l, { reste: Math.max(0, Math.round((Number(B.engage(l.it)) || 0) - B.verse(l.it))) });
+                    const compl = this.avecPrix;
                     const sans = this.calc.L.filter(it => { const p = this.st.paye[it.id]; return p && p.v != null && !p.l && !p.ok; }).map(it => ({ it, p: this.st.paye[it.id], d: '', ok: false, retard: false }));
                     return this.groupesLiv.map(g => ({ cle: g.cle, titre: g.titre, L: g.L.map(compl) })).concat(sans.length ? [{ cle: 'sansdate', titre: 'Sans date', L: sans.map(compl) }] : []);
                 },
                 livrerVus() {
                     if (!this.calJour) return this.aLivrer;
-                    const B = this.C.budget; return [{ cle: 'jour', titre: '', L: this.calLiv.filter(l => l.d === this.calJour).map(l => Object.assign({}, l, { reste: Math.max(0, Math.round((Number(B.engage(l.it)) || 0) - B.verse(l.it))) })) }];
+                    return [{ cle: 'jour', titre: '', L: this.calLiv.filter(l => l.d === this.calJour).map(this.avecPrix) }];
                 },
                 garde() { const f = this.filtreActif[2]; return it => (!this.piece || it.room === this.piece) && f(it); },
                 lignes() { if (!this.calc) return []; return this.calc.L.filter(this.garde).map(it => this.ligne(it)); },
                 chipsPieces() {
                     if (!this.calc) return [];
-                    const B = this.C.budget, L = this.calc.L, r = this.calc.T.r;
-                    return [{ v: '', nom: 'Toutes', t: this.calc.T.t, k: L.filter(B.libre).length }]
-                        .concat(this.calc.pieces.map(p => ({ v: p, nom: p, t: r[p] || 0, k: L.filter(it => it.room === p && B.libre(it)).length })));
+                    const B = this.C.budget, L = this.calc.L, un = (v, nom, K) => { const t = K.reduce((s, it) => s + (Number(B.engage(it)) || 0), 0), ver = K.reduce((s, it) => s + B.verse(it), 0); return { v, nom, t: Math.round(t), reste: Math.round(t - ver), k: K.filter(B.libre).length }; };
+                    return [un('', 'Toutes', L)].concat(this.calc.pieces.map(p => un(p, p, L.filter(it => it.room === p))));
                 },
                 compteFiltres() { const o = {}; Object.entries(this.totalFiltre).forEach(([k, x]) => { o[k] = x.n; }); return o; },
                 //  le calendrier des livraisons : toutes les dates de livraison notées (livrées comprises)
@@ -10618,7 +10636,7 @@
                 ligne(it) {
                     const B = this.C.budget, st = this.st, c = st.ch[it.id], p = st.paye[it.id], of = st.of[it.id], v = B.engage(it);
                     let etat = '', ton = 'slate';
-                    if (p && p.v != null) { const ver = B.verse(it); etat = 'Acheté' + (p.s ? ' · ' + p.s : '') + (ver > 0 && ver < Number(p.v) ? ' · déjà payé ' + this.fmt(ver) : ''); ton = 'emerald'; }
+                    if (p && p.v != null) { const ver = B.verse(it); etat = '✓ Acheté ' + this.fmt(p.v) + (p.s ? ' · ' + p.s : '') + (ver >= Number(p.v) ? ' · payé' : ver > 0 ? ' · payé ' + this.fmt(ver) + ', reste ' + this.fmt(Number(p.v) - ver) : ' · rien payé'); ton = 'emerald'; }
                     else if (c) etat = c.k === 'off' ? 'Exclu' : B.label[c.k] + (c.k === 'own' ? '' : ' (' + this.fmt(it[c.k]) + ')');
                     else { etat = 'À choisir · ' + this.fmt(it.lo) + ' – ' + this.fmt(it.hi); ton = 'amber'; }
                     const liv = p ? (p.ok ? '✓ livré' : p.l ? (B.enRetard(p) ? '🚚 en retard · ' : '🚚 ') + this.dfr(p.l) : '') : '';
@@ -10659,6 +10677,7 @@
                 voirVue(v) { this.vue = v; this.paie = { id: null, montant: '', erreur: '' }; this.dernier = null; _studioGarder('fm-studio-am-onglet', v); },
                 voirPiece(p) { studioAncrer(this, '[data-am-pieces]', () => { this.piece = p; _studioGarder('fm-studio-am-piece', p); if (this.cur && p && this.cur.room !== p) this.ouvert = null; }); },
                 voirFiltre(k) { studioAncrer(this, '[data-am-filtres]', () => { this.filtre = k; _studioGarder('fm-studio-am-filtre', k); }); },
+                avecPrix(l) { const B = this.C.budget, prix = Math.round(Number(B.engage(l.it)) || 0), verse = Math.round(B.verse(l.it)); return Object.assign({}, l, { prix, verse, reste: Math.max(0, prix - verse) }); },
                 voirSansPrix() { this.piece = ''; _studioGarder('fm-studio-am-piece', ''); this.filtre = 'choisir'; _studioGarder('fm-studio-am-filtre', 'choisir'); this.ouvert = null; this.voirVue('articles'); },
                 //  ── v37.231 : payer depuis la liste. Tout d'un appui, ou une partie ; le dernier paiement s'annule.
                 ouvrirPaiement(x) { this.paie = { id: this.paie.id === x.it.id ? null : x.it.id, montant: '', erreur: '' }; },
@@ -11993,9 +12012,17 @@
             const app = createApp({
                 components: { 'ico': Ico, 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.231 Studio : le reste à payer en clair";
+                    const CURRENT_VERSION = "37.232 Studio : prix, payé, reste sur chaque ligne";
                     window.__versionFinance = CURRENT_VERSION;   // le message d'erreur la cite
                     const CHANGELOG = [
+        { version: "37.232 Studio : prix, payé, reste sur chaque ligne", date: "2026-12-24", changes: [
+            "🧾 « DÉJÀ ACHETÉS 3 942 DH, C'EST QUOI ? » : le titre ne disait pas que c'était le reste à verser. Il s'appelle maintenant « Commandés, pas finis de payer », avec le calcul écrit dessous : prix − déjà payé = reste.",
+            "📋 LES DÉTAILS SONT REVENUS : chaque ligne à payer montre le prix, ce qui est déjà payé et le reste, avec la pièce, le magasin et la livraison (en retard ou à venir).",
+            "🛋️ « Tous » : le total de chaque pièce et de chaque catégorie est de nouveau affiché, avec ce qu'il reste à payer. La ligne redit le prix d'achat, le magasin, le payé et le reste.",
+            "🚚 « À livrer » : en haut, le nombre d'articles, les retards, le prix, le payé et le reste. Sur chaque ligne, le reste et le prix.",
+            "🛡️ Le contrôle de sécurité du serveur (install.sh securite) reconnaît le Médecin-Chef IA, qu'il marquait « à vérifier » à tort, et signale aussi les chats n8n publics.",
+            "💰 En haut : le prix de tout, moins ce qui est déjà payé, puis les articles achetés, à acheter, exclus, et la marge sous le plafond."
+        ]},
         { version: "37.231 Studio : le reste à payer en clair", date: "2026-12-24", changes: [
             "💰 « TOUT C'EST SOPHISTICATION, JE NE SAIS PAS COMBIEN IL ME RESTE À PAYER » : l'Ameublement est refait. Il s'ouvre sur un seul chiffre, « Il te reste à payer », puis sur la liste des articles à payer. La somme des lignes fait exactement ce chiffre.",
             "✓ Sur chaque ligne, « ✓ Payé » note tout le reste d'un appui, et « Annuler » revient en arrière. Pour une avance, touche l'article et écris le montant payé.",
