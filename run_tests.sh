@@ -118,6 +118,7 @@ suite "Médias de la veille : saisie, contrôles, superposition" php test_cfo_en
 suite "Médias réglables depuis l'écran (vraie base)"         node test_cfo_engine_parity/test_veille_sources.mjs
 suite "Interface de bureau : lisibilité, menus, synthèse"     node test_cfo_engine_parity/test_gui_desktop.mjs
 suite "Contrôle anti-hameçonnage (install.sh securite)"      php test_cfo_engine_parity/test_install_securite.php
+suite "Mise à jour de n8n : sauvegarde avant, retour automatique (install.sh n8n-maj)"  php test_cfo_engine_parity/test_install_n8n_maj.php
 suite "Bilan métier & barre latérale (pied toujours visible)" node test_cfo_engine_parity/test_bilan_metier.mjs
 suite "Charges variables : une déduction par semaine au Relevé" node test_cfo_engine_parity/test_variables_semaine.mjs
 suite "Surplus : périmètre de fonctionnement (brut, épargne, net)" node test_cfo_engine_parity/test_surplus_fonctionnement.mjs
@@ -134,6 +135,7 @@ suite "Le voyage : une ligne à son nom, une case à la saisie"  node test_cfo_e
 suite "Le bandeau reste visible quand on défile"  node test_cfo_engine_parity/test_bandeau_colle.mjs
 suite "L'ameublement du studio, reporté d'un appui depuis l'appli Studio"  node test_cfo_engine_parity/test_ameublement_studio.mjs
 suite "La semaine complète : toutes les catégories, échéances à leur place (frise)"  node test_cfo_engine_parity/test_frise_semaine_complete.mjs
+suite "Ce qui reste : le total de la carte, poste par poste (frise)"  node test_cfo_engine_parity/test_frise_reste.mjs
 suite "Charge fixe : « En faire une opération du journal » marche (frise)"  node test_cfo_engine_parity/test_frise_fixe_journal.mjs
 suite "Le Studio, sous-module de Finance : sous-onglets, report automatique"  node test_cfo_engine_parity/test_studio_integre.mjs
 suite "Banque : calibrage RIB, lecture locale, réconciliation"  node test_cfo_engine_parity/test_banque.mjs

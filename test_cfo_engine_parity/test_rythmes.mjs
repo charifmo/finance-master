@@ -272,6 +272,8 @@ try {
         if (sc === SCENARIOS[0]) {
             /* ── E. Les Rayons X : le rythme sur chaque étiquette ───────── */
             await page.mouse.move(2, 2); await page.waitForTimeout(150);
+            //  v37.233 : la tuile d'abord à l'écran — un défilement ferme la bulle (voulu), et `hover` défile lui-même si la tuile dépasse
+            await page.locator('[data-pulse-cat][data-cat="alimentation"]').scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
             await page.hover('[data-pulse-cat][data-cat="alimentation"]'); await page.waitForTimeout(350);
             const rx = await page.evaluate(() => { const p = document.querySelector('[data-rayonx]'); return p && { tags: [...p.querySelectorAll('[data-rx-poste]')].map(e => e.textContent.replace(/\s/g, '')), unites: [...p.querySelectorAll('[data-rx-poste]')].map(e => e.dataset.unite), entete: p.querySelector('[data-rx-prevu-semaines]')?.textContent.replace(/\s/g, '') }; });
             const a = (nom) => rx && rx.tags.find(t => t.includes(nom + ':'));

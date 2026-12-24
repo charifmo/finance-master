@@ -16,6 +16,8 @@
 #  Usage :  sudo bash install.sh        (tout)
 #           sudo bash install.sh php    (extensions PHP seulement)
 #           sudo bash install.sh securite  (controle anti-hameconnage, lecture seule)
+#           sudo bash install.sh n8n-maj    (v37.233 : met n8n a jour ; sauvegarde avant, retour automatique si echec)
+#           sudo bash install.sh n8n-retour (remet le n8n d'avant la derniere mise a jour)
 #           sudo bash install.sh cfo       (v37.69 : workflow CFO -> coquille, une fois)
 #           sudo bash install.sh cfo-retour (remet le workflow CFO d'avant)
 #           sudo bash install.sh sante      (reecrit et publie l'agent Telegram Sante : Medecin-Chef IA)
@@ -43,7 +45,11 @@ PG_PASS="${PG_PASS:-}"
 N8N_CONTAINER="n8n"
 N8N_PORT="5678"
 N8N_DATA_VOLUME="n8n_data"
-N8N_IMAGE="n8nio/n8n:latest"
+# v37.233 : une version precise, jamais « latest » : depuis la version 3, « latest » change de
+# version majeure sans prevenir. Pour avancer : changer ce numero, puis  sudo bash install.sh n8n-maj
+N8N_CIBLE="${N8N_CIBLE:-2.50.20}"
+N8N_IMAGE="n8nio/n8n:${N8N_CIBLE}"
+N8N_SAUVEGARDES="${N8N_SAUVEGARDES:-/var/backups/n8n}"
 
 # Webhook path expose par le workflow
 WEBHOOK_PATH="finance-cfo-web"
@@ -293,7 +299,7 @@ verifier_securite() {
     warn "Conteneur ${N8N_CONTAINER} introuvable : controle n8n impossible."
     return 0
   fi
-  log "Version de n8n : $(docker exec "${N8N_CONTAINER}" n8n --version 2>/dev/null | tail -1 || echo inconnue) (a tenir a jour : docker pull ${N8N_IMAGE})"
+  log "Version de n8n : $(docker exec "${N8N_CONTAINER}" n8n --version 2>/dev/null | tail -1 || echo inconnue) (version conseillee : ${N8N_CIBLE} ; pour mettre a jour : sudo bash install.sh n8n-maj)"
   local dans="/tmp/fm_workflows_$$.json" ici
   ici="$(mktemp)"
   if ! docker exec "${N8N_CONTAINER}" n8n export:workflow --all --output="${dans}" >/dev/null 2>&1 \
@@ -338,7 +344,7 @@ foreach ($wf as $w) {
 }
 echo "\n$actifs workflow(s) actif(s).\n";
 echo $alertes
-    ? "[!] $alertes workflow(s) a verifier : ouvrez-les dans n8n. Un workflow que vous n'avez pas cree => desactivez-le, changez vos mots de passe n8n, mettez n8n a jour.\n"
+    ? "[!] $alertes workflow(s) a verifier : ouvrez-les dans n8n. Un workflow que vous n'avez pas cree => desactivez-le, changez vos mots de passe n8n, mettez n8n a jour (sudo bash install.sh n8n-maj).\n"
     : "[OK] Aucun webhook inconnu, aucun formulaire public, aucune page HTML servie : le signalement est tres probablement un faux positif. Demandez le reexamen (voir SAFE_BROWSING.md).\n";
 PHP
   rm -f "${ici}"
@@ -567,6 +573,149 @@ CRON
 }
 
 # -----------------------------------------------------------------------------
+# v37.233 — Mettre n8n a jour sans risque (n8n gere par docker compose)
+#   sudo bash install.sh n8n-maj     : telecharge, sauvegarde, met a jour, verifie
+#   sudo bash install.sh n8n-retour  : remet le n8n d'avant (derniere sauvegarde)
+# Ordre voulu : telecharger d'abord (n8n tourne encore), puis arreter, copier TOUT le dossier
+# de donnees (workflows, identifiants, cle de chiffrement), et seulement ensuite changer de
+# version. n8n convertit sa base au demarrage : revenir en arriere demande donc cette copie.
+# Si n8n ne repond pas, ou s'il manque un workflow actif, l'ancien est remis tout seul.
+# -----------------------------------------------------------------------------
+n8n_lire() { docker inspect "${N8N_CONTAINER}" --format "$1" 2>/dev/null; }
+
+n8n_compose() {   # docker compose (ou l'ancien docker-compose), dans le dossier et le projet d'origine
+  local compose="$1" projet="$2"; shift 2
+  if docker compose version >/dev/null 2>&1; then (cd "$(dirname "${compose}")" && docker compose -p "${projet}" -f "${compose}" "$@")
+  else (cd "$(dirname "${compose}")" && docker-compose -p "${projet}" -f "${compose}" "$@"); fi
+}
+
+n8n_repond() {   # attend que n8n reponde et que sa base soit prete (5 minutes au plus)
+  local i
+  for i in $(seq 1 "${N8N_ESSAIS:-150}"); do
+    docker exec "${N8N_CONTAINER}" node -e 'fetch("http://127.0.0.1:"+(process.env.N8N_PORT||5678)+"/healthz/readiness").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+
+n8n_actifs() {   # les workflows actifs, un par ligne : « id nom »
+  local f; f="$(mktemp)"
+  if ! n8n_exporter_tout "${f}"; then rm -f "${f}"; return 1; fi
+  php -r '$w = json_decode((string)file_get_contents($argv[1]), true); if (!is_array($w)) exit(1); if (isset($w["nodes"])) $w = [$w];
+    foreach ($w as $x) if (!empty($x["active"])) echo ($x["id"] ?? "?"), " ", $x["name"] ?? "", "\n";' "${f}" | sort
+  local rc="${PIPESTATUS[0]}"; rm -f "${f}"; return "${rc}"
+}
+
+# Un workflow peut rester « actif » et ne plus repondre : depuis la 2.50, n8n refuse de publier au
+# demarrage un workflow dont un identifiant (credential) n'existe plus. n8n note le resultat dans sa
+# base : on l'y lit (lecture seule). Affiche les refus, un par ligne ; vide = tout est publie.
+n8n_refus() {
+  docker exec -i "${N8N_CONTAINER}" node - 2>/dev/null <<'JS'
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync('/home/node/.n8n/database.sqlite', { readOnly: true });
+const lire = () => {
+  if (!db.prepare("select 1 from sqlite_master where name = 'workflow_publication_outbox'").get()) return [];   // version sans cette table
+  return db.prepare("select id, name from workflow_entity where active = 1").all().map(w => ({ w, p: db.prepare('select status, errorMessage from workflow_publication_outbox where workflowId = ? order by id desc limit 1').get(w.id) }));
+};
+const fin = Date.now() + 60000;
+(function tour() {
+  const l = lire(), attente = l.filter(x => !x.p || ['pending', 'in_progress'].includes(x.p.status));
+  if (attente.length && Date.now() < fin) return setTimeout(tour, 1000);
+  l.filter(x => !x.p || x.p.status !== 'completed').forEach(x => console.log(x.w.name + ' : ' + ((x.p && x.p.errorMessage) || 'pas publie')));
+})();
+JS
+}
+
+n8n_remettre() {   # $1 = dossier de sauvegarde : remet le fichier compose, les donnees et la version d'avant
+  local s="$1" compose donnees service projet
+  compose="$(cat "${s}/compose.chemin")"; donnees="$(cat "${s}/donnees.chemin")"; service="$(cat "${s}/service")"; projet="$(cat "${s}/projet")"
+  docker stop "${N8N_CONTAINER}" >/dev/null 2>&1 || true
+  # rien n'est efface : les donnees d'apres la mise a jour sont mises de cote
+  mv "${donnees}" "${donnees}.apres-maj-$(date +%Y%m%d-%H%M%S)" || return 1
+  cp -a "${s}/donnees" "${donnees}" && cp -a "${s}/docker-compose.yml" "${compose}" || return 1
+  docker tag "$(cat "${s}/image.id")" "$(cat "${s}/image.nom")" 2>/dev/null || true
+  n8n_compose "${compose}" "${projet}" up -d --no-deps "${service}" >/dev/null 2>&1 || return 1
+  n8n_repond
+}
+
+maj_n8n() {
+  command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' | grep -qx "${N8N_CONTAINER}" || die "Conteneur ${N8N_CONTAINER} introuvable ou arrete."
+  command -v php >/dev/null 2>&1 || die "php introuvable sur l'hote."
+  docker compose version >/dev/null 2>&1 || command -v docker-compose >/dev/null 2>&1 || die "docker compose introuvable : rien n'a ete change."
+  local compose service projet donnees image avant actifs s besoin libre apres refus
+  projet="$(n8n_lire '{{index .Config.Labels "com.docker.compose.project"}}')"
+  compose="$(n8n_lire '{{index .Config.Labels "com.docker.compose.project.config_files"}}')"
+  service="$(n8n_lire '{{index .Config.Labels "com.docker.compose.service"}}')"
+  donnees="$(n8n_lire '{{range .Mounts}}{{if eq .Destination "/home/node/.n8n"}}{{.Source}}{{end}}{{end}}')"
+  image="$(n8n_lire '{{.Config.Image}}')"
+  [[ -n "${service}" && -n "${projet}" && -f "${compose}" ]] || die "n8n n'est pas gere par un seul fichier docker compose : rien n'a ete change."
+  [[ -n "${donnees}" && -d "${donnees}" ]] || die "Dossier de donnees de n8n introuvable : rien n'a ete change."
+  [[ -f "${donnees}/database.sqlite" ]] || die "La base de n8n n'est pas dans ${donnees} (autre base ?) : cette commande ne saurait pas la sauvegarder. Rien n'a ete change."
+  ! grep -q 'pull_policy' "${compose}" || die "${compose} contient « pull_policy » : le retour en arriere ne serait pas sur. Rien n'a ete change."
+  local ligne='^([[:space:]]*image:[[:space:]]*["'"'"']?([a-z0-9.]+/)?n8nio/n8n)(:[A-Za-z0-9._-]+)?(["'"'"']?[[:space:]]*(#.*)?)$'
+  [[ "$(grep -cE "${ligne}" "${compose}")" == 1 ]] || die "La ligne « image: n8nio/n8n » n'est pas unique dans ${compose} : rien n'a ete change."
+  avant="$(docker exec "${N8N_CONTAINER}" n8n --version 2>/dev/null | tail -1)"
+  if [[ "${avant}" == "${N8N_CIBLE}" ]]; then ok "n8n est deja en ${N8N_CIBLE} : rien a faire."; return 0; fi
+  [[ "$(printf '%s\n%s\n' "${avant}" "${N8N_CIBLE}" | sort -V | tail -1)" == "${N8N_CIBLE}" ]] || die "n8n est en ${avant}, plus recent que ${N8N_CIBLE} : rien n'a ete change."
+  [[ "${avant%%.*}" == "${N8N_CIBLE%%.*}" ]] || die "Passer de ${avant} a ${N8N_CIBLE} change de version majeure : a preparer a part. Rien n'a ete change."
+  actifs="$(n8n_actifs)" || die "Lecture des workflows impossible : rien n'a ete change."
+  log "n8n ${avant} -> ${N8N_CIBLE} · $(grep -c . <<<"${actifs}" || true) workflow(s) actif(s)"
+
+  log "1/4 Telechargement (n8n continue de tourner)..."
+  docker pull -q "${N8N_IMAGE}" >/dev/null || die "Telechargement impossible : rien n'a ete change."
+  mkdir -p "${N8N_SAUVEGARDES}" && chmod 700 "${N8N_SAUVEGARDES}"
+  besoin="$(du -sk "${donnees}" | cut -f1)"; libre="$(df -Pk "${N8N_SAUVEGARDES}" | awk 'NR==2 {print $4}')"
+  (( libre > besoin * 2 + 512000 )) || die "Pas assez de place pour la sauvegarde ($((besoin / 1024)) Mo a copier, $((libre / 1024)) Mo libres) : rien n'a ete change."
+
+  s="${N8N_SAUVEGARDES}/$(date +%Y%m%d-%H%M%S)-${avant}"
+  log "2/4 Arret de n8n et sauvegarde ($((besoin / 1024)) Mo) dans ${s}"
+  mkdir -p "${s}"
+  printf '%s' "${compose}" > "${s}/compose.chemin"; printf '%s' "${donnees}" > "${s}/donnees.chemin"; printf '%s' "${service}" > "${s}/service"; printf '%s' "${projet}" > "${s}/projet"
+  printf '%s' "${image}" > "${s}/image.nom"; n8n_lire '{{.Image}}' | tr -d '\n' > "${s}/image.id"; printf '%s' "${avant}" > "${s}/version"
+  docker tag "$(cat "${s}/image.id")" "n8nio/n8n:avant-maj" >/dev/null 2>&1 || true   # l'ancienne version ne sera pas nettoyee par docker
+  docker stop "${N8N_CONTAINER}" >/dev/null
+  if ! { cp -a "${compose}" "${s}/docker-compose.yml" && cp -a "${donnees}" "${s}/donnees"; }; then
+    docker start "${N8N_CONTAINER}" >/dev/null; die "Sauvegarde impossible : n8n est redemarre tel quel, rien n'a ete change."
+  fi
+  touch "${s}/complete"
+
+  log "3/4 Passage en ${N8N_CIBLE}..."
+  sed -i -E "s~${ligne}~\\1:${N8N_CIBLE}\\4~" "${compose}"
+  if n8n_compose "${compose}" "${projet}" up -d --no-deps "${service}" >"${s}/journal.txt" 2>&1 && n8n_repond; then
+    log "4/4 Verification des workflows..."
+    apres="$(n8n_actifs || echo illisible)"
+    refus="$(n8n_refus || echo 'etat des workflows illisible')"
+    if [[ "${apres}" == "${actifs}" && -z "${refus}" ]]; then
+      ok "n8n est en $(docker exec "${N8N_CONTAINER}" n8n --version 2>/dev/null | tail -1). Workflows actifs, comme avant :"
+      sed 's/^[^ ]* /     - /' <<<"${apres}"
+      log "Sauvegarde gardee : ${s}   (pour revenir en arriere : sudo bash install.sh n8n-retour)"
+      return 0
+    fi
+    if [[ -n "${refus}" ]]; then
+      warn "n8n ${N8N_CIBLE} refuse de demarrer ce(s) workflow(s) :"; sed 's/^/     - /' <<<"${refus}" | tee -a "${s}/journal.txt"
+      grep -q 'credential' <<<"${refus}" && warn "A faire dans n8n : ouvrez ce workflow, choisissez a nouveau l'identifiant du noeud cite, publiez, puis relancez n8n-maj."
+    else warn "Les workflows actifs ne sont plus les memes."; fi
+  else
+    warn "n8n ne repond pas en ${N8N_CIBLE}."
+  fi
+  docker logs --tail 60 "${N8N_CONTAINER}" >> "${s}/journal.txt" 2>&1 || true
+  warn "Retour automatique a la version ${avant}..."
+  if n8n_remettre "${s}"; then warn "n8n est revenu en ${avant}, comme avant. Le detail est dans ${s}/journal.txt"
+  else warn "Le retour automatique a echoue. La sauvegarde complete est dans ${s}"; fi
+  return 1
+}
+
+retour_n8n() {
+  local s; s="$(ls -1d "${N8N_SAUVEGARDES}"/*/complete 2>/dev/null | sort | tail -1 || true)"; s="${s%/complete}"
+  [[ -n "${s}" ]] || die "Aucune sauvegarde de n8n dans ${N8N_SAUVEGARDES}."
+  if [[ "$(docker exec "${N8N_CONTAINER}" n8n --version 2>/dev/null | tail -1)" == "$(cat "${s}/version")" ]]; then ok "n8n est deja en $(cat "${s}/version") : rien a faire."; return 0; fi
+  log "Retour a n8n $(cat "${s}/version"), sauvegarde ${s}"
+  warn "Ce qui a ete modifie dans n8n depuis cette sauvegarde est mis de cote, pas efface."
+  n8n_remettre "${s}" || { warn "n8n ne repond pas. La sauvegarde est dans ${s}"; return 1; }
+  ok "n8n est revenu en $(docker exec "${N8N_CONTAINER}" n8n --version 2>/dev/null | tail -1)."
+}
+
+# -----------------------------------------------------------------------------
 # Main
 # -----------------------------------------------------------------------------
 main() {
@@ -578,6 +727,14 @@ main() {
   if [[ "${1:-}" == "securite" ]]; then
     verifier_securite
     return 0
+  fi
+  if [[ "${1:-}" == "n8n-maj" ]]; then
+    maj_n8n
+    return
+  fi
+  if [[ "${1:-}" == "n8n-retour" ]]; then
+    retour_n8n
+    return
   fi
   if [[ "${1:-}" == "cfo" ]]; then
     installer_cfo
