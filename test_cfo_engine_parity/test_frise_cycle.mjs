@@ -37,7 +37,7 @@ v('A. un bloc « Sur tout le cycle » PAR CATÉGORIE, sous ses postes de la sema
   /<details v-if="c\.sem\.postes\.length && ouverte\(c\.key\) && sm\.dansCycle && cyclePostes\(p, c\.key\)\.length" data-pulse-cycle :data-cat="c\.key" :open="uiOuvert\('meteo\.cycle\.' \+ c\.key, true\)" @toggle="uiFixer\('meteo\.cycle\.' \+ c\.key, \$event\.target\.open\)"/.test(html));
 v('  → la frise s\'ouvre d\'un bouton (les 3 Météo la branchent) ; fermée, elle n\'est pas affichée (v37.77 : ses dépassements, eux, vont à la Météo)',
   /data-ouvrir-frise @click="\$emit\('frise'\)"/.test(html) && (html.match(/@frise="friseOuverte = true"/g) || []).length === 3
-  && /const friseCycle = computed\(\(\) => friseOuverte\.value \? _friseCalc\.value : null\);/.test(html));
+  && /const friseCycle = computed\(\(\) => \{\s*const F = friseOuverte\.value \? _friseCalc\.value : null; if \(!F\) return null;/.test(html));
 v('  → plus de note « semaine coupée » (le titre suffit)', !/data-semaine-coupee/.test(html));
 
 const require = createRequire(import.meta.url);

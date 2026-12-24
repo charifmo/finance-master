@@ -137,6 +137,7 @@ suite "L'ameublement du studio, reporté d'un appui depuis l'appli Studio"  node
 suite "La semaine complète : toutes les catégories, échéances à leur place (frise)"  node test_cfo_engine_parity/test_frise_semaine_complete.mjs
 suite "Ce qui reste : le total de la carte, poste par poste (frise)"  node test_cfo_engine_parity/test_frise_reste.mjs
 suite "Ce qui reste : les sous-catégories, et le compte semaine par semaine" node test_cfo_engine_parity/test_reste_sous_categories.mjs
+suite "La frise modulable : par type, par compte, filtres, et le vrai chiffre" node test_cfo_engine_parity/test_frise_modulable.mjs
 suite "Charge fixe : « En faire une opération du journal » marche (frise)"  node test_cfo_engine_parity/test_frise_fixe_journal.mjs
 suite "Le Studio, sous-module de Finance : sous-onglets, report automatique"  node test_cfo_engine_parity/test_studio_integre.mjs
 suite "Banque : calibrage RIB, lecture locale, réconciliation"  node test_cfo_engine_parity/test_banque.mjs
