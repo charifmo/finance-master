@@ -8899,6 +8899,7 @@
                                     <span class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><span :class="['block h-full rounded-full', z.reste < 0 ? 'bg-rose-400' : 'bg-emerald-400']" :style="{ width: Math.min(100, z.c.pct) + '%' }"></span></span>
                                     <span class="shrink-0 text-[11px] font-semibold tabular-nums text-slate-500">{{ formatNombre(z.c.engage) }} / {{ formatMAD(z.c.budget) }} {{ z.c.entree ? 'reçus' : (z.conso ? (z.c.estime ? 'estimés' : 'dépensés') : 'payés') }}</span>
                                 </div>
+                                <p v-if="z.clos || z.libere" data-frise-reste-cat-clos class="mt-0.5 text-right text-[11px] font-semibold tabular-nums text-slate-600"><template v-if="z.clos">− {{ formatMAD(z.clos) }} clôturés 🔒</template><template v-if="z.libere"> − {{ formatMAD(z.libere) }} libérés ✈️</template></p>
                             </div>
                             <template v-if="friseCatOuverte(z.c.key)">
                             <div v-for="y in z.lignes.filter(y => friseLigneVisible(z.c, y.l))" :key="'frl' + y.l.cle" data-frise-reste-ligne :data-poste="y.l.cle" class="px-3 py-2 border-t border-slate-100">
@@ -8911,12 +8912,28 @@
                                             :class="['px-2.5 py-1.5 rounded-lg text-[11px] font-bold tabular-nums ring-1', k.etat === 'vide' ? 'bg-orange-50 text-orange-900 ring-orange-300' : (k.etat === 'encours' ? 'bg-sky-100 text-sky-900 ring-sky-300' : (k.etat === 'avenir' ? 'bg-white text-slate-600 ring-slate-300' : 'bg-slate-100 text-slate-700 ring-slate-200'))]">{{ k.nom }} · <b>{{ formatNombre(k.reste) }}</b></button>
                                 </div>
                             </div>
-                            <p v-for="m in z.moins" :key="'frm' + m.nom" data-frise-reste-moins class="px-3 py-2 border-t border-slate-100 flex items-baseline justify-between gap-3 text-[12px] font-semibold text-slate-600 leading-snug"><span class="min-w-0">{{ m.nom }}</span><span :class="['shrink-0 font-black tabular-nums', m.montant < 0 ? 'text-rose-700' : 'text-slate-700']">{{ m.montant < 0 ? '− ' : '+ ' }}{{ formatMAD(Math.abs(m.montant)) }}</span></p>
+                            <!-- v37.235 : « c'est quoi dans Voiture ? je dois voir les sous-catégories » — les dépassées, avec leurs semaines -->
+                            <div v-for="m in z.moins.filter(m => m.seule && friseLigneVisible(z.c, m.l))" :key="'frd' + m.l.cle" data-frise-reste-depassee :data-poste="m.l.cle" class="px-3 py-2 border-t border-slate-100 bg-rose-50/50">
+                                <div role="button" tabindex="0" @click="ouvrirApercuFrise(z.c, m.l, m.cases.length ? m.cases[0].x : (m.l.cellules ? m.l.cellules[0] : null))" @keydown.enter="ouvrirApercuFrise(z.c, m.l, m.cases.length ? m.cases[0].x : (m.l.cellules ? m.l.cellules[0] : null))" class="flex items-baseline justify-between gap-3 cursor-pointer">
+                                    <p class="min-w-0 text-[13px] font-bold text-slate-700 leading-snug">{{ m.l.emoji ? m.l.emoji + ' ' : '' }}{{ m.l.nom }}<span class="block text-[11px] font-semibold text-slate-600">{{ m.detail }}</span></p>
+                                    <p class="shrink-0 text-right text-[14px] font-black tabular-nums text-rose-700">− {{ formatMAD(-m.montant) }}<span class="block text-[11px] font-bold">dépassé</span></p>
+                                </div>
+                                <div v-if="m.cases.length" class="mt-1.5 flex flex-wrap gap-1.5">
+                                    <button v-for="k in m.cases" :key="'frdk' + k.x.du" type="button" data-frise-reste-case data-etat="depasse" @click="ouvrirApercuFrise(z.c, m.l, k.x)" :title="k.x.titre + ' : ' + k.x.reel + ' / ' + k.x.prevu + ' DH'" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold tabular-nums ring-1 bg-white text-rose-800 ring-rose-300">{{ k.nom }} · <b>{{ formatNombre(k.x.reel) }}</b> / {{ formatNombre(k.x.prevu) }}</button>
+                                </div>
+                            </div>
+                            <p v-for="m in z.moins.filter(m => !m.seule)" :key="'frm' + m.nom" data-frise-reste-moins class="px-3 py-2 border-t border-slate-100 flex items-baseline justify-between gap-3 text-[12px] font-semibold text-slate-600 leading-snug"><span class="min-w-0">{{ m.nom }}</span><span :class="['shrink-0 font-black tabular-nums', m.montant < 0 ? 'text-rose-700' : 'text-slate-700']">{{ m.montant < 0 ? '− ' : '+ ' }}{{ formatMAD(Math.abs(m.montant)) }}</span></p>
+                            <div v-if="z.finies.filter(y => friseLigneVisible(z.c, y.l)).length" data-frise-reste-finies class="px-3 py-2 border-t border-slate-100 bg-slate-50/60">
+                                <p class="text-[11px] font-bold text-slate-600">{{ z.conso ? 'Plus rien à dépenser ici' : (z.c.entree ? 'Déjà reçu' : 'Déjà payé') }}</p>
+                                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                    <button v-for="y in z.finies.filter(y => friseLigneVisible(z.c, y.l))" :key="'frf' + y.l.cle" type="button" data-frise-reste-finie :data-poste="y.l.cle" :data-etat="y.etat" @click="ouvrirApercuFrise(z.c, y.l, y.l.cellules ? y.l.cellules[0] : null)" class="px-2.5 py-1.5 rounded-lg bg-white ring-1 ring-slate-200 text-[11px] font-bold text-slate-700 text-left tabular-nums">{{ y.etat === 'clos' ? '🔒' : (y.etat === 'voyage' ? '✈️' : '✓') }} {{ y.l.nom }} <span class="font-semibold text-slate-600">{{ y.fait }}</span></button>
+                                </div>
+                            </div>
                             </template>
                         </div>
                     </div>
                     </template>
-                    <p class="text-[11px] font-semibold text-slate-500 text-center leading-relaxed" data-frise-reste-finis><template v-if="friseResteVue.finis">✓ {{ friseResteVue.finis }} poste{{ friseResteVue.finis > 1 ? 's' : '' }} fini{{ friseResteVue.finis > 1 ? 's' : '' }}, clôturé{{ friseResteVue.finis > 1 ? 's' : '' }} ou suspendu{{ friseResteVue.finis > 1 ? 's' : '' }} : caché{{ friseResteVue.finis > 1 ? 's' : '' }} ici. </template>Touchez une ligne pour saisir ou clôturer 🔒.</p>
+                    <p class="text-[11px] font-semibold text-slate-500 text-center leading-relaxed" data-frise-reste-finis><template v-if="friseResteVue.caches > 0">✓ Catégories terminées : cachées ici ({{ friseResteVue.caches }} poste{{ friseResteVue.caches > 1 ? 's' : '' }} fini{{ friseResteVue.caches > 1 ? 's' : '' }}, clôturé{{ friseResteVue.caches > 1 ? 's' : '' }} ou suspendu{{ friseResteVue.caches > 1 ? 's' : '' }}). </template>Touchez une ligne pour saisir ou clôturer 🔒.</p>
                 </div>
                 <!-- v37.183 — LE ZOOM SUR UNE SEMAINE : la semaine en grand, ◀ ▶ (ou glisser) pour changer -->
                 <div v-else-if="friseZoomVue" data-frise-zoom :data-rang="friseZoomVue.i" class="overflow-y-auto px-2 md:px-5 pb-4 space-y-3" @touchstart.passive="friseToucheDebut" @touchend.passive="friseToucheFin">
@@ -11914,6 +11931,7 @@
                 <p class="mt-3 rounded-lg bg-white/[0.04] ring-1 ring-white/10 px-2.5 py-2 text-[10px] font-semibold text-slate-400 leading-snug" data-rx-retenu>
                     <template v-if="rxContenu.c.source === 'estime'">✍️ Rien de saisi ce cycle : 0 DH dépensé. Tapez vos dépenses dans les cases de la ligne (✎), semaine par semaine.<span v-if="rxContenu.c.engage > 0" class="block mt-1 text-slate-500" data-rx-prudence>En attendant, le Reste à dépenser en déduit par prudence {{ formatMad(rxContenu.c.engage) }} (rythme attendu, voir ⓘ) — rien n'est écrit dans vos cases.</span></template>
                     <template v-else-if="rxContenu.c.source === 'defaut'">✓ Rien saisi ce cycle : les semaines écoulées comptent leur prévu, {{ formatMad(rxContenu.c.defaut) }}. Tapez le vrai montant sur la ligne pour corriger.</template>
+                    <template v-else-if="rxContenu.c.saisi > 0 && rxContenu.c.tickets > 0 && rxContenu.c.reel > Math.max(rxContenu.c.saisi, rxContenu.c.tickets) + 1"><span data-rx-case-par-case>📝 Tapé {{ formatMad(rxContenu.c.saisi) }} · 🧾 journal {{ formatMad(rxContenu.c.tickets) }}. Compté semaine par semaine : le plus grand des deux dans chaque case, puis on additionne = {{ formatMad(rxContenu.c.reel) }}.</span></template>
                     <template v-else-if="rxContenu.c.saisi > 0 && rxContenu.c.tickets > 0">📝 Total saisi {{ formatMad(rxContenu.c.saisi) }} · 🧾 tickets {{ formatMad(rxContenu.c.tickets) }} : on retient le plus grand, {{ formatMad(Math.max(rxContenu.c.saisi, rxContenu.c.tickets)) }} — jamais la somme.</template>
                     <template v-else-if="rxContenu.c.source === 'compteur'">📝 Total saisi sur la carte : {{ formatMad(rxContenu.c.saisi) }}.</template>
                     <template v-else>🧾 Retenu : la somme des tickets datés du cycle, {{ formatMad(rxContenu.c.tickets) }}.</template>
@@ -12085,9 +12103,15 @@
             const app = createApp({
                 components: { 'ico': Ico, 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.234 Voyage et reste à dépenser : d'accord";
+                    const CURRENT_VERSION = "37.235 Ce qui reste : chaque sous-catégorie";
                     window.__versionFinance = CURRENT_VERSION;   // le message d'erreur la cite
                     const CHANGELOG = [
+        { version: "37.235 Ce qui reste : chaque sous-catégorie", date: "2026-12-24", changes: [
+            "🚗 « ICI IL ME DIT VOITURE, MAIS C'EST QUOI DANS VOITURE ? » — chaque catégorie de « Ce qui reste » montre toutes ses sous-catégories : celles où il reste de l'argent, celles qui sont dépassées (avec leurs semaines), et celles qui sont finies, clôturées ou suspendues. Chacune se touche. Ce qui a été clôturé 🔒 est écrit sur la catégorie : le calcul tombe juste à l'œil.",
+            "🧮 UNE ERREUR DE COMPTE DERRIÈRE — quand certaines semaines étaient tapées et d'autres au journal, le total de la catégorie ne gardait que le plus grand des deux. Il additionne maintenant les semaines : dans chacune, le plus grand du tapé et du journal. Le « Reste à dépenser » était trop haut d'autant.",
+            "LA MÊME RÈGLE PARTOUT — la carte, la Météo, la frise et le Contrôle budget / réalisé lisent le même compte. Ce qui est coché payé dans le Réalisé compte aussi.",
+            "La ligne « Saisi et journal : compté une seule fois » a disparu : elle cachait cette erreur.",
+        ]},
         { version: "37.234 Voyage et reste à dépenser : d'accord", date: "2026-12-24", changes: [
             "✈️ « C'EST CONTRADICTOIRE, NON ? » — le voyage disait « Alimentation : tout suspendu » et « Ce qui reste » y gardait 2 224 DH à dépenser : la part des jours d'avant le départ. Une fois en voyage jusqu'à la paie, cet argent ne sera plus dépensé : il est libéré et sort de « Reste à dépenser », partout (carte, Météo, frise, prévision du compte).",
             "LE LIEN ENTRE LES DEUX ÉCRANS — le voyage montre, pour chaque catégorie suspendue, ce qui a été dépensé avant le départ, ce qui était prévu et ce qui est libéré. « Ce qui reste » montre la même somme, avec un bouton vers le voyage. Le calcul de la carte l'écrit aussi.",
@@ -16135,6 +16159,7 @@
                         noter((d.consoRealiseeT0 || {})[m + '-' + a]);
                         const groupeDe = {};   // catégorie variable (mère) -> son groupe : un ticket rangé sur la mère reste avec elle
                         morceauxDuCycle(m, a).forEach(x => noter(_valeursSemaine(_ymd(x.debut))));
+                        const compte = compterConso(m, a).parCle;   // v37.235 : case par case, comme la Météo
 
                         Object.values(d.chargesFixes || {}).forEach(f => { if (f) { const du = getDueFixe(f, a, m); add(f.categorieId, f.label, 'charge_fixe', du, regle(f, du)); } });
 
@@ -16142,8 +16167,9 @@
                         Object.entries(d.chargesVariables || {}).forEach(([key, cv]) => {
                             if (!cv) return;
                             if (cv.categorieId) groupeDe[cv.categorieId] = 'v:' + key;
-                            const lignes = (cv.details || []).filter(Boolean).map(det => { const du = dueDetailDuCycle(det, cv, m, a); return { det, du, fait: Math.max(regle(det, du), tape[cleDetailT0(key, det)] || 0) }; });
-                            if (lignes.length && exceptionDuMois(cv, m) === null) {
+                            const parLigne = exceptionDuMois(cv, m) === null;
+                            const lignes = (cv.details || []).filter(Boolean).map(det => { const du = dueDetailDuCycle(det, cv, m, a), k = cleDetailT0(key, det); return { det, du, fait: Math.max(regle(det, du), tape[k] || 0, parLigne ? compte[k] || 0 : 0) }; });
+                            if (lignes.length && parLigne) {
                                 lignes.forEach(l => add(l.det.categorieId || cv.categorieId, l.det.nom, 'charge_variable_detail', l.du, l.fait, 'v:' + key));
                                 if (tape[key] > 0) add(cv.categorieId, cv.label, 'charge_variable', 0, tape[key], 'v:' + key);
                             } else {
@@ -27847,14 +27873,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 //  tickets datés du poste restent dans `depense` (audit).
                                 const cle = cleDetailT0(c.key, x);
                                 const saisiP = Math.max(0, Math.round(Number(consoT0Saisies.value[cle] || 0)));
-                                //  v37.143 — « SAMAK : LES CASES DISENT 250 + 230, L'ENVELOPPE 250 / 500 » : le plus grand du tapé et du journal se prenait
-                                //  sur TOUT le cycle (250 tapés la 1ʳᵉ quinzaine contre 230 au journal la 2ᵉ → 250), alors que ce sont deux achats. Une
-                                //  ligne / 15 j ou / cycle se compte maintenant QUINZAINE PAR QUINZAINE — dans chacune, le plus grand des deux (la règle
-                                //  des semaines : un ticket ne s'ajoute pas à ce que vous avez tapé pour lui) — puis on additionne.
-                                const unitP = periodeDetail(x, cv);
-                                const parQ = unitP === 'semaine' ? 0 : quinzainesDuPoste(c.key, { cle, unite: unitP, categorieId: x.categorieId || null, prevu: Number(x.montant) || 0, cyclePrevu: partCycle }, null)
-                                    .reduce((a, q) => a + Math.max(q.saisi, q.tickets), 0);
-                                const engP = Math.max(saisiP, dep, parQ) + Math.round(consoDefautsParCle.value[cle] || 0);   // v37.31
+                                //  v37.143 / v37.235 : compté case par case (« Samak : 250 tapés + 230 au journal » = 480), au même endroit que le moteur
+                                const engP = (_comptesConso.value.parCle[cle] || 0) + Math.round(consoDefautsParCle.value[cle] || 0);   // v37.31
                                 const p = { nom: x.nom || '—', emoji: emojiPoste(x.nom, x.icone), montant: Math.round(Number(x.montant) * ajuste), unite: periodeDetail(x, cv), categorieId: x.categorieId || null, jour: periodeDetail(x, cv) === 'semaine' ? jourHebdo(x, cv) : null,
                                             depense: dep, pct: partCycle > 0 ? Math.min(100, Math.round(dep / partCycle * 100)) : (dep > 0 ? 100 : 0), depasse: dep > partCycle,
                                             cle, saisi: saisiP, declare: Object.prototype.hasOwnProperty.call(consoT0Saisies.value, cle),
@@ -27926,7 +27946,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             const declS = closCat || postesSem.some(p => p.clos && p.unite === 'semaine') || saisiS > 0 || ticketsS > 0 || defautS > 0 || trouS > 0 || Object.keys(valsSem).some(k => k === c.key || k.startsWith(c.key + '::'));
                             //  v37.28 : la semaine en cours (et à venir) vaut ce qui a été TAPÉ (ou
                             //  ticketé), rien d'autre ; aucune estimation n'entre dans une case.
-                            const engS = declS ? Math.max(saisiS, ticketsS) + defautS : 0;
+                            //  v37.235 : ligne par ligne (un ticket peut être l'un des montants tapés, jamais celui d'une autre ligne)
+                            const rangeS = postesSem.reduce((s, p) => s + p.tickets, 0), seulS = postesSem.reduce((s, p) => s + Math.max(0, p.saisi - p.tickets), 0);
+                            const engS = declS ? Math.max(0, rangeS + Math.max(seulS + libreS, ticketsS - rangeS)) + defautS : 0;
                             const ecoCat = closCat ? Math.max(0, semBudget - engS) : 0;
                             const ecoS = ecoCat + postesSem.reduce((s, p) => s + (p.unite === 'semaine' ? (p.eco || 0) : 0), 0);
                             const sem = {
@@ -28101,7 +28123,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 const recu = Math.max(0, Math.round(Number((_transfertsSemaines.value[m.debut] || {})[cle]) || 0));
                                 const trou = m.etat === 'passe' && !tape && tk <= 0 && !clos && !rep && prevu > 0;
                                 const v = ligneSusp(cle) ? m.voyage : 0;
-                                return { voyage: v, suspendu: v > 0 && prevu <= 0 && reelC <= 0 && !clos && !rep, prevu, reel: reelC, auPrevu: auP, clos, trou, reporte: rep ? { montant: Math.round(Number(rep.montant) || 0), nom: rep.nom || '', semaine: rep.versSemaine || null } : null, recu, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
+                                return { journal: tk > sai ? Math.round(tk) : 0, voyage: v, suspendu: v > 0 && prevu <= 0 && reelC <= 0 && !clos && !rep, prevu, reel: reelC, auPrevu: auP, clos, trou, reporte: rep ? { montant: Math.round(Number(rep.montant) || 0), nom: rep.nom || '', semaine: rep.versSemaine || null } : null, recu, etat: m.etat, avenir: m.etat === 'avenir' && !tape && tk <= 0 && !clos, encours: m.etat === 'encours', depasse: reelC > prevu + 0.5, part: m.part, titre: m.titre, du: m.debut, au: m.fin, saisi: tape ? Math.round(sai) : null, defaut: clos ? 0 : defaut };
                             };
                             const lignes = [];
                             //  v37.128 — AUDIT Réalisé ↔ frise : une sous-catégorie cochée (ou « + ajouter ») dans le Réalisé, sans semaine.
@@ -28118,7 +28140,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             (L.postesCycle || []).filter(p => p.cat === c.key).forEach(p => {
                                 //  v37.128 : coché dans le Réalisé au-delà de ce qui est tapé → la frise compte le chiffre du Réalisé
                                 const rz = realiseDe(p.cle);
-                                if (rz !== null && rz > p.cycleEngage + 0.5) p = { ...p, cycleEngage: rz, exces: Math.max(0, rz - p.cyclePrevu), depasse: rz > p.cyclePrevu + 0.5, parRealise: true };
+                                if (rz !== null && rz > (_comptesConso.value.cases[p.cle] || 0) + 0.5) p = { ...p, cycleEngage: rz, exces: Math.max(0, rz - p.cyclePrevu), depasse: rz > p.cyclePrevu + 0.5, parRealise: true };
                                 const seances = [];
                                 if (p.unite === 'quinzaine' && p.prevu > 0) {
                                     p.paiements.forEach(iso => seances.push({ pos: pos(iso), quand: libIso(iso), etat: 'paye' }));
@@ -28385,26 +28407,30 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (!F || !friseReste.value) return null;
                         const L = liberteCycle.value, passe = !!isCyclePasse.value, or = { vide: 0, moins: 0, encours: 0, avenir: 0, cycle: 0, exces: 0, autre: 0 };
                         let finis = 0;
-                        const vues = (F.categories || []).map(c => {
-                            const conso = c.groupe === 'courant', lignes = [], exces = [], or = { vide: 0, moins: 0, encours: 0, avenir: 0, cycle: 0, exces: 0, autre: 0 };
+                        const fait = (l, court = false) => { const e = Math.round(l.cellules ? l.cellules.reduce((t, x) => t + x.reel, 0) : Number(l.engage) || 0), p = Math.round(l.cellules ? l.cellules.reduce((t, x) => t + x.prevu, 0) : Number(l.enveloppe) || 0); return formatNombre(e) + ' / ' + formatNombre(p) + (court ? '' : ' DH'); };
+                        //  d'où vient le compte : ce qui est tapé dans les semaines, et ce que dit le journal (une même dépense dans deux semaines se repère ici)
+                        const origine = (l) => { const j = l.cellules.reduce((t, x) => t + (x.journal || 0), 0), e = l.cellules.reduce((t, x) => t + (x.auPrevu ? 0 : x.reel), 0) - j; return j > 0 && e > 0 ? ' · ✍️ ' + formatNombre(e) + ' tapés + 📒 ' + formatNombre(j) + ' au journal' : ''; };
+                        const toutes = (F.categories || []).map(c => {
+                            const conso = c.groupe === 'courant', lignes = [], exces = [], finies = [], realise = [], or = { vide: 0, moins: 0, encours: 0, avenir: 0, cycle: 0, exces: 0, autre: 0 };
                             (c.lignes || []).forEach(l => {
                                 //  v37.234 : suspendue, en voyage jusqu'à la paie → rien à attendre (libéré) ; dépassée, elle pèse toujours
                                 if (conso && l.voyageLibre) {
                                     const net = Math.round(l.cellules ? l.cellules.reduce((t, x) => t + (x.clos ? Math.min(0, x.prevu - x.reel) : x.prevu - x.reel), 0) : (Number(l.enveloppe) || 0) - (Number(l.engage) || 0));
-                                    if (net < 0) { or.exces += net; exces.push({ nom: l.nom, montant: -net }); } else finis++;
+                                    if (net < 0) { or.exces += net; exces.push({ l, nom: l.nom, montant: -net, seule: true, cases: [], detail: fait(l) }); } else { finis++; finies.push({ l, etat: 'voyage', fait: fait(l, true) }); }
+                                    if (l.ecartRealise > 0) realise.push(l);
                                     return;
                                 }
-                                let reste = 0, trop = 0, cases = [], detail = '';
+                                let reste = 0, trop = 0, cases = [], depasses = [], detail = '';
                                 if (l.cellules) {
                                     l.cellules.forEach(x => {
                                         const r = Math.round(x.prevu - x.reel);
-                                        if (r < 0) { trop -= r; if (conso) or.exces += r; return; }
+                                        if (r < 0) { trop -= r; depasses.push({ x, reste: r, etat: 'depasse', nom: (F.morceaux.find(m => m.debut === x.du) || {}).label || x.titre }); if (conso) or.exces += r; return; }
                                         if (x.clos || r === 0) return;
                                         const etat = x.etat === 'encours' ? 'encours' : (x.etat === 'avenir' ? 'avenir' : (x.trou ? 'vide' : 'moins'));
                                         if (conso) or[etat] += r;
                                         reste += r; cases.push({ x, reste: r, etat, nom: (F.morceaux.find(m => m.debut === x.du) || {}).label || x.titre });
                                     });
-                                    detail = formatNombre(l.cellules.reduce((t, x) => t + x.reel, 0)) + ' / ' + formatNombre(l.cellules.reduce((t, x) => t + x.prevu, 0)) + ' DH · chaque semaine';
+                                    detail = formatNombre(l.cellules.reduce((t, x) => t + x.reel, 0)) + ' / ' + formatNombre(l.cellules.reduce((t, x) => t + x.prevu, 0)) + ' DH · chaque semaine' + origine(l);
                                 } else {
                                     const r = Math.round((Number(l.enveloppe) || 0) - (Number(l.engage) || 0));
                                     if (r < 0) { trop = -r; if (conso) or.exces += r; }
@@ -28413,20 +28439,27 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                     detail = formatNombre(Math.round(l.engage || 0)) + ' / ' + formatNombre(Math.round(l.enveloppe || 0)) + ' DH' + (l.unite === 'quinzaine' ? ' · toutes les 2 semaines' : (conso ? ' · sur le cycle' : ''))
                                         + (s ? ' · ' + (c.entree ? 'attendu' : 'prévu') + ' ≈ ' + s.quand : '') + (!conso && l.compte ? ' · ' + l.compte : '');
                                 }
-                                if (reste > 0) lignes.push({ l, reste, cases, detail }); else if (!trop) finis++;
-                                if (trop > 0) exces.push({ nom: l.nom, montant: trop });
+                                if (reste > 0) lignes.push({ l, reste, cases, detail });
+                                else if (!trop) { finis++; if ((l.enveloppe || l.engage || (l.cellules || []).some(x => x.prevu || x.reel)) || l.suspendu || l.voyage) finies.push({ l, etat: l.clos || (l.cellules || []).some(x => x.clos) ? 'clos' : (l.suspendu || l.voyage ? 'voyage' : 'fini'), fait: fait(l, true) }); }
+                                if (trop > 0) exces.push({ l, nom: l.nom, montant: trop, seule: reste <= 0, cases: depasses, detail });
+                                if (conso && l.cellules && l.ecartRealise > 0) realise.push(l);
                             });
                             lignes.sort((a, b) => b.reste - a.reste);
                             const somme = lignes.reduce((t, y) => t + y.reste, 0), trop = exces.reduce((t, e) => t + e.montant, 0), moins = [];
                             //  Une charge dépassée n'allège pas les autres : hors conso, le reste à payer est la somme des lignes
                             const reste = conso ? c.reste : somme;
                             if (conso) {
-                                if (trop > 0) moins.push({ nom: '🔴 Dépassé : ' + exces.map(e => e.nom).join(', '), montant: -trop });
-                                const ecart = Math.round(reste - (somme - trop));
-                                if (ecart) { or.autre += ecart; moins.push({ nom: ecart < 0 ? (c.declare ? 'Dépensé sans sous-catégorie' : 'Rien de saisi : estimé dépensé à ce jour') : (c.lignes || []).some(l => l.voyageLibre) ? '✈️ Non dépensé avant le voyage, déduit' : 'Saisi et journal : compté une seule fois', montant: ecart }); }
+                                //  v37.235 : une sous-catégorie dépassée se voit comme les autres (sa ligne, ses semaines) ; celle qui a aussi un reste : un rappel
+                                exces.forEach(e => moins.push({ nom: '🔴 Dépassé : ' + e.nom, montant: -e.montant, seule: e.seule, l: e.l, cases: e.cases, detail: e.detail }));
+                                const rz = Math.round(realise.reduce((t, l) => t + l.ecartRealise, 0));
+                                if (rz > 0) { or.autre -= rz; moins.push({ nom: '🟣 Coché payé dans le Réalisé, sans semaine : ' + realise.map(l => l.nom).join(', '), montant: -rz }); }
+                                const ecart = Math.round(reste - (somme - trop - rz));
+                                if (ecart) { or.autre += ecart; moins.push({ nom: ecart < 0 ? (c.declare ? 'Dépensé sans sous-catégorie' : 'Rien de saisi : estimé dépensé à ce jour') : (c.lignes || []).some(l => l.voyageLibre) ? '✈️ Non dépensé avant le voyage, déduit' : 'Remboursements et arrondis', montant: ecart, libre: ecart < 0 && c.declare }); }
                             }
-                            return { c, conso, reste, lignes, moins, or };
-                        }).filter(z => z.lignes.length || (z.conso && z.reste !== 0));
+                            //  « dépassé de 75 » à côté de « 2 195 / 2 240 » : la carte dit aussi ce qui a été clôturé (ou libéré par le voyage)
+                            const libere = conso ? Math.round(c.libere || 0) : 0, clos = conso ? Math.max(0, Math.round(c.budget - c.engage - reste) - libere) : 0;
+                            return { c, conso, reste, lignes, moins, finies, or, clos: clos > 1 ? clos : 0, libere };
+                        }), vues = toutes.filter(z => z.lignes.length || (z.conso && z.reste !== 0));
                         vues.forEach(z => Object.keys(or).forEach(k => { or[k] += z.or[k]; }));
                         const tri = (l) => l.sort((a, b) => b.reste - a.reste), courant = tri(vues.filter(z => z.conso));
                         const payer = tri(vues.filter(z => !z.conso && !z.c.entree)), entrees = tri(vues.filter(z => z.c.entree));
@@ -28439,9 +28472,9 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                          { cle: 'entrees', titre: '💰 Reste à recevoir', aide: '', total: S(entrees), cats: entrees }].filter(g => g.cats.length);
                         return { total, passe, budget: L.budget, depense: L.engage, eco: Math.round((L.calcul || {}).eco || 0), declare: L.declare,
                                  voyage: { total: Math.round((L.calcul || {}).voyage || 0), cats: (F.categories || []).filter(c => c.groupe === 'courant' && c.libere > 0).map(c => ({ cle: c.key, nom: c.label, montant: c.libere })).sort((a, b) => b.montant - a.montant) }, plafond: !passe && L.contrainte === 'tresorerie' ? L.reste : null,
-                                 origines: N.filter(([k]) => Math.round(or[k])).map(([cle, nom, aide]) => ({ cle, nom, aide, montant: Math.round(or[cle]) })), groupes, finis };
+                                 origines: N.filter(([k]) => Math.round(or[k])).map(([cle, nom, aide]) => ({ cle, nom, aide, montant: Math.round(or[cle]) })), groupes, finis, caches: toutes.filter(z => !vues.includes(z)).reduce((t, z) => t + z.finies.length, 0) };
                     });
-                    const friseResteCatVisible = (z) => friseCatVisible(z.c) && (!_friseNorm(friseRecherche.value) || z.lignes.some(y => friseLigneVisible(z.c, y.l)));
+                    const friseResteCatVisible = (z) => friseCatVisible(z.c) && (!_friseNorm(friseRecherche.value) || [...z.lignes, ...z.moins.filter(m => m.seule), ...z.finies].some(y => friseLigneVisible(z.c, y.l)));
                     const friseZoomVue = computed(() => {
                         const F = friseCycle.value, i = friseZoom.value;
                         if (!F || i === null || !F.morceaux[i]) return null;
@@ -29481,10 +29514,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (!voyageJusquaPaie.value || !(budget > 0) || !estSuspendableAbsence(cv)) return out;
                         const dispo = Math.max(0, Math.round(budget - engage - ecoClos)), etat = etatSuspension(cv);
                         if (!lignesVoyage(cv).length) { out.total = dispo; if (dispo) out.parCle[key] = dispo; return out; }
-                        const mb = moisBudgetaire.value, S = consoT0Saisies.value, g = _ticketsCycle.value.parCle[key] || { parPoste: {} }, clos = consoEcoClotures.value.parCle;
+                        const mb = moisBudgetaire.value, clos = consoEcoClotures.value.parCle;
                         _partsCycleLignes(cv, budget, semainesDuCycle(mb.mois, mb.an)).forEach(p => {
                             if (!ligneSuspendueAbsence(p.x, cv)) return;
-                            const cle = cleDetailT0(key, p.x), fait = Math.max(Number(S[cle]) || 0, p.x.categorieId ? Number(g.parPoste[p.x.categorieId]) || 0 : 0);
+                            const cle = cleDetailT0(key, p.x), fait = _comptesConso.value.parCle[cle] || 0;
                             const r = Math.round(p.part - fait - (clos[cle] || 0));
                             if (r > 0) out.parCle[cle] = r;
                         });
@@ -30073,6 +30106,66 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         //  comptait dans le cycle suivant).
                         return _lireTickets(_ymd(debut), _ymd(fin < auj ? fin : auj));
                     });
+                    /*  v37.235 — « ICI IL ME DIT VOITURE, MAIS C'EST QUOI DANS VOITURE ? » — LE COMPTE SE FAIT CASE PAR CASE.
+                        L'essence : des semaines TAPÉES (1 100) et d'autres semaines au JOURNAL (1 000), soit 2 100 DH dans les cases. Mais le
+                        total de la catégorie prenait le plus grand des deux sur TOUT le cycle (1 100) : 1 000 DH dépensés restaient « à
+                        dépenser ». Une seule règle maintenant, celle des cases (v37.143) : dans chaque case (la semaine, la quinzaine, ou le
+                        cycle, selon le rythme de la ligne) le plus grand du tapé et du journal — un ticket ne s'ajoute pas à ce que vous avez
+                        tapé pour lui — puis on ADDITIONNE les cases. Ce qui est coché payé dans le Réalisé compte aussi, s'il dit plus.
+                        Un ticket resté dans la catégorie (sans sous-catégorie) peut être l'un des montants tapés : il ne s'ajoute que
+                        pour ce qui dépasse le tapé qu'aucun ticket n'explique.
+                        → { parCle: { ligne: compté }, cases: { ligne: compté sans le Réalisé }, parCat: { catégorie: compté } } */
+                    const compterConso = (mois, an, jusquaAuj = false) => {
+                        const out = { parCle: {}, cases: {}, parCat: {}, realise: false }, d = (donneesAnnuelles.value || {})[an];
+                        if (!d) return out;
+                        const ms = morceauxDuCycle(mois, an), bornes = ms.map(m => [_ymd(m.debut), _ymd(m.fin)]), auj = _ymd(new Date()), cleCyc = _cleCycle(mois, an);
+                        const vals = bornes.map(([du]) => _valeursSemaine(du)), tk = ms.map(() => ({})), base = (d.consoRealiseeT0 || {})[mois + '-' + an] || {};
+                        if (!ms.length) return out;
+                        const d0 = bornes[0][0], d1 = bornes[bornes.length - 1][1];
+                        Object.values(donneesAnnuelles.value || {}).forEach(a => (a && Array.isArray(a.transactionsReelles) ? a.transactionsReelles : []).forEach(t => {
+                            const dt = String((t && t.date) || '').slice(0, 10);
+                            if (!dt || !t.categorieId || dt < d0 || dt > d1 || (jusquaAuj && dt > auj)) return;
+                            const i = bornes.findIndex(([du, au]) => dt >= du && dt <= au);
+                            if (i >= 0) tk[i][t.categorieId] = (tk[i][t.categorieId] || 0) + (Number(t.montant) || 0);
+                        }));
+                        const nb = (o, k) => Math.max(0, Number((o || {})[k]) || 0), toutes = ms.map((m, i) => i);
+                        const nQ = Math.max(1, Math.round(ms[0].total / 14)), quinz = tranchesQuinzaines(ms, nQ).filter(t => t.length).map(t => t.map(m => ms.indexOf(m)));
+                        //  une ligne : Σ cases du plus grand ; une saisie de CYCLE (l'ancien compteur, sans semaine) se compare au cycle entier
+                        const compter = (groupes, tapeDe, journalDe, sansDate) => {
+                            let e = 0, S = 0, T = 0;
+                            groupes.forEach(g => { const t = g.reduce((x, i) => x + tapeDe(i), 0), j = g.reduce((x, i) => x + journalDe(i), 0); S += t; T += j; e += t > 0 ? Math.max(t, j) : j; });
+                            return { e: Math.max(0, sansDate > 0 ? Math.max(sansDate + S, T) : e), T };
+                        };
+                        Object.entries(d.chargesVariables || {}).forEach(([key, cv]) => {
+                            if (!cv) return;
+                            const dets = (cv.details || []).filter(Boolean), ids = [...new Set([cv.categorieId, ...dets.map(x => x.categorieId)].filter(Boolean))];
+                            const avecLignes = dets.some(x => Number(x.montant) > 0), tapees = new Set([base, ...vals].flatMap(o => Object.keys(o || {})).filter(k => k.startsWith(key + '::')));
+                            if (!avecLignes) {
+                                const sous = [key, ...tapees], c = compter(toutes.map(i => [i]), i => sous.reduce((t, k) => t + nb(vals[i], k), 0), i => ids.reduce((t, id) => t + (tk[i][id] || 0), 0), sous.reduce((t, k) => t + nb(base, k), 0));
+                                out.cases[key] = out.parCle[key] = out.parCat[key] = Math.round(c.e);
+                                return;
+                            }
+                            const vus = new Set([cv.categorieId]);
+                            let T = 0, seul = 0;   // au journal, rangé sur une ligne ; compté sans ticket pour l'expliquer
+                            const ligne = (cle, det) => {
+                                const u = det ? periodeDetail(det, cv) : 'semaine', id = det && det.categorieId && !vus.has(det.categorieId) ? det.categorieId : null;
+                                if (id) vus.add(id);
+                                const c = compter(u === 'semaine' ? toutes.map(i => [i]) : (u === 'quinzaine' ? quinz : [toutes]), i => nb(vals[i], cle), i => id ? (tk[i][id] || 0) : 0, nb(base, cle));
+                                const rz = det && _etatCycle(det, cleCyc) ? Math.abs(Number(getPaidAmount(det, dueDetailDuCycle(det, cv, mois, an), cleCyc)) || 0) : 0;
+                                const e = Math.max(c.e, rz);
+                                if (rz > c.e + 0.5) out.realise = true;
+                                out.cases[cle] = Math.round(c.e); out.parCle[cle] = Math.round(e);
+                                T += c.T; seul += Math.max(0, e - c.T);
+                            };
+                            dets.forEach(x => { const cle = cleDetailT0(key, x); tapees.delete(cle); ligne(cle, x); });
+                            tapees.forEach(cle => ligne(cle, null));
+                            const libre = nb(base, key) + toutes.reduce((t, i) => t + nb(vals[i], key), 0);
+                            const nonRange = toutes.reduce((t, i) => t + ids.reduce((x, id) => x + (tk[i][id] || 0), 0), 0) - T;
+                            out.parCat[key] = Math.max(0, Math.round(T + Math.max(seul + libre, nonRange)));
+                        });
+                        return out;
+                    };
+                    const _comptesConso = computed(() => { calculationTick.value; const mb = moisBudgetaire.value; return compterConso(mb.mois, mb.an, true); });
                     /*  v37.31 — UNE SEMAINE ÉCOULÉE SANS SAISIE COMPTE SON PRÉVU.
                         Le prévu HEBDO de chaque ligne « / sem » d'une charge (ou de la charge
                         entière, sans ligne) pour un budget de cycle donné : le MÊME calcul que
@@ -30230,15 +30323,11 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         //  Le cycle : les lignes / 15 j et / cycle
                         const fermesC = CL['C' + consoT0CycleKey.value];
                         if (fermesC && Object.keys(fermesC).length) {
-                            const S = consoT0Saisies.value, TC = _ticketsCycle.value;
                             cats.forEach(({ key, cv, budget }) => {
-                                const g = TC.parCle[key] || { total: 0, parPoste: {} };
                                 _partsCycleLignes(cv, budget, n).forEach(p => {
                                     const cle = cleDetailT0(key, p.x);
                                     if (periodeDetail(p.x, cv) === 'semaine' || !fermesC[cle]) return;
-                                    const sai = Math.max(0, Math.round(Number(S[cle] || 0)));
-                                    const tk = Math.round(p.x.categorieId ? (g.parPoste[p.x.categorieId] || 0) : 0);
-                                    noter(key, cle, p.part - Math.max(sai, tk));
+                                    noter(key, cle, p.part - (_comptesConso.value.parCle[cle] || 0));   // v37.235
                                 });
                             });
                         }
@@ -30298,10 +30387,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         }
                         const p = _partsCycleLignes(cv, budget, n).find(q => cleDetailT0(key, q.x) === cle);
                         if (!p) return 0;
-                        const g = _ticketsCycle.value.parCle[key] || { total: 0, parPoste: {} };
-                        const sai = Math.max(0, Math.round(Number(consoT0Saisies.value[cle] || 0)));
-                        const tk = Math.round(p.x.categorieId ? (g.parPoste[p.x.categorieId] || 0) : 0);
-                        return Math.max(0, Math.round(p.part - Math.max(sai, tk)));
+                        return Math.max(0, Math.round(p.part - (_comptesConso.value.parCle[cle] || 0)));   // v37.235
                     };
                     //  Retire le flux du report (où qu'il soit rangé) et le lien ; la case reste close si rouvrir = false
                     const _retirerReportConso = (k, cle) => {
@@ -30618,6 +30704,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const consoT0Renseigne = computed(() =>
                         consoCompteurRenseigne.value || _ticketsCycle.value.total > 0 || Object.keys(consoTrousDuCycle.value).length > 0   // v37.166 : un trou vaut 0, déclaré
                         || Object.keys(consoEcoClotures.value.clos).length > 0   // v37.51 : clôturer, c'est déclarer
+                        || _comptesConso.value.realise                            // v37.235 : cocher payé dans le Réalisé aussi
                     );
 
                     // Budget conso du cycle (variables consommables, HORS factures)
@@ -30665,10 +30752,10 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 const eco = Math.round(consoEcoClotures.value.parCat[key] || 0), clos = !!consoEcoClotures.value.clos[key];
                                 //  v37.166 : une semaine écoulée laissée vide (un trou) vaut 0 — c'est déclaré, pas estimé au rythme
                                 const trou = Math.round(trouDeCategorie(key));
-                                const declare = clos || saisi > 0 || tickets > 0 || defaut > 0 || trou > 0 || (declareQuelquePart && (Object.prototype.hasOwnProperty.call(saisies, key) || clesPostes.length > 0));
+                                const declare = clos || saisi > 0 || tickets > 0 || (Number(_comptesConso.value.parCat[key]) || 0) > 0 || defaut > 0 || trou > 0 || (declareQuelquePart && (Object.prototype.hasOwnProperty.call(saisies, key) || clesPostes.length > 0));
                                 //  v37.234 : en voyage jusqu'à la paie, le reste des lignes suspendues est libéré, comme une case close. Une catégorie
                                 //  où rien n'est saisi : ses lignes suspendues sont libérées entières, l'estimation ne porte que sur les autres.
-                                const compte = declare ? Math.max(saisi, tickets) + defaut : 0;
+                                const cpt = Number(_comptesConso.value.parCat[key]) || 0, compte = declare ? cpt + defaut : 0;   // v37.235 : case par case
                                 const lib = _libereParVoyage(key, cv, budget, compte, eco), libere = declareQuelquePart ? lib.total : 0;
                                 const engage = declare ? compte : (declareQuelquePart ? (libere > 0 ? Math.round((budget - libere) * ratioEcouleBrut) : theoriqueCat) : 0);
                                 return {
