@@ -169,10 +169,12 @@ const TEL = {
     'Aujourd’hui': "s.choisirModeAffichage('simple')", 'Bilan': "s.choisirModeAffichage('expert');s.appMode='previsionnel';s.activeMobileTab='bilan'", 'Réglages': "s.activeMobileTab='parametres'", 'Flux': "s.activeMobileTab='flux'", 'Studio': "s.activeMobileTab='studio'", 'Patrimoine': "s.activeMobileTab='wealth'", 'Plus': "s.activeMobileTab='plus'",
     'Budget prévu': "s.ouvrirEcranPC('pilotageTheo')", 'Bilan complet': "s.ouvrirEcranPC('dashboard')", 'Budget structurel': "s.ouvrirEcranPC('parametres')", 'Calendrier': "s.ouvrirEcranPC('irregulieres')", 'Supervision': "s.ouvrirEcranPC('supervision')", 'Paramètres': "s.ouvrirEcranPC('settings')",
     'Pilotage': "s.appMode='reel';s.activeTab='pilotage'", 'Saisie': "s.activeTab='saisie'", 'Contrôle': "s.activeTab='controle'", 'Trésorerie': "s.activeTab='tresorerie'", 'Synthèse': "s.activeTab='syntheseReel'",
+    'Frise, ce qui reste': "s.ouvrirFriseReste()",   // v37.233 — en dernier : la fenêtre reste ouverte
 };
 const PC = {
     'Aujourd’hui': "s.choisirModeAffichage('simple')", 'Budget prévu': "s.choisirModeAffichage('expert');s.appMode='previsionnel';s.activeTab='pilotageTheo'", 'Bilan': "s.activeTab='dashboard'", 'Budget structurel': "s.activeTab='parametres'", 'Calendrier': "s.activeTab='irregulieres'", 'Studio': "s.activeTab='studio'", 'Patrimoine': "s.activeTab='wealth'", 'Supervision': "s.activeTab='supervision'", 'Paramètres': "s.activeTab='settings'",
     'Pilotage': "s.appMode='reel';s.activeTab='pilotage'", 'Saisie': "s.activeTab='saisie'", 'Contrôle': "s.activeTab='controle'", 'Trésorerie': "s.activeTab='tresorerie'", 'Synthèse': "s.activeTab='syntheseReel'",
+    'Frise, ce qui reste': "s.ouvrirFriseReste()",   // v37.233 — en dernier : la fenêtre reste ouverte
 };
 const passer = async (page, vues, mob) => { const R = {}; for (const [nom, js] of Object.entries(vues)) { await agir(page, js); if (nom === 'Aujourd’hui') await page.waitForSelector('[data-aujourdhui]', { timeout: 8000 }); R[nom] = await page.evaluate(mesurer, mob); } return R; };
 const juger = (ou, R) => {
@@ -191,7 +193,7 @@ const mob = (ou) => ou === 'téléphone';
 
 try {
     const [pc, tel] = await Promise.all([ouvrir(false), ouvrir(true)]);
-    await section('écrans', async () => { const [a, b] = await Promise.all([passer(pc, PC, false), passer(tel, TEL, true)]); juger('PC', a); juger('téléphone', b); });
+    await section('écrans', async () => { const [a, b] = await Promise.all([passer(pc, PC, false), passer(tel, TEL, true)]); juger('PC', a); juger('téléphone', b); await Promise.all([pc, tel].map(p => agir(p, 's.friseOuverte=false'))); });
     //  v37.222 : tablette et petite fenêtre — la Météo gardait deux colonnes trop étroites, le nom des comptes disparaissait (« C.. »)
     await section('T', async () => {
         const lus = [];

@@ -37,8 +37,9 @@ La commande ne modifie rien et ne redémarre rien.
 - **`[A VERIFIER]`** : ouvrez ce workflow dans n8n. Si vous ne l'avez pas créé :
   1. désactivez-le et supprimez-le ;
   2. changez le mot de passe de n8n ;
-  3. mettez n8n à jour (`docker pull n8nio/n8n:latest`, puis recréez le
-     conteneur).
+  3. mettez n8n à jour : `sudo bash /var/www/finance/install.sh n8n-maj`
+     (sauvegarde avant, retour automatique si quelque chose ne va pas). N'utilisez
+     pas `n8nio/n8n:latest` : il saute à la version majeure suivante.
 
   Demandez seulement ensuite le réexamen.
 

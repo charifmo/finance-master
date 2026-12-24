@@ -1238,7 +1238,7 @@
 
                     <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @reporter="basculerReportConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" lien="Pointer le réalisé"
                                       @aller="appMode = 'reel'; activeTab = 'pilotage'"
-                                      @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
+                                      @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise-reste="ouvrirFriseReste()" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
 
                     <!-- v37.18 : FOCUS BANCAIRE — un clic, et l'écran ne parle plus que de ce compte -->
                     <div v-if="comptesFocus.length > 1" data-focus-bar data-focus-ou="previsionnel" class="space-y-2">
@@ -4318,7 +4318,7 @@
                 <div v-if="activeMobileTab === 'bilan'" class="mb-4" data-meteo-mobile>
                     <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @reporter="basculerReportConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" lien="Pointer le réalisé"
                                       @aller="appMode = 'reel'; activeTab = 'pilotage'"
-                                      @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
+                                      @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise-reste="ouvrirFriseReste()" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
                 </div>
 
                 <!-- v37.208 — les restés sans suite du cycle d'avant, visibles dès l'ouverture du téléphone -->
@@ -6020,7 +6020,7 @@
                     <meteo-financiere :meteo="meteoFinanciere" :format-mad="formatMAD" @saisie="saisirSemaineConso" @operation="voirOperationJournal" @trier="trierNonCategorises" @cloturer="basculerClotureConso" @reporter="basculerReportConso" @semaine="changerSemaine" @retirer="retirerSaisiesCycle" @effacer="resetConsoT0" :chips="false"
                                       :lien="isMobile ? null : 'Voir le budget prévu'"
                                       @aller="appMode = 'previsionnel'; activeTab = 'pilotageTheo'"
-                                      @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
+                                      @revenir="pilotageViewedCycle = null" @retirer-virement="retirerVirementPrevu" @frise-reste="ouvrirFriseReste()" @frise="friseOuverte = true" @releve="ouvrirReleve"></meteo-financiere>
 
                     <!-- v37.18 : FOCUS BANCAIRE — un clic, et l'écran ne parle plus que de ce compte -->
                     <div v-if="comptesFocus.length > 1" data-focus-bar data-focus-ou="realise" class="space-y-2">
@@ -8832,9 +8832,10 @@
                     <div class="min-w-0">
                         <p class="text-sm md:text-base font-black text-slate-800" data-frise-titre>📈 Frise du cycle · {{ friseCycle.du }} → {{ friseCycle.au }} ({{ friseCycle.jours }} j)</p>
                         <!-- v37.183 : deux vues — tout le cycle, ou une semaine en grand (le zoom) -->
-                        <div class="mt-1.5 inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] md:text-xs font-black" data-frise-vue>
-                            <button type="button" data-frise-vue-cycle @click="zoomerFrise(null)" :aria-pressed="friseZoom === null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom === null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">📅 Tout le cycle</button>
-                            <button type="button" data-frise-vue-semaine @click="friseZoom === null && zoomerFriseCourante()" :aria-pressed="friseZoom !== null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom !== null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">🔍 Une semaine</button>
+                        <div class="mt-1.5 inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] md:text-xs font-black whitespace-nowrap" data-frise-vue>
+                            <button type="button" data-frise-vue-cycle @click="friseReste = false; zoomerFrise(null)" :aria-pressed="friseZoom === null && !friseReste ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom === null && !friseReste ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'"><span class="hidden sm:inline">📅 Tout le cycle</span><span class="sm:hidden">Le cycle</span></button>
+                            <button type="button" data-frise-vue-semaine @click="friseReste = false; friseZoom === null && zoomerFriseCourante()" :aria-pressed="friseZoom !== null ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseZoom !== null ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'"><span class="hidden sm:inline">🔍 Une semaine</span><span class="sm:hidden">Semaine</span></button>
+                            <button type="button" data-frise-vue-reste @click="ouvrirFriseReste()" :aria-pressed="friseReste ? 'true' : 'false'" class="px-3 py-1 rounded-full transition" :class="friseReste ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'">💰 Ce qui reste</button>
                         </div>
                         <!-- v37.214 — chercher un poste ou une catégorie, et n'afficher qu'une catégorie -->
                         <div class="mt-2 flex items-center gap-2" data-frise-filtres>
@@ -8844,18 +8845,70 @@
                             </div>
                             <button v-if="friseRecherche || friseCatFiltre" type="button" data-frise-filtres-effacer @click="friseRecherche = ''; friseCatFiltre = ''" class="shrink-0 px-2.5 py-2 rounded-xl bg-slate-100 text-[11px] font-black text-slate-600">✕ Tout</button>
                         </div>
-                        <div class="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]" data-frise-cats-filtre>
+                        <div class="mt-1.5 flex gap-1.5 overflow-x-auto p-px pb-0.5 [scrollbar-width:none]" data-frise-cats-filtre>
                             <button type="button" data-frise-cat-chip="" @click="friseCatFiltre = ''" :aria-pressed="!friseCatFiltre"
                                     :class="['shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black whitespace-nowrap ring-1', !friseCatFiltre ? 'bg-slate-800 text-white ring-slate-800' : 'bg-white text-slate-600 ring-slate-200']">Toutes</button>
                             <button v-for="c in friseCycle.categories" :key="'fcf' + c.key" type="button" :data-frise-cat-chip="c.key" @click="friseCatFiltre = friseCatFiltre === c.key ? '' : c.key" :aria-pressed="friseCatFiltre === c.key"
                                     :class="['shrink-0 px-2.5 py-1 rounded-full text-[11px] font-black whitespace-nowrap ring-1', friseCatFiltre === c.key ? 'bg-slate-800 text-white ring-slate-800' : (c.depasse ? 'bg-rose-50 text-rose-700 ring-rose-200' : 'bg-white text-slate-600 ring-slate-200')]">{{ c.label }}</button>
                         </div>
-                        <p v-if="friseZoom === null" data-frise-explication class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Un <b class="text-slate-700">cycle</b> va d’une paie à l’autre ; il contient {{ friseCycle.quinzAxe.length }} <b class="text-violet-700">quinzaine{{ friseCycle.quinzAxe.length > 1 ? 's' : '' }}</b> et {{ friseCycle.morceaux.length }} <b class="text-sky-700">semaines</b> ({{ decalageDebutSemaine() === 6 ? 'dimanche → samedi' : 'lundi → dimanche' }} ; ✂️ = coupée par la paie). Chaque case : dépensé / prévu.</p>
+                        <p v-if="friseZoom === null && !friseReste" data-frise-explication class="mt-1 text-[11px] font-semibold text-slate-500 leading-snug">Jour {{ friseCycle.aujJ }} sur {{ friseCycle.jours }}. Un <b class="text-slate-700">cycle</b> va d’une paie à l’autre ; il contient {{ friseCycle.quinzAxe.length }} <b class="text-violet-700">quinzaine{{ friseCycle.quinzAxe.length > 1 ? 's' : '' }}</b> et {{ friseCycle.morceaux.length }} <b class="text-sky-700">semaines</b> ({{ decalageDebutSemaine() === 6 ? 'dimanche → samedi' : 'lundi → dimanche' }} ; ✂️ = coupée par la paie). Chaque case : dépensé / prévu.</p>
                     </div>
                     <button type="button" data-frise-fermer @click="friseOuverte = false" aria-label="Fermer la frise" class="shrink-0 w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black">✕</button>
                 </div>
+                <!-- v37.233 — CE QUI RESTE : « voir sur la frise la possibilité de ne voir que ce qui reste, en détail (catégories et sous-catégories) » -->
+                <div v-if="friseResteVue" data-frise-reste class="overflow-y-auto px-2 md:px-5 py-3 space-y-4 [&>*]:max-w-2xl [&>*]:mx-auto">
+                    <div data-frise-reste-total class="rounded-2xl bg-gradient-to-br from-emerald-50 to-sky-50 ring-1 ring-emerald-200 p-3.5 md:p-4">
+                        <p class="text-[12px] font-black text-slate-600">{{ friseResteVue.passe ? 'Non dépensé sur ce cycle' : 'Il reste à dépenser' }}</p>
+                        <p class="mt-0.5 text-3xl md:text-4xl font-black tabular-nums text-slate-900" data-frise-reste-montant>{{ formatMAD(friseResteVue.total) }}</p>
+                        <p class="mt-1 text-[12px] font-semibold text-slate-600 leading-snug tabular-nums" data-frise-reste-calcul>{{ formatMAD(friseResteVue.budget) }} de budget − {{ formatMAD(friseResteVue.depense) }} {{ friseResteVue.declare ? 'dépensés' : 'estimés' }}<template v-if="friseResteVue.eco"> − {{ formatMAD(friseResteVue.eco) }} clôturés 🔒</template></p>
+                        <p v-if="friseResteVue.plafond !== null" data-frise-reste-plafond class="mt-1.5 rounded-lg bg-amber-50 ring-1 ring-amber-200 px-2.5 py-1.5 text-[12px] font-bold text-amber-900 leading-snug">🏦 Le compte ne peut en payer que {{ formatMAD(friseResteVue.plafond) }} d’ici la paie.</p>
+                        <div v-if="friseResteVue.origines.length" class="mt-3 pt-2.5 border-t border-emerald-200/70 space-y-1" data-frise-reste-origines>
+                            <p class="text-[12px] font-black text-slate-700">D’où ça vient</p>
+                            <p v-for="o in friseResteVue.origines" :key="'fro' + o.cle" :data-origine="o.cle" class="flex items-baseline justify-between gap-3 text-[12px] leading-snug">
+                                <span class="min-w-0 font-semibold text-slate-600">{{ o.nom }}<span v-if="o.aide" class="block text-[11px] text-slate-500">{{ o.aide }}</span></span>
+                                <span :class="['shrink-0 font-black tabular-nums', o.montant < 0 ? 'text-rose-700' : 'text-slate-800']">{{ o.montant < 0 ? '− ' : '' }}{{ formatMAD(Math.abs(o.montant)) }}</span>
+                            </p>
+                        </div>
+                    </div>
+                    <p v-if="!friseResteVue.groupes.some(g => g.cats.some(z => friseResteCatVisible(z)))" data-frise-aucun class="rounded-xl bg-slate-50 px-3 py-4 text-center text-[12px] font-bold text-slate-500">{{ friseRecherche || friseCatFiltre ? 'Rien ne reste pour cette recherche.' : '✓ Plus rien : tout est dépensé, payé ou clôturé.' }}</p>
+                    <template v-for="g in friseResteVue.groupes" :key="'frg' + g.cle">
+                    <div v-if="g.cats.some(z => friseResteCatVisible(z))" data-frise-reste-groupe :data-groupe="g.cle" class="space-y-2">
+                        <div class="flex items-baseline justify-between gap-3 px-1">
+                            <p class="min-w-0 text-[14px] font-black text-slate-800">{{ g.titre }}<span v-if="g.aide" class="block text-[11px] font-semibold text-slate-500">{{ g.aide }}</span></p>
+                            <p class="shrink-0 text-[15px] font-black tabular-nums text-slate-900" data-frise-reste-groupe-total>{{ formatMAD(g.total) }}</p>
+                        </div>
+                        <div v-for="z in g.cats.filter(z => friseResteCatVisible(z))" :key="'frc' + z.c.key" data-frise-reste-cat :data-cat="z.c.key" class="rounded-2xl ring-1 ring-slate-200 bg-white overflow-hidden">
+                            <div role="button" tabindex="0" data-frise-reste-cat-entete @click="uiBasculer('frise.cat.' + z.c.key, true)" @keydown.enter="uiBasculer('frise.cat.' + z.c.key, true)" :aria-expanded="friseCatOuverte(z.c.key)"
+                                 class="px-3 py-2.5 bg-slate-50 cursor-pointer select-none">
+                                <div class="flex items-baseline justify-between gap-3">
+                                    <p class="min-w-0 text-[13px] font-black text-slate-800 leading-snug"><span :class="['inline-block mr-1 text-[10px] text-slate-500 transition-transform', friseCatOuverte(z.c.key) ? 'rotate-90' : '']">▶</span>{{ z.c.label }}</p>
+                                    <p :class="['shrink-0 text-[15px] font-black tabular-nums', z.reste < 0 ? 'text-rose-700' : 'text-slate-900']" data-frise-reste-cat-montant>{{ z.reste < 0 ? 'dépassé de ' : '' }}{{ formatMAD(Math.abs(z.reste)) }}</p>
+                                </div>
+                                <div class="mt-1.5 flex items-center gap-2">
+                                    <span class="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><span :class="['block h-full rounded-full', z.reste < 0 ? 'bg-rose-400' : 'bg-emerald-400']" :style="{ width: Math.min(100, z.c.pct) + '%' }"></span></span>
+                                    <span class="shrink-0 text-[11px] font-semibold tabular-nums text-slate-500">{{ formatNombre(z.c.engage) }} / {{ formatMAD(z.c.budget) }} {{ z.c.entree ? 'reçus' : (z.conso ? (z.c.estime ? 'estimés' : 'dépensés') : 'payés') }}</span>
+                                </div>
+                            </div>
+                            <template v-if="friseCatOuverte(z.c.key)">
+                            <div v-for="y in z.lignes.filter(y => friseLigneVisible(z.c, y.l))" :key="'frl' + y.l.cle" data-frise-reste-ligne :data-poste="y.l.cle" class="px-3 py-2 border-t border-slate-100">
+                                <div role="button" tabindex="0" @click="ouvrirApercuFrise(z.c, y.l, y.cases.length ? y.cases[0].x : null)" @keydown.enter="ouvrirApercuFrise(z.c, y.l, y.cases.length ? y.cases[0].x : null)" class="flex items-baseline justify-between gap-3 cursor-pointer">
+                                    <p class="min-w-0 text-[13px] font-bold text-slate-700 leading-snug">{{ y.l.emoji ? y.l.emoji + ' ' : '' }}{{ y.l.nom }}<span class="block text-[11px] font-semibold text-slate-500">{{ y.detail }}</span></p>
+                                    <p class="shrink-0 text-[14px] font-black tabular-nums text-slate-900" data-frise-reste-ligne-montant>{{ formatMAD(y.reste) }}</p>
+                                </div>
+                                <div v-if="y.cases.length" class="mt-1.5 flex flex-wrap gap-1.5">
+                                    <button v-for="k in y.cases" :key="'frk' + k.x.du" type="button" data-frise-reste-case :data-etat="k.etat" @click="ouvrirApercuFrise(z.c, y.l, k.x)" :title="k.x.titre + ' : ' + k.x.reel + ' / ' + k.x.prevu + ' DH'"
+                                            :class="['px-2.5 py-1.5 rounded-lg text-[11px] font-bold tabular-nums ring-1', k.etat === 'vide' ? 'bg-orange-50 text-orange-900 ring-orange-300' : (k.etat === 'encours' ? 'bg-sky-100 text-sky-900 ring-sky-300' : (k.etat === 'avenir' ? 'bg-white text-slate-600 ring-slate-300' : 'bg-slate-100 text-slate-700 ring-slate-200'))]">{{ k.nom }} · <b>{{ formatNombre(k.reste) }}</b></button>
+                                </div>
+                            </div>
+                            <p v-for="m in z.moins" :key="'frm' + m.nom" data-frise-reste-moins class="px-3 py-2 border-t border-slate-100 flex items-baseline justify-between gap-3 text-[12px] font-semibold text-slate-600 leading-snug"><span class="min-w-0">{{ m.nom }}</span><span :class="['shrink-0 font-black tabular-nums', m.montant < 0 ? 'text-rose-700' : 'text-slate-700']">{{ m.montant < 0 ? '− ' : '+ ' }}{{ formatMAD(Math.abs(m.montant)) }}</span></p>
+                            </template>
+                        </div>
+                    </div>
+                    </template>
+                    <p class="text-[11px] font-semibold text-slate-500 text-center leading-relaxed" data-frise-reste-finis><template v-if="friseResteVue.finis">✓ {{ friseResteVue.finis }} poste{{ friseResteVue.finis > 1 ? 's' : '' }} fini{{ friseResteVue.finis > 1 ? 's' : '' }}, clôturé{{ friseResteVue.finis > 1 ? 's' : '' }} ou suspendu{{ friseResteVue.finis > 1 ? 's' : '' }} : caché{{ friseResteVue.finis > 1 ? 's' : '' }} ici. </template>Touchez une ligne pour saisir ou clôturer 🔒.</p>
+                </div>
                 <!-- v37.183 — LE ZOOM SUR UNE SEMAINE : la semaine en grand, ◀ ▶ (ou glisser) pour changer -->
-                <div v-if="friseZoomVue" data-frise-zoom :data-rang="friseZoomVue.i" class="overflow-y-auto px-2 md:px-5 pb-4 space-y-3" @touchstart.passive="friseToucheDebut" @touchend.passive="friseToucheFin">
+                <div v-else-if="friseZoomVue" data-frise-zoom :data-rang="friseZoomVue.i" class="overflow-y-auto px-2 md:px-5 pb-4 space-y-3" @touchstart.passive="friseToucheDebut" @touchend.passive="friseToucheFin">
                     <div class="sticky top-0 z-30 -mx-2 md:-mx-5 px-2 md:px-5 pt-2.5 pb-2 bg-white/95 backdrop-blur border-b border-slate-100 space-y-2">
                         <div class="flex items-center gap-2">
                             <button type="button" data-frise-zoom-prec :disabled="!friseZoomVue.prec" @click="friseZoomPas(-1)" aria-label="Semaine précédente" class="shrink-0 w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-lg font-black disabled:opacity-30">‹</button>
@@ -11164,7 +11217,7 @@
         const MeteoFinanciere = {
             props: { meteo: { type: Object, required: true }, formatMad: { type: Function, required: true },
                      lien: { type: String, default: null }, chips: { type: Boolean, default: true } },
-            emits: ['aller', 'revenir', 'effacer', 'semaine', 'saisie', 'retirer', 'cloturer', 'retirer-virement', 'frise', 'releve', 'operation', 'trier', 'reporter'],
+            emits: ['aller', 'revenir', 'effacer', 'semaine', 'saisie', 'retirer', 'cloturer', 'retirer-virement', 'frise', 'frise-reste', 'releve', 'operation', 'trier', 'reporter'],
             components: { 'mono-compte': MonoCompte },
             data() { return { rx: null, rxEpingle: false, rxStyle: {}, rxTousPostes: false, ouvertes: { ...(etatUI['meteo.postes'] || {}) }, caseActive: null }; },
             computed: {
@@ -11525,11 +11578,16 @@
                 <span data-pulse-rythme :class="['shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ring-1',
                       p.rythme === 'depasse' ? 'bg-rose-500/30 ring-rose-200/40' : (p.rythme === 'avance' ? 'bg-amber-400/25 ring-amber-200/40' : (p.rythme === 'estime' ? 'bg-white/10 ring-white/25' : 'bg-emerald-400/20 ring-emerald-200/30'))]"><span class="hidden md:inline">{{ rythmeTexte }}</span><span class="md:hidden">{{ rythmeCourt }}</span></span>
             </div>
-            <p class="mt-2 md:mt-3 flex items-baseline gap-1.5 tabular-nums leading-none" data-pulse-montant data-meteo-rav>
+            <!-- v37.233 — « D'OÙ VIENT 4 842 DH ? » : à côté du chiffre, le chemin vers son détail (frise › Ce qui reste) -->
+            <div class="mt-2 md:mt-3 flex items-center gap-2">
+            <p class="flex-1 min-w-0 flex items-baseline gap-1.5 tabular-nums leading-none" data-pulse-montant data-meteo-rav>
                 <span class="text-4xl md:text-6xl font-black tracking-tighter">{{ chiffre(p.reste) }}</span>
                 <span class="text-lg md:text-2xl font-black text-white/50">DH</span>
                 <span v-if="p.declare && !p.depassement && p.contrainte === 'tresorerie'" class="md:hidden ml-auto self-center rounded-full bg-amber-300/20 ring-1 ring-amber-200/40 px-2 py-0.5 text-[10px] font-black text-amber-100 tracking-normal">🏦 plafonné</span>
             </p>
+            <button v-if="p.reste > 0 || p.resteBudget > 0" type="button" data-pulse-voir-reste @click="$emit('frise-reste')" title="Où est cet argent : le détail, catégorie par catégorie"
+                    class="shrink-0 h-8 rounded-full bg-white/90 hover:bg-white px-3 text-[12px] font-black text-slate-800 whitespace-nowrap shadow-sm">Le détail ›</button>
+            </div>
             <p class="mt-1.5 text-xs md:text-sm font-semibold text-white/70 leading-snug">
                 d'ici la paie du {{ p.paie }} <span class="whitespace-nowrap" data-liberte-jours>(dans {{ p.jours }} j)</span><span v-if="p.compte" class="whitespace-nowrap" data-pulse-compte :data-compte="p.compte.key"> · sur <mono-compte :c="p.compte" class="align-[-2px]"></mono-compte> <span class="font-bold text-white/90">{{ p.compte.tag }}</span></span>
             </p>
@@ -11553,10 +11611,10 @@
                 <p v-else-if="p.depassement > 0" class="mt-2 text-[11px] font-black text-rose-100" data-liberte-depasse>⚠️ Budget conso du cycle dépassé de {{ formatMad(p.depassement) }}.</p>
                 <div v-else-if="p.contrainte === 'tresorerie'" class="hidden md:block mt-2 rounded-xl bg-black/20 ring-1 ring-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white/85 leading-snug tabular-nums" data-pulse-plafond>
                     <p class="font-black text-amber-100">🧮 {{ formatMad(p.reste) }} : le plus petit de deux montants (🏦 Plafonné par la trésorerie)</p>
-                    <p>· le budget conso : {{ formatMad(p.budget) }} − {{ formatMad(p.engage) }} déjà dépensés = {{ formatMad(p.resteBudget) }}</p>
+                    <p>· le budget conso : {{ formatMad(p.budget) }} − {{ formatMad(p.engage) }} déjà dépensés<template v-if="p.calcul.eco > 0"> − {{ formatMad(p.calcul.eco) }} clôturés 🔒</template> = {{ formatMad(p.resteBudget) }}</p>
                     <p>· ce que {{ p.compte ? p.compte.tag : 'le compte' }} peut payer d’ici la paie, factures et charges déduites : <b class="text-white">{{ formatMad(p.reste) }}</b></p>
                 </div>
-                <p v-else-if="p.declare" class="hidden md:block mt-2 text-[11px] font-semibold text-white/75 leading-snug tabular-nums" data-pulse-calcul-clair>🧮 {{ formatMad(p.reste) }} = le budget conso {{ formatMad(p.budget) }} − {{ formatMad(p.engage) }} déjà dépensés.</p>
+                <p v-else-if="p.declare" class="hidden md:block mt-2 text-[11px] font-semibold text-white/75 leading-snug tabular-nums" data-pulse-calcul-clair>🧮 {{ formatMad(p.reste) }} = le budget conso {{ formatMad(p.budget) }} − {{ formatMad(p.engage) }} déjà dépensés<span v-if="p.calcul.eco > 0" data-pulse-calcul-clos> − {{ formatMad(p.calcul.eco) }} clôturés 🔒</span>.</p>
             </div>
 
             <!-- 🗓️ Par SEMAINE : on LIT le reste de la semaine, on TAPE ce qui est parti.
@@ -11882,6 +11940,7 @@
                     <p v-if="p.calcul.engageDefaut > 0" class="flex justify-between gap-3 pl-3 text-[10px]" data-rx-calcul-defaut><span class="text-slate-400">dont au prévu (semaines écoulées sans saisie)</span><span class="tabular-nums text-slate-300">{{ formatMad(p.calcul.engageDefaut) }}</span></p>
                     <p v-if="p.declare && p.calcul.engageEstime > 0" class="flex justify-between gap-3"><span class="text-slate-400">− Estimé (catégories non déclarées)</span><span class="font-black text-slate-300 tabular-nums">− {{ formatMad(p.calcul.engageEstime) }}</span></p>
                     <p v-if="!p.declare" class="flex justify-between gap-3"><span class="text-slate-400">− Estimé au prorata du temps</span><span class="font-black text-slate-300 tabular-nums">− {{ formatMad(p.engage) }}</span></p>
+                    <p v-if="p.calcul.eco > 0" class="flex justify-between gap-3" data-rx-calcul-clos><span class="text-slate-300">− Clôturé 🔒 ou reporté ↪</span><span class="font-black text-white tabular-nums">− {{ formatMad(p.calcul.eco) }}</span></p>
                     <p :class="['flex justify-between gap-3 font-black', p.contrainte === 'budget' ? 'text-emerald-300' : 'text-slate-400']"><span>= Reste au budget {{ p.contrainte === 'budget' ? '◀' : '' }}</span><span class="tabular-nums">{{ formatMad(p.resteBudget) }}</span></p>
                 </div>
                 <div class="mt-2.5 pt-2.5 border-t border-white/10 space-y-1 text-[11px]" data-rx-calcul-cash>
@@ -12012,9 +12071,16 @@
             const app = createApp({
                 components: { 'ico': Ico, 'frise-quinzaine': FriseQuinzaine, 'bloc-intel': BlocIntel, 'base-chart': BaseChart, 'meteo-financiere': MeteoFinanciere, 'chip-compte': ChipCompte, 'radar-comptes': RadarComptes, 'choix-categorie': ChoixCategorie, 'ruban-voyage': RubanVoyage, 'studio-ameublement': StudioAmeublement, 'studio-mesures': StudioMesures },
                 setup() {
-                    const CURRENT_VERSION = "37.232 Studio : prix, payé, reste sur chaque ligne";
+                    const CURRENT_VERSION = "37.233 Frise : ce qui reste, poste par poste";
                     window.__versionFinance = CURRENT_VERSION;   // le message d'erreur la cite
                     const CHANGELOG = [
+        { version: "37.233 Frise : ce qui reste, poste par poste", date: "2026-12-24", changes: [
+            "💰 CE QUI RESTE — « D'où viennent 4 842 DH ? Je veux ne voir sur la frise que ce qui reste, en détail. » Troisième vue de la frise, à côté de « Tout le cycle » et « Une semaine » : seulement les catégories et les sous-catégories où il reste de l'argent, la plus grosse en premier. Le total est celui de la carte « Reste à dépenser », et tout s'additionne jusqu'à lui.",
+            "D'OÙ ÇA VIENT — en haut de la vue : semaines passées sans rien de saisi, semaines passées moins chères que prévu, cette semaine, semaines à venir, postes au mois, dépassements à retirer. Chaque case se touche : saisir, corriger ou clôturer.",
+            "À PART — ce qui reste à payer (factures, charges, épargne, exceptionnel) et à recevoir, chacun avec son total : ce n'est pas compris dans le reste à dépenser.",
+            "LE CALCUL TOMBE JUSTE — la carte écrivait « 10 704 − 5 396 = 4 842 » : il manquait les 466 DH de cases clôturées. Elle les écrit maintenant (le ⓘ aussi), et un bouton mène au détail.",
+            "🔒 SERVEUR — nouvelle commande « install.sh n8n-maj » : met n8n à jour vers une version précise, avec sauvegarde complète avant et retour automatique si un agent ne répond plus ; « n8n-retour » revient en arrière.",
+        ]},
         { version: "37.232 Studio : prix, payé, reste sur chaque ligne", date: "2026-12-24", changes: [
             "🧾 « DÉJÀ ACHETÉS 3 942 DH, C'EST QUOI ? » : le titre ne disait pas que c'était le reste à verser. Il s'appelle maintenant « Commandés, pas finis de payer », avec le calcul écrit dessous : prix − déjà payé = reste.",
             "📋 LES DÉTAILS SONT REVENUS : chaque ligne à payer montre le prix, ce qui est déjà payé et le reste, avec la pièce, le magasin et la livraison (en retard ou à venir).",
@@ -27883,6 +27949,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                                 engageDeclare: categories.filter(c => c.declare).reduce((s, c) => s + c.engage, 0),
                                 engageEstime: categories.filter(c => !c.declare).reduce((s, c) => s + c.engage, 0),
                                 engageDefaut: categories.reduce((s, c) => s + (c.defaut || 0), 0),
+                                eco: declare ? Math.round(consoEcoT0.value) : 0,   // v37.233 : sans lui, « 10 704 − 5 396 = 4 842 » ne tombait pas juste
                             },
                             declare, compteur: consoCompteurRenseigne.value, nbTickets: Object.values(T.parCle).reduce((s, g) => s + g.tx.length, 0),
                             jours, semaines: Math.round(jours / 7 * 10) / 10,
@@ -27962,6 +28029,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         poste de la semaine morceau par morceau (réel / prévu), chaque poste du cycle (son
                         enveloppe, ses séances), et les dépassements en tête. */
                     const friseOuverte = ref(false);
+                    const friseReste = ref(false);   // v37.233 : la vue « Ce qui reste »
                     //  v37.77 : calculée même frise fermée — la Météo en montre les dépassements
                     const _friseCalc = computed(() => {
                         calculationTick.value;
@@ -28056,7 +28124,7 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                             lignes.forEach(l => (l.cellules || []).forEach(x => { if (x.depasse && x.etat !== 'avenir' && !x.auPrevu) alertes.push('🟠 ' + l.nom + ' : ' + formatNombre(x.reel) + ' DH pour ' + formatNombre(x.prevu) + ' prévus (' + x.titre + ')'); }));
                             const engage = Math.round(c.engage || 0);
                             if (engage > c.budget) alertes.unshift('🔴 ' + c.label + ' : ' + formatNombre(engage) + ' DH engagés pour un budget de ' + formatNombre(c.budget) + ' DH — dépassement de ' + formatNombre(engage - c.budget) + ' DH');
-                            return { key: c.key, label: c.label, budget: c.budget, engage, estime: !c.declare && !L.declare, voyage: suspendueV ? jV : 0, etatVoyage: suspendueV && jV ? etatSuspension(cv) : 'rien',
+                            return { key: c.key, label: c.label, budget: c.budget, engage, reste: Math.round(c.reste || 0), estime: !c.declare && !L.declare, voyage: suspendueV ? jV : 0, etatVoyage: suspendueV && jV ? etatSuspension(cv) : 'rien',
                                      pct: c.budget > 0 ? Math.min(100, Math.round(engage / c.budget * 100)) : 0,
                                      pctAttendu: c.budget > 0 ? Math.min(100, Math.round((c.theorique || 0) / c.budget * 100)) : 0,
                                      depasse: engage > c.budget, lignes };
@@ -28257,7 +28325,8 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                         if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) friseZoomPas(dx < 0 ? 1 : -1);
                     };
                     watch(friseOuverte, (o) => {
-                        if (!o) { friseZoom.value = null; return; }
+                        if (!o) { friseZoom.value = null; friseReste.value = false; return; }
+                        if (friseReste.value) return;   // v37.233 : ouverte sur « Ce qui reste »
                         //  au téléphone : la semaine en cours d'office (sauf si « Tout le cycle » a été choisi la dernière fois)
                         if (isMobile.value && _lireVueFrise() !== 'cycle') nextTick(() => { if (friseOuverte.value && friseCycle.value) friseZoom.value = _rangSemaineCourante(friseCycle.value); });
                     });
@@ -28277,6 +28346,67 @@ Structure ta réponse EXACTEMENT comme suit (en utilisant les balises <h3> et co
                     const friseCatOuverte = (k) => !!(_friseNorm(friseRecherche.value) || friseCatFiltre.value) || uiOuvert('frise.cat.' + k, true);
                     const friseSuspendu = (y) => !!(y && y.x && y.x.voyage && !(Number(y.x.prevu) > 0) && !(Number(y.compte) > 0));
                     const friseVoirSuspendus = (k) => uiOuvert('frise.susp.' + k, false);
+                    /*  v37.233 — « D'OÙ VIENNENT 4 842 DH ? JE VEUX NE VOIR QUE CE QUI RESTE, EN DÉTAIL (CATÉGORIES ET SOUS-CATÉGORIES) ».
+                        Le total est CELUI de la carte « Reste à dépenser » (enveloppeConsoRestante), et tout s'additionne jusqu'à lui :
+                        total = Σ catégories ; catégorie = Σ ses lignes − dépassements ± ce qui n'est rangé dans aucune ligne.
+                        Une ligne / semaine : prévu − compté de ses cases ouvertes (une case close n'attend plus rien ; dépassée, elle pèse).
+                        Les factures, charges fixes, épargne, virements et dépenses exceptionnelles ont leur propre total : ils ne sont pas
+                        compris dans la conso. Rien n'est recalculé ailleurs : la vue lit la frise. */
+                    const ouvrirFriseReste = () => { friseReste.value = true; friseZoom.value = null; friseOuverte.value = true; };
+                    const friseResteVue = computed(() => {
+                        const F = friseCycle.value;
+                        if (!F || !friseReste.value) return null;
+                        const L = liberteCycle.value, passe = !!isCyclePasse.value, or = { vide: 0, moins: 0, encours: 0, avenir: 0, cycle: 0, exces: 0, autre: 0 };
+                        let finis = 0;
+                        const vues = (F.categories || []).map(c => {
+                            const conso = c.groupe === 'courant', lignes = [], exces = [];
+                            (c.lignes || []).forEach(l => {
+                                let reste = 0, trop = 0, cases = [], detail = '';
+                                if (l.cellules) {
+                                    l.cellules.forEach(x => {
+                                        const r = Math.round(x.prevu - x.reel);
+                                        if (r < 0) { trop -= r; if (conso) or.exces += r; return; }
+                                        if (x.clos || r === 0) return;
+                                        const etat = x.etat === 'encours' ? 'encours' : (x.etat === 'avenir' ? 'avenir' : (x.trou ? 'vide' : 'moins'));
+                                        if (conso) or[etat] += r;
+                                        reste += r; cases.push({ x, reste: r, etat, nom: (F.morceaux.find(m => m.debut === x.du) || {}).label || x.titre });
+                                    });
+                                    detail = formatNombre(l.cellules.reduce((t, x) => t + x.reel, 0)) + ' / ' + formatNombre(l.cellules.reduce((t, x) => t + x.prevu, 0)) + ' DH · chaque semaine';
+                                } else {
+                                    const r = Math.round((Number(l.enveloppe) || 0) - (Number(l.engage) || 0));
+                                    if (r < 0) { trop = -r; if (conso) or.exces += r; }
+                                    else if (!l.clos) { reste = r; if (conso) or.cycle += r; }
+                                    const s = (l.seances || []).find(s => s.etat === 'prevue');
+                                    detail = formatNombre(Math.round(l.engage || 0)) + ' / ' + formatNombre(Math.round(l.enveloppe || 0)) + ' DH' + (l.unite === 'quinzaine' ? ' · toutes les 2 semaines' : (conso ? ' · sur le cycle' : ''))
+                                        + (s ? ' · ' + (c.entree ? 'attendu' : 'prévu') + ' ≈ ' + s.quand : '') + (!conso && l.compte ? ' · ' + l.compte : '');
+                                }
+                                if (reste > 0) lignes.push({ l, reste, cases, detail }); else if (!trop) finis++;
+                                if (trop > 0) exces.push({ nom: l.nom, montant: trop });
+                            });
+                            lignes.sort((a, b) => b.reste - a.reste);
+                            const somme = lignes.reduce((t, y) => t + y.reste, 0), trop = exces.reduce((t, e) => t + e.montant, 0), moins = [];
+                            //  Une charge dépassée n'allège pas les autres : hors conso, le reste à payer est la somme des lignes
+                            const reste = conso ? c.reste : somme;
+                            if (conso) {
+                                if (trop > 0) moins.push({ nom: '🔴 Dépassé : ' + exces.map(e => e.nom).join(', '), montant: -trop });
+                                const ecart = Math.round(reste - (somme - trop));
+                                if (ecart) { or.autre += ecart; moins.push({ nom: ecart < 0 ? 'Dépensé sans sous-catégorie' : 'Saisi et journal : compté une seule fois', montant: ecart }); }
+                            }
+                            return { c, conso, reste, lignes, moins };
+                        }).filter(z => z.lignes.length || (z.conso && z.reste !== 0));
+                        const tri = (l) => l.sort((a, b) => b.reste - a.reste), courant = tri(vues.filter(z => z.conso));
+                        const payer = tri(vues.filter(z => !z.conso && !z.c.entree)), entrees = tri(vues.filter(z => z.c.entree));
+                        const S = (l) => l.reduce((t, z) => t + z.reste, 0), sommeC = S(courant), total = passe ? Math.max(0, sommeC) : L.resteBudget;
+                        or.autre += total - sommeC;
+                        const N = [['vide', '🟠 Semaines passées sans rien de saisi', 'Déjà dépensé ? Tapez le montant. Sinon, clôturez 🔒.'], ['moins', 'Semaines passées, moins dépensé que prévu', ''], ['encours', 'Cette semaine', ''], ['avenir', 'Semaines à venir', ''],
+                                   ['cycle', 'Postes au mois ou aux 2 semaines, pas finis', ''], ['exces', '🔴 Dépassements, à retirer', ''], ['autre', 'Autres écarts (sans sous-catégorie, arrondis)', '']];
+                        const groupes = [{ cle: 'courant', titre: '🛒 Reste à dépenser', aide: '', total, cats: courant },
+                                         { cle: 'payer', titre: '🧾 Reste à payer', aide: 'en plus : factures, charges, épargne, exceptionnel — tous comptes', total: S(payer), cats: payer },
+                                         { cle: 'entrees', titre: '💰 Reste à recevoir', aide: '', total: S(entrees), cats: entrees }].filter(g => g.cats.length);
+                        return { total, passe, budget: L.budget, depense: L.engage, eco: Math.round((L.calcul || {}).eco || 0), declare: L.declare, plafond: !passe && L.contrainte === 'tresorerie' ? L.reste : null,
+                                 origines: N.filter(([k]) => Math.round(or[k])).map(([cle, nom, aide]) => ({ cle, nom, aide, montant: Math.round(or[cle]) })), groupes, finis };
+                    });
+                    const friseResteCatVisible = (z) => friseCatVisible(z.c) && (!_friseNorm(friseRecherche.value) || z.lignes.some(y => friseLigneVisible(z.c, y.l)));
                     const friseZoomVue = computed(() => {
                         const F = friseCycle.value, i = friseZoom.value;
                         if (!F || i === null || !F.morceaux[i]) return null;
@@ -34263,7 +34393,7 @@ Sois direct, chiffré, et cite mes lignes quand tu recommandes.`;
                         derniereValidation, validerChargesEchues, annulerValidation,
                         bulleOuverte, bulleEpinglee, survolBulle, quitterBulle, basculerBulle, fermerBulle, allerAInbox,
                         // v37.17 : météo financière + respiration du Prévisionnel
-                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, changerDebutSemaine, decalageDebutSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, friseRecherche, friseCatFiltre, friseLigneVisible, friseCatVisible, friseZoomCatVisible, friseCatOuverte, friseSuspendu, friseVoirSuspendus, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, apercuVersJournalPossible, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
+                        choisirJourCv, libJourDefaut, libQuinzDefaut, valJour, jourValide: _jourValide, modeJourHebdo, jourHebdoDefaut, basculerModeSemaine, changerDebutSemaine, decalageDebutSemaine, choisirJourHebdoDefaut, JOURS_HEBDO, meteoFinanciere, revenusAilleurs, retirerVirementPrevu, friseOuverte, friseCycle, economieCategorieAbsence, friseZoom, friseZoomVue, friseReste, friseResteVue, friseResteCatVisible, ouvrirFriseReste, friseRecherche, friseCatFiltre, friseLigneVisible, friseCatVisible, friseZoomCatVisible, friseCatOuverte, friseSuspendu, friseVoirSuspendus, zoomerFrise, zoomerFriseCourante, friseZoomPas, friseToucheDebut, friseToucheFin, apercuClos, basculerClotureFrise, prevuFrise, ouvrirPrevuFrise, apercuPrevuFrise, enregistrerPrevuFrise, dateReleve, adapterEpargneAuPotentiel, retirerAdaptationEpargne, alimenterCourantAuJusteBesoin, annulerAlimentationCourant, recalibrerAnnee, annulerRecalibrage, lignesRecalibrage, apercuFrise, ouvrirApercuFrise, fermerApercuFrise, apercuFriseOps, apercuVersJournal, friseQEdit, saisirQuinzaineFrise, apercuQuinzaines, apercuSaisirSemaine, apercuRealiseVersJournal, apercuVersJournalPossible, realiseVersJournal, modeExpert, choisirModeAffichage, vueAujourdhui, chiffresDuJour, actionDuJour, faireActionDuJour, reponseInstantanee, donneesChargees, gardeFousAnnee, gardeFousAffichage, retirerDoublonsVirements, virementsDepuisCourant, fairePartirDuSalaire, compteDuSalaire, cycleDuVirement, actionsEnAttente, executerActionsAppli, plafondAdaptation, potentielEpargneAn, potentielEpargneDuMois, epargneDuMoisHors, webhookCfoParDefaut, dateDuCycle, moisCourt, regleParJournal, quinzaineDuPoste, respirationBudgetaire, respirationDuMois, NIVEAUX_RESPIRATION, semainesVariablesDuCycle,
                         comptesFonctionnement, estFonctionnement, fonctionnementExplicite, definirFonctionnement, remettreFonctionnementAuto, sensEpargne, perimetreSurplus,
                         surbrillanceEchues, estEchue,
                         // v37.18 : logistique bancaire
