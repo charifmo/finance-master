@@ -215,6 +215,7 @@ suite "Sauvegarde hors du VPS (Telegram) et surveillance"  php test_cfo_engine_p
 suite "Le serveur refuse un état vide · backup et restauration par l'interface"  php test_cfo_engine_parity/test_sauvegardes_gui.php
 suite "Voyage : budget calculé, calendrier, historique sans perte, sauvegardes"  node test_cfo_engine_parity/test_voyage_absence.mjs
 suite "Voyage : son écran, suspension par ligne ; frise lisible, à payer / payé"  node test_cfo_engine_parity/test_voyage_ecran.mjs
+suite "Voyage et reste à dépenser : le même chiffre, reste libéré jusqu'à la paie"  node test_cfo_engine_parity/test_voyage_libere.mjs
 suite "Le confort de chaque écran : lisible, touchable, rien ne dépasse (PC et téléphone)"  node test_cfo_engine_parity/test_confort_ecrans.mjs
 suite "Le passage d'année : du 27 décembre au 26 janvier, la bonne année partout"  node test_cfo_engine_parity/test_passage_annee.mjs
 
