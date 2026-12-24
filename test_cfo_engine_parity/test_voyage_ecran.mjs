@@ -132,6 +132,7 @@ try {
         return { cats: [...document.querySelectorAll('[data-frise-categorie]')].map(e => e.dataset.cat), groupes: [...document.querySelectorAll('[data-frise-groupe]')].map(e => e.dataset.groupe),
                  etages: [...document.querySelectorAll('[data-frise-etage]')].map(e => e.dataset.friseEtage), quinz: [...document.querySelectorAll('[data-frise-axe-quinzaine]')].map(e => [t(e), parseFloat(e.style.width)]),
                  sem: [...document.querySelectorAll('[data-frise-morceau]')].map(e => parseFloat(e.style.width)), qKfta: [...document.querySelectorAll('[data-frise-quinzaines][data-poste="alimentation::4"] [data-frise-quinzaine]')].map(e => [t(e), parseFloat(e.style.width), e.dataset.etat]),
+                 qPsy: [...document.querySelectorAll('[data-frise-quinzaines][data-poste="sante::10"] [data-frise-quinzaine]')].map(e => [t(e), parseFloat(e.style.width), e.dataset.etat]),
                  cycle: t(document.querySelector('[data-frise-etage="cycle"]')), rythmes: [...document.querySelectorAll('[data-frise-ligne][data-poste^="alimentation"] [data-frise-rythme]')].map(t),
                  voyage: [...document.querySelectorAll('[data-frise-cat-voyage]')].map(e => e.closest('[data-frise-categorie]').dataset.cat + ':' + e.dataset.etat), texte: t(document.querySelector('[data-frise]')) };
     });
@@ -142,13 +143,14 @@ try {
     v('   ✈️ sur les catégories suspendues, pas sur Santé', c.voyage.includes('alimentation:tout') && c.voyage.includes('voiture:tout') && !c.voyage.some(x => /^(sante|factures|__revenus):/.test(x)), c.voyage.join());
 
     // D. à payer / payé
-    v('D. rien n\u2019est payé : aucun « payé » affiché sur une ligne ; kfta dit « ☐ À payer », sa 2ᵉ quinzaine « ✈️ suspendu »',
-      c.qKfta[0][2] === 'apayer' && /☐ À payer/.test(c.qKfta[0][0]) && c.qKfta[1][2] === 'voyage' && !/À payer|Payé/.test(c.qKfta[1][0]) && (await page.$$('[data-frise-quinzaine-annuler]')).length === 0, JSON.stringify(c.qKfta));
-    await page.click('[data-frise-quinzaines][data-poste="alimentation::4"] [data-frise-quinzaine-payee]'); await avance();
-    const q1 = await page.evaluate(() => { const e = document.querySelector('[data-frise-quinzaines][data-poste="alimentation::4"] [data-frise-quinzaine]'); return [e.dataset.etat, e.textContent.replace(/\s+/g, ' ').trim()]; });
-    v('   cochée : « ☑ Payé », 165 / 165', q1[0] === 'paye' && /165 \/ 165/.test(q1[1]) && /☑ Payé/.test(q1[1]), JSON.stringify(q1));
-    await page.click('[data-frise-quinzaines][data-poste="alimentation::4"] [data-frise-quinzaine-annuler]'); await avance();
-    v('   décochée : « ☐ À payer » revient', (await page.getAttribute('[data-frise-quinzaines][data-poste="alimentation::4"] [data-frise-quinzaine]', 'data-etat')) === 'apayer');
+    //  v37.234 : en voyage jusqu'à la paie, la 1ʳᵉ quinzaine de kfta (suspendue) n'attend plus de paiement : libérée. Psy (non suspendue) reste à payer.
+    v('D. rien n\u2019est payé : aucun « payé » affiché sur une ligne ; psy dit « ☐ À payer » ; kfta : « ✈️ 165 libérés », puis « ✈️ suspendu »',
+      c.qPsy.every(q => q[2] === 'apayer' && /☐ À payer/.test(q[0])) && c.qPsy.length === 2 && c.qKfta[0][2] === 'voyage' && /✈️ 165 libérés/.test(c.qKfta[0][0]) && !/À payer|Payé/.test(c.qKfta[0][0]) && c.qKfta[1][2] === 'voyage' && /✈️ suspendu/.test(c.qKfta[1][0]) && !/À payer|Payé/.test(c.qKfta[1][0]) && (await page.$$('[data-frise-quinzaine-annuler]')).length === 0, JSON.stringify([c.qKfta, c.qPsy]));
+    await page.click('[data-frise-quinzaines][data-poste="sante::10"] [data-frise-quinzaine-payee]'); await avance();
+    const q1 = await page.evaluate(() => { const e = document.querySelector('[data-frise-quinzaines][data-poste="sante::10"] [data-frise-quinzaine]'); return [e.dataset.etat, e.textContent.replace(/\s+/g, ' ').trim()]; });
+    v('   cochée : « ☑ Payé », 400 / 400', q1[0] === 'paye' && /400 \/ 400/.test(q1[1]) && /☑ Payé/.test(q1[1]), JSON.stringify(q1));
+    await page.click('[data-frise-quinzaines][data-poste="sante::10"] [data-frise-quinzaine-annuler]'); await avance();
+    v('   décochée : « ☐ À payer » revient', (await page.getAttribute('[data-frise-quinzaines][data-poste="sante::10"] [data-frise-quinzaine]', 'data-etat')) === 'apayer');
 
     // E. on y entre de partout
     await page.click('[data-frise-voyage-regler]'); await avance(300);
