@@ -33,6 +33,8 @@ $WF_PIEGE = array_merge($WF_SAIN, [
         ['type' => 'n8n-nodes-base.webhook', 'parameters' => ['path' => 'doc-7781', 'httpMethod' => 'GET']],
         ['type' => 'n8n-nodes-base.respondToWebhook', 'parameters' => ['respondWith' => 'text', 'responseBody' => '<html><body><form>Vérifiez votre compte</form></body></html>']]]],
     ['name' => 'Inscription', 'active' => true, 'nodes' => [['type' => 'n8n-nodes-base.formTrigger', 'parameters' => ['formTitle' => 'Connexion']]]],
+    ['name' => 'Assistance', 'active' => true, 'nodes' => [['type' => '@n8n/n8n-nodes-langchain.chatTrigger', 'parameters' => ['public' => true]]]],
+    ['name' => 'Chat interne', 'active' => true, 'nodes' => [['type' => '@n8n/n8n-nodes-langchain.chatTrigger', 'parameters' => []]]],
     // un GET greffé sur le chemin d'un webhook légitime : le chemin ne suffit pas
     ['name' => 'Copie CFO', 'active' => true, 'nodes' => [
         ['type' => 'n8n-nodes-base.webhook', 'parameters' => ['path' => 'finance-cfo-web', 'httpMethod' => 'GET']]]],
@@ -60,11 +62,22 @@ v('  → un workflow INACTIF n\'est pas exposé : ignoré', !str_contains($s['so
 v('  → un workflow sans entrée publique (planifié) : ignoré', !str_contains($s['sortie'], 'Rappel quotidien'));
 v('  → verdict : très probablement un faux positif, réexamen à demander', str_contains($s['sortie'], '[OK] Aucun webhook inconnu') && str_contains($s['sortie'], 'SAFE_BROWSING.md'), $s['sortie']);
 
+//  nos propres agents, tels que livrés dans n8n/ : jamais « à vérifier » (le Médecin-Chef IA l'était, faute d'être dans la liste)
+$livres = [];
+foreach (glob(__DIR__ . '/../n8n/*.json') as $f) {
+    $w = json_decode((string)file_get_contents($f), true); if (isset($w[0])) $w = $w[0];
+    if (!empty($w['nodes']) && array_filter($w['nodes'], fn($n) => ($n['type'] ?? '') === 'n8n-nodes-base.webhook')) $livres[] = ['name' => $w['name'] ?? basename($f), 'active' => true] + $w;
+}
+foreach ($livres as &$w) $w['active'] = true; unset($w);
+$l = $lancer($livres);
+v('nos agents livrés (dont le Médecin-Chef IA) sont tous reconnus [ok]', count($livres) >= 1 && str_contains($l['sortie'], '/webhook/sante-cmo') && !str_contains($l['sortie'], 'A VERIFIER') && str_contains($l['sortie'], '[OK] Aucun webhook inconnu'), $l['sortie']);
+
 $p = $lancer($WF_PIEGE);
 v('n8n détourné : le faux « partage OneDrive » est À VÉRIFIER', (bool)preg_match('/\[A VERIFIER\] Partage OneDrive\s+- webhook GET \/webhook\/doc-7781  <==\s+- reponse HTML a un webhook  <==/', $p['sortie']), $p['sortie']);
 v('  → un formulaire n8n public aussi', (bool)preg_match('/\[A VERIFIER\] Inscription\s+- formulaire n8n PUBLIC/', $p['sortie']), $p['sortie']);
+v('  → un chat n8n public aussi ; un chat réservé à l\'éditeur, non', (bool)preg_match('/\[A VERIFIER\] Assistance\s+- chat n8n PUBLIC/', $p['sortie']) && !str_contains($p['sortie'], 'Chat interne'), $p['sortie']);
 v('  → un GET sur le chemin d\'un webhook connu aussi (l\'application n\'y répond qu\'en POST)', (bool)preg_match('/\[A VERIFIER\] Copie CFO\s+- webhook GET \/webhook\/finance-cfo-web  <==/', $p['sortie']), $p['sortie']);
-v('  → verdict : 3 workflows à vérifier, et quoi faire', str_contains($p['sortie'], '[!] 3 workflow(s) a verifier') && str_contains($p['sortie'], 'desactivez-le'), $p['sortie']);
+v('  → verdict : 4 workflows à vérifier, et quoi faire', str_contains($p['sortie'], '[!] 4 workflow(s) a verifier') && str_contains($p['sortie'], 'desactivez-le'), $p['sortie']);
 v('  → les webhooks légitimes restent [ok]', preg_match('/\[ok\]\s+Super-Agent CFO/', $p['sortie']) === 1);
 
 $cmds = array_filter(explode("\n", trim($p['journal'] . "\n" . $s['journal'])));

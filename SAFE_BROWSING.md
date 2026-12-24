@@ -27,9 +27,9 @@ sudo bash /var/www/finance/install.sh securite
 ```
 
 Elle affiche la version de n8n et chaque workflow **actif** qui expose quelque
-chose au public : webhook, formulaire n8n, page HTML. Les deux webhooks de
-l'application (`finance-cfo-web` et `finance-memory-ingest`, en POST, réponse
-JSON) sont reconnus. Tout le reste est marqué **À VÉRIFIER**.
+chose au public : webhook, formulaire n8n, chat public, page HTML. Les trois
+webhooks des applications (`finance-cfo-web`, `finance-memory-ingest` et
+`sante-cmo`, le Médecin-Chef IA, en POST, réponse JSON) sont reconnus. Tout le reste est marqué **À VÉRIFIER**.
 
 La commande ne modifie rien et ne redémarre rien.
 

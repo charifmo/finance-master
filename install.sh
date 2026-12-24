@@ -287,7 +287,7 @@ EOF
 #  workflows actifs exposant un webhook, un formulaire n8n ou une page HTML.
 #  Seul :  sudo bash install.sh securite
 # -----------------------------------------------------------------------------
-WEBHOOKS_CONNUS="finance-cfo-web finance-memory-ingest"
+WEBHOOKS_CONNUS="finance-cfo-web finance-memory-ingest sante-cmo"
 verifier_securite() {
   if ! command -v docker >/dev/null 2>&1 || ! docker ps --format '{{.Names}}' | grep -qx "${N8N_CONTAINER}"; then
     warn "Conteneur ${N8N_CONTAINER} introuvable : controle n8n impossible."
@@ -322,6 +322,8 @@ foreach ($wf as $w) {
             $exp[] = ['quoi' => "webhook $meth /webhook/$chemin", 'suspect' => !in_array($chemin, $connus, true) || $meth === 'GET'];
         } elseif ($t === 'n8n-nodes-base.formTrigger' || $t === 'n8n-nodes-base.form') {
             $exp[] = ['quoi' => 'formulaire n8n PUBLIC (page HTML)', 'suspect' => true];
+        } elseif ($t === '@n8n/n8n-nodes-langchain.chatTrigger' && !empty($p['public'])) {
+            $exp[] = ['quoi' => 'chat n8n PUBLIC (page HTML)', 'suspect' => true];
         } elseif ($t === 'n8n-nodes-base.respondToWebhook') {
             $corps = json_encode($p);
             $html = stripos($corps, 'text/html') !== false || stripos($corps, '<html') !== false || stripos($corps, '<form') !== false;
