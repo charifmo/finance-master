@@ -120,12 +120,15 @@ try {
         const kpi0 = (await bandeau(page)).kpi;
         await page.click('[data-studio-vue="ameublement"]:visible');
         await pret(page, '[data-am-sync]');
+        const a00 = await page.evaluate(() => ({ onglet: document.querySelector('[data-am-vue][aria-selected="true"]').dataset.amVue, liste: !!document.querySelector('[data-am-apayer]'), total: document.querySelector('[data-am-reste-total]').textContent, articles: document.querySelectorAll('[data-am-it]').length }));
+        v('  → v37.231 : l\'Ameublement s\'ouvre sur « À payer » : le reste à payer en haut, la liste dessous, pas tous les articles', a00.onglet === 'payer' && a00.liste && !a00.articles && /tout est payé/.test(a00.total), JSON.stringify(a00));
+        await page.click('[data-am-vue="articles"]');
         const a1 = await page.evaluate(() => ({ n: [...document.querySelectorAll('[data-am-it]')].filter(e => e.offsetParent).length, pieces: document.querySelectorAll('[data-am-pieces] [data-am-piece]').length,
             fond: getComputedStyle(document.querySelector('[data-am-resume]')).backgroundColor }));
         const bd = await bandeau(page);
         if (process.env.CAPTURE) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.CAPTURE + '-pc.png' }); }
-        v('  → « Ameublement » : natif (aucune iframe), carte blanche de Finance, rangé par pièce (une pièce à la fois)',
-          bd.iframes === 0 && a1.fond === 'rgb(255, 255, 255)' && a1.pieces >= 8 && a1.n > 0 && a1.n < 20, JSON.stringify(a1));
+        v('  → « Ameublement » : natif (aucune iframe), carte blanche de Finance ; l\'onglet « Tous » montre tous les articles, avec le choix de la pièce',
+          bd.iframes === 0 && a1.fond === 'rgb(255, 255, 255)' && a1.pieces >= 8 && a1.n >= 30, JSON.stringify(a1));
         v('  → le bandeau fixe (patrimoine, chiffres) disparaît dans l\'Ameublement ; il est bien là dans « Projet »', kpi0 && !bd.kpi, JSON.stringify([kpi0, bd]));
         //  B. un choix dans l'Ameublement remonte tout seul ; la fiche s'ouvre sous la ligne, sans faire bouger l'écran
         await page.evaluate((ST) => { const st = eval(ST), p = st.projetStudio; delete p.ameublement; p.ameublementLigneId = '777'; }, ST);
@@ -150,21 +153,22 @@ try {
         v('  → la fiche : les liens d\'offres s\'ouvrent ; « Engager » 9 500 dont 3 000 payés remonte dans Finance (reste 6 500)', liens >= 3 && e.eng === 9500 && e.paye === 3000 && e.reste === 6500 && /reste 6.500 DH/.test(e.etat), JSON.stringify([liens, e]));
         const dans3 = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 3); return d.toISOString().slice(0, 10); });
         await page.fill('[data-am-pyl]', dans3); await page.click('[data-am-engager]');
-        await page.waitForSelector('[data-am-cal]');
-        const cal = await page.evaluate((d) => ({ jour: !!document.querySelector(`[data-am-cal-jour="${d}"]:not([disabled])`), ligne: (document.querySelector('[data-am-cal-ligne]') || {}).textContent || '',
-            cote: (() => { const a = document.querySelector('[data-am-resume]').getBoundingClientRect(), b = document.querySelector('[data-am-cal]').getBoundingClientRect(); return b.left > a.right - 1 && Math.abs(b.top - a.top) < 2; })() }), dans3);
-        await page.click('[data-am-cal-livre="0"]'); await page.waitForTimeout(100);
-        const livre = await page.evaluate(() => (document.querySelector('[data-am-cal]') || {}).textContent || '');
+        await page.click('[data-am-vue="livrer"]'); await page.waitForSelector('[data-am-cal]');
+        const cal = await page.evaluate((d) => ({ jour: !!document.querySelector(`[data-am-cal-jour="${d}"]:not([disabled])`), ligne: (document.querySelector('[data-am-liv]') || {}).textContent || '',
+            cote: (() => { const a = document.querySelector('[data-am-suivi]').getBoundingClientRect(), b = document.querySelector('[data-am-cal]').getBoundingClientRect(); return b.left > a.right - 1 && Math.abs(b.top - a.top) < 2; })() }), dans3);
         if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-pc-cal.png' });
-        v('  → le calendrier des livraisons, À CÔTÉ du résumé : le jour est marqué, le nom du jour (pas « dans 3 j ») ; ✓ le marque livré', cal.jour && new RegExp(new Date(dans3 + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' })).test(cal.ligne) && cal.cote && /Tout est livré/.test(livre), JSON.stringify([cal, livre.replace(/\s+/g, ' ').slice(0, 200)]));
+        await page.click('[data-am-livre-id="0"]'); await page.waitForTimeout(100);
+        const livre = await page.evaluate(() => (document.querySelector('[data-am-suivi]') || {}).textContent || '');
+        v('  → « À livrer » : la ligne dit le nom du jour (pas « dans 3 j ») et ce qu\'il reste à payer, le petit calendrier à côté ; « ✓ Livré » la range', cal.jour && new RegExp(new Date(dans3 + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' })).test(cal.ligne) && /reste 6.500 DH/.test(cal.ligne) && cal.cote && /Tout est livré/.test(livre) && /Déjà livrés · 1/.test(livre), JSON.stringify([cal, livre.replace(/\s+/g, ' ').slice(0, 200)]));
+        await page.click('[data-am-vue="articles"]'); if (!(await page.$('[data-am-fiche]'))) await page.click('[data-am-it="0"]');
         //  v37.197 — la date seule s'enregistre ; v37.205 : elle n'engage RIEN et ne compte rien comme payé (le prix choisi reste le prévu)
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => !eval(ST).projetStudio.ameublement.eng, ST, { timeout: 8000 });
         await page.fill('[data-am-pyv]', ''); await page.fill('[data-am-pya]', '');
         await page.fill('[data-am-pyl]', dans3); await page.dispatchEvent('[data-am-pyl]', 'change');
         await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
-        const dSeule = await page.evaluate((ST) => { const a = eval(ST).projetStudio.ameublement; return { eng: a.eng, paye: a.paye, reste: a.reste, t: a.t, cal: !!document.querySelector('[data-am-cal]'), engager: document.querySelector('[data-am-engager]').textContent.trim() }; }, ST);
+        const dSeule = await page.evaluate((ST) => { const a = eval(ST).projetStudio.ameublement; return { eng: a.eng, paye: a.paye, reste: a.reste, t: a.t, cal: document.querySelector('[data-studio-am]').__vueParentComponent.proxy.calLiv.length === 1, engager: document.querySelector('[data-am-engager]').textContent.trim() }; }, ST);
         v('  → choisir SEULEMENT la date de livraison l\'enregistre SANS engager : engagé 0, payé 0, reste à payer 10 000 (le prix choisi), au calendrier', ETAT.paye && JSON.stringify(ETAT.paye['0']) === JSON.stringify({ l: dans3 })
-          && !dSeule.eng && !dSeule.paye && dSeule.reste === 10000 && dSeule.t === 10000 && dSeule.cal && dSeule.engager === 'Engager', JSON.stringify([ETAT.paye, dSeule]));
+          && !dSeule.eng && !dSeule.paye && dSeule.reste === 10000 && dSeule.t === 10000 && dSeule.cal && dSeule.engager === 'C\'est acheté', JSON.stringify([ETAT.paye, dSeule]));
         //  v37.205 — choisir = prévu, tout de suite : « Haut » change le total et le reste à payer, sans rien engager
         const hautPrix = await page.$eval('[data-am-opt="hi"]', b => Number(b.textContent.replace(/\D/g, '')));
         await page.click('[data-am-opt="hi"]');
@@ -182,41 +186,43 @@ try {
         await page.fill('[data-am-pyl]', dans5); await page.dispatchEvent('[data-am-pyl]', 'change');
         await page.waitForTimeout(900); await pret(page, '[data-am-sync]');
         v('  → changer la date d\'un article engagé s\'enregistre tout seul (sans « Corriger »)', ETAT.paye['0'].l === dans5 && ETAT.paye['0'].v === 10000, JSON.stringify(ETAT.paye));
-        //  v37.210 — « combien je dois payer » : le lien du résumé ouvre le filtre « À payer », toutes pièces ; chaque filtre montre son total
-        await page.click('[data-am-aller-apayer]'); await page.waitForTimeout(250);
-        const ap = await page.evaluate(() => ({ filtre: (document.querySelector('[data-am-filtre][aria-pressed="true"]') || {}).dataset?.amFiltre,
-            lignes: [...document.querySelectorAll('[data-am-it]')].filter(e => e.offsetParent).map(e => e.dataset.amIt),
-            reste: (document.querySelector('[data-am-resume-reste]') || {}).textContent || '', ligne: (document.querySelector('[data-am-ligne-reste]') || {}).textContent || '',
-            puce: (document.querySelector('[data-am-filtre-total="apayer"]') || {}).textContent || '', aide: (document.querySelector('[data-am-resume-filtre]') || {}).textContent || '',
-            totaux: [...document.querySelectorAll('[data-am-filtre-total]')].map(e => e.dataset.amFiltreTotal),
-            noms: [...document.querySelectorAll('[data-am-filtre]')].map(e => e.textContent.replace(/\s+/g, ' ').trim().split(' ')[0]) }));
-        const n9 = (t) => /9\s?000/.test(t);
-        v('  → v37.210 : « 💳 … à régler » ouvre « À payer » : l\'article engagé seul, reste 9 000 (ligne, puce, résumé) ; chaque filtre a son total et une phrase',
-          ap.filtre === 'apayer' && ap.lignes.join() === '0' && n9(ap.reste) && n9(ap.ligne) && n9(ap.puce) && /pas entièrement payés/.test(ap.aide) && ap.totaux.includes('tous') && ap.totaux.includes('engages'), JSON.stringify(ap));
-        //  v37.217 — « ce qui me reste à payer en général » : toujours en haut ; « Achetés » / « À livrer » montrent le reste
-        {
-            await page.click('[data-am-filtre="engages"]'); await page.waitForTimeout(150);
-            const g = await page.evaluate(() => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy, T = vm.totalFiltre.tous, t = s => (document.querySelector(s) || {}).textContent || '';
-                return { attendu: T.t - T.ver, total: t('[data-am-reste-global-total]').replace(/\D/g, ''), achetes: t('[data-am-reste-achetes]'), resume: t('[data-am-resume-reste]'),
-                         ligne: t('[data-am-it="0"] [data-am-ligne-reste]') }; });
-            v('  → v37.217 : « 💰 Reste à payer en tout » (budget − déjà payé) en haut ; « Achetés » : « Reste à payer : 9 000 » et 9 000 sur la ligne',
-              g.attendu >= 9000 && Number(g.total) === g.attendu && n9(g.achetes) && /Reste à payer/.test(g.resume) && n9(g.resume) && n9(g.ligne), JSON.stringify(g));
-        }
+        //  v37.231 — « je ne sais pas combien il me reste à payer, et les items à payer » : un chiffre, et la liste qui fait ce chiffre
+        const num = (s) => Number(String(s).replace(/\D/g, ''));
+        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; vm.st.ch['1'] = { k: 'own', v: 1550 }; vm.st.paye['2'] = { v: 800, a: 800 }; await Vue.nextTick(); });
+        await page.click('[data-am-vue="payer"]');
+        const lire = () => page.evaluate(() => { const t = (e) => e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; return { total: t(document.querySelector('[data-am-reste-total]')), onglet: t(document.querySelector('[data-am-vue="payer"]')),
+            groupes: [...document.querySelectorAll('[data-am-pay-groupe]')].map(e => e.dataset.amPayGroupe + ':' + t(e.querySelector('[data-am-pay-total]'))), lignes: [...document.querySelectorAll('[data-am-pay]')].map(e => [e.dataset.amPay, t(e.querySelector('[data-am-pay-reste]')), t(e)]),
+            finance: document.querySelector('[data-studio-am]').__vueParentComponent.proxy.C.budget.resume().reste }; });
+        const ap1 = await lire();
+        if (process.env.CAPTURE) { await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE + '-pc-payer.png' }); }
+        v('  → v37.231 : « Il te reste à payer » = la somme des lignes = le reste à payer reporté dans Finance ; achetés d\'abord, puis pas encore achetés ; un article payé n\'y est pas',
+          num(ap1.total) === 10550 && ap1.finance === 10550 && ap1.lignes.reduce((s, l) => s + num(l[1]), 0) === 10550 && ap1.lignes.map(l => l[0]).join() === '0,1' && /déjà payé 1.000 DH sur 10.000 DH/.test(ap1.lignes[0][2]) && ap1.groupes.map(g => g.split(':')[0]).join() === 'achetes,prevus' && /À payer ?2/.test(ap1.onglet), JSON.stringify(ap1));
+        await page.click('[data-am-pay-ouvrir="0"]'); await page.fill('[data-am-pay-montant]', '9 500'); await page.click('[data-am-pay-valider]');
+        const trop = await page.evaluate(() => [(document.querySelector('[data-am-pay-erreur]') || {}).textContent || '', document.querySelector('[data-studio-am]').__vueParentComponent.proxy.st.paye['0'].a]);
+        await page.fill('[data-am-pay-montant]', '2 000'); await page.click('[data-am-pay-valider]'); await page.waitForTimeout(100); const ap2 = await lire();
+        v('  → une partie : 2 000 payés sur les 9 000 → il reste 7 000 ; plus que le reste est refusé, sans rien écrire', /Il ne reste que 9.000 DH/.test(trop[0]) && trop[1] === 1000 && num(ap2.lignes[0][1]) === 7000 && num(ap2.total) === 8550, JSON.stringify([trop, ap2]));
+        await page.click('[data-am-pay-ok="1"]'); await page.waitForTimeout(900); await pret(page, '[data-am-sync]'); const ap3 = await lire(), e3 = JSON.parse(JSON.stringify(ETAT.paye['1'] || null));
+        v('  → « ✓ Payé » sur un article pas encore acheté : acheté et payé d\'un appui, enregistré, il quitte la liste', ap3.lignes.map(l => l[0]).join() === '0' && num(ap3.total) === 7000 && e3 && e3.v === 1550 && e3.a === 1550, JSON.stringify([ap3, e3]));
+        await page.click('[data-am-paye-annuler]'); await page.waitForTimeout(900); await pret(page, '[data-am-sync]'); const ap4 = await lire();
+        v('  → « Annuler » remet exactement comme avant', ap4.lignes.map(l => l[0]).join() === '0,1' && num(ap4.total) === 8550 && !ETAT.paye['1'], JSON.stringify([ap4, ETAT.paye]));
+        //  les autres onglets redisent la même chose, sans autre total
+        await page.click('[data-am-vue="articles"]'); await page.click('[data-am-filtre="engages"]'); await page.waitForTimeout(150);
+        const g = await page.evaluate(() => { const t = s => (document.querySelector(s) || {}).textContent || ''; return { resume: t('[data-am-resume-filtre]').replace(/\s+/g, ' '), ligne: t('[data-am-it="0"] [data-am-ligne-reste]'), paye: t('[data-am-it="2"] [data-am-ligne-paye]'), filtres: [...document.querySelectorAll('[data-am-filtre]')].map(e => e.dataset.amFiltre) }; });
+        v('  → « Tous » › Achetés : une seule ligne de total, le reste sur la ligne, « ✓ payé » sur l\'autre ; « à payer » et « à livrer » ne sont plus des filtres', /2 articles/.test(g.resume) && /reste 7.000 DH à payer/.test(g.resume) && /7.000/.test(g.ligne) && /payé/.test(g.paye) && !g.filtres.includes('apayer') && !g.filtres.includes('livrer'), JSON.stringify(g));
+        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; delete vm.st.ch['1']; delete vm.st.paye['2']; vm.st.paye['0'].a = 1000; await Vue.nextTick(); });
         await page.click('[data-am-filtre="tous"]'); await page.waitForTimeout(150);
-        //  v37.198 — plusieurs livraisons : rangées par semaine (Suivi et petit calendrier), « Voir les N autres »
-        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy;
-            for (let k = 1; k <= 6; k++) { const d = new Date(); d.setDate(d.getDate() + [0, 0, 4, 6, 8, 10, 16][k]);   /* v37.224 : aujourd'hui … dans 16 jours — les trois groupes existent quel que soit le jour de la semaine */ vm.st.paye[String(k)] = { v: 1000, d: '2026-12-01', l: d.toISOString().slice(0, 10) }; }
-            vm.calJour = null; vm.calTout = false; vm.calMois = null; await Vue.nextTick(); });
-        const c1 = await page.evaluate(() => ({ n: document.querySelectorAll('[data-am-cal-ligne]').length, plus: (document.querySelector('[data-am-cal-plus]') || {}).textContent || '',
-            groupes: [...document.querySelectorAll('[data-am-cal-groupe]')].map(e => e.dataset.amCalGroupe) }));
-        await page.click('[data-am-cal-plus]');
-        const c2 = await page.evaluate(() => document.querySelectorAll('[data-am-cal-ligne]').length);
-        v('  → petit calendrier : 4 livraisons, rangées par semaine, puis « Voir les 3 autres » déplie les 7', c1.n === 4 && /Voir les 3 autres/.test(c1.plus) && c1.groupes[0] === 'semaine' && c2 === 7, JSON.stringify([c1, c2]));
-        await page.click('[data-am-vue="suivi"]');
+        //  v37.198 — plusieurs livraisons : rangées par semaine ; v37.231 : « Sans date » aussi, et un jour du calendrier filtre la liste
+        const j4 = await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; let j4 = '';
+            for (let k = 1; k <= 6; k++) { const d = new Date(); d.setDate(d.getDate() + [0, 0, 4, 6, 8, 10, 16][k]);   /* v37.224 : aujourd'hui … dans 16 jours — les trois groupes existent quel que soit le jour de la semaine */ vm.st.paye[String(k)] = { v: 1000, d: '2026-12-01', l: d.toISOString().slice(0, 10) }; if (k === 6) j4 = vm.st.paye['6'].l; }
+            vm.st.paye['7'] = { v: 300, a: 300 }; vm.calJour = null; vm.calMois = j4.slice(0, 7); await Vue.nextTick(); return j4; });
+        await page.click('[data-am-vue="livrer"]');
         const s = await page.evaluate(() => ({ groupes: [...document.querySelectorAll('[data-am-suivi-groupe]')].map(e => e.dataset.amSuiviGroupe), n: document.querySelectorAll('[data-am-liv]').length,
-            jours: [...document.querySelectorAll('[data-am-liv]')].map(e => e.textContent.replace(/\s+/g, ' ').trim().split(' ')[0]) }));
+            jours: [...document.querySelectorAll('[data-am-liv-jour]')].map(e => e.textContent.replace(/\s+/g, ' ').trim()), restes: [...document.querySelectorAll('[data-am-liv-reste]')].map(e => e.textContent.trim()) }));
         if (process.env.CAPTURE) { await page.waitForTimeout(200); await page.screenshot({ path: process.env.CAPTURE + '-pc-suivi.png' }); }
-        v('  → Suivi : « Cette semaine », « Semaine prochaine », « Plus tard », avec le nom du jour (pas de date brute en tête)', s.groupes.join() === 'semaine,prochaine,tard' && s.n === 7 && s.jours.every(j => /^(Demain|Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche|Aujourd)/i.test(j)), JSON.stringify(s));
+        v('  → À livrer : « Cette semaine », « Semaine prochaine », « Plus tard », « Sans date », avec le nom du jour et le reste à payer de chacun', s.groupes.join() === 'semaine,prochaine,tard,sansdate' && s.n === 8 && s.jours.every(j => /^(Demain|Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche|Aujourd|pas de date)/i.test(j)) && s.restes.filter(r => /^reste /.test(r)).length === 7 && s.restes[7] === '✓ payé', JSON.stringify(s));
+        await page.click(`[data-am-cal-jour="${j4}"]`); const sj = await page.evaluate(() => [document.querySelectorAll('[data-am-liv]').length, !!document.querySelector('[data-am-cal-toutes]')]); await page.click('[data-am-cal-toutes]');
+        v('  → toucher un jour du calendrier ne montre que ses livraisons ; « Toutes ✕ » remet la liste', sj[0] === 1 && sj[1] && (await page.$$('[data-am-liv]')).length === 8, JSON.stringify(sj));
+        await page.click('[data-am-vue="outils"]');
         //  v37.199 — le Suivi en PDF, téléphone et PC (jsPDF servi en local à la place du CDN)
         const jsPdfLocal = essai(() => require.resolve('jspdf/dist/jspdf.umd.min.js')) || (process.env.JSPDF && fs.existsSync(process.env.JSPDF) ? process.env.JSPDF : null);
         if (jsPdfLocal) {
@@ -237,7 +243,7 @@ try {
             await page.evaluate(() => { let c = document.querySelector('[data-am-resume]').__vueParentComponent; while (c && !(c.proxy && c.proxy.donneesSuivi)) c = c.parent; (window.__aeIds || []).forEach(id => delete c.proxy.st.ch[id]); });
         } else console.log('  ⏭️  PDF non testé (jspdf absent : npm i --no-save jspdf@2.5.1, ou JSPDF=chemin du jspdf.umd.min.js)');
         await page.click('[data-am-vue="articles"]');
-        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; for (let k = 1; k <= 6; k++) delete vm.st.paye[String(k)]; vm.calTout = false; await Vue.nextTick(); });
+        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy; for (let k = 1; k <= 7; k++) delete vm.st.paye[String(k)]; await Vue.nextTick(); });
         if (!(await page.$('[data-am-fiche]'))) await page.click('[data-am-it="0"]');
         await page.click('[data-am-annuler]'); await page.waitForFunction((ST) => eval(ST).projetStudio.ameublement.reste === 10000, ST, { timeout: 8000 });
         //  v37.200 — la fiche se modifie : nom, description, pièce, prix
@@ -314,7 +320,14 @@ try {
         if (process.env.CAPTURE) { await page.waitForTimeout(400); await page.screenshot({ path: process.env.CAPTURE + '-tel.png' }); }
         v('C. téléphone : Ameublement natif, sans bandeau fixe (le résumé est en haut de l\'écran) ; vues Articles / Suivi / Outils ; aucun défilement horizontal',
           bd.iframes === 0 && !bd.kpi && c.haut <= 1 && c.resume < 200 && c.vues && c.deborde <= 0, JSON.stringify([bd, c]));
-        await page.click('[data-am-vue="suivi"]'); await page.waitForSelector('[data-am-suivi]');
+        await page.evaluate(async () => { const vm = document.querySelector('[data-studio-am]').__vueParentComponent.proxy, d = '2026-12-23';
+            [['3', 3350, 1850, d], ['4', 600, 250, '2026-12-22'], ['5', 200, 0, ''], ['6', 1000, 0, d], ['8', 150, 150, d]].forEach(([id, v, a, l]) => { vm.st.paye[id] = Object.assign({ v }, a ? { a } : {}, l ? { l } : {}); }); vm.st.ch['9'] = { k: 'own', v: 900 }; vm.st.ch['10'] = { k: 'own', v: 650 }; await Vue.nextTick(); });
+        for (const o of ['payer', 'livrer', 'articles', 'outils']) { await page.click(`[data-am-vue="${o}"]`); await page.waitForTimeout(150);
+            const m = await page.evaluate(() => ({ d: document.documentElement.scrollWidth - document.documentElement.clientWidth, petits: [...document.querySelectorAll('[data-am-apayer] button, [data-am-suivi] button, [data-am-vues] button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 32).length,
+                premier: Math.round((document.querySelector('[data-am-pay]') || document.body).getBoundingClientRect().bottom) }));
+            if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-tel-' + o + '.png' });
+            v(`  → téléphone, onglet « ${o} » : rien ne dépasse, boutons assez grands${o === 'payer' ? ', le premier article à payer est visible sans défiler' : ''}`, m.d <= 0 && !m.petits && (o !== 'payer' || m.premier < 600), JSON.stringify(m)); }
+        await page.click('[data-am-vue="livrer"]'); await page.waitForSelector('[data-am-suivi]');
         await page.click('[data-am-vue="outils"]'); await page.waitForSelector('[data-am-ajout]');
         await page.click('[data-studio-vue="mesures"]:visible'); await pret(page, '[data-me-sync]');
         const d = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
